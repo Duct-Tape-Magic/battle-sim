@@ -225,13 +225,16 @@ describe('art noise', () => {
   it('makes smooth fields that stay between -1 and 1', () => {
     const field = new SmoothField(200, 90, 7, 5, false)
     let biggestStep = 0
+    let biggest = 0
     for (let y = 0; y < 90; y++) {
       for (let x = 0; x < 200; x++) {
         const v = field.at(x, y)
-        expect(Math.abs(v)).toBeLessThanOrEqual(1)
+        biggest = Math.max(biggest, Math.abs(v))
         if (x > 0) biggestStep = Math.max(biggestStep, Math.abs(v - field.at(x - 1, y)))
       }
     }
+    expect(biggest).toBeLessThanOrEqual(1)
+    expect(biggest).toBeGreaterThan(0.5)
     // Smooth: neighboring pixels are close, far closer than two random numbers would be.
     expect(biggestStep).toBeLessThan(0.5)
     expect(biggestStep).toBeGreaterThan(0)
@@ -255,11 +258,13 @@ describe('art noise', () => {
       const field = new SmoothField(width, height, 6, 3, wrap, 4)
       const sum = new Float32Array(width * height)
       field.addTo(sum, width, height, 0.5)
+      let worst = 0
       for (let y = 0; y < height; y++) {
         for (let x = 0; x < width; x++) {
-          expect(sum[y * width + x]).toBeCloseTo(0.5 * field.at(x, y), 5)
+          worst = Math.max(worst, Math.abs(sum[y * width + x] - 0.5 * field.at(x, y)))
         }
       }
+      expect(worst).toBeLessThan(1e-5)
     }
   })
 })
@@ -331,15 +336,19 @@ describe('ground painting', () => {
   it('covers every hex and nothing else', () => {
     expect(painted.width).toBe(mapPixelWidth(map))
     expect(painted.height).toBe(mapPixelHeight(map))
+    // Counted, not checked one by one: there are over a million pixels.
+    let wrong = 0
     for (let y = 0; y < painted.height; y++) {
       for (let x = 0; x < painted.width; x++) {
         const inside = pixelToIndex(map, x, y) >= 0
-        expect(painted.grounds[y * painted.width + x] !== Ground.None).toBe(inside)
+        if ((painted.grounds[y * painted.width + x] !== Ground.None) !== inside) wrong++
       }
     }
+    expect(wrong).toBe(0)
   })
 
   it('shows each pixel its own hex or a neighbor, never anything else', () => {
+    let strangers = 0
     for (let y = 0; y < painted.height; y++) {
       for (let x = 0; x < painted.width; x++) {
         const index = pixelToIndex(map, x, y)
@@ -351,14 +360,18 @@ describe('ground painting', () => {
           const j = neighbors[index * 6 + d]
           if (j >= 0 && hexGround[j] === ground) fromNeighbor = true
         }
-        expect(fromNeighbor).toBe(true)
+        if (!fromNeighbor) strangers++
       }
     }
+    expect(strangers).toBe(0)
   })
 
   it('blends only a little: every hex keeps its middle and most of its area', () => {
     let blendedPixels = 0
     let borderHexes = 0
+    let lostHearts = 0
+    let fewestOwn = HEX_AREA
+    let blendedInside = 0
     for (let i = 0; i < hexGround.length; i++) {
       const col = i % map.width
       const row = (i - col) / map.width
@@ -376,19 +389,23 @@ describe('ground painting', () => {
       for (let y = 10; y <= 21; y++) {
         for (let x = 9; x <= 18; x++) {
           const gx = (ox + x) % painted.width
-          expect(painted.grounds[(oy + y) * painted.width + gx]).toBe(hexGround[i])
+          if (painted.grounds[(oy + y) * painted.width + gx] !== hexGround[i]) lostHearts++
         }
       }
-      expect(own).toBeGreaterThan(HEX_AREA * 0.6)
+      fewestOwn = Math.min(fewestOwn, own)
       let differs = false
       for (let d = 0; d < 6; d++) {
         const j = neighbors[i * 6 + d]
         if (j >= 0 && hexGround[j] !== hexGround[i]) differs = true
       }
       if (differs) borderHexes++
-      else expect(own).toBe(HEX_AREA)
+      else blendedInside += HEX_AREA - own
       blendedPixels += HEX_AREA - own
     }
+    expect(lostHearts).toBe(0)
+    expect(fewestOwn).toBeGreaterThan(HEX_AREA * 0.6)
+    // A hex with the same ground on every side is left exactly as it is.
+    expect(blendedInside).toBe(0)
     // But the borders are not ruled lines either: grounds do run into each other.
     expect(borderHexes).toBeGreaterThan(0)
     expect(blendedPixels).toBeGreaterThan(borderHexes * 8)
@@ -404,6 +421,7 @@ describe('ground painting', () => {
         if (zone.depth[k] < 2.5) deep[zone.pixels[2 * k + 1] * HEX_W + zone.pixels[2 * k]] = 0
       }
     }
+    let strayed = 0
     for (let i = 0; i < hexGround.length; i++) {
       const col = i % map.width
       const row = (i - col) / map.width
@@ -414,10 +432,11 @@ describe('ground painting', () => {
         for (let x = 0; x < HEX_W; x++) {
           if (deep[y * HEX_W + x] === 0) continue
           const gx = (ox + x) % painted.width
-          expect(isWaterGround(painted.grounds[(oy + y) * painted.width + gx])).toBe(water)
+          if (isWaterGround(painted.grounds[(oy + y) * painted.width + gx]) !== water) strayed++
         }
       }
     }
+    expect(strayed).toBe(0)
   })
 
   it('is the same every time', () => {
@@ -598,12 +617,14 @@ describe('world picture', () => {
     }
     const { grounds } = paintGround(map)
     let water = 0
+    let foreign = 0
     for (let g = 0; g < grounds.length; g++) {
       if (!isWaterGround(grounds[g])) continue
       water++
-      expect(allowed.has(image.pixels[g])).toBe(true)
+      if (!allowed.has(image.pixels[g])) foreign++
     }
     expect(water).toBeGreaterThan(0)
+    expect(foreign).toBe(0)
   })
 
   it('gives the land more than flat colour: grass is textured', () => {
