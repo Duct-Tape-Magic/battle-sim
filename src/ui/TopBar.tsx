@@ -6,6 +6,9 @@ interface Props {
   hoverLabel: string
   grid: boolean
   onToggleGrid: () => void
+  /** False once the view is zoomed as far as it goes that way. */
+  canZoomIn: boolean
+  canZoomOut: boolean
   onZoomIn: () => void
   onZoomOut: () => void
   onRandomWorld: () => void
@@ -58,6 +61,7 @@ export function TopBar(props: Props) {
         type="button"
         className="button square"
         onClick={props.onZoomOut}
+        disabled={!props.canZoomOut}
         aria-label="Zoom out"
         title="Zoom out (-)"
       >
@@ -67,6 +71,7 @@ export function TopBar(props: Props) {
         type="button"
         className="button square"
         onClick={props.onZoomIn}
+        disabled={!props.canZoomIn}
         aria-label="Zoom in"
         title="Zoom in (+)"
       >

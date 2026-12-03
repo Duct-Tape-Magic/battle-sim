@@ -164,12 +164,18 @@ dd {
   cursor: pointer;
 }
 
-.button:hover {
+.button:hover:not(:disabled) {
   border-color: var(--accent);
 }
 
-.button:active {
+.button:active:not(:disabled) {
   transform: translateY(1px);
+}
+
+.button:disabled {
+  color: var(--muted);
+  opacity: 0.45;
+  cursor: default;
 }
 
 .button.square {

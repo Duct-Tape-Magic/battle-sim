@@ -23,7 +23,7 @@ Next is milestone 2: units, movement and battles.
 | | Mouse and keyboard | Touch |
 |---|---|---|
 | Move the map | Drag, or arrow keys / WASD | Drag |
-| Zoom | Scroll wheel, or `+` and `-` | Pinch |
+| Zoom | Scroll wheel, trackpad pinch, or `+` and `-` | Pinch |
 | Inspect a hex | Click it | Tap it |
 | Hex grid on or off | `G`, or the Grid button | Grid button |
 | Jump across the world | Click the minimap | Tap the minimap |

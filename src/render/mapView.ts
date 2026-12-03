@@ -97,6 +97,7 @@ export class MapView {
   private dragMoved = false
   private pinchDistance = 1
   private pinchScale = 1
+  private gestureScale = 1
   private wheelSum = 0
   private wheelTime = 0
 
@@ -120,7 +121,10 @@ export class MapView {
     canvas.addEventListener('pointercancel', this.onPointerUp)
     canvas.addEventListener('pointerleave', this.onPointerLeave)
     canvas.addEventListener('wheel', this.onWheel, { passive: false })
-    canvas.addEventListener('contextmenu', this.onContextMenu)
+    canvas.addEventListener('contextmenu', this.blockDefault)
+    canvas.addEventListener('gesturestart', this.onGestureStart)
+    canvas.addEventListener('gesturechange', this.onGestureChange)
+    canvas.addEventListener('gestureend', this.blockDefault)
 
     // Keep the canvas exactly one canvas pixel per screen pixel.
     this.resizeObserver = new ResizeObserver((entries) => {
@@ -151,7 +155,10 @@ export class MapView {
     canvas.removeEventListener('pointercancel', this.onPointerUp)
     canvas.removeEventListener('pointerleave', this.onPointerLeave)
     canvas.removeEventListener('wheel', this.onWheel)
-    canvas.removeEventListener('contextmenu', this.onContextMenu)
+    canvas.removeEventListener('contextmenu', this.blockDefault)
+    canvas.removeEventListener('gesturestart', this.onGestureStart)
+    canvas.removeEventListener('gesturechange', this.onGestureChange)
+    canvas.removeEventListener('gestureend', this.blockDefault)
     this.listeners.clear()
   }
 
@@ -653,20 +660,45 @@ export class MapView {
       const s = this.scale
       this.camX -= (after.x - before.x) / s
       this.camY -= (after.y - before.y) / s
-      // Follow the fingers, moving to the next zoom step once they are most of the way there.
-      const target = (this.pinchScale * after.distance) / this.pinchDistance
-      let index = this.scaleIndex
-      const scales = this.scales
-      while (index + 1 < scales.length && target > scales[index] * Math.pow(scales[index + 1] / scales[index], 0.6)) {
-        index++
-      }
-      while (index > 0 && target < scales[index] * Math.pow(scales[index - 1] / scales[index], 0.6)) {
-        index--
-      }
+      const index = this.stepToward((this.pinchScale * after.distance) / this.pinchDistance)
       if (index !== this.scaleIndex) this.zoomTo(index, after.x, after.y)
     }
     this.clampCamera()
     this.invalidate()
+  }
+
+  /**
+   * The zoom step to use while a pinch asks for a given scale. The view moves
+   * to the next step once the fingers are most of the way there, which stops
+   * it flickering between two steps.
+   */
+  private stepToward(target: number): number {
+    const scales = this.scales
+    let index = this.scaleIndex
+    while (index + 1 < scales.length && target > scales[index] * Math.pow(scales[index + 1] / scales[index], 0.6)) {
+      index++
+    }
+    while (index > 0 && target < scales[index] * Math.pow(scales[index - 1] / scales[index], 0.6)) {
+      index--
+    }
+    return index
+  }
+
+  // Safari on a Mac reports a trackpad pinch through its own gesture events.
+  private readonly onGestureStart = (e: Event): void => {
+    e.preventDefault()
+    this.gestureScale = this.scale
+  }
+
+  private readonly onGestureChange = (e: Event): void => {
+    e.preventDefault()
+    // Fingers on a touch screen are already handled as pointers.
+    if (this.pointers.size > 0) return
+    const factor = (e as Event & { scale?: number }).scale
+    if (typeof factor !== 'number' || !(factor > 0)) return
+    const index = this.stepToward(this.gestureScale * factor)
+    const at = this.mouse ?? { x: this.canvas.width / 2, y: this.canvas.height / 2 }
+    if (index !== this.scaleIndex) this.zoomTo(index, at.x, at.y)
   }
 
   private readonly onPointerUp = (e: PointerEvent): void => {
@@ -716,7 +748,8 @@ export class MapView {
     this.setHover(this.indexAt(p.x, p.y))
   }
 
-  private readonly onContextMenu = (e: Event): void => {
+  /** Stops the browser's own response: the right-click menu, or zooming the whole page. */
+  private readonly blockDefault = (e: Event): void => {
     e.preventDefault()
   }
 }

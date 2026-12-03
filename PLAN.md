@@ -9,8 +9,8 @@
 | Milestone | Status |
 |---|---|
 | M0 Foundations | Done. Project, tests, automatic publishing, hex math, seeded random numbers. |
-| M1 The map | Done. World generator, pixel-art terrain, map view with drag and zoom, minimap, hex inspector. |
-| M2 Skirmish | Next. |
+| M1 The map | Built and live: world generator, pixel-art terrain, map view with drag and zoom, minimap, hex inspector. Checked at laptop and phone sizes in a desktop browser. **Still needs your try on a real iPad and phone.** |
+| M2 Skirmish | Next, after your playtest of M1. |
 
 Play the current build at <https://duct-tape-magic.github.io/battle-sim/>. What M0 and M1 settled along the way:
 
