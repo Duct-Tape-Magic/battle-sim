@@ -1,0 +1,191 @@
+/**
+ * Terrain types and their rules.
+ *
+ * This is a data table: change a number here and the game changes, with no
+ * rule code to touch. Values are starting points to be tuned by playtesting.
+ */
+
+export const Terrain = {
+  Ocean: 0,
+  Coast: 1,
+  Grassland: 2,
+  Forest: 3,
+  Jungle: 4,
+  Hills: 5,
+  Mountain: 6,
+  Desert: 7,
+  Wetland: 8,
+  Tundra: 9,
+  Snow: 10,
+} as const
+
+export type TerrainId = (typeof Terrain)[keyof typeof Terrain]
+
+/** How a unit gets around. Ships and aircraft arrive in later milestones. */
+export type MobilityClass = 'foot' | 'mounted' | 'wheeled' | 'tracked'
+
+export const MOBILITY_CLASSES: readonly MobilityClass[] = ['foot', 'mounted', 'wheeled', 'tracked']
+
+export const MOBILITY_LABELS: Record<MobilityClass, string> = {
+  foot: 'On foot',
+  mounted: 'Mounted',
+  wheeled: 'Wheeled',
+  tracked: 'Tracked',
+}
+
+export interface TerrainDef {
+  readonly id: TerrainId
+  readonly key: string
+  readonly name: string
+  /** Water hexes are for ships only. */
+  readonly water: boolean
+  /** Movement points to enter, per mobility class. null means impassable. */
+  readonly moveCost: Readonly<Record<MobilityClass, number | null>>
+  /** Bonus to a defender standing here, in percent. */
+  readonly defensePercent: number
+  /** Extra hexes of sight for a unit standing here. */
+  readonly sightBonus: number
+  /** Units here stay hidden until an enemy is adjacent. */
+  readonly hidesUnits: boolean
+  readonly notes: string
+}
+
+const SHIPS_ONLY = { foot: null, mounted: null, wheeled: null, tracked: null } as const
+
+export const TERRAIN: readonly TerrainDef[] = [
+  {
+    id: Terrain.Ocean,
+    key: 'ocean',
+    name: 'Ocean',
+    water: true,
+    moveCost: SHIPS_ONLY,
+    defensePercent: 0,
+    sightBonus: 0,
+    hidesUnits: false,
+    notes: 'Deep water. Ocean-going ships only.',
+  },
+  {
+    id: Terrain.Coast,
+    key: 'coast',
+    name: 'Coast',
+    water: true,
+    moveCost: SHIPS_ONLY,
+    defensePercent: 0,
+    sightBonus: 0,
+    hidesUnits: false,
+    notes: 'Shallow water for all ships. Landing zone for attacks from the sea.',
+  },
+  {
+    id: Terrain.Grassland,
+    key: 'grassland',
+    name: 'Grassland',
+    water: false,
+    moveCost: { foot: 1, mounted: 1, wheeled: 1, tracked: 1 },
+    defensePercent: 0,
+    sightBonus: 0,
+    hidesUnits: false,
+    notes: 'Best city income. Cavalry and armor fight at full effect.',
+  },
+  {
+    id: Terrain.Forest,
+    key: 'forest',
+    name: 'Forest',
+    water: false,
+    moveCost: { foot: 2, mounted: 2, wheeled: 3, tracked: 2 },
+    defensePercent: 25,
+    sightBonus: 0,
+    hidesUnits: true,
+    notes: 'Hides units. Slow for wheeled vehicles.',
+  },
+  {
+    id: Terrain.Jungle,
+    key: 'jungle',
+    name: 'Jungle',
+    water: false,
+    moveCost: { foot: 3, mounted: 3, wheeled: null, tracked: 3 },
+    defensePercent: 25,
+    sightBonus: 0,
+    hidesUnits: true,
+    notes: 'Hides units. Impassable to wheeled vehicles. Wears down ordinary troops.',
+  },
+  {
+    id: Terrain.Hills,
+    key: 'hills',
+    name: 'Hills',
+    water: false,
+    moveCost: { foot: 2, mounted: 2, wheeled: 2, tracked: 2 },
+    defensePercent: 50,
+    sightBonus: 1,
+    hidesUnits: false,
+    notes: 'Strong defensive ground with a longer view.',
+  },
+  {
+    id: Terrain.Mountain,
+    key: 'mountain',
+    name: 'Mountain',
+    water: false,
+    moveCost: { foot: 3, mounted: null, wheeled: null, tracked: null },
+    defensePercent: 100,
+    sightBonus: 2,
+    hidesUnits: false,
+    notes: 'Foot troops only. Mountain troops cross faster.',
+  },
+  {
+    id: Terrain.Desert,
+    key: 'desert',
+    name: 'Desert',
+    water: false,
+    moveCost: { foot: 1, mounted: 1, wheeled: 2, tracked: 1 },
+    defensePercent: 0,
+    sightBonus: 0,
+    hidesUnits: false,
+    notes: 'No reinforcement outside supply range.',
+  },
+  {
+    id: Terrain.Wetland,
+    key: 'wetland',
+    name: 'Wetland',
+    water: false,
+    moveCost: { foot: 3, mounted: 3, wheeled: null, tracked: 3 },
+    defensePercent: 10,
+    sightBonus: 0,
+    hidesUnits: false,
+    notes: 'Impassable to wheeled vehicles, slow for everything else.',
+  },
+  {
+    id: Terrain.Tundra,
+    key: 'tundra',
+    name: 'Tundra',
+    water: false,
+    moveCost: { foot: 1, mounted: 1, wheeled: 2, tracked: 1 },
+    defensePercent: 0,
+    sightBonus: 0,
+    hidesUnits: false,
+    notes: 'Poor city income.',
+  },
+  {
+    id: Terrain.Snow,
+    key: 'snow',
+    name: 'Snow and ice',
+    water: false,
+    moveCost: { foot: 2, mounted: 2, wheeled: 3, tracked: 2 },
+    defensePercent: 0,
+    sightBonus: 0,
+    hidesUnits: false,
+    notes: 'Wears units down.',
+  },
+]
+
+export const TERRAIN_COUNT = TERRAIN.length
+
+export function terrainDef(id: number): TerrainDef {
+  const def = TERRAIN[id]
+  if (!def) throw new Error(`Unknown terrain id ${id}`)
+  return def
+}
+
+/** Extra movement to cross a river along a hex edge (no bridge or road). */
+export const RIVER_CROSSING_COST = 1
+
+/** Penalty, in percent, for attacking across a river. */
+export const RIVER_ATTACK_PENALTY_PERCENT = 25
