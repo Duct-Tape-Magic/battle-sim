@@ -1,19 +1,24 @@
 import { useEffect, useRef } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
+import type { Development } from '../engine/map/development.ts'
+import type { GameMap } from '../engine/map/types.ts'
 import { pixelsToCanvas, shrinkPixels } from '../render/mapImage.ts'
 import type { MapImage } from '../render/mapImage.ts'
 import type { MapView } from '../render/mapView.ts'
+import { HEX_H, HEX_W, hexOriginX, hexOriginY } from '../render/pixelHex.ts'
 
 interface Props {
   view: MapView
+  map: GameMap
   image: MapImage
+  development: Development
 }
 
 /**
  * The whole world in miniature, with a frame showing the part on screen.
  * Click or drag on it to jump there.
  */
-export function Minimap({ view, image }: Props) {
+export function Minimap({ view, map, image, development }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
@@ -27,10 +32,26 @@ export function Minimap({ view, image }: Props) {
       const w = canvas.width
       const h = canvas.height
       ctx.drawImage(small, 0, 0)
-      const rect = view.getView()
-      if (!rect) return
       const kx = w / image.width
       const ky = h / image.height
+      // Cities show as dots: capitals in gold, the rest in white.
+      const dot = Math.max(2, Math.round((window.devicePixelRatio || 1) * 1.5))
+      for (const pass of [false, true]) {
+        for (const city of development.cities) {
+          if (city.capital !== pass) continue
+          const col = city.hex % map.width
+          const row = (city.hex - col) / map.width
+          const size = city.capital ? dot + 1 : dot
+          const cx = Math.round((hexOriginX(col, row) + HEX_W / 2) * kx - size / 2)
+          const cy = Math.round((hexOriginY(row) + HEX_H / 2) * ky - size / 2)
+          ctx.fillStyle = 'rgba(5, 8, 15, 0.85)'
+          ctx.fillRect(cx - 1, cy - 1, size + 2, size + 2)
+          ctx.fillStyle = city.capital ? '#ffd76a' : '#ffffff'
+          ctx.fillRect(cx, cy, size, size)
+        }
+      }
+      const rect = view.getView()
+      if (!rect) return
       const frameW = Math.min(rect.width, image.width) * kx
       const frameH = Math.min(rect.height, image.height + 24) * ky
       const x = (rect.cx - rect.width / 2) * kx
@@ -70,7 +91,7 @@ export function Minimap({ view, image }: Props) {
       observer.disconnect()
       stop()
     }
-  }, [view, image])
+  }, [view, map, image, development])
 
   const jump = (e: ReactPointerEvent<HTMLCanvasElement>): void => {
     const box = e.currentTarget.getBoundingClientRect()

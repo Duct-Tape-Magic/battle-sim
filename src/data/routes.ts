@@ -1,0 +1,84 @@
+/**
+ * Roads and railroads and their rules.
+ *
+ * A route runs from the middle of one hex to the middle of the next. This is
+ * a data table: values are starting points to be tuned by playtesting.
+ */
+
+import type { MobilityClass } from './terrain.ts'
+
+export const Route = {
+  None: 0,
+  Road: 1,
+  Railroad: 2,
+} as const
+
+export type RouteId = (typeof Route)[keyof typeof Route]
+
+export interface RouteDef {
+  readonly id: RouteId
+  readonly key: string
+  readonly name: string
+  /** The first year anyone can lay one. */
+  readonly since: number
+  /**
+   * Movement points to follow it into the next hex, whatever the land is
+   * like, per mobility class.
+   */
+  readonly moveCost: Readonly<Record<MobilityClass, number>>
+  /**
+   * How hard it is to lay across each terrain (index = terrain id), in turns
+   * of work for one unit of engineers. 0 means it cannot be laid there.
+   */
+  readonly workByTerrain: readonly number[]
+  /** Extra work to carry it over a river on a bridge. */
+  readonly bridgeWork: number
+  readonly notes: string
+}
+
+//                     Ocean Coast Grass Forest Jungle Hills Mountain Desert Wetland Tundra Snow
+const ROAD_WORK = [0, 0, 1, 1.8, 3, 2.2, 7, 1.3, 3.2, 1.4, 3.5]
+const RAIL_WORK = [0, 0, 1, 1.6, 3.5, 3, 12, 1.2, 3.5, 1.5, 4]
+
+export const ROUTES: readonly RouteDef[] = [
+  {
+    id: Route.None,
+    key: 'none',
+    name: 'No route',
+    since: 0,
+    moveCost: { foot: 0, mounted: 0, wheeled: 0, tracked: 0 },
+    workByTerrain: [],
+    bridgeWork: 0,
+    notes: '',
+  },
+  {
+    id: Route.Road,
+    key: 'road',
+    name: 'Road',
+    since: 1800,
+    moveCost: { foot: 0.5, mounted: 0.5, wheeled: 0.34, tracked: 0.5 },
+    workByTerrain: ROAD_WORK,
+    bridgeWork: 1.5,
+    notes:
+      'Half the usual cost to move along, a third for wheeled vehicles, whatever the land. ' +
+      'Bridges rivers. Lets wheeled vehicles through jungle and wetland.',
+  },
+  {
+    id: Route.Railroad,
+    key: 'railroad',
+    name: 'Railroad',
+    since: 1830,
+    moveCost: { foot: 0.1, mounted: 0.1, wheeled: 0.1, tracked: 0.1 },
+    workByTerrain: RAIL_WORK,
+    bridgeWork: 2,
+    notes:
+      'Carries units a tenth of the usual cost per hex between stations you hold, and stretches supply lines. ' +
+      'Also serves as a road. Needs the military railway.',
+  },
+]
+
+export function routeDef(id: number): RouteDef {
+  const def = ROUTES[id]
+  if (!def) throw new Error(`Unknown route id ${id}`)
+  return def
+}

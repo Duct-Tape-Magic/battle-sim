@@ -10,8 +10,10 @@
  * and how strongly each pair of grounds mixes at a shared edge.
  */
 
+import { Improvement } from '../data/improvements.ts'
 import { Terrain } from '../data/terrain.ts'
 import { buildNeighborTable } from '../engine/hex/grid.ts'
+import type { Development } from '../engine/map/development.ts'
 import type { GameMap } from '../engine/map/types.ts'
 import { rgb } from './palette.ts'
 
@@ -30,11 +32,13 @@ export const Ground = {
   PineFloor: 10,
   JungleFloor: 11,
   Marsh: 12,
+  /** Farmland: a patchwork of crops (see fieldArt.ts for its colours). */
+  Fields: 13,
 } as const
 
 export type GroundId = (typeof Ground)[keyof typeof Ground]
 
-export const GROUND_COUNT = 13
+export const GROUND_COUNT = 14
 
 export function isWaterGround(ground: number): boolean {
   return ground === Ground.Ocean || ground === Ground.Coast
@@ -53,12 +57,19 @@ function grassGround(wet: number): GroundId {
   return wet > 0.6 ? Ground.Lush : Ground.Plain
 }
 
-/** The ground under every hex of a map, from its terrain, its climate and what lies around it. */
-export function hexGrounds(map: GameMap): Uint8Array {
+/**
+ * The ground under every hex of a map, from its terrain, its climate and
+ * what lies around it. Given what has been built, farmland shows as fields.
+ */
+export function hexGrounds(map: GameMap, development?: Development): Uint8Array {
   const n = map.width * map.height
   const neighbors = buildNeighborTable(map)
   const grounds = new Uint8Array(n)
   for (let i = 0; i < n; i++) {
+    if (development && development.improvements[i] === Improvement.Farmland) {
+      grounds[i] = Ground.Fields
+      continue
+    }
     switch (map.terrain[i]) {
       case Terrain.Ocean:
         grounds[i] = Ground.Ocean
@@ -159,6 +170,7 @@ const RAMP_HEX: Readonly<Record<number, readonly number[]>> = {
   [Ground.PineFloor]: [0x173a26, 0x1e452a, 0x25502e, 0x2f6238, 0x3a7042, 0x457c4c, 0x528a58],
   [Ground.JungleFloor]: [0x0a3020, 0x0e3a22, 0x124426, 0x1b5830, 0x26693c, 0x327a48, 0x408c54],
   [Ground.Marsh]: [0x254436, 0x2f5240, 0x3d6c48, 0x4f8556, 0x649a60, 0x7aae6c, 0x94c27c],
+  [Ground.Fields]: [0x3c6a2a, 0x4e8030, 0x64983a, 0x7cb048, 0x94c25a, 0xacd270, 0xc6e08c],
 }
 
 /** All ramps in one list: the colour of tone t of ground g is RAMPS[g * RAMP_SIZE + t]. */
@@ -220,11 +232,13 @@ export interface Blend {
   readonly dither: number
 }
 
-const SHORELINE: Blend = { reach: 1.7, dither: 0 }
-const DEPTHS: Blend = { reach: 5, dither: 0.7 }
-const MEADOWS: Blend = { reach: 4.4, dither: 1.1 }
-const FROST: Blend = { reach: 4, dither: 0.5 }
-const COUNTRY: Blend = { reach: 3.2, dither: 0.5 }
+const SHORELINE: Blend = { reach: 2.3, dither: 0 }
+const DEPTHS: Blend = { reach: 6.7, dither: 0.95 }
+const MEADOWS: Blend = { reach: 5.9, dither: 1.5 }
+const FROST: Blend = { reach: 5.4, dither: 0.7 }
+const COUNTRY: Blend = { reach: 4.3, dither: 0.7 }
+/** Fields end at a hedge or a fence, so they keep closer to their own hex than wild ground does. */
+const FARM_EDGE: Blend = { reach: 2.4, dither: 0.5 }
 
 /** How two different grounds mix. The answer is the same whichever way round they are given. */
 export function blendOf(a: number, b: number): Blend {
@@ -232,6 +246,7 @@ export function blendOf(a: number, b: number): Blend {
   const waterB = isWaterGround(b)
   if (waterA && waterB) return DEPTHS
   if (waterA || waterB) return SHORELINE
+  if (a === Ground.Fields || b === Ground.Fields) return FARM_EDGE
   if (isGrass(a) && isGrass(b)) return MEADOWS
   if ((a === Ground.Snow && b === Ground.Tundra) || (a === Ground.Tundra && b === Ground.Snow)) {
     return FROST

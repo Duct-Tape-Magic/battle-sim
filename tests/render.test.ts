@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
+import { Improvement } from '../src/data/improvements.ts'
 import { TERRAIN, Terrain } from '../src/data/terrain.ts'
 import { Rng } from '../src/engine/core/rng.ts'
 import { buildNeighborTable } from '../src/engine/hex/grid.ts'
+import { developmentAt, planDevelopment } from '../src/engine/map/developmentPlan.ts'
 import { generateMap, mapSettings } from '../src/engine/map/generator.ts'
 import {
   FEATURE_H,
   FEATURE_PAD,
   FEATURE_W,
+  FLOES,
   newFeatureBuffer,
   paintHills,
   paintMountain,
@@ -36,9 +39,26 @@ import {
   inHex,
   mapPixelHeight,
   mapPixelWidth,
+  NEIGHBOR_PIXEL_OFFSET,
   pixelToIndex,
   ROW_STEP,
 } from '../src/render/pixelHex.ts'
+import {
+  BRIDGE_DECK,
+  BRIDGE_PLANK,
+  BRIDGE_SIDE,
+  BRIDGE_STONE,
+  GIRDER,
+  PIER,
+  RAIL_BED,
+  RAIL_STEEL,
+  RAIL_TIE,
+  RIVER_SHADE,
+  ROAD,
+  ROAD_RUT,
+  RouteLines,
+} from '../src/render/routeArt.ts'
+import { buildingCount, fieldColor, HEDGE, HEDGE_LIGHT, SMOKE, SMOKE_THIN } from '../src/render/settlementArt.ts'
 import { MIN_HEX_CSS, VIEW_HEXES, viewScale } from '../src/render/viewScale.ts'
 
 const HEX_AREA = HEX_W * ROW_STEP // 672 pixels: one hex-worth of the map
@@ -367,6 +387,24 @@ describe('ground painting', () => {
   })
 
   it('blends only a little: every hex keeps its middle and most of its area', () => {
+    // The heart of a hex: every pixel further from all six edges than any ground can reach.
+    let furthest = 0
+    for (let a = 1; a < GROUND_COUNT; a++) {
+      for (let b = 1; b < GROUND_COUNT; b++) {
+        if (a !== b) furthest = Math.max(furthest, blendOf(a, b).reach + blendOf(a, b).dither)
+      }
+    }
+    const heart = new Uint8Array(HEX_H * HEX_W)
+    for (let y = 0; y < HEX_H; y++) for (let x = 0; x < HEX_W; x++) heart[y * HEX_W + x] = inHex(x, y) ? 1 : 0
+    for (const zone of edgeZones()) {
+      for (let k = 0; k < zone.depth.length; k++) {
+        if (zone.depth[k] < furthest) heart[zone.pixels[2 * k + 1] * HEX_W + zone.pixels[2 * k]] = 0
+      }
+    }
+    let heartSize = 0
+    for (const flag of heart) heartSize += flag
+    expect(heartSize).toBeGreaterThan(HEX_AREA * 0.12)
+
     let blendedPixels = 0
     let borderHexes = 0
     let lostHearts = 0
@@ -385,9 +423,10 @@ describe('ground painting', () => {
           if (painted.grounds[(oy + y) * painted.width + gx] === hexGround[i]) own++
         }
       }
-      // The heart of the hex, well clear of every edge, is always its own ground.
-      for (let y = 10; y <= 21; y++) {
-        for (let x = 9; x <= 18; x++) {
+      // The heart of the hex is always its own ground.
+      for (let y = 0; y < HEX_H; y++) {
+        for (let x = 0; x < HEX_W; x++) {
+          if (heart[y * HEX_W + x] === 0) continue
           const gx = (ox + x) % painted.width
           if (painted.grounds[(oy + y) * painted.width + gx] !== hexGround[i]) lostHearts++
         }
@@ -554,6 +593,23 @@ describe('first view of a world', () => {
   })
 })
 
+/** Every colour the open water is painted in: its tones, foam, river mouths and drifting ice. */
+function seaColors(): Set<number> {
+  const allowed = new Set([
+    rgb(FOAM_BRIGHT),
+    rgb(FOAM_SOFT),
+    rgb(SHALLOWS),
+    rgb(RIVER),
+    rgb(RIVER_GLINT),
+    rgb(RIVER_SHADE),
+  ])
+  for (const ground of [Ground.Ocean, Ground.Coast]) {
+    for (let tone = 0; tone < RAMP_SIZE; tone++) allowed.add(groundTone(ground, tone))
+  }
+  for (const floe of FLOES) for (const pixel of floe.pixels) if (pixel !== 0) allowed.add(pixel)
+  return allowed
+}
+
 describe('world picture', () => {
   const map = generateMap(mapSettings('battle-sim', 'small'))
   const image = composeMapPixels(map)
@@ -585,24 +641,45 @@ describe('world picture', () => {
     }
   })
 
-  it('draws a river on both banks of an edge', () => {
-    const river = new Set([rgb(RIVER), rgb(RIVER_GLINT)])
-    const bands = edgeBands()
-    let checked = 0
-    for (let i = 0; i < map.rivers.length && checked < 20; i++) {
-      for (let d = 0; d < 6; d++) {
+  it('runs a river along every river side, through the middle of it', () => {
+    const river = new Set([rgb(RIVER), rgb(RIVER_GLINT), rgb(RIVER_SHADE)])
+    let sides = 0
+    let dry = 0
+    for (let i = 0; i < map.rivers.length; i++) {
+      const col = i % map.width
+      const row = (i - col) / map.width
+      for (let d = 0; d < 3; d++) {
         if ((map.rivers[i] & (1 << d)) === 0) continue
-        const col = i % map.width
-        const row = (i - col) / map.width
-        const cut = hexPixels(image, col, row)
-        const band = bands[d][0]
-        for (let k = 0; k < band.length; k += 2) {
-          expect(river.has(cut[band[k + 1] * HEX_W + band[k]])).toBe(true)
+        sides++
+        // The middle of the side, give or take the river's wandering.
+        const midX = hexOriginX(col, row) + HEX_W / 2 + NEIGHBOR_PIXEL_OFFSET[d][0] / 2
+        const midY = hexOriginY(row) + HEX_H / 2 + NEIGHBOR_PIXEL_OFFSET[d][1] / 2
+        let found = false
+        for (let y = Math.floor(midY) - 3; y <= midY + 3 && !found; y++) {
+          for (let x = Math.floor(midX) - 3; x <= midX + 3 && !found; x++) {
+            const wrapped = ((x % image.width) + image.width) % image.width
+            if (y >= 0 && y < image.height && river.has(image.pixels[y * image.width + wrapped])) found = true
+          }
         }
-        checked++
+        if (!found) dry++
       }
     }
-    expect(checked).toBeGreaterThan(0)
+    expect(sides).toBeGreaterThan(40)
+    expect(dry).toBe(0)
+  })
+
+  it('draws rivers as streams, not as bands along the hex sides', () => {
+    // A stream is a few pixels wide. The old look filled the whole band between two hexes.
+    const river = new Set([rgb(RIVER), rgb(RIVER_GLINT), rgb(RIVER_SHADE)])
+    let riverPixels = 0
+    for (const pixel of image.pixels) if (river.has(pixel)) riverPixels++
+    let sides = 0
+    for (let i = 0; i < map.rivers.length; i++) {
+      for (let d = 0; d < 3; d++) if ((map.rivers[i] & (1 << d)) !== 0) sides++
+    }
+    // A side is 16 pixels long: a stream one to four pixels wide covers 16 to 64 of them.
+    expect(riverPixels / sides).toBeGreaterThan(14)
+    expect(riverPixels / sides).toBeLessThan(70)
   })
 
   it('is the same picture every time', () => {
@@ -611,10 +688,7 @@ describe('world picture', () => {
   })
 
   it('keeps land things off the water: the sea is only ever sea colours', () => {
-    const allowed = new Set([rgb(FOAM_BRIGHT), rgb(FOAM_SOFT), rgb(SHALLOWS), rgb(RIVER), rgb(RIVER_GLINT)])
-    for (const ground of [Ground.Ocean, Ground.Coast]) {
-      for (let tone = 0; tone < RAMP_SIZE; tone++) allowed.add(groundTone(ground, tone))
-    }
+    const allowed = seaColors()
     const { grounds } = paintGround(map)
     let water = 0
     let foreign = 0
@@ -646,5 +720,223 @@ describe('world picture', () => {
     const small = shrinkPixels(image, 120, 74)
     expect(small.length).toBe(120 * 74)
     for (const pixel of small) expect(pixel >>> 24).toBe(0xff)
+  })
+})
+
+describe('settled world picture', () => {
+  const map = generateMap(mapSettings('battle-sim', 'small'))
+  const neighbors = buildNeighborTable(map)
+  const plan = planDevelopment(map)
+  const settled = developmentAt(plan, 1925)
+  const bare = composeMapPixels(map)
+  const image = composeMapPixels(map, settled)
+  const lines = new RouteLines(map, settled, neighbors)
+  const n = map.width * map.height
+
+  const colors = (...list: number[]): Set<number> => new Set(list.map((color) => rgb(color)))
+  const BRIDGE = [BRIDGE_DECK, BRIDGE_PLANK, BRIDGE_SIDE, BRIDGE_STONE, GIRDER]
+  const ROAD_COLORS = colors(ROAD, ROAD_RUT, ...BRIDGE)
+  const RAIL_COLORS = colors(RAIL_BED, RAIL_TIE, RAIL_STEEL, ...BRIDGE)
+
+  /** Is any pixel within a few pixels of a spot one of these colours? */
+  const near = (cx: number, cy: number, reach: number, wanted: Set<number>): boolean => {
+    for (let y = Math.floor(cy) - reach; y <= Math.floor(cy) + reach; y++) {
+      if (y < 0 || y >= image.height) continue
+      for (let x = Math.floor(cx) - reach; x <= Math.floor(cx) + reach; x++) {
+        const wrapped = ((x % image.width) + image.width) % image.width
+        if (wanted.has(image.pixels[y * image.width + wrapped])) return true
+      }
+    }
+    return false
+  }
+
+  /** How many pixels of a hex the settled picture paints differently from the bare one. */
+  const changed = (picture: typeof image, hex: number): number => {
+    const col = hex % map.width
+    const row = (hex - col) / map.width
+    const before = hexPixels(bare, col, row)
+    const after = hexPixels(picture, col, row)
+    let count = 0
+    for (let k = 0; k < before.length; k++) if (before[k] !== after[k]) count++
+    return count
+  }
+
+  it('is the same picture every time', () => {
+    const again = generateMap(mapSettings('battle-sim', 'small'))
+    const repeat = composeMapPixels(again, developmentAt(planDevelopment(again), 1925))
+    expect(repeat.pixels).toEqual(image.pixels)
+  })
+
+  it('paints inside the same outline as the bare world, with nothing left clear', () => {
+    expect(image.width).toBe(bare.width)
+    expect(image.height).toBe(bare.height)
+    let wrong = 0
+    for (let g = 0; g < image.pixels.length; g++) {
+      if ((image.pixels[g] === 0) !== (bare.pixels[g] === 0)) wrong++
+      else if (image.pixels[g] !== 0 && image.pixels[g] >>> 24 !== 0xff) wrong++
+    }
+    expect(wrong).toBe(0)
+  })
+
+  it('agrees from both sides about where a route crosses a hex side', () => {
+    let wrong = 0
+    for (let hex = 0; hex < n; hex++) {
+      for (let d = 0; d < 6; d++) {
+        const j = neighbors[hex * 6 + d]
+        if (j < 0) continue
+        const back = (d + 3) % 6
+        // Across the seam the same spot is a whole picture-width away.
+        const dx = Math.abs(lines.crossingX(hex, d) - lines.crossingX(j, back))
+        const dy = Math.abs(lines.crossingY(hex, d) - lines.crossingY(j, back))
+        if ((dx > 1e-9 && Math.abs(dx - image.width) > 1e-9) || dy > 1e-9) wrong++
+        // And the crossing really is on the side between the two: within half a side of its middle.
+        const offX = lines.crossingX(hex, d) - lines.centerX(hex) - NEIGHBOR_PIXEL_OFFSET[d][0] / 2
+        const offY = lines.crossingY(hex, d) - lines.centerY(hex) - NEIGHBOR_PIXEL_OFFSET[d][1] / 2
+        if (offX * offX + offY * offY > 4 * 4) wrong++
+      }
+    }
+    expect(wrong).toBe(0)
+  })
+
+  it('draws a road or a railroad through every crossing', () => {
+    let roads = 0
+    let rails = 0
+    let missing = 0
+    for (let hex = 0; hex < n; hex++) {
+      for (let d = 0; d < 3; d++) {
+        const bit = 1 << d
+        if ((settled.roads[hex] & bit) === 0) continue
+        // In town the streets take over, so look out in the country.
+        if (settled.cityAt[hex] >= 0 || settled.cityAt[neighbors[hex * 6 + d]] >= 0) continue
+        const rail = (settled.rails[hex] & bit) !== 0
+        if (rail) rails++
+        else roads++
+        if (!near(lines.crossingX(hex, d), lines.crossingY(hex, d), 2, rail ? RAIL_COLORS : ROAD_COLORS)) missing++
+      }
+    }
+    expect(roads).toBeGreaterThan(10)
+    expect(rails).toBeGreaterThan(10)
+    expect(missing).toBe(0)
+  })
+
+  it('bridges every river a route crosses', () => {
+    const footings = colors(BRIDGE_STONE)
+    const spans = colors(BRIDGE_SIDE, GIRDER)
+    let bridges = 0
+    let missing = 0
+    for (let hex = 0; hex < n; hex++) {
+      for (let d = 0; d < 3; d++) {
+        const bit = 1 << d
+        if ((settled.roads[hex] & bit) === 0 || (map.rivers[hex] & bit) === 0) continue
+        bridges++
+        const x = lines.crossingX(hex, d)
+        const y = lines.crossingY(hex, d)
+        if (!near(x, y, 2, spans) || !near(x, y, 7, footings)) missing++
+      }
+    }
+    expect(bridges).toBeGreaterThan(3)
+    expect(missing).toBe(0)
+  })
+
+  it('lays out farmland as hedged fields', () => {
+    const before = hexGrounds(map)
+    const after = hexGrounds(map, settled)
+    const hedge = rgb(HEDGE)
+    let farms = 0
+    let wrong = 0
+    for (let hex = 0; hex < n; hex++) {
+      if (settled.improvements[hex] !== Improvement.Farmland) {
+        if (after[hex] !== before[hex]) wrong++
+        continue
+      }
+      farms++
+      if (after[hex] !== Ground.Fields) wrong++
+      const col = hex % map.width
+      const cut = hexPixels(image, col, (hex - col) / map.width)
+      let hedges = 0
+      for (const pixel of cut) if (pixel === hedge) hedges++
+      if (hedges < 20) wrong++
+    }
+    expect(farms).toBeGreaterThan(20)
+    expect(wrong).toBe(0)
+  })
+
+  it('cuts the fields into parcels of a few crops, hedged off from each other', () => {
+    const hedges = colors(HEDGE, HEDGE_LIGHT)
+    const seen = new Set<number>()
+    let hedged = 0
+    const width = 240
+    const height = 120
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const color = fieldColor(x, y, image.width)
+        expect(color >>> 24).toBe(0xff)
+        seen.add(color)
+        if (hedges.has(color)) hedged++
+      }
+    }
+    // Parcels are about ten pixels by seven, so hedges take roughly a quarter of the ground.
+    expect(hedged / (width * height)).toBeGreaterThan(0.12)
+    expect(hedged / (width * height)).toBeLessThan(0.4)
+    expect(seen.size).toBeGreaterThanOrEqual(8)
+    expect(seen.size).toBeLessThanOrEqual(30)
+    expect(fieldColor(17, 23, image.width)).toBe(fieldColor(17, 23, image.width))
+  })
+
+  it('shows every city, mine, lumber camp and fort', () => {
+    const least = [0, 0, 12, 30, 40]
+    const seen = [0, 0, 0, 0, 0]
+    let hidden = 0
+    for (let hex = 0; hex < n; hex++) {
+      const kind = settled.improvements[hex]
+      if (kind === Improvement.None || kind === Improvement.Farmland) continue
+      seen[kind]++
+      if (changed(image, hex) < least[kind]) hidden++
+    }
+    expect(seen[Improvement.Mine]).toBeGreaterThan(3)
+    expect(seen[Improvement.LumberCamp]).toBeGreaterThan(3)
+    expect(seen[Improvement.Fort]).toBeGreaterThan(1)
+    for (const city of settled.cities) if (changed(image, city.hex) < 90) hidden++
+    expect(hidden).toBe(0)
+  })
+
+  it('grows its cities: more buildings for more people', () => {
+    expect(buildingCount(0)).toBe(4)
+    expect(buildingCount(100000)).toBe(24)
+    for (let people = 1; people < 400; people++) {
+      expect(buildingCount(people)).toBeGreaterThanOrEqual(buildingCount(people - 1))
+    }
+    const early = composeMapPixels(map, developmentAt(plan, 1800))
+    let before = 0
+    let after = 0
+    for (const city of settled.cities) {
+      before += changed(early, city.hex)
+      after += changed(image, city.hex)
+    }
+    expect(after).toBeGreaterThan(before * 1.2)
+  })
+
+  it('builds on the sea only at a harbor', () => {
+    const sea = seaColors()
+    const pier = colors(PIER)
+    // A bridge may reach a pixel past the bank, and chimney smoke drifts where it likes.
+    const bridge = new Set([...colors(...BRIDGE), SMOKE, SMOKE_THIN])
+    // The shore can shift by a pixel where a field meets it, so ask this picture where its water is.
+    const { grounds } = paintGround(map, settled)
+    let piers = 0
+    let boats = 0
+    let foreign = 0
+    for (let g = 0; g < grounds.length; g++) {
+      const pixel = image.pixels[g]
+      if (!isWaterGround(grounds[g]) || sea.has(pixel) || bridge.has(pixel)) continue
+      if (pier.has(pixel)) piers++
+      // Anything else on the water is a boat or a pier's posts, right beside a pier.
+      else if (near(g % image.width, Math.floor(g / image.width), 9, pier)) boats++
+      else foreign++
+    }
+    expect(settled.cities.some((city) => city.port)).toBe(true)
+    expect(piers).toBeGreaterThan(0)
+    expect(boats).toBeGreaterThan(0)
+    expect(foreign).toBe(0)
   })
 })

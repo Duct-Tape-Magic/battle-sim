@@ -46,6 +46,14 @@ export interface Box {
   readonly bottom: number
 }
 
+/** A name written on the map, under a hex. */
+export interface MapLabel {
+  readonly hex: number
+  readonly text: string
+  /** Larger, and in gold: a capital. */
+  readonly major: boolean
+}
+
 export interface MapViewEvents {
   /** The mouse moved over a different hex (-1 when it leaves the map). */
   onHover?: (index: number) => void
@@ -56,6 +64,8 @@ export interface MapViewEvents {
 /** How far past the top and bottom of the world the view may slide, in art pixels. */
 const EDGE_MARGIN = 12
 const GRID_COLOR = 'rgba(8, 14, 26, 0.3)'
+const LABEL_FONT = "ui-monospace, 'SF Mono', 'Cascadia Mono', 'Segoe UI Mono', Menlo, Consolas, monospace"
+const LABEL_EDGE = 'rgba(8, 14, 26, 0.92)'
 /** "The mouse button is up." Not -1, which means a press that missed the map. */
 const NO_PRESS = -2
 
@@ -77,6 +87,7 @@ export class MapView {
   private sized = false
 
   private gridOn = true
+  private labels: readonly MapLabel[] = []
   private selected = -1
   private hover = -1
   /** Where the mouse is resting over the canvas, in canvas pixels. */
@@ -190,6 +201,12 @@ export class MapView {
   setGrid(on: boolean): void {
     if (this.gridOn === on) return
     this.gridOn = on
+    this.invalidate()
+  }
+
+  /** The names to write on the map. An empty list writes none. */
+  setLabels(labels: readonly MapLabel[]): void {
+    this.labels = labels
     this.invalidate()
   }
 
@@ -443,6 +460,8 @@ export class MapView {
         }
       }
 
+      if (this.labels.length > 0) this.drawLabels(copies, oy, s, mapW)
+
       if (this.hover >= 0 && this.hover !== this.selected) {
         this.drawRing(this.hoverRing, this.hover, copies, oy, s)
       }
@@ -475,6 +494,41 @@ export class MapView {
       const x = copies[0] + (hexOriginX(col, row) - image.width) * s
       if (x + HEX_W * s >= 0) this.ctx.drawImage(ring, x, y, HEX_W * s, HEX_H * s)
     }
+  }
+
+  /** Names under their hexes: white on a dark edge so they read on any ground. */
+  private drawLabels(copies: readonly number[], oy: number, s: number, mapW: number): void {
+    const map = this.map
+    const image = this.image
+    if (!map || !image) return
+    const { ctx, canvas } = this
+    const n = map.width * map.height
+    const small = Math.round(11 * this.dpr)
+    const large = Math.round(12 * this.dpr)
+    // A name that belongs to the copy of the world just off the left of the screen can still reach into view.
+    const starts = image.wraps ? [copies[0] - mapW, ...copies] : copies
+    ctx.save()
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'top'
+    ctx.lineJoin = 'round'
+    ctx.lineWidth = Math.max(2, Math.round(3 * this.dpr))
+    ctx.strokeStyle = LABEL_EDGE
+    for (const label of this.labels) {
+      if (label.hex < 0 || label.hex >= n) continue
+      const col = label.hex % map.width
+      const row = (label.hex - col) / map.width
+      const y = oy + (hexOriginY(row) + HEX_H - 5) * s
+      if (y < -large * 2 || y > canvas.height) continue
+      ctx.font = `${label.major ? 700 : 600} ${label.major ? large : small}px ${LABEL_FONT}`
+      ctx.fillStyle = label.major ? '#ffd76a' : '#ffffff'
+      for (const start of starts) {
+        const x = start + (hexOriginX(col, row) + HEX_W / 2) * s
+        if (x < -canvas.width * 0.25 || x > canvas.width * 1.25) continue
+        ctx.strokeText(label.text, x, y)
+        ctx.fillText(label.text, x, y)
+      }
+    }
+    ctx.restore()
   }
 
   /** The hex grid as a repeating pattern, drawn for one scale. */

@@ -9,17 +9,21 @@
 | Milestone | Status |
 |---|---|
 | M0 Foundations | Done. Project, tests, automatic publishing, hex math, seeded random numbers. |
-| M1 The map | Built and live: world generator, pixel-art terrain, a fixed-size map view moved with a two-finger swipe, minimap, hex inspector. Reworked once after your review (decisions 20 to 24). Checked at laptop and phone sizes in a desktop browser. **Still needs your try on a real iPad and phone.** |
-| M2 Skirmish | Next, once you have looked at the reworked map. |
+| M1 The map | Built and live: world generator, pixel-art terrain, a fixed-size map view moved with a two-finger swipe, minimap, hex inspector. Reworked twice after your reviews (decisions 20 to 26). Checked at laptop and phone sizes in a desktop browser. **Still needs your try on a real iPad and phone.** |
+| M2 The settled world | Built and live: cities and capitals, roads, railroads, bridges, harbors, farmland, mines, lumber camps and forts, placed by the generator and drawn in pixel art, with a Year control that steps a world from 1800 to 2000. Rivers are redrawn as winding streams. Added ahead of units at your request (decisions 27 and 28). The rules behind it are my proposals: assumptions 9 to 18 in section 7 are waiting for your yes or no. |
+| M3 Skirmish | Next, once you have looked at the settled world. |
 
-Play the current build at <https://duct-tape-magic.github.io/battle-sim/>. What M0 and M1 settled along the way:
+Play the current build at <https://duct-tape-magic.github.io/battle-sim/>. What the first three milestones settled along the way:
 
 - **Terrain art is already pixel art**, drawn by code from a small palette (no image files), instead of the flat placeholder colors first planned.
-- **The world is painted as one picture, not hex by hex.** Each kind of ground runs a few pixels into its neighbors along a wandering line, so biomes blend instead of meeting on a ruled hex edge. Coasts stay within a pixel or two of the edge so it is always clear what is land and what is sea. Grass, sand and water carry a texture that crosses hex edges. Hills are shaded rises in whatever ground they stand on, and mountains are craggy peaks whose lower slopes take the color of the land around them. No two hexes of high ground are drawn alike.
+- **The world is painted as one picture, not hex by hex.** Each kind of ground runs several pixels into its neighbors along a wandering line, so biomes blend instead of meeting on a ruled hex edge (about a third further since your second review). Coasts stay within a pixel or two of the edge so it is always clear what is land and what is sea. Grass, sand and water carry a texture that crosses hex edges. Hills are shaded rises in whatever ground they stand on, and mountains are craggy peaks whose lower slopes take the color of the land around them. No two hexes of high ground are drawn alike. Open country has lone trees, copses and flower meadows, and ice drifts on the polar seas.
 - **Each hex is 28×32 art pixels. The view does not zoom.** It shows about 400 hexes at once (27 across on a laptop), at a whole number of screen pixels per art pixel so the art stays crisp. A bigger monitor shows the same stretch of world, larger. Phones show fewer hexes so each stays big enough to tap.
-- **The map moves with a two-finger swipe, with no click.** The scroll wheel, the arrow keys, WASD and the minimap move it too, and a finger drags it on a touch screen. A mouse click only ever selects, which leaves click and right-click free for giving orders in milestone 2.
-- **The world generator** makes continents with mountain chains flanked by hills, climate bands from the ice caps to the tropics, and rivers that run along hex edges to the sea. About 43% of a world is land. `npm run map:stats` prints the terrain mix over many seeds.
-- **A world is named by its seed**, which is kept in the page address, so a link always opens the same world.
+- **The map moves with a two-finger swipe, with no click.** The scroll wheel, the arrow keys, WASD and the minimap move it too, and a finger drags it on a touch screen. A mouse click only ever selects, which leaves click and right-click free for giving orders in milestone 3.
+- **The world generator** makes continents with mountain chains flanked by hills, climate bands from the ice caps to the tropics, and rivers that run along hex edges to the sea. About 43% of a world is land. `npm run map:stats` prints the terrain mix, and what gets built on it by each year, over many seeds.
+- **Rivers are streams, not stripes.** A river still follows hex sides, which is what makes it a line to defend, but it is drawn as one winding stream: a trickle at its spring, wider as other streams join it, opening out where it meets the sea.
+- **What people built is kept apart from the land.** The land (`GameMap`) never changes. Cities, roads, railroads and improved land are a separate layer (`Development`): a picture of one year, cut from a plan that holds the world's whole history of building. In play that layer becomes part of the game state, where armies can change it.
+- **Nothing natural is ever drawn over anything built.** Trees, rocks and hill shading step aside for rivers, roads, fields and buildings, so a road never vanishes into a forest.
+- **A world is named by its seed**, which is kept in the page address along with the year, so a link always opens the same world.
 
 ---
 
@@ -85,6 +89,15 @@ From your review of the map on 3 December 2026:
 | 23 | Terrain art | More texture and character | Textured grass, hills that slope out of the ground, mountains that are not plain triangles. |
 | 24 | World size | Confirmed | 84×60 stays. |
 
+From your second review of the map on 3 December 2026:
+
+| # | Topic | Your choice | What it means for the game |
+|---|---|---|---|
+| 25 | Biome blending | 30 to 40% more | Grounds run about 35% further into each other. Coasts still stay close to the hex edge. |
+| 26 | Terrain art | A little further in the same direction | Lone trees and copses in open country, flower meadows, stunted pines on the tundra, drifting ice on polar seas, darker banks along rivers. |
+| 27 | What comes next | Road networks, cities, rivers, railroads and land improvements, ahead of units | A new milestone 2, "The settled world". Skirmish and every milestone after it move down one. |
+| 28 | Land improvements | Something similar to Civilization's, such as farmland | Farmland, mines, lumber camps and forts stand on the map and each does a job (section 3.2). Which improvements, what they give and who builds them are my proposals: assumptions 9 to 13 in section 7. |
+
 **Deliberately not in the game:** founding cities, civilian buildings and wonders, a science slider, nuclear and biological weapons, online multiplayer.
 
 ---
@@ -128,8 +141,8 @@ Then you act in any order (move and attack, shop in cities, manage the cabinet, 
 1. Height from layered noise plus a continent mask gives ocean, coast, lowland, hills and mountains.
 2. Temperature (from latitude and height) and moisture (from noise and distance to water) pick the land type.
 3. Rivers run downhill from wet highlands to the sea along hex edges.
-4. Capitals are placed far apart. Home towns and neutral free cities are added, each city gets an industry from the land around it, and nearby cities start linked by roads.
-5. A fairness pass scores every starting position and re-rolls maps where one nation is clearly better or worse off.
+4. The settlement planner builds on the land: cities, capitals, industries, roads, railroads, forts and improved land, each with the year it appears (see "The settled world" below).
+5. A fairness pass scores every starting position and re-rolls maps where one nation is clearly better or worse off. (Planned, with nations.)
 
 **Terrain (starting values; the full table per movement type lives in a data file)**
 
@@ -147,7 +160,55 @@ Then you act in any order (move and attack, shop in cities, manage the cabinet, 
 | Coast (shallow water) | ships only | none | All ships. Landing zone for attacks from the sea. |
 | Ocean | ships only | none | Ocean-going ships only. |
 
-**Map features:** rivers (crossing costs extra movement; attacking across one is penalized), roads (cheap movement), railroads (fast long-distance movement between connected friendly cities once the military railway is invented), trenches and forts (built by units), and cities.
+**Map features:** rivers (crossing costs extra movement; attacking across one is penalized), roads (cheap movement), railroads (fast long-distance movement between connected friendly cities once the military railway is invented), bridges (where a road or railroad crosses a river: no extra cost to cross, and the natural place for a fort), land improvements, trenches and forts (built by units), and cities.
+
+**The settled world (built in milestone 2)**
+
+A second pass over the finished land, the settlement planner, decides what people have built on it:
+
+1. **Cities.** The best sites are taken one at a time: good land all around, a river, a coast. There is about one city for every 40 hexes of land people can live on, never closer than four hexes to the next, and every island with room for a town gets one. A Standard world has about 46.
+2. **Capitals and regions.** About one city in six becomes a capital (eight on a Standard world), chosen to be good sites far from each other. Every city belongs to the region of its nearest capital, and the cities of a region share a style of invented name.
+3. **Industry and people.** Each city takes the industry its surroundings suit (section 3.6): about a quarter of the cities each for farming, gunsmiths, foundries and shipyards, and only a port builds ships. A city starts in 1800 with 3,000 to 25,000 people (capitals have more) and grows about sevenfold by 2000, ports and river cities a little faster.
+4. **Roads.** Every city is joined to the others on its landmass by the cheapest route over the land, so roads go round mountains and wetland and bridge a river only where they must. Neighboring cities get direct roads as well, which gives the network its loops. Short roads exist in 1800 and nearly all the rest are finished by 1900.
+5. **Railroads.** From 1835 the better half of the cities, and every capital, get a station, and main lines join the stations along the roads, most important first. A line may run through a lesser town without stopping. Branch lines between the largest cities follow until 1940. A little over half of the road network ends up with track.
+6. **Forts** stand out in the country along the roads, at passes, bridges and heights: about one for every three or four cities.
+7. **Improved land.** Each city works the land within two hexes of it and improves more of that land as it grows.
+
+Everything in the plan carries the year it appears, so one plan answers "what did this world look like in 1870?" for any year, and a later year always contains everything an earlier one did. The **Year** control on the map steps from 1800 to 2000 in quarter centuries to show it. That is a preview of a world growing in peace. A game starts from the 1800 picture, and what gets built, cut and burned after that is up to the nations.
+
+An average Standard world (`npm run map:stats`):
+
+| Year | Hexes with a road | Of them with a railroad | Farmland | Mines | Lumber camps | Forts | Towns | Cities | Great cities |
+|---|---|---|---|---|---|---|---|---|---|
+| 1800 | 150 | 0 | 106 | 35 | 27 | 6 | 38 | 8 | 0 |
+| 1850 | 336 | 36 | 132 | 45 | 35 | 9 | 34 | 12 | 0 |
+| 1900 | 378 | 162 | 172 | 57 | 47 | 13 | 17 | 29 | 0 |
+| 1950 | 385 | 220 | 207 | 65 | 59 | 13 | 8 | 32 | 6 |
+| 2000 | 385 | 220 | 237 | 72 | 71 | 13 | 3 | 34 | 9 |
+
+**Roads and railroads (starting values, in `src/data/routes.ts`)**
+
+| Route | From | Moving along it | Notes |
+|---|---|---|---|
+| Road | 1800 | Half the usual cost, a third for wheeled vehicles, whatever the land | Bridges rivers. Lets wheeled vehicles through jungle and wetland. |
+| Railroad | 1830 | A tenth of the usual cost between stations you hold | Also serves as a road. Stretches supply lines. Needs the military railway. |
+
+A route runs from the middle of one hex to the middle of the next. Laying one is harder over rough land (a road over a mountain is seven times the work of one over grassland, a railroad twelve times) and a bridge costs extra, which is why both follow the valleys.
+
+**Land improvements (starting values, in `src/data/improvements.ts`)**
+
+| Improvement | Goes on | Needs | Gives | Built by |
+|---|---|---|---|---|
+| Farmland | Grassland, desert | Water next door | 2 Food to the city that works the hex | That city |
+| Mine | Hills, mountain | | 2 Materials | That city |
+| Lumber camp | Forest | | 1 Materials. The forest still hides units. | That city |
+| Fort | Any land except mountain and wetland | | +50% defense, on top of the terrain's | Engineers |
+
+- **Water next door** means a river along one side of the hex, a lake or the sea beside it, a city beside it, or a neighboring field that already has water. So farmland spreads out from rivers and coasts one hex at a time, the way irrigation does in Civilization, and dry plains far from any river stay empty.
+- **Food** grows a city and its pool of recruits. **Materials** refill its weapon stocks faster. Neither is money. Improvements make a city a better place to raise an army, which is what cities are for in this game.
+- A hex holds one improvement. A road or railroad can share the hex with it. A city's own hex holds none.
+- **Who builds what.** A city improves its own land as it grows, with no orders from you, which keeps you a commander-in-chief and not a mayor. Engineers in the field lay roads and railroads and raise forts. Any unit standing on an improvement, road or railroad can wreck it, and wrecked land goes back to work only after the city repairs it. Wrecking arrives with units (milestone 3), cities improving and repairing their land with cities and money (milestone 4), and engineers with the full timeline on land (milestone 8).
+- The hex inspector already shows all of this: what stands on a hex, who works it, what it gives, and what bare land could take.
 
 ### 3.3 Units: soldiers × weapon × commander
 
@@ -263,9 +324,13 @@ Changing a unit's commander or standing tactic takes effect at the start of your
 
 Cities are placed when the map is generated: your home cities, rival cities and neutral **free cities**. Nobody founds new ones. You grow by capturing them. Each nation starts with a capital and two towns.
 
+The generator already makes the cities (section 3.2): about 46 on a Standard world, eight of them capitals with a region of five or six cities around each. A capital is where a nation will start. How many of its region's cities a nation holds on the first turn (the plan above says two towns, the rest being free cities) is settled in the cities milestone.
+
 Each city has:
 
-- **Population**, which grows slowly in peace and drops when the city is besieged or captured.
+- **Population**, which grows slowly in peace and drops when the city is besieged or captured. A **Town** has under 30,000 people, a **City** 30,000 or more and a **Great city** 180,000 or more. The map draws each at its size, in the building style of its region.
+- **Land**: the hexes within two of the city, shared with any neighbor by distance. Its farmland gives Food, which is what makes the population and the pool of recruits grow, and its mines and lumber camps give Materials, which refill weapon stocks. Wrecking a city's land is a way to weaken it without storming it.
+- **A harbor**, if it stands on the open sea. Only ports can be shipyards.
 - **One or two industries**, which decide what its market makes cheaply.
 - **Upgrades**, a short military list.
 - **A market** (section 3.7) and your **depot** of stored weapons.
@@ -275,10 +340,10 @@ Each city has:
 
 | Industry | Found near | Makes cheap and plentiful |
 |---|---|---|
-| Farmland | Grassland | Recruits (a large manpower pool) and horses for cavalry and gun teams |
+| Farming | Grassland, rivers | Recruits (a large manpower pool) and horses for cavalry and gun teams |
 | Gunsmiths | Forest, hills | Small arms |
 | Foundry | Hills, mountains | Artillery, later armor plate for tanks and ships |
-| Shipyard | Coast | Ships, sailors and marines |
+| Shipyard | Ports only | Ships, sailors and marines |
 | Motor works | Large cities after about 1900 | Trucks, armored vehicles, tanks |
 | Aircraft works | Large cities after about 1910 | Aircraft |
 
@@ -323,14 +388,14 @@ price = base price
 **Foreign designs**
 
 - **Free cities are the arms dealers.** Their markets are open to everyone and stock designs from every nation, usually a step behind the newest, at a markup. Conquering a free city gives you its taxes but ends its dealing, which is a real trade-off.
-- **Overseas orders.** From any of your ports you can order from the world market. Delivery takes a turn or two and stops if the port is blockaded. This part arrives with navies in milestone 8.
+- **Overseas orders.** From any of your ports you can order from the world market. Delivery takes a turn or two and stops if the port is blockaded. This part arrives with navies in milestone 9.
 - **Captured stock.** A conquered city's market still holds its previous owner's designs.
 - **Reverse engineering.** Owning samples of a foreign design cuts the research cost of the matching invention.
 - **Mercenaries.** Ready-trained veteran companies occasionally appear for hire, mostly in free cities.
 
 **Keeping it fair.** The spread and the price impact limit buy-low-sell-high loops. The automated tests include a "greedy trader" bot to prove that trading alone cannot out-earn taxes.
 
-**Built in two steps.** Milestone 3 ships a simple fixed-price version of the three-slot builder so the rest of the game can be played. Milestone 5 swaps in the full moving-price economy.
+**Built in two steps.** Milestone 4 ships a simple fixed-price version of the three-slot builder so the rest of the game can be played. Milestone 6 swaps in the full moving-price economy.
 
 ### 3.8 The War Cabinet (your ten officials)
 
@@ -383,7 +448,7 @@ A second advocate with the same portfolio adds only half as much.
 
 ### 3.9 Weapons tree (what inventors create)
 
-Six eras, six branches, about 100 inventions. No nation is expected to research all of them, which is what makes foreign designs matter. Items marked * are available in 1800. Exact prerequisites and historical years are filled in during milestone 7.
+Six eras, six branches, about 100 inventions. No nation is expected to research all of them, which is what makes foreign designs matter. Items marked * are available in 1800. Exact prerequisites and historical years are filled in during milestone 8.
 
 | Era | Small arms | Artillery and missiles | Vehicles and engineering | Ships | Aircraft | Signals and sensors |
 |---|---|---|---|---|---|---|
@@ -445,14 +510,14 @@ AI turns run in a background worker so the screen never freezes.
 
 Ships and aircraft use the same three-part recipe: sailors × ship design × admiral, and aircrew × aircraft design × air commander.
 
-**Navies (milestone 8)**
+**Navies (milestone 9)**
 
 - Squadrons of up to three ships, ship-to-ship combat, coastal bombardment.
 - Transports and landings from the sea. Marines and landing craft remove the landing penalty.
 - **Blockade:** a warship next to an enemy port cuts its overseas orders and part of its income.
 - Submarines are hidden and raid trade. Carriers are floating airfields.
 
-**Air power (milestone 9)**
+**Air power (milestone 10)**
 
 - Aircraft are based at an airfield or carrier and fly one mission per turn within range: reconnaissance, air superiority, ground attack (hits every unit in a hex), strategic bombing (damages a city's stock and industry), transport and paratroop drops.
 - Anti-aircraft guns, fighters and later missiles contest every mission.
@@ -615,12 +680,27 @@ type City = {
 }
 ```
 
+What is built on the map is stored per hex, beside the land and apart from it (this one is real code, from `src/engine/map/development.ts`):
+
+```ts
+interface Development {
+  year: number
+  cities: City[]                                    // name, hex, capital, region, population, size, industry, harbor
+  cityAt: Int16Array                                // the city on each hex, or -1
+  workedBy: Int16Array                              // the city that works each hex, or -1
+  roads: Uint8Array                                 // bit d set: a road leaves the hex toward neighbor d
+  rails: Uint8Array                                 // the same for railroads; a railroad is always also a road
+  improvements: Uint8Array                          // farmland, mine, lumber camp or fort
+}
+```
+
 ### 4.5 Map drawing and controls
 
 - Canvas 2D, sharp on high-density screens. Terrain is painted once into a single cached picture of the whole world, so moving the map only copies a window of it. The view has one fixed scale per screen (`src/render/viewScale.ts`). The map redraws when something changes instead of running a constant loop, which saves phone batteries.
 - Draw order: terrain, rivers and roads, borders, cities, units (with a stack badge), fog, selection and path overlays, battle effects.
+- **The world picture is painted in layers:** the ground and its blending, shores, rivers, roads and railroads with their bridges and harbors, cities, improvements, and last the trees, rocks and high ground, which leave every built pixel alone. City names are drawn as text over the picture and can be switched off. Painting a whole Standard world takes about a third of a second, which is fine when the year changes but too slow to repeat for every wrecked bridge, so play will repaint only the hexes that changed (milestone 3).
 - Pointer Events cover mouse, touch and pen, and wheel events (which is what a two-finger trackpad swipe sends) move the map. The browser's own pinch-zoom and pull-to-refresh are switched off over the map.
-- **Art.** Terrain is original pixel art with a small retro palette, drawn by code since milestone 1: `src/render/groundArt.ts` holds the grounds, their colors and how they blend, `featureArt.ts` the trees, hills and mountains, and `mapImage.ts` paints the world from them. Units, cities and portraits start as simple placeholders and get their final art, along with a polish pass on the terrain, in milestone 10. Unit counters are assembled from layered parts (nation color, weapon icon, training chevrons, commander star), so there is no need to draw a picture for every soldier-weapon-commander combination. Any outside art or sound must be original or CC0, and is listed in a credits file.
+- **Art.** Terrain is original pixel art with a small retro palette, drawn by code since milestone 1: `src/render/groundArt.ts` holds the grounds, their colors and how they blend, `featureArt.ts` the trees, hills and mountains, and `mapImage.ts` paints the world from them. Since milestone 2, `routeArt.ts` draws rivers, roads, railroads, bridges and harbors, and `settlementArt.ts` draws cities, fields, mines, lumber camps and forts. Cities grow outward from a heart that never moves, in one of six building styles by region, with works and smoking chimneys from the 1850s and tall blocks in great cities from the 1920s. Units and portraits start as simple placeholders and get their final art, along with a polish pass on the rest, in milestone 11. Unit counters are assembled from layered parts (nation color, weapon icon, training chevrons, commander star), so there is no need to draw a picture for every soldier-weapon-commander combination. Any outside art or sound must be original or CC0, and is listed in a credits file.
 - **Targets.** Smooth panning on a mid-range laptop and an iPad. AI turns under about three seconds on a Standard map.
 
 ### 4.6 Saving without a backend
@@ -629,14 +709,14 @@ type City = {
 - **Export and import** a save as a file. This is the real safety net and also the way to move a game between devices.
 - Every save carries a version number, and old saves are upgraded when rules change.
 - The game asks the browser for persistent storage (`navigator.storage.persist()`).
-- **A known browser limit:** Safari can delete a site's stored data when the site has not been visited for seven days of browser use. Web apps added to the home screen appear to be exempt, but Apple does not guarantee it ([WebKit storage policy](https://webkit.org/?p=14403), [web.dev storage guide](https://web.dev/articles/storage-for-the-web)). The game will remind iPhone and iPad players to add it to the home screen and to export saves they care about. Milestone 10 makes the game installable and playable offline.
+- **A known browser limit:** Safari can delete a site's stored data when the site has not been visited for seven days of browser use. Web apps added to the home screen appear to be exempt, but Apple does not guarantee it ([WebKit storage policy](https://webkit.org/?p=14403), [web.dev storage guide](https://web.dev/articles/storage-for-the-web)). The game will remind iPhone and iPad players to add it to the home screen and to export saves they care about. Milestone 11 makes the game installable and playable offline.
 
 ### 4.7 Testing and balance
 
 - **Rule tests** for the engine: hex math, pathfinding, combat, prices, the turn sequence.
 - **Replay test:** a recorded list of actions must always produce the identical end state.
 - **Data checks:** every weapon has a price, every prerequisite exists, nothing in the trees is unreachable.
-- **Headless simulator** (`npm run sim`): the AI plays itself hundreds of times with no screen and prints a balance report covering win rates by nation, personality and cabinet mix; when inventions arrive compared with history; price stability; the greedy-trader check; and game length. This is the main balancing tool and it starts in milestone 2.
+- **Headless simulator** (`npm run sim`): the AI plays itself hundreds of times with no screen and prints a balance report covering win rates by nation, personality and cabinet mix; when inventions arrive compared with history; price stability; the greedy-trader check; and game length. This is the main balancing tool and it starts in milestone 3.
 - **Browser smoke test** (later): start a game and play ten turns at desktop and phone sizes.
 - **Your playtest** at the end of every milestone.
 
@@ -660,17 +740,18 @@ Nothing in this plan needs one. Supabase would only be worth adding for cloud sa
 |---|---|---|---|---|
 | M0 | Foundations | Repository; Vite + TypeScript + React project; tests; automatic publishing to GitHub Pages; hex math library; seeded random numbers | The live URL shows a hex grid you can move around on a laptop and a phone | S |
 | M1 | The map | Terrain data, map generator, canvas drawing with camera and minimap, hex inspector, placeholder art | The 84×60 world generates from a seed and scrolls smoothly on a laptop and an iPad | M |
-| M2 | Skirmish | Three-part units, stacks, movement and pathfinding, zones of control, quick-resolve combat with preview and report, morale and retreat, digging in, bombardment, fog of war, a simple AI, the first headless simulator | You can win or lose a two-sided skirmish against the AI with mouse or touch. **Fun check: combat gets adjusted here before anything is built on it.** | L |
-| M3 | Cities and money | Cities (yours, rival, free), capture, funding and upkeep, city screen, fixed-price unit builder and templates, first upgrades, reinforcement, Dominant Superpower victory, saving and loading | The full loop works: earn, buy, fight, capture, earn more. A game survives closing the browser. | M |
-| M4 | The War Cabinet | Ten seats, candidates, hiring, salaries, aging; inventors and designs with quirks; generals, tactics, stances and mastery; the commander slot with subordinates; advocates; content for eras I and II | Over a 60-turn game your cabinet choices visibly change your army, and officials come and go | L |
-| M5 | Trading economy | Stocks and manpower pools, moving prices, industries, selling, depots, battle loot, free-city arms dealers, foreign designs, reverse engineering, mercenaries, the Exchange upgrade | Prices respond to buying, selling and war, and the greedy-trader test passes | L |
-| M6 | Rival nations | Full AI (cabinet, economy, strategy, operations, tactics), personalities, difficulty levels, diplomacy, the roster of nations and custom nation, new-game setup, AI in a background worker | The AI gives an active player a real fight on Normal, and 100 simulated AI-vs-AI games finish cleanly | XL |
-| M7 | The full timeline on land | Eras III to VI on land: every soldier type, weapon and tactic; roads, rail and supply; research pacing; tactic levels; standing orders and other tools that keep an 800-turn game moving; score victory; news ticker; Field Manual; tutorial | A complete 1800–2000 land campaign plays from start to finish, with inventions arriving near their historical dates in simulation | XL |
-| M8 | Navies | Ships, admirals, naval combat, transports and landings, blockades, submarines, overseas orders, naval tactics, AI naval play, island maps | Sea power matters: blockades hurt and invasions by sea work, for you and for the AI | L |
-| M9 | Air power | Airfields, mission-based aircraft, anti-air, carriers, air tactics, AI air play | Air power matters from about 1915 on, and stacks fear bombers | L |
-| M10 | Polish and 1.0 | Final pixel art and portraits, animation, sound and music, phone layouts, accessibility, performance, offline install, balance pass, credits | Version 1.0 is live | L |
+| M2 | The settled world | Settlement planner (cities, capitals, industries, roads, railroads, forts, improved land, each with its year); rules and data for improvements and routes; rivers as streams; pixel art for cities, routes, bridges, harbors and improvements; Year control, city names, a fuller hex inspector | A generated world shows cities joined by roads and railroads and ringed by worked land, and steps from 1800 to 2000 | M |
+| M3 | Skirmish | Three-part units, stacks, movement and pathfinding along roads and across rivers, zones of control, quick-resolve combat with preview and report, morale and retreat, digging in, bombardment, wrecking roads, bridges and improvements, fog of war, a simple AI, the first headless simulator | You can win or lose a two-sided skirmish against the AI with mouse or touch. **Fun check: combat gets adjusted here before anything is built on it.** | L |
+| M4 | Cities and money | Who owns the cities already on the map (yours, rival, free), capture, funding and upkeep, Food and Materials from worked land, cities improving and repairing their land as they grow, city screen, fixed-price unit builder and templates, first upgrades, reinforcement, Dominant Superpower victory, saving and loading | The full loop works: earn, buy, fight, capture, earn more. A game survives closing the browser. | M |
+| M5 | The War Cabinet | Ten seats, candidates, hiring, salaries, aging; inventors and designs with quirks; generals, tactics, stances and mastery; the commander slot with subordinates; advocates; content for eras I and II | Over a 60-turn game your cabinet choices visibly change your army, and officials come and go | L |
+| M6 | Trading economy | Stocks and manpower pools, moving prices, industries, selling, depots, battle loot, free-city arms dealers, foreign designs, reverse engineering, mercenaries, the Exchange upgrade | Prices respond to buying, selling and war, and the greedy-trader test passes | L |
+| M7 | Rival nations | Full AI (cabinet, economy, strategy, operations, tactics), personalities, difficulty levels, diplomacy, the roster of nations and custom nation, new-game setup, AI in a background worker | The AI gives an active player a real fight on Normal, and 100 simulated AI-vs-AI games finish cleanly | XL |
+| M8 | The full timeline on land | Eras III to VI on land: every soldier type, weapon and tactic; engineers who lay roads, railroads and forts; rail movement and supply; research pacing; tactic levels; standing orders and other tools that keep an 800-turn game moving; score victory; news ticker; Field Manual; tutorial | A complete 1800–2000 land campaign plays from start to finish, with inventions arriving near their historical dates in simulation | XL |
+| M9 | Navies | Ships, admirals, naval combat, transports and landings, blockades, submarines, overseas orders, naval tactics, AI naval play, island maps | Sea power matters: blockades hurt and invasions by sea work, for you and for the AI | L |
+| M10 | Air power | Airfields, mission-based aircraft, anti-air, carriers, air tactics, AI air play | Air power matters from about 1915 on, and stacks fear bombers | L |
+| M11 | Polish and 1.0 | Final pixel art and portraits, animation, sound and music, phone layouts, accessibility, performance, offline install, balance pass, credits | Version 1.0 is live | L |
 
-Sizes are relative to each other, not time estimates. The first playable build arrives at M2, and M7 is a complete game on land.
+Sizes are relative to each other, not time estimates. The first playable build arrives at M3, and M8 is a complete game on land.
 
 **Rules for the roadmap**
 
@@ -688,7 +769,7 @@ Sizes are relative to each other, not time estimates. The first playable build a
 | Risk | Why it matters | How the plan handles it |
 |---|---|---|
 | Scope | 200 years × land, sea and air × three-part units is a lot of game. | Strict milestone order, land finished before ships, every milestone playable, content as data. |
-| AI quality | With AI-only play, the AI is the game. | AI from milestone 2, taught every new system as it arrives, same actions as the player, the simulator, personalities, difficulty through handicaps. |
+| AI quality | With AI-only play, the AI is the game. | AI from milestone 3, taught every new system as it arrives, same actions as the player, the simulator, personalities, difficulty through handicaps. |
 | Balance | Soldier types × weapons × commanders × stances multiply fast. | Stats derived by formula, generated matchup tables, the simulator. |
 | Market exploits | A moving-price economy invites money loops and runaway prices. | Spread, price impact, price floors and ceilings, the greedy-trader test. |
 | One general does everything | Unlimited subordinates could make a second general pointless. | Leadership-scaled subordinates, stat profiles, domains, mastery, auras, and the optional span-of-command knob. |
@@ -696,6 +777,8 @@ Sizes are relative to each other, not time estimates. The first playable build a
 | Lost saves | Browsers, especially Safari on iPhone and iPad, can clear stored data. | Export and import, persistent-storage request, home-screen install. |
 | Late-game drag | 800 turns is a long game, and large armies make turns slow. | Standing orders so quiet units stay quiet, templates and bulk actions, "attack with stack", fast AI turns, and the Dominant Superpower victory to end decided games early. |
 | Art workload | Six eras of terrain, units and portraits. | Placeholder art first, counters assembled from parts, a small palette. |
+| A busy map | Fields, roads, towns and forts all compete with the units that will stand on them. | Built things are drawn small and low; unit counters will sit on top with their own outline; city names can be switched off; the fun check in milestone 3 includes reading a crowded front line. |
+| Generated worlds that play badly | The planner, not a designer, decides where roads, forts and farmland go. | Every rule is a number in one data table (`SETTLEMENT` in `src/data/cities.ts`), `npm run map:stats` reports what it builds over many seeds, and the fairness pass will score starting positions. |
 
 ---
 
@@ -715,3 +798,18 @@ Settled on 3 December 2026 and moved to section 2: game length, win conditions, 
 | 6 | The four turns of a year are only a calendar, with no seasonal weather | Winter and mud affecting movement and supply |
 | 7 | You pick from about eight preset fictional nations or customize your own | Presets only |
 | 8 | "Battle Sim" is only a working title | Your choice of name |
+
+Added with the settled world (milestone 2). You asked for land improvements like Civilization's and for cities, roads, railroads and rivers; these are the choices I made to get there.
+
+| # | Assumption | Alternative |
+|---|---|---|
+| 9 | Cities improve their own land as they grow, with no orders from you. Engineers lay roads and railroads and raise forts. Any unit can wreck what it stands on. | You buy each improvement from the city screen, or Civilization-style worker units that you move and put to work |
+| 10 | Four improvements: Farmland, Mine, Lumber camp and Fort | More kinds, such as oil wells after 1900, fishing harbors or plantations in the jungle |
+| 11 | Improvements give Food (growth and recruits) and Materials (weapon stocks), not money | They add straight to a city's funding |
+| 12 | Farmland needs water next door and spreads from rivers and coasts one hex at a time | Farmland anywhere on grassland |
+| 13 | A fort adds 50% to defense on top of the terrain, and stands on a hex with no other improvement | Forts stack with farmland or mines; a different bonus |
+| 14 | A game starts with the 1800 picture: small towns, the short roads, no railroads. The Year control is only a preview of peaceful growth. | Start later or more built up; drop the Year control once play begins |
+| 15 | About 46 cities on a Standard world, eight of them capitals, at least four hexes apart | More and smaller, or fewer and larger |
+| 16 | A city works the land within two hexes | One hex (tighter, more bare country) or three |
+| 17 | Railroads are main lines: stations for the better half of the cities and every capital, a little over half of the roads | Rail to every town by 1950 |
+| 18 | Rivers stay on hex sides (lines to defend and bridge) and are drawn as natural streams | Rivers running through the middle of hexes |

@@ -3,10 +3,13 @@ import type { GameMap } from '../engine/map/types.ts'
 import { landFocus } from '../render/focus.ts'
 import type { MapImage } from '../render/mapImage.ts'
 import { MapView } from '../render/mapView.ts'
+import type { MapLabel } from '../render/mapView.ts'
 
 interface Props {
   map: GameMap
   image: MapImage
+  /** Names to write on the map. */
+  labels: readonly MapLabel[]
   grid: boolean
   selected: number
   onTap: (index: number) => void
@@ -16,9 +19,11 @@ interface Props {
 }
 
 /** The canvas the world is drawn on. All the real work happens in MapView. */
-export function MapCanvas({ map, image, grid, selected, onTap, onHover, onReady }: Props) {
+export function MapCanvas({ map, image, labels, grid, selected, onTap, onHover, onReady }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const viewRef = useRef<MapView | null>(null)
+  /** The world the view was last pointed at. */
+  const shownMap = useRef<GameMap | null>(null)
 
   // The view always calls the newest handlers without being rebuilt.
   const handlers = useRef({ onTap, onHover })
@@ -38,14 +43,24 @@ export function MapCanvas({ map, image, grid, selected, onTap, onHover, onReady 
     return () => {
       view.destroy()
       viewRef.current = null
+      shownMap.current = null
       onReady(null)
     }
   }, [onReady])
 
-  // A new world opens on its largest stretch of land.
+  // A new world opens on its largest stretch of land. A new picture of the
+  // same world (another year) leaves the view where it is.
   useEffect(() => {
-    viewRef.current?.setWorld(map, image, landFocus(map))
+    const view = viewRef.current
+    if (!view) return
+    const fresh = shownMap.current !== map
+    shownMap.current = map
+    view.setWorld(map, image, fresh ? landFocus(map) : -1)
   }, [map, image])
+
+  useEffect(() => {
+    viewRef.current?.setLabels(labels)
+  }, [labels])
 
   useEffect(() => {
     viewRef.current?.setGrid(grid)

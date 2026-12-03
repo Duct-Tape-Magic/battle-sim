@@ -1,8 +1,9 @@
 /**
- * Which world is on screen: its seed and size, kept in the page address so a
- * world can be bookmarked or shared as a link.
+ * Which world is on screen: its seed and size, and the year it is shown in,
+ * kept in the page address so a world can be bookmarked or shared as a link.
  */
 
+import { FIRST_YEAR, LAST_YEAR } from '../data/cities.ts'
 import { WORLD_SIZES } from '../engine/map/generator.ts'
 import type { WorldSizeKey } from '../engine/map/generator.ts'
 
@@ -54,7 +55,24 @@ export function readWorldFromUrl(): WorldChoice | null {
   return { seed, size: isWorldSize(size) ? size : 'standard' }
 }
 
-export function writeWorldToUrl(world: WorldChoice): void {
-  const hash = `#${new URLSearchParams({ seed: world.seed, size: world.size }).toString()}`
+/** The world can be looked at every quarter of a century, and opens in this year. */
+export const YEAR_STEP = 25
+export const DEFAULT_YEAR = 1900
+
+/** The nearest year the world can be shown in. */
+export function cleanYear(value: number): number {
+  if (!Number.isFinite(value)) return DEFAULT_YEAR
+  const stepped = FIRST_YEAR + Math.round((value - FIRST_YEAR) / YEAR_STEP) * YEAR_STEP
+  return Math.min(LAST_YEAR, Math.max(FIRST_YEAR, stepped))
+}
+
+/** The year named in the page address, or the usual one. */
+export function readYearFromUrl(): number {
+  const text = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('year')
+  return text === null ? DEFAULT_YEAR : cleanYear(Number(text))
+}
+
+export function writeWorldToUrl(world: WorldChoice, year: number): void {
+  const hash = `#${new URLSearchParams({ seed: world.seed, size: world.size, year: String(year) }).toString()}`
   if (window.location.hash !== hash) window.history.replaceState(null, '', hash)
 }

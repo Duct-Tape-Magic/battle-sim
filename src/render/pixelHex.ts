@@ -172,7 +172,7 @@ export interface EdgeZone {
 }
 
 /** How far in from an edge an edge zone reaches, in pixels. */
-export const EDGE_ZONE_REACH = 7
+export const EDGE_ZONE_REACH = 9
 
 let cachedZones: EdgeZone[] | null = null
 

@@ -8,23 +8,30 @@
  * The world is painted as one piece, not hex by hex:
  *   1. Ground. Every pixel gets a kind of ground: its own hex's or, close to
  *      an edge, sometimes the neighbor's, so that grounds run into each other
- *      instead of meeting along a ruled line.
+ *      instead of meeting along a ruled line. Farmland is a ground of its own.
  *   2. Shores: surf on the water, a rim of wet sand on the land.
- *   3. Things standing on the ground, far ones first so near ones overlap
- *      them: tufts, dunes, trees, hills, mountains.
- *   4. Rivers along hex edges.
+ *   3. What has been made: rivers first, then clearings, roads and
+ *      railroads with their bridges and harbors, and last the towns.
+ *   4. What grows and stands on the ground, far things first so near ones
+ *      overlap them: tufts, dunes, trees, hills, mountains. None of it is
+ *      drawn over a river, a road or a building, so those always show.
  */
 
 import { Terrain } from '../data/terrain.ts'
 import { Rng } from '../engine/core/rng.ts'
 import { buildNeighborTable } from '../engine/hex/grid.ts'
+import { emptyDevelopment } from '../engine/map/development.ts'
+import type { Development } from '../engine/map/development.ts'
+import { riverNetwork } from '../engine/map/riverNetwork.ts'
 import type { GameMap } from '../engine/map/types.ts'
 import {
   detailFor,
   FEATURE_H,
   FEATURE_PAD,
   FEATURE_W,
+  FLOES,
   landmarkFor,
+  loneTreeFor,
   newFeatureBuffer,
   paintHills,
   paintMountain,
@@ -45,9 +52,8 @@ import {
   RAMPS,
 } from './groundArt.ts'
 import { hash2, SmoothField } from './noise.ts'
-import { BACKDROP, FOAM_BRIGHT, FOAM_SOFT, rgb, RIVER, RIVER_GLINT, SHALLOWS } from './palette.ts'
+import { BACKDROP, FOAM_BRIGHT, FOAM_SOFT, rgb, SHALLOWS } from './palette.ts'
 import {
-  edgeBands,
   edgeZones,
   HALF_W,
   HEX_H,
@@ -59,6 +65,14 @@ import {
   mapPixelHeight,
   mapPixelWidth,
 } from './pixelHex.ts'
+import { Built, paintRivers, paintRoutes } from './routeArt.ts'
+import type { Layers } from './routeArt.ts'
+import {
+  fieldColor,
+  paintCities,
+  paintImprovements,
+  paintWorkGrounds,
+} from './settlementArt.ts'
 
 /** The painted world as raw pixels. Pixels outside every hex are 0 (clear). */
 export interface MapPixels {
@@ -90,6 +104,10 @@ const SALT_DETAILS = 21
 const SALT_LANDMARKS = 22
 const SALT_TREES = 23
 const SALT_WAVES = 24
+const SALT_COPSE = 25
+const SALT_LONE_TREES = 26
+const SALT_BLOOM = 27
+const SALT_FLOES = 28
 
 const IS_WATER = (() => {
   const flags = new Uint8Array(GROUND_COUNT)
@@ -105,8 +123,8 @@ const IS_WATER = (() => {
  * how far, so the line between them wanders. Both hexes read the same swell,
  * so they always agree about who owns a pixel.
  */
-export function paintGround(map: GameMap): GroundPixels {
-  return groundPixels(map, hexGrounds(map), buildNeighborTable(map))
+export function paintGround(map: GameMap, development?: Development): GroundPixels {
+  return groundPixels(map, hexGrounds(map, development), buildNeighborTable(map))
 }
 
 function groundPixels(map: GameMap, hexGround: Uint8Array, neighbors: Int32Array): GroundPixels {
@@ -196,9 +214,13 @@ const POOL_WATER = rgb(0x3472a6)
 const POOL_DEEP = rgb(0x2a5f92)
 const POOL_GLINT = rgb(0x80b9df)
 
-export function composeMapPixels(map: GameMap): MapPixels {
+/**
+ * Paint the world. Given what has been built on it (see
+ * src/engine/map/development.ts), its cities, roads and fields are painted too.
+ */
+export function composeMapPixels(map: GameMap, development: Development = emptyDevelopment(map)): MapPixels {
   const neighbors = buildNeighborTable(map)
-  const hexGround = hexGrounds(map)
+  const hexGround = hexGrounds(map, development)
   const { width, height, grounds } = groundPixels(map, hexGround, neighbors)
   const pixels = new Uint32Array(width * height)
   const tone = toneField(width, height, map.wrap, grounds)
@@ -237,6 +259,10 @@ export function composeMapPixels(map: GameMap): MapPixels {
       const g = rowStart + x
       const ground = grounds[g]
       if (ground === Ground.None) continue
+      if (ground === Ground.Fields) {
+        pixels[g] = fieldColor(x, y, width)
+        continue
+      }
       const h = hash2(x, y, SALT_GRAIN)
       // A little grain roughens the outlines of the light and dark patches.
       const t = tone[g] * TONE_SCALE + (h & 0x1f) - 16
@@ -320,7 +346,17 @@ export function composeMapPixels(map: GameMap): MapPixels {
     }
   }
 
-  // --- 3. Things on the ground -------------------------------------------------
+  // --- 3. What has been made ---------------------------------------------------
+  const built = new Uint8Array(width * height)
+  const layers: Layers = { width, height, wrap, pixels, grounds, built }
+  const network = riverNetwork(map, neighbors)
+  paintRivers(layers, map, network)
+  paintWorkGrounds(layers, map, development, hexGround)
+  paintRoutes(layers, map, development, neighbors, network)
+  paintCities(layers, map, development)
+  paintImprovements(layers, map, development)
+
+  // --- 4. What grows and stands on the ground -------------------------------------
   // Everything is filed under the row its foot stands on, then drawn from the
   // top of the map down, so that nearer things overlap farther ones.
   const spriteRows: number[][] = []
@@ -370,8 +406,9 @@ export function composeMapPixels(map: GameMap): MapPixels {
     const s = waveFor(grounds[y * width + x], h)
     if (s) place(s, x, y, 1)
   })
+  const bloom = new SmoothField(width, height, 12, SALT_BLOOM, wrap)
   scatter(6, SALT_DETAILS, (x, y, h) => {
-    const s = detailFor(grounds[y * width + x], h)
+    const s = detailFor(grounds[y * width + x], h, bloom.at(x, y))
     if (s) place(s, x, y, 0)
   })
   scatter(12, SALT_LANDMARKS, (x, y, h) => {
@@ -383,14 +420,39 @@ export function composeMapPixels(map: GameMap): MapPixels {
     const s = treeFor(grounds[g], h, tone[g])
     if (s) place(s, x, y, 0)
   })
+  // Out in the open the odd tree stands alone, and here and there a few gather into a copse.
+  const copse = new SmoothField(width, height, 15, SALT_COPSE, wrap)
+  scatter(8, SALT_LONE_TREES, (x, y, h) => {
+    const s = loneTreeFor(grounds[y * width + x], h, copse.at(x, y))
+    if (s) place(s, x, y, 0)
+  })
   for (let i = 0; i < n; i++) {
     const terrain = map.terrain[i]
+    if (IS_WATER[hexGround[i]] === 1 && map.temperature[i] < 0.24) {
+      // Ice drifts on the coldest seas, thickest nearest the pole.
+      const col = i % map.width
+      const row = (i - col) / map.width
+      const floes = map.temperature[i] < 0.13 ? 3 : 2
+      for (let k = 0; k < floes; k++) {
+        const h = hash2(i, k, SALT_FLOES)
+        if (h % 5 < (map.temperature[i] < 0.13 ? 1 : 3)) continue
+        let x = hexOriginX(col, row) + 3 + ((h >>> 3) % 22)
+        if (x >= width) x -= width
+        place(FLOES[(h >>> 16) % FLOES.length], x, hexOriginY(row) + 6 + ((h >>> 9) % 20), 1)
+      }
+    }
     if (terrain !== Terrain.Hills && terrain !== Terrain.Mountain) continue
     const row = Math.floor(i / map.width)
     hexRows[Math.min(height - 1, hexOriginY(row) + 26)].push(i)
   }
 
-  /** Stamp a picture onto the world. It only lands on its own element: land things on land, waves on water. */
+  /**
+   * Stamp a picture onto the world. It only lands on its own element: land
+   * things on land, waves on water. It never covers anything built. A small
+   * thing (`whole`) that would overlap something built is left out
+   * altogether, so that a road through a wood gets a proper cutting; a hill
+   * or a mountain just leaves those pixels showing.
+   */
   const stamp = (
     source: Uint32Array,
     sourceWidth: number,
@@ -398,25 +460,32 @@ export function composeMapPixels(map: GameMap): MapPixels {
     left: number,
     top: number,
     onWater: number,
+    whole: boolean,
   ): void => {
-    for (let j = 0; j < sourceHeight; j++) {
-      const y = top + j
-      if (y < 0 || y >= height) continue
-      for (let k = 0; k < sourceWidth; k++) {
-        const color = source[j * sourceWidth + k]
-        if (color === 0) continue
-        let x = left + k
-        if (x < 0) {
-          if (!wrap) continue
-          x += width
-        } else if (x >= width) {
-          if (!wrap) continue
-          x -= width
+    for (let pass = whole ? 0 : 1; pass < 2; pass++) {
+      for (let j = 0; j < sourceHeight; j++) {
+        const y = top + j
+        if (y < 0 || y >= height) continue
+        for (let k = 0; k < sourceWidth; k++) {
+          const color = source[j * sourceWidth + k]
+          if (color === 0) continue
+          let x = left + k
+          if (x < 0) {
+            if (!wrap) continue
+            x += width
+          } else if (x >= width) {
+            if (!wrap) continue
+            x -= width
+          }
+          const g = y * width + x
+          if (pass === 0) {
+            if (built[g] !== Built.None) return
+            continue
+          }
+          const ground = grounds[g]
+          if (ground === Ground.None || IS_WATER[ground] !== onWater || built[g] !== Built.None) continue
+          pixels[g] = color
         }
-        const g = y * width + x
-        const ground = grounds[g]
-        if (ground === Ground.None || IS_WATER[ground] !== onWater) continue
-        pixels[g] = color
       }
     }
   }
@@ -439,35 +508,12 @@ export function composeMapPixels(map: GameMap): MapPixels {
       const rng = new Rng(`${map.seed}/high-ground/${i}`)
       if (map.terrain[i] === Terrain.Hills) paintHills(buffer, rng, hexGround[i], toneAt)
       else paintMountain(buffer, rng, hexGround[i], toneAt)
-      stamp(buffer, FEATURE_W, FEATURE_H, ox - FEATURE_PAD, oy - FEATURE_PAD, 0)
+      stamp(buffer, FEATURE_W, FEATURE_H, ox - FEATURE_PAD, oy - FEATURE_PAD, 0, false)
     }
     const list = spriteRows[y]
     for (let k = 0; k < list.length; k += 4) {
       const s = sprites[list[k]]
-      stamp(s.pixels, s.width, s.height, list[k + 1], list[k + 2], list[k + 3])
-    }
-  }
-
-  // --- 4. Rivers along hex edges. Each bank is one pixel wide, so a river is two.
-  const bands = edgeBands()
-  const river = rgb(RIVER)
-  const glint = rgb(RIVER_GLINT)
-  for (let i = 0; i < n; i++) {
-    const bits = map.rivers[i]
-    if (bits === 0) continue
-    const col = i % map.width
-    const row = (i - col) / map.width
-    const ox = hexOriginX(col, row)
-    const oy = hexOriginY(row)
-    for (let d = 0; d < 6; d++) {
-      if ((bits & (1 << d)) === 0) continue
-      const list = bands[d][0]
-      for (let k = 0; k < list.length; k += 2) {
-        let gx = ox + list[k]
-        if (gx >= width) gx -= width
-        const gy = oy + list[k + 1]
-        pixels[gy * width + gx] = (gx + 3 * gy) % 7 === 0 ? glint : river
-      }
+      stamp(s.pixels, s.width, s.height, list[k + 1], list[k + 2], list[k + 3], true)
     }
   }
 
@@ -554,7 +600,7 @@ export interface MapImage extends MapPixels {
   readonly canvas: HTMLCanvasElement
 }
 
-export function buildMapImage(map: GameMap): MapImage {
-  const composed = composeMapPixels(map)
+export function buildMapImage(map: GameMap, development?: Development): MapImage {
+  const composed = composeMapPixels(map, development)
   return { ...composed, canvas: pixelsToCanvas(composed.pixels, composed.width, composed.height) }
 }

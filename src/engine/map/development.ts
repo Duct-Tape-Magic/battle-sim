@@ -1,0 +1,174 @@
+/**
+ * What people have built on a world: its cities, roads, railroads and
+ * improved land.
+ *
+ * A `Development` is a snapshot for one year. It sits beside the `GameMap`
+ * and never changes it: the land is the land, and this is what stands on it.
+ * Arrays have one entry per hex, in index order (row * width + col).
+ */
+
+import { CITY_WORK_RADIUS } from '../../data/cities.ts'
+import type { CitySizeId, IndustryId } from '../../data/cities.ts'
+import { Improvement, IMPROVEMENTS, improvementDef } from '../../data/improvements.ts'
+import { Route } from '../../data/routes.ts'
+import { TERRAIN } from '../../data/terrain.ts'
+import { forEachWithin } from '../hex/regions.ts'
+import type { GameMap } from './types.ts'
+
+export interface City {
+  /** Its position in the list of cities. */
+  readonly id: number
+  readonly name: string
+  /** The hex it stands on. */
+  readonly hex: number
+  /** One of the few great seats of power the nations will be built around. */
+  readonly capital: boolean
+  /** Which part of the world it belongs to: the number of its nearest capital. */
+  readonly region: number
+  /** Thousands of people. */
+  readonly population: number
+  readonly size: CitySizeId
+  readonly industry: IndustryId
+  /** Stands beside the open sea. */
+  readonly port: boolean
+  /** The direction of the water its harbor faces, or -1 with no harbor. */
+  readonly harbor: number
+  /** Has a river along one of its sides. */
+  readonly river: boolean
+}
+
+export interface Development {
+  /** The year this is a picture of. */
+  readonly year: number
+  readonly cities: readonly City[]
+  /** The id of the city on each hex, or -1. */
+  readonly cityAt: Int16Array
+  /** The id of the city that works each hex, or -1. A city works its own hex. */
+  readonly workedBy: Int16Array
+  /**
+   * Roads and railroads. Bit d is set when a route leaves the hex toward its
+   * neighbor in direction d (0 = E, 1 = NE, 2 = NW, 3 = W, 4 = SW, 5 = SE).
+   * Both hexes carry the bit, each for its own side.
+   */
+  readonly roads: Uint8Array
+  /** The same, for the links that are railroads. A railroad is always also a road. */
+  readonly rails: Uint8Array
+  /** The improvement on each hex (see src/data/improvements.ts). */
+  readonly improvements: Uint8Array
+}
+
+/** A world with nothing built on it. */
+export function emptyDevelopment(map: GameMap, year = 1800): Development {
+  const n = map.width * map.height
+  return {
+    year,
+    cities: [],
+    cityAt: new Int16Array(n).fill(-1),
+    workedBy: new Int16Array(n).fill(-1),
+    roads: new Uint8Array(n),
+    rails: new Uint8Array(n),
+    improvements: new Uint8Array(n),
+  }
+}
+
+/** The route leaving a hex in a direction: none, a road or a railroad. */
+export function routeAt(development: Development, hex: number, direction: number): number {
+  const bit = 1 << direction
+  if ((development.rails[hex] & bit) !== 0) return Route.Railroad
+  return (development.roads[hex] & bit) !== 0 ? Route.Road : Route.None
+}
+
+/**
+ * Does a hex have water next door, as farmland needs? Water is a river along
+ * one of its sides, a lake or the sea beside it, a city beside it, or a
+ * neighboring hex of the same improvement that has water itself.
+ */
+export function hasWaterNextDoor(
+  map: GameMap,
+  development: Development,
+  neighbors: Int32Array,
+  hex: number,
+  improvement: number = Improvement.Farmland,
+): boolean {
+  // Follow the chain of improved hexes outward until one of them has water of its own.
+  const seen = new Set([hex])
+  const queue = [hex]
+  for (let k = 0; k < queue.length; k++) {
+    const here = queue[k]
+    if (map.rivers[here] !== 0) return true
+    for (let d = 0; d < 6; d++) {
+      const next = neighbors[here * 6 + d]
+      if (next < 0) continue
+      if (TERRAIN[map.terrain[next]].water || development.cityAt[next] >= 0) return true
+      if (development.improvements[next] === improvement && !seen.has(next)) {
+        seen.add(next)
+        queue.push(next)
+      }
+    }
+  }
+  return false
+}
+
+/**
+ * Why an improvement cannot go on a hex, in a few words, or '' if it can.
+ * Checks the land and the water, not who would pay for it.
+ */
+export function improvementBar(
+  map: GameMap,
+  development: Development,
+  neighbors: Int32Array,
+  hex: number,
+  improvement: number,
+): string {
+  const def = improvementDef(improvement)
+  if (development.cityAt[hex] >= 0) return 'a city stands here'
+  if (!def.terrains.includes(map.terrain[hex])) return 'wrong kind of land'
+  if (def.needsWater && !hasWaterNextDoor(map, development, neighbors, hex, improvement)) {
+    return 'no water next door'
+  }
+  return ''
+}
+
+/** The improvements a hex could take as things stand, by id. */
+export function possibleImprovements(
+  map: GameMap,
+  development: Development,
+  neighbors: Int32Array,
+  hex: number,
+): number[] {
+  const out: number[] = []
+  for (const def of IMPROVEMENTS) {
+    if (def.id === Improvement.None) continue
+    if (improvementBar(map, development, neighbors, hex, def.id) === '') out.push(def.id)
+  }
+  return out
+}
+
+/** What a city gets from the land it works. */
+export interface CityLand {
+  /** Hexes of land the city works, its own included. */
+  readonly worked: number
+  /** How many of each improvement, by improvement id. */
+  readonly counts: number[]
+  readonly food: number
+  readonly materials: number
+}
+
+export function cityLand(development: Development, neighbors: Int32Array, cityId: number): CityLand {
+  const counts = IMPROVEMENTS.map(() => 0)
+  let worked = 0
+  let food = 0
+  let materials = 0
+  const city = development.cities[cityId]
+  if (city) {
+    forEachWithin(neighbors, city.hex, CITY_WORK_RADIUS, (hex) => {
+      if (development.workedBy[hex] !== cityId) return
+      worked++
+      const def = improvementDef(development.improvements[hex])
+      counts[def.id]++
+      food += def.food
+      materials += def.materials
+    })
+  }
+  return { worked, counts, food, materials }
+}

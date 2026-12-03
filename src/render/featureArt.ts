@@ -158,6 +158,39 @@ export function treeFor(ground: number, h: number, grove: number): Sprite | null
   return null
 }
 
+const OLIVE_TINT = { h: rgb(0x9aae58), m: rgb(0x72883e), d: rgb(0x52682e), k: rgb(0x3c4e24), t: rgb(0x4a3a22) }
+const OLIVE_TREES = [sprite(LEAFY_MID, OLIVE_TINT), sprite(LEAFY_SMALL, OLIVE_TINT)]
+const STUNTED_PINE = sprite(['.h.', 'hmd', '.t.'], PINE_TINTS[1])
+
+/**
+ * A tree standing out in the open, or null. `copse` is a slowly changing
+ * number from -1 to 1: where it runs high the trees gather into a little
+ * wood, and elsewhere there is only the odd one.
+ */
+export function loneTreeFor(ground: number, h: number, copse: number): Sprite | null {
+  const roll = h & 0xff
+  const pick = (h >>> 8) & 0xff
+  switch (ground) {
+    case Ground.Lush:
+      if (roll >= (copse > 0.34 ? 150 : 9)) return null
+      return LEAFY_TREES[pick % 3][1 + (pick % 2)]
+    case Ground.Plain:
+      if (roll >= (copse > 0.42 ? 120 : 6)) return null
+      return LEAFY_TREES[pick % 2][1 + (pick % 2)]
+    case Ground.Dry:
+      if (roll >= (copse > 0.5 ? 70 : 4)) return null
+      return OLIVE_TREES[pick % 2]
+    case Ground.Marsh:
+      if (roll >= (copse > 0.3 ? 60 : 8)) return null
+      return LEAFY_TREES[2][2]
+    case Ground.Tundra:
+      if (roll >= (copse > 0.4 ? 56 : 5)) return null
+      return pick % 3 === 0 ? PINE_TREES[1][2] : STUNTED_PINE
+    default:
+      return null
+  }
+}
+
 // --- Small things on open ground ---------------------------------------------
 
 interface Tuft {
@@ -290,11 +323,16 @@ const REEDS = [
 
 /**
  * The small thing, if any, for a spot of open ground. Most spots stay bare
- * so the eye gets some rest.
+ * so the eye gets some rest. `bloom` is a slowly changing number from -1 to
+ * 1: where it runs high on grass, wild flowers of one colour take over.
  */
-export function detailFor(ground: number, h: number): Sprite | null {
+export function detailFor(ground: number, h: number, bloom = 0): Sprite | null {
   const roll = h & 0xff
   const pick = (h >>> 8) & 0xffff
+  if (bloom > 0.4 && (ground === Ground.Lush || ground === Ground.Plain) && roll < 190) {
+    // A meadow in flower: mostly one colour, picked by how strong the bloom is.
+    return pick % 5 === 0 ? choose(FLOWERS, pick) : FLOWERS[bloom > 0.62 ? 3 : bloom > 0.5 ? 1 : 0]
+  }
   switch (ground) {
     case Ground.Lush:
       if (roll < 150) return choose(TUFTS_LUSH, pick)
@@ -370,6 +408,17 @@ function waterMarks(ground: number): Sprite[] {
 
 const OCEAN_MARKS = waterMarks(Ground.Ocean)
 const COAST_MARKS = waterMarks(Ground.Coast)
+
+const ICE = rgb(0xf6f9fc)
+const ICE_SHADE = rgb(0xa8c0dc)
+/** Ice adrift on a cold sea. */
+export const FLOES: readonly Sprite[] = [
+  sprite(['.ww.', 'wwww', '.sss'], { w: ICE, s: ICE_SHADE }),
+  sprite(['ww.', 'www', 'sss'], { w: ICE, s: ICE_SHADE }),
+  sprite(['ww', 'ss'], { w: ICE, s: ICE_SHADE }),
+  sprite(['.www.', 'wwwww', 'wwwws', '.sss.'], { w: ICE, s: ICE_SHADE }),
+  sprite(['w', 's'], { w: ICE, s: ICE_SHADE }),
+]
 
 /** The ripple, if any, for a spot of water. */
 export function waveFor(ground: number, h: number): Sprite | null {

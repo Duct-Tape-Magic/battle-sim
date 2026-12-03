@@ -23,6 +23,7 @@ import { Rng } from '../core/rng.ts'
 import { buildNeighborTable, cellIndex } from '../hex/grid.ts'
 import type { GridSpec } from '../hex/grid.ts'
 import { DIR_E, DIR_NE, DIR_NW, DIR_SE, DIR_SW } from '../hex/hex.ts'
+import { distanceField, labelRegions } from '../hex/regions.ts'
 import { fbm, ridged, Simplex3 } from './noise.ts'
 import type { GameMap } from './types.ts'
 
@@ -665,66 +666,6 @@ function quantile(values: ArrayLike<number>, share: number): number {
   if (sorted.length === 0) return 0
   const k = clamp(Math.floor(share * sorted.length), 0, sorted.length - 1)
   return sorted[k]!
-}
-
-/** Steps from each cell to the nearest source cell (0 on a source, -1 if none). */
-function distanceField(
-  n: number,
-  neighbors: Int32Array,
-  isSource: (index: number) => boolean,
-): Int32Array {
-  const distance = new Int32Array(n).fill(-1)
-  const queue = new Int32Array(n)
-  let head = 0
-  let tail = 0
-  for (let i = 0; i < n; i++) {
-    if (isSource(i)) {
-      distance[i] = 0
-      queue[tail++] = i
-    }
-  }
-  while (head < tail) {
-    const i = queue[head++]!
-    for (let d = 0; d < 6; d++) {
-      const j = neighbors[i * 6 + d]!
-      if (j >= 0 && distance[j]! < 0) {
-        distance[j] = distance[i]! + 1
-        queue[tail++] = j
-      }
-    }
-  }
-  return distance
-}
-
-/** Group connected cells that pass the test. label is -1 for cells that fail it. */
-function labelRegions(
-  n: number,
-  neighbors: Int32Array,
-  include: (index: number) => boolean,
-): { label: Int32Array; sizes: number[] } {
-  const label = new Int32Array(n).fill(-1)
-  const sizes: number[] = []
-  const stack: number[] = []
-  for (let start = 0; start < n; start++) {
-    if (label[start]! >= 0 || !include(start)) continue
-    const id = sizes.length
-    let size = 0
-    label[start] = id
-    stack.push(start)
-    while (stack.length > 0) {
-      const i = stack.pop()!
-      size++
-      for (let d = 0; d < 6; d++) {
-        const j = neighbors[i * 6 + d]!
-        if (j >= 0 && label[j]! < 0 && include(j)) {
-          label[j] = id
-          stack.push(j)
-        }
-      }
-    }
-    sizes.push(size)
-  }
-  return { label, sizes }
 }
 
 /** Replace values by their rank among the included cells, scaled to 0..1. */

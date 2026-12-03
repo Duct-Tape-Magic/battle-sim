@@ -1,7 +1,14 @@
+import { FIRST_YEAR, LAST_YEAR } from '../data/cities.ts'
+import { YEAR_STEP } from './world.ts'
 import type { WorldChoice } from './world.ts'
 
 interface Props {
   world: WorldChoice
+  /** The year the world is shown in. */
+  year: number
+  onYear: (year: number) => void
+  names: boolean
+  onToggleNames: () => void
   /** What the mouse is over, e.g. "Forest · 12, 30". Empty when it is over nothing. */
   hoverLabel: string
   grid: boolean
@@ -32,16 +39,51 @@ export function TopBar(props: Props) {
       </button>
       <button
         type="button"
-        className="button"
+        className="button new-button"
         onClick={props.onRandomWorld}
         title="Make a new random world"
       >
-        <span className="wide-only">New world</span>
-        <span className="narrow-only">New</span>
+        New world
       </button>
+
+      <div className="year" role="group" aria-label="Year shown">
+        <button
+          type="button"
+          className="button square"
+          disabled={props.year <= FIRST_YEAR}
+          onClick={() => props.onYear(props.year - YEAR_STEP)}
+          title="Earlier: see less of the world built ([)"
+          aria-label="Earlier"
+        >
+          ‹
+        </button>
+        <span className="year-value" title="The year the world is shown in. Roads, railroads, cities and farmland grow with time.">
+          <span className="year-label">Year</span> {props.year}
+        </span>
+        <button
+          type="button"
+          className="button square"
+          disabled={props.year >= LAST_YEAR}
+          onClick={() => props.onYear(props.year + YEAR_STEP)}
+          title="Later: see more of the world built (])"
+          aria-label="Later"
+        >
+          ›
+        </button>
+      </div>
 
       <div className="spacer" />
       <span className="hover-readout">{props.hoverLabel}</span>
+
+      <button
+        type="button"
+        className={props.names ? 'button is-on' : 'button'}
+        aria-pressed={props.names}
+        onClick={props.onToggleNames}
+        title="Show or hide city names (N)"
+      >
+        Names
+      </button>
 
       <button
         type="button"

@@ -140,7 +140,6 @@ dd {
   min-width: 0;
 }
 
-.narrow-only,
 .touch-only {
   display: none;
 }
@@ -187,9 +186,36 @@ dd {
   font-weight: 700;
 }
 
+.button:disabled {
+  border-color: var(--line);
+  color: var(--muted);
+  opacity: 0.5;
+  cursor: default;
+  transform: none;
+}
+
 .world-button {
   flex: 0 1 auto;
   min-width: 0;
+}
+
+.year {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.year-value {
+  min-width: 82px;
+  text-align: center;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.year-label {
+  color: var(--muted);
+  font-weight: 400;
 }
 
 .world-label {
@@ -326,6 +352,10 @@ select {
   margin-top: 8px;
 }
 
+.summary-built {
+  margin-top: 6px;
+}
+
 /* ---------- Minimap ---------- */
 
 .minimap {
@@ -425,14 +455,22 @@ select {
 
 @media (max-width: 680px) {
   .brand-tag,
+  .brand-name,
   .hover-readout,
   .world-label,
-  .wide-only {
+  .year-label,
+  .new-button {
     display: none;
   }
 
-  .narrow-only {
-    display: inline;
+  .year-value {
+    min-width: 40px;
+  }
+
+  .world-button {
+    flex: 0 1 132px;
+    min-width: 52px;
+    justify-content: flex-start;
   }
 
   .topbar {
@@ -471,7 +509,11 @@ select {
 }
 
 @media (max-width: 400px) {
-  .brand-name {
-    display: none;
+  .topbar {
+    gap: 4px;
+  }
+
+  .button {
+    padding: 0 7px;
   }
 }

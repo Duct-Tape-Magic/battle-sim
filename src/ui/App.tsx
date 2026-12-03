@@ -1,29 +1,54 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { improvementDef } from '../data/improvements.ts'
 import { terrainDef } from '../data/terrain.ts'
+import { developmentAt, planDevelopment } from '../engine/map/developmentPlan.ts'
 import { generateMap, mapSettings } from '../engine/map/generator.ts'
 import { buildMapImage } from '../render/mapImage.ts'
-import type { MapView } from '../render/mapView.ts'
+import type { MapLabel, MapView } from '../render/mapView.ts'
 import { Inspector } from './Inspector.tsx'
 import { MapCanvas } from './MapCanvas.tsx'
 import { Minimap } from './Minimap.tsx'
 import { NewWorldDialog } from './NewWorldDialog.tsx'
 import { TopBar } from './TopBar.tsx'
-import { randomSeed, readWorldFromUrl, writeWorldToUrl } from './world.ts'
+import {
+  cleanYear,
+  randomSeed,
+  readWorldFromUrl,
+  readYearFromUrl,
+  writeWorldToUrl,
+  YEAR_STEP,
+} from './world.ts'
 import type { WorldChoice } from './world.ts'
 
 export function App() {
   const [world, setWorld] = useState<WorldChoice>(
     () => readWorldFromUrl() ?? { seed: randomSeed(), size: 'standard' },
   )
+  const [year, setYear] = useState(readYearFromUrl)
   const [grid, setGrid] = useState(true)
+  const [names, setNames] = useState(true)
   const [selected, setSelected] = useState(-1)
   const [hover, setHover] = useState(-1)
   const [view, setView] = useState<MapView | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
 
-  // The world and its picture are rebuilt only when the seed or size changes.
+  // The world is rebuilt only when the seed or size changes. Its history of
+  // building is planned once, and the picture is repainted for each year.
   const map = useMemo(() => generateMap(mapSettings(world.seed, world.size)), [world])
-  const image = useMemo(() => buildMapImage(map), [map])
+  const plan = useMemo(() => planDevelopment(map), [map])
+  const development = useMemo(() => developmentAt(plan, year), [plan, year])
+  const image = useMemo(() => buildMapImage(map, development), [map, development])
+  const labels = useMemo<readonly MapLabel[]>(
+    () =>
+      names
+        ? development.cities.map((city) => ({
+            hex: city.hex,
+            text: city.capital ? `★ ${city.name}` : city.name,
+            major: city.capital,
+          }))
+        : [],
+    [development, names],
+  )
 
   const changeWorld = useCallback((next: WorldChoice) => {
     setWorld((current) =>
@@ -34,15 +59,18 @@ export function App() {
     setDialogOpen(false)
   }, [])
 
+  const changeYear = useCallback((next: number) => setYear(cleanYear(next)), [])
+
   // Keep the page address in step with the world, in both directions.
   useEffect(() => {
-    writeWorldToUrl(world)
-  }, [world])
+    writeWorldToUrl(world, year)
+  }, [world, year])
 
   useEffect(() => {
     const onHashChange = (): void => {
       const next = readWorldFromUrl()
       if (next) changeWorld(next)
+      setYear(readYearFromUrl())
     }
     window.addEventListener('hashchange', onHashChange)
     return () => window.removeEventListener('hashchange', onHashChange)
@@ -79,7 +107,7 @@ export function App() {
     return () => window.removeEventListener('resize', measure)
   }, [view, selected, map])
 
-  // Keyboard: arrows or WASD move the map, G toggles the grid.
+  // Keyboard: arrows or WASD move the map, G toggles the grid, N the names, [ and ] step the year.
   useEffect(() => {
     if (!view) return
     const onKey = (e: KeyboardEvent): void => {
@@ -116,6 +144,16 @@ export function App() {
         case 'G':
           setGrid((on) => !on)
           break
+        case 'n':
+        case 'N':
+          setNames((on) => !on)
+          break
+        case '[':
+          setYear((current) => cleanYear(current - YEAR_STEP))
+          break
+        case ']':
+          setYear((current) => cleanYear(current + YEAR_STEP))
+          break
         case 'Escape':
           setSelected(-1)
           setDialogOpen(false)
@@ -133,13 +171,20 @@ export function App() {
   if (hover >= 0 && hover < map.terrain.length) {
     const col = hover % map.width
     const row = (hover - col) / map.width
-    hoverLabel = `${terrainDef(map.terrain[hover]).name} · ${col}, ${row}`
+    const city = development.cities[development.cityAt[hover]]
+    const improvement = development.improvements[hover]
+    const built = city ? `${city.name} · ` : improvement !== 0 ? `${improvementDef(improvement).name} · ` : ''
+    hoverLabel = `${built}${terrainDef(map.terrain[hover]).name} · ${col}, ${row}`
   }
 
   return (
     <div className="app">
       <TopBar
         world={world}
+        year={year}
+        onYear={changeYear}
+        names={names}
+        onToggleNames={() => setNames((on) => !on)}
         hoverLabel={hoverLabel}
         grid={grid}
         onToggleGrid={() => setGrid((on) => !on)}
@@ -150,14 +195,22 @@ export function App() {
         <MapCanvas
           map={map}
           image={image}
+          labels={labels}
           grid={grid}
           selected={selected}
           onTap={handleTap}
           onHover={setHover}
           onReady={setView}
         />
-        {view && <Minimap view={view} image={image} />}
-        <Inspector map={map} image={image} index={selected} world={world} onClose={() => setSelected(-1)} />
+        {view && <Minimap view={view} map={map} image={image} development={development} />}
+        <Inspector
+          map={map}
+          image={image}
+          development={development}
+          index={selected}
+          world={world}
+          onClose={() => setSelected(-1)}
+        />
         {dialogOpen && (
           <NewWorldDialog world={world} onCreate={changeWorld} onClose={() => setDialogOpen(false)} />
         )}
