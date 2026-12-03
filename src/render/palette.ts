@@ -1,6 +1,6 @@
 /**
  * Colour helpers and the colours shared across the map (water's edge, rivers,
- * the backdrop behind the map). Terrain colours live with the tile art.
+ * the backdrop behind the map). Terrain colours live in groundArt.ts.
  *
  * Colours are written as 0xRRGGBB. Canvas pixel buffers want the bytes in the
  * opposite order with alpha on top, which is what rgb() produces.

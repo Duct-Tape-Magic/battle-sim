@@ -2,13 +2,14 @@
  * The map on screen.
  *
  * MapView shows a window of the painted world on a canvas and handles
- * everything you do to it: drag to move, wheel or pinch to zoom, hover and
- * tap to pick a hex. It knows nothing about the rest of the interface; the
- * interface listens to it.
+ * everything you do to it: a two-finger swipe (or the scroll wheel, or a
+ * finger on a touch screen) to move, hover and click to pick a hex. It knows
+ * nothing about the rest of the interface; the interface listens to it.
  *
- * Zoom is always a whole number of screen pixels per art pixel (or exactly
- * one half, for the far-out view), so the pixel art never blurs. The view is
- * redrawn only when something changes, which is kind to phone batteries.
+ * The view does not zoom. It always shows about the same number of hexes,
+ * drawn at a whole number of screen pixels per art pixel so the pixel art
+ * never blurs. It is redrawn only when something changes, which is kind to
+ * phone batteries.
  */
 
 import { clamp, mod } from '../engine/core/math.ts'
@@ -26,6 +27,7 @@ import {
   pixelToIndex,
   ROW_STEP,
 } from './pixelHex.ts'
+import { viewScale } from './viewScale.ts'
 
 /** The part of the world on screen, in art pixels. */
 export interface ViewRect {
@@ -51,14 +53,11 @@ export interface MapViewEvents {
   onTap?: (index: number) => void
 }
 
-/** Screen pixels per art pixel that the view may use. */
-const ZOOM_STEPS = [0.5, 1, 2, 3, 4, 5, 6, 8, 10, 12, 16]
-/** A hex is never drawn narrower or wider than this, in CSS pixels. */
-const MIN_HEX_CSS = 8
-const MAX_HEX_CSS = 132
 /** How far past the top and bottom of the world the view may slide, in art pixels. */
 const EDGE_MARGIN = 12
 const GRID_COLOR = 'rgba(8, 14, 26, 0.3)'
+/** "The mouse button is up." Not -1, which means a press that missed the map. */
+const NO_PRESS = -2
 
 export class MapView {
   private readonly canvas: HTMLCanvasElement
@@ -69,14 +68,12 @@ export class MapView {
   private map: GameMap | null = null
   private image: MapImage | null = null
 
-  // Camera: the art pixel at the centre of the screen, and the zoom.
+  // Camera: the art pixel at the centre of the screen.
   private camX = 0
   private camY = 0
-  private scales: number[] = [1]
-  private scaleIndex = 0
+  /** Screen pixels per art pixel. Fixed by the size of the screen, never by the player. */
+  private scale = 1
   private dpr = 1
-  /** The zoom the player last chose, as CSS pixels per hex. Null until they choose. */
-  private preferredHexCss: number | null = null
   private sized = false
 
   private gridOn = true
@@ -90,16 +87,13 @@ export class MapView {
   private frame = 0
   private destroyed = false
 
-  // Input state.
+  // Input state. Fingers and pens drag the map; a mouse only points and clicks.
   private readonly pointers = new Map<number, { x: number; y: number }>()
   private pressX = 0
   private pressY = 0
   private dragMoved = false
-  private pinchDistance = 1
-  private pinchScale = 1
-  private gestureScale = 1
-  private wheelSum = 0
-  private wheelTime = 0
+  /** The hex the mouse button went down on, or NO_PRESS while the button is up. */
+  private mousePress = NO_PRESS
 
   private readonly resizeObserver: ResizeObserver
   private readonly gridPatterns = new Map<number, CanvasPattern>()
@@ -122,8 +116,9 @@ export class MapView {
     canvas.addEventListener('pointerleave', this.onPointerLeave)
     canvas.addEventListener('wheel', this.onWheel, { passive: false })
     canvas.addEventListener('contextmenu', this.blockDefault)
-    canvas.addEventListener('gesturestart', this.onGestureStart)
-    canvas.addEventListener('gesturechange', this.onGestureChange)
+    // Safari's own pinch events: swallowed, so a pinch cannot zoom the page.
+    canvas.addEventListener('gesturestart', this.blockDefault)
+    canvas.addEventListener('gesturechange', this.blockDefault)
     canvas.addEventListener('gestureend', this.blockDefault)
 
     // Keep the canvas exactly one canvas pixel per screen pixel.
@@ -156,8 +151,8 @@ export class MapView {
     canvas.removeEventListener('pointerleave', this.onPointerLeave)
     canvas.removeEventListener('wheel', this.onWheel)
     canvas.removeEventListener('contextmenu', this.blockDefault)
-    canvas.removeEventListener('gesturestart', this.onGestureStart)
-    canvas.removeEventListener('gesturechange', this.onGestureChange)
+    canvas.removeEventListener('gesturestart', this.blockDefault)
+    canvas.removeEventListener('gesturechange', this.blockDefault)
     canvas.removeEventListener('gestureend', this.blockDefault)
     this.listeners.clear()
   }
@@ -186,7 +181,7 @@ export class MapView {
       this.camY = image.height / 2
     }
     if (this.sized) {
-      this.chooseScales()
+      this.chooseScale()
       this.clampCamera()
     }
     this.invalidate()
@@ -202,19 +197,6 @@ export class MapView {
     if (this.selected === index) return
     this.selected = index
     this.invalidate()
-  }
-
-  /** Zoom in (positive) or out (negative) around the middle of the screen. */
-  zoomBy(steps: number): void {
-    this.zoomTo(this.scaleIndex + steps, this.canvas.width / 2, this.canvas.height / 2)
-  }
-
-  get canZoomIn(): boolean {
-    return this.scaleIndex < this.scales.length - 1
-  }
-
-  get canZoomOut(): boolean {
-    return this.scaleIndex > 0
   }
 
   /** Slide the view by a number of hexes. */
@@ -330,10 +312,6 @@ export class MapView {
   // Camera
   // -------------------------------------------------------------------------
 
-  private get scale(): number {
-    return this.scales[this.scaleIndex]
-  }
-
   private resize(width: number, height: number, dpr: number): void {
     if (this.destroyed || width <= 0 || height <= 0) return
     if (this.sized && width === this.canvas.width && height === this.canvas.height && dpr === this.dpr) {
@@ -344,41 +322,17 @@ export class MapView {
     this.dpr = dpr
     this.sized = true
     this.gridPatterns.clear()
-    this.chooseScales()
+    this.chooseScale()
     this.clampCamera()
     // Resizing wipes a canvas, so repaint now rather than on the next frame.
     this.draw()
   }
 
-  /** Work out which zoom steps suit this screen, and pick the one nearest the player's choice. */
-  private chooseScales(): void {
-    const dpr = this.dpr
-    let list = ZOOM_STEPS.filter((s) => {
-      const hexCss = (HEX_W * s) / dpr
-      return hexCss >= MIN_HEX_CSS && hexCss <= MAX_HEX_CSS
-    })
-    // Never zoom out so far that a wrapping world would appear twice.
+  /** Pick the one scale this screen gets. */
+  private chooseScale(): void {
     const image = this.image
-    if (image && image.wraps) {
-      const wideEnough = list.filter((s) => image.width * s >= this.canvas.width)
-      if (wideEnough.length > 0) list = wideEnough
-    }
-    if (list.length === 0) list = [1]
-
-    const cssWidth = this.canvas.width / dpr
-    const wanted = this.preferredHexCss ?? (cssWidth >= 720 ? 56 : 44)
-    let best = 0
-    let bestGap = Infinity
-    for (let k = 0; k < list.length; k++) {
-      const hexCss = (HEX_W * list[k]) / dpr
-      const gap = Math.abs(Math.log(hexCss / wanted))
-      if (gap < bestGap) {
-        bestGap = gap
-        best = k
-      }
-    }
-    this.scales = list
-    this.scaleIndex = best
+    const wrapWidth = image && image.wraps ? image.width : 0
+    this.scale = viewScale(this.canvas.width, this.canvas.height, this.dpr, wrapWidth)
   }
 
   private clampCamera(): void {
@@ -420,22 +374,6 @@ export class MapView {
     if (!this.map) return -1
     const s = this.scale
     return pixelToIndex(this.map, (x - this.originX()) / s, (y - this.originY()) / s)
-  }
-
-  /** Change zoom step while keeping the world point under (x, y) where it is. */
-  private zoomTo(index: number, x: number, y: number): void {
-    const next = clamp(Math.round(index), 0, this.scales.length - 1)
-    if (next === this.scaleIndex || !this.image) return
-    const before = this.scale
-    const artX = (x - this.originX()) / before
-    const artY = (y - this.originY()) / before
-    this.scaleIndex = next
-    const after = this.scale
-    this.camX = artX - (x - this.canvas.width / 2) / after
-    this.camY = artY - (y - this.canvas.height / 2) / after
-    this.preferredHexCss = (HEX_W * after) / this.dpr
-    this.clampCamera()
-    this.invalidate()
   }
 
   // -------------------------------------------------------------------------
@@ -485,10 +423,10 @@ export class MapView {
         copies.push(ox)
       }
 
-      ctx.imageSmoothingEnabled = s < 1
+      ctx.imageSmoothingEnabled = false
       for (const x of copies) ctx.drawImage(image.canvas, x, oy, mapW, mapH)
 
-      if (this.gridOn && s >= 1) {
+      if (this.gridOn) {
         const top = Math.max(0, oy)
         const bottom = Math.min(ch, oy + mapH)
         const left = image.wraps ? 0 : Math.max(0, ox)
@@ -505,7 +443,6 @@ export class MapView {
         }
       }
 
-      ctx.imageSmoothingEnabled = s < 1
       if (this.hover >= 0 && this.hover !== this.selected) {
         this.drawRing(this.hoverRing, this.hover, copies, oy, s)
       }
@@ -540,7 +477,7 @@ export class MapView {
     }
   }
 
-  /** The hex grid as a repeating pattern, drawn for one zoom step. */
+  /** The hex grid as a repeating pattern, drawn for one scale. */
   private gridPattern(s: number): CanvasPattern {
     const cached = this.gridPatterns.get(s)
     if (cached) return cached
@@ -591,19 +528,26 @@ export class MapView {
     this.invalidate()
   }
 
-  private pinch(): { x: number; y: number; distance: number } {
+  /** The point midway between two fingers. */
+  private midpoint(): { x: number; y: number } {
     const [a, b] = [...this.pointers.values()]
-    return {
-      x: (a.x + b.x) / 2,
-      y: (a.y + b.y) / 2,
-      distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
-    }
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
   }
 
   private readonly onPointerDown = (e: PointerEvent): void => {
-    if (e.pointerType === 'mouse' && e.button !== 0) return
-    if (this.pointers.size >= 2) return
     const p = this.position(e)
+    if (e.pointerType === 'mouse') {
+      if (e.button !== 0) return
+      this.mousePress = this.indexAt(p.x, p.y)
+      try {
+        // So the release is heard even if it happens off the map.
+        this.canvas.setPointerCapture(e.pointerId)
+      } catch {
+        // The pointer is already gone; nothing to hold on to.
+      }
+      return
+    }
+    if (this.pointers.size >= 2) return
     this.pointers.set(e.pointerId, p)
     try {
       this.canvas.setPointerCapture(e.pointerId)
@@ -615,93 +559,57 @@ export class MapView {
       this.pressY = p.y
       this.dragMoved = false
     } else {
-      // A second finger: this is a pinch, not a tap.
+      // A second finger: the two move the map together, and this is not a tap.
       this.dragMoved = true
-      this.pinchDistance = this.pinch().distance
-      this.pinchScale = this.scale
     }
-    if (e.pointerType !== 'mouse') {
-      this.mouse = null
-      this.setHover(-1)
-    }
+    this.mouse = null
+    this.setHover(-1)
   }
 
   private readonly onPointerMove = (e: PointerEvent): void => {
     const p = this.position(e)
-    const held = this.pointers.get(e.pointerId)
-    if (!held) {
-      if (e.pointerType === 'mouse') {
-        this.mouse = p
-        this.setHover(this.indexAt(p.x, p.y))
-      }
+    if (e.pointerType === 'mouse') {
+      this.mouse = p
+      this.setHover(this.indexAt(p.x, p.y))
       return
     }
-    if (e.pointerType === 'mouse') this.mouse = p
-
+    const held = this.pointers.get(e.pointerId)
+    if (!held) return
+    const s = this.scale
     if (this.pointers.size === 1) {
       if (!this.dragMoved) {
-        // Small wobbles during a click or tap do not count as a drag.
-        const slop = (e.pointerType === 'mouse' ? 4 : 10) * this.dpr
-        if (Math.hypot(p.x - this.pressX, p.y - this.pressY) < slop) return
+        // Small wobbles during a tap do not count as a drag.
+        if (Math.hypot(p.x - this.pressX, p.y - this.pressY) < 10 * this.dpr) return
         this.dragMoved = true
-        this.canvas.style.cursor = 'grabbing'
       } else {
-        const s = this.scale
         this.camX -= (p.x - held.x) / s
         this.camY -= (p.y - held.y) / s
       }
       held.x = p.x
       held.y = p.y
     } else {
-      const before = this.pinch()
+      // Two fingers: the map follows the point midway between them.
+      const before = this.midpoint()
       held.x = p.x
       held.y = p.y
-      const after = this.pinch()
-      const s = this.scale
+      const after = this.midpoint()
       this.camX -= (after.x - before.x) / s
       this.camY -= (after.y - before.y) / s
-      const index = this.stepToward((this.pinchScale * after.distance) / this.pinchDistance)
-      if (index !== this.scaleIndex) this.zoomTo(index, after.x, after.y)
     }
     this.clampCamera()
     this.invalidate()
   }
 
-  /**
-   * The zoom step to use while a pinch asks for a given scale. The view moves
-   * to the next step once the fingers are most of the way there, which stops
-   * it flickering between two steps.
-   */
-  private stepToward(target: number): number {
-    const scales = this.scales
-    let index = this.scaleIndex
-    while (index + 1 < scales.length && target > scales[index] * Math.pow(scales[index + 1] / scales[index], 0.6)) {
-      index++
-    }
-    while (index > 0 && target < scales[index] * Math.pow(scales[index - 1] / scales[index], 0.6)) {
-      index--
-    }
-    return index
-  }
-
-  // Safari on a Mac reports a trackpad pinch through its own gesture events.
-  private readonly onGestureStart = (e: Event): void => {
-    e.preventDefault()
-    this.gestureScale = this.scale
-  }
-
-  private readonly onGestureChange = (e: Event): void => {
-    e.preventDefault()
-    // Fingers on a touch screen are already handled as pointers.
-    if (this.pointers.size > 0) return
-    const factor = (e as Event & { scale?: number }).scale
-    if (typeof factor !== 'number' || !(factor > 0)) return
-    const index = this.stepToward(this.gestureScale * factor)
-    const at = this.mouse ?? { x: this.canvas.width / 2, y: this.canvas.height / 2 }
-    if (index !== this.scaleIndex) this.zoomTo(index, at.x, at.y)
-  }
-
   private readonly onPointerUp = (e: PointerEvent): void => {
+    if (e.pointerType === 'mouse') {
+      const pressed = this.mousePress
+      this.mousePress = NO_PRESS
+      if (pressed === NO_PRESS || e.type !== 'pointerup' || e.button !== 0) return
+      // A click counts when the button comes up over the hex it went down on.
+      const p = this.position(e)
+      if (this.indexAt(p.x, p.y) === pressed) this.events.onTap?.(pressed)
+      return
+    }
     if (!this.pointers.has(e.pointerId)) return
     this.pointers.delete(e.pointerId)
     try {
@@ -710,42 +618,46 @@ export class MapView {
       // Already released.
     }
     if (this.pointers.size === 0) {
-      this.canvas.style.cursor = ''
       if (!this.dragMoved && e.type === 'pointerup') {
         this.events.onTap?.(this.indexAt(this.pressX, this.pressY))
       }
     } else {
-      // One finger of a pinch lifted: the other carries on as a drag.
+      // One of two fingers lifted: the other carries on as a drag.
       this.dragMoved = true
     }
   }
 
   private readonly onPointerLeave = (e: PointerEvent): void => {
-    if (this.pointers.has(e.pointerId)) return
+    if (e.pointerType !== 'mouse') return
     this.mouse = null
     this.setHover(-1)
   }
 
+  /**
+   * A two-finger swipe on a trackpad, or a turn of the scroll wheel, moves
+   * the map. Both arrive as wheel events measured in pixels of scrolling.
+   */
   private readonly onWheel = (e: WheelEvent): void => {
+    // Always ours: otherwise the page would scroll, zoom, or go back a page.
     e.preventDefault()
-    const now = performance.now()
-    if (now - this.wheelTime > 300) this.wheelSum = 0
-    this.wheelTime = now
-    const unit = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? 300 : 1
-    this.wheelSum += e.deltaY * unit
-    // A trackpad pinch arrives as small wheel steps with the Ctrl flag set.
-    const notch = e.ctrlKey ? 30 : 100
-    const p = this.position(e)
-    while (this.wheelSum <= -notch) {
-      this.wheelSum += notch
-      this.zoomTo(this.scaleIndex + 1, p.x, p.y)
+    // A trackpad pinch arrives with the Ctrl flag set. The view does not zoom.
+    if (e.ctrlKey) return
+    const unit = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? this.canvas.height / this.dpr : 1
+    let dx = e.deltaX * unit
+    let dy = e.deltaY * unit
+    // Shift turns a plain mouse wheel sideways.
+    if (e.shiftKey && dx === 0) {
+      dx = dy
+      dy = 0
     }
-    while (this.wheelSum >= notch) {
-      this.wheelSum -= notch
-      this.zoomTo(this.scaleIndex - 1, p.x, p.y)
-    }
-    this.mouse = p
-    this.setHover(this.indexAt(p.x, p.y))
+    // Scrolling is measured in CSS pixels; the camera in art pixels.
+    const artPerCss = this.dpr / this.scale
+    this.camX += dx * artPerCss
+    this.camY += dy * artPerCss
+    this.clampCamera()
+    // The world has moved under the mouse; the next redraw finds what it is over now.
+    this.mouse = this.position(e)
+    this.invalidate()
   }
 
   /** Stops the browser's own response: the right-click menu, or zooming the whole page. */

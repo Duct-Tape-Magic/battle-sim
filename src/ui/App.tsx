@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { terrainDef } from '../data/terrain.ts'
 import { generateMap, mapSettings } from '../engine/map/generator.ts'
 import { buildMapImage } from '../render/mapImage.ts'
 import type { MapView } from '../render/mapView.ts'
-import { tileArt } from '../render/tileArt.ts'
 import { Inspector } from './Inspector.tsx'
 import { MapCanvas } from './MapCanvas.tsx'
 import { Minimap } from './Minimap.tsx'
@@ -11,20 +10,6 @@ import { NewWorldDialog } from './NewWorldDialog.tsx'
 import { TopBar } from './TopBar.tsx'
 import { randomSeed, readWorldFromUrl, writeWorldToUrl } from './world.ts'
 import type { WorldChoice } from './world.ts'
-
-/**
- * Which way the view can still zoom: 1 for in, 2 for out, 3 for both.
- * A single number, so the screen is redrawn only when the answer changes.
- */
-function useZoomRoom(view: MapView | null): number {
-  const subscribe = useCallback(
-    (changed: () => void) => (view ? view.onChange(changed) : () => {}),
-    [view],
-  )
-  return useSyncExternalStore(subscribe, () =>
-    view ? (view.canZoomIn ? 1 : 0) | (view.canZoomOut ? 2 : 0) : 3,
-  )
-}
 
 export function App() {
   const [world, setWorld] = useState<WorldChoice>(
@@ -35,11 +20,10 @@ export function App() {
   const [hover, setHover] = useState(-1)
   const [view, setView] = useState<MapView | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
-  const zoomRoom = useZoomRoom(view)
 
   // The world and its picture are rebuilt only when the seed or size changes.
   const map = useMemo(() => generateMap(mapSettings(world.seed, world.size)), [world])
-  const image = useMemo(() => buildMapImage(map, tileArt()), [map])
+  const image = useMemo(() => buildMapImage(map), [map])
 
   const changeWorld = useCallback((next: WorldChoice) => {
     setWorld((current) =>
@@ -95,7 +79,7 @@ export function App() {
     return () => window.removeEventListener('resize', measure)
   }, [view, selected, map])
 
-  // Keyboard: arrows or WASD move, + and - zoom, G toggles the grid.
+  // Keyboard: arrows or WASD move the map, G toggles the grid.
   useEffect(() => {
     if (!view) return
     const onKey = (e: KeyboardEvent): void => {
@@ -128,14 +112,6 @@ export function App() {
         case 'S':
           view.panBy(0, 2)
           break
-        case '+':
-        case '=':
-          view.zoomBy(1)
-          break
-        case '-':
-        case '_':
-          view.zoomBy(-1)
-          break
         case 'g':
         case 'G':
           setGrid((on) => !on)
@@ -167,10 +143,6 @@ export function App() {
         hoverLabel={hoverLabel}
         grid={grid}
         onToggleGrid={() => setGrid((on) => !on)}
-        canZoomIn={(zoomRoom & 1) !== 0}
-        canZoomOut={(zoomRoom & 2) !== 0}
-        onZoomIn={() => view?.zoomBy(1)}
-        onZoomOut={() => view?.zoomBy(-1)}
         onRandomWorld={() => changeWorld({ seed: randomSeed(), size: world.size })}
         onOpenWorldDialog={() => setDialogOpen(true)}
       />

@@ -110,10 +110,10 @@ function WorldSummary({ map, world }: { map: GameMap; world: WorldChoice }) {
       </div>
       <p className="hint">
         <span className="mouse-only">
-          Drag to move the map. Scroll to zoom. Click a hex to see what it does.
+          Swipe with two fingers, or scroll, to move the map. Click a hex to see what it does.
         </span>
         <span className="touch-only">
-          Drag to move the map. Pinch to zoom. Tap a hex to see what it does.
+          Drag to move the map. Tap a hex to see what it does.
         </span>
       </p>
     </aside>

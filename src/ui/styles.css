@@ -25,7 +25,7 @@ body,
 }
 
 html {
-  /* No double-tap zoom on phones; the map does its own zooming. */
+  /* No double-tap zoom on phones. */
   touch-action: manipulation;
 }
 
@@ -164,18 +164,12 @@ dd {
   cursor: pointer;
 }
 
-.button:hover:not(:disabled) {
+.button:hover {
   border-color: var(--accent);
 }
 
-.button:active:not(:disabled) {
+.button:active {
   transform: translateY(1px);
-}
-
-.button:disabled {
-  color: var(--muted);
-  opacity: 0.45;
-  cursor: default;
 }
 
 .button.square {

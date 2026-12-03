@@ -9,13 +9,15 @@
 | Milestone | Status |
 |---|---|
 | M0 Foundations | Done. Project, tests, automatic publishing, hex math, seeded random numbers. |
-| M1 The map | Built and live: world generator, pixel-art terrain, map view with drag and zoom, minimap, hex inspector. Checked at laptop and phone sizes in a desktop browser. **Still needs your try on a real iPad and phone.** |
-| M2 Skirmish | Next, after your playtest of M1. |
+| M1 The map | Built and live: world generator, pixel-art terrain, a fixed-size map view moved with a two-finger swipe, minimap, hex inspector. Reworked once after your review (decisions 20 to 24). Checked at laptop and phone sizes in a desktop browser. **Still needs your try on a real iPad and phone.** |
+| M2 Skirmish | Next, once you have looked at the reworked map. |
 
 Play the current build at <https://duct-tape-magic.github.io/battle-sim/>. What M0 and M1 settled along the way:
 
-- **Terrain art is already pixel art**, drawn by code from a small palette (no image files), instead of the flat placeholder colors first planned. Hills, mountains, grass and forest change their look with the climate around them.
-- **Each hex is 28×32 art pixels**, and the view only zooms in whole steps so the pixels stay crisp.
+- **Terrain art is already pixel art**, drawn by code from a small palette (no image files), instead of the flat placeholder colors first planned.
+- **The world is painted as one picture, not hex by hex.** Each kind of ground runs a few pixels into its neighbors along a wandering line, so biomes blend instead of meeting on a ruled hex edge. Coasts stay within a pixel or two of the edge so it is always clear what is land and what is sea. Grass, sand and water carry a texture that crosses hex edges. Hills are shaded rises in whatever ground they stand on, and mountains are craggy peaks whose lower slopes take the color of the land around them. No two hexes of high ground are drawn alike.
+- **Each hex is 28×32 art pixels. The view does not zoom.** It shows about 400 hexes at once (27 across on a laptop), at a whole number of screen pixels per art pixel so the art stays crisp. A bigger monitor shows the same stretch of world, larger. Phones show fewer hexes so each stays big enough to tap.
+- **The map moves with a two-finger swipe, with no click.** The scroll wheel, the arrow keys, WASD and the minimap move it too, and a finger drags it on a touch screen. A mouse click only ever selects, which leaves click and right-click free for giving orders in milestone 2.
 - **The world generator** makes continents with mountain chains flanked by hills, climate bands from the ice caps to the tropics, and rivers that run along hex edges to the sea. About 43% of a world is land. `npm run map:stats` prints the terrain mix over many seeds.
 - **A world is named by its seed**, which is kept in the page address, so a link always opens the same world.
 
@@ -72,6 +74,16 @@ From your follow-up on 3 December 2026:
 | 17 | Chemical weapons | In. Biological weapons stay out. | Gas shells and protective gear join the weapons tree. |
 | 18 | Stack size | Three by default, larger in special cases such as troops aboard ships | Stack capacity is a rule the game looks up, not a fixed number. |
 | 19 | World size | Close to Civ 1 but about 25% larger | 84×60 hexes (5,040 tiles against Civ 1's 4,000), wrapping east-west. |
+
+From your review of the map on 3 December 2026:
+
+| # | Topic | Your choice | What it means for the game |
+|---|---|---|---|
+| 20 | Moving the map | Swipe with two fingers, no click | Click-and-drag is gone. The wheel, the keyboard and the minimap also move the map. One finger drags it on a touch screen. |
+| 21 | Zoom | None. A fixed amount of the world on screen. | About 400 hexes at once, at a size picked for the screen. No zoom buttons, keys or pinch. |
+| 22 | Biome edges | A small amount of blending | Neighboring grounds run a few pixels into each other. Rules still go by the hex. |
+| 23 | Terrain art | More texture and character | Textured grass, hills that slope out of the ground, mountains that are not plain triangles. |
+| 24 | World size | Confirmed | 84×60 stays. |
 
 **Deliberately not in the game:** founding cities, civilian buildings and wonders, a science slider, nuclear and biological weapons, online multiplayer.
 
@@ -466,9 +478,9 @@ Ships and aircraft use the same three-part recipe: sailors × ship design × adm
 | Field Manual | An in-game encyclopedia generated from the game's data tables |
 | Menus | New game, load and save, settings |
 
-**Desktop:** left-click to select, right-click to move or attack, mouse wheel to zoom, drag to pan, keyboard shortcuts for next unit, fortify and end turn.
+**Desktop:** left-click to select, right-click to move or attack, a two-finger swipe or the mouse wheel to move the map, keyboard shortcuts for next unit, fortify and end turn. There is no zoom and no click-and-drag, so a click is never mistaken for a drag.
 
-**Touch:** tap to select, tap a destination to see the path, tap again to confirm; pinch to zoom, drag to pan; long-press for the information a mouse hover would show. Nothing in the game depends on hovering. Buttons are at least 44 pixels. Phones use bottom sheets and full-screen dialogs in landscape; tablets and desktops use side panels.
+**Touch:** tap to select, tap a destination to see the path, tap again to confirm; drag to move the map; long-press for the information a mouse hover would show. Nothing in the game depends on hovering. Buttons are at least 44 pixels. Phones use bottom sheets and full-screen dialogs in landscape; tablets and desktops use side panels.
 
 ---
 
@@ -536,7 +548,7 @@ battle-sim/
 │  │  ├─ ai/                        cabinet, economy, strategy, operations, tactics
 │  │  └─ core/                      state, actions, events, turn sequence, random numbers, saves
 │  ├─ data/                         terrain, soldiers, inventions, tactics, industries, nations, names
-│  ├─ render/                       tile art, map drawing, camera, mouse and touch on the map, animations
+│  ├─ render/                       terrain art, map drawing, camera, mouse and touch on the map, animations
 │  ├─ ui/                           React screens and panels, keyboard shortcuts
 │  ├─ worker/                       background worker that runs AI turns
 │  └─ main.tsx
@@ -605,11 +617,11 @@ type City = {
 
 ### 4.5 Map drawing and controls
 
-- Canvas 2D, sharp on high-density screens. Terrain is painted once into a single cached picture of the whole world, so panning and zooming only copy a window of it. The map redraws when something changes instead of running a constant loop, which saves phone batteries.
+- Canvas 2D, sharp on high-density screens. Terrain is painted once into a single cached picture of the whole world, so moving the map only copies a window of it. The view has one fixed scale per screen (`src/render/viewScale.ts`). The map redraws when something changes instead of running a constant loop, which saves phone batteries.
 - Draw order: terrain, rivers and roads, borders, cities, units (with a stack badge), fog, selection and path overlays, battle effects.
-- One input system (Pointer Events) covers mouse, touch and pen. The browser's own pinch-zoom and pull-to-refresh are switched off over the map.
-- **Art.** Terrain is original pixel art with a small retro palette, drawn by code since milestone 1 (see `src/render/tileArt.ts`). Units, cities and portraits start as simple placeholders and get their final art, along with a polish pass on the terrain, in milestone 10. Unit counters are assembled from layered parts (nation color, weapon icon, training chevrons, commander star), so there is no need to draw a picture for every soldier-weapon-commander combination. Any outside art or sound must be original or CC0, and is listed in a credits file.
-- **Targets.** Smooth panning and zooming on a mid-range laptop and an iPad. AI turns under about three seconds on a Standard map.
+- Pointer Events cover mouse, touch and pen, and wheel events (which is what a two-finger trackpad swipe sends) move the map. The browser's own pinch-zoom and pull-to-refresh are switched off over the map.
+- **Art.** Terrain is original pixel art with a small retro palette, drawn by code since milestone 1: `src/render/groundArt.ts` holds the grounds, their colors and how they blend, `featureArt.ts` the trees, hills and mountains, and `mapImage.ts` paints the world from them. Units, cities and portraits start as simple placeholders and get their final art, along with a polish pass on the terrain, in milestone 10. Unit counters are assembled from layered parts (nation color, weapon icon, training chevrons, commander star), so there is no need to draw a picture for every soldier-weapon-commander combination. Any outside art or sound must be original or CC0, and is listed in a credits file.
+- **Targets.** Smooth panning on a mid-range laptop and an iPad. AI turns under about three seconds on a Standard map.
 
 ### 4.6 Saving without a backend
 
@@ -646,7 +658,7 @@ Nothing in this plan needs one. Supabase would only be worth adding for cloud sa
 
 | # | Milestone | What gets built | Done when | Size |
 |---|---|---|---|---|
-| M0 | Foundations | Repository; Vite + TypeScript + React project; tests; automatic publishing to GitHub Pages; hex math library; seeded random numbers | The live URL shows a hex grid you can pan and zoom on a laptop and a phone | S |
+| M0 | Foundations | Repository; Vite + TypeScript + React project; tests; automatic publishing to GitHub Pages; hex math library; seeded random numbers | The live URL shows a hex grid you can move around on a laptop and a phone | S |
 | M1 | The map | Terrain data, map generator, canvas drawing with camera and minimap, hex inspector, placeholder art | The 84×60 world generates from a seed and scrolls smoothly on a laptop and an iPad | M |
 | M2 | Skirmish | Three-part units, stacks, movement and pathfinding, zones of control, quick-resolve combat with preview and report, morale and retreat, digging in, bombardment, fog of war, a simple AI, the first headless simulator | You can win or lose a two-sided skirmish against the AI with mouse or touch. **Fun check: combat gets adjusted here before anything is built on it.** | L |
 | M3 | Cities and money | Cities (yours, rival, free), capture, funding and upkeep, city screen, fixed-price unit builder and templates, first upgrades, reinforcement, Dominant Superpower victory, saving and loading | The full loop works: earn, buy, fight, capture, earn more. A game survives closing the browser. | M |

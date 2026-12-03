@@ -6,11 +6,6 @@ interface Props {
   hoverLabel: string
   grid: boolean
   onToggleGrid: () => void
-  /** False once the view is zoomed as far as it goes that way. */
-  canZoomIn: boolean
-  canZoomOut: boolean
-  onZoomIn: () => void
-  onZoomOut: () => void
   onRandomWorld: () => void
   onOpenWorldDialog: () => void
 }
@@ -56,26 +51,6 @@ export function TopBar(props: Props) {
         title="Show or hide the hex grid (G)"
       >
         Grid
-      </button>
-      <button
-        type="button"
-        className="button square"
-        onClick={props.onZoomOut}
-        disabled={!props.canZoomOut}
-        aria-label="Zoom out"
-        title="Zoom out (-)"
-      >
-        −
-      </button>
-      <button
-        type="button"
-        className="button square"
-        onClick={props.onZoomIn}
-        disabled={!props.canZoomIn}
-        aria-label="Zoom in"
-        title="Zoom in (+)"
-      >
-        +
       </button>
     </header>
   )

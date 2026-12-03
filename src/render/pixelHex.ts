@@ -160,6 +160,60 @@ export function edgeBands(): readonly (readonly PixelList[])[] {
   return result
 }
 
+/** The pixels of a hex that lie near one of its edges. */
+export interface EdgeZone {
+  /** x, y, x, y, ... inside the hex box. */
+  readonly pixels: PixelList
+  /**
+   * For each pixel, how far inside the hex it is, measured in pixels from
+   * the edge line: 0.5 for a pixel that touches the neighbor.
+   */
+  readonly depth: Float32Array
+}
+
+/** How far in from an edge an edge zone reaches, in pixels. */
+export const EDGE_ZONE_REACH = 7
+
+let cachedZones: EdgeZone[] | null = null
+
+/**
+ * edgeZones()[direction] lists the pixels within EDGE_ZONE_REACH of the edge
+ * shared with the neighbor in that direction. Used to let one kind of ground
+ * run a little way into the next.
+ */
+export function edgeZones(): readonly EdgeZone[] {
+  if (cachedZones) return cachedZones
+  const bands = edgeBands()
+  const zones: EdgeZone[] = []
+  for (let d = 0; d < 6; d++) {
+    // The neighbor's pixels that touch this hex, in this hex's own coordinates.
+    const [offsetX, offsetY] = NEIGHBOR_PIXEL_OFFSET[d]
+    const facing = bands[(d + 3) % 6][0]
+    const pixels: number[] = []
+    const depths: number[] = []
+    for (let y = 0; y < HEX_H; y++) {
+      for (let x = 0; x < HEX_W; x++) {
+        if (!inHex(x, y)) continue
+        let best = Infinity
+        for (let k = 0; k < facing.length; k += 2) {
+          const dx = facing[k] + offsetX - x
+          const dy = facing[k + 1] + offsetY - y
+          const squared = dx * dx + dy * dy
+          if (squared < best) best = squared
+        }
+        const depth = Math.sqrt(best) - 0.5
+        if (depth < EDGE_ZONE_REACH) {
+          pixels.push(x, y)
+          depths.push(depth)
+        }
+      }
+    }
+    zones.push({ pixels: Int8Array.from(pixels), depth: Float32Array.from(depths) })
+  }
+  cachedZones = zones
+  return zones
+}
+
 let cachedOutline: PixelList[] | null = null
 
 /**

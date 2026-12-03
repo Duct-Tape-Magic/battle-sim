@@ -3,28 +3,52 @@
  *
  * The map is painted once, at one art pixel per pixel, into a single image.
  * Showing it on screen is then just a matter of scaling a window of that
- * image up, which keeps panning and zooming smooth even on phones.
+ * image up, which keeps moving around smooth even on phones.
  *
- * Painting order: terrain tiles, then the blend between deep and shallow
- * water, then surf along the shores, then rivers.
+ * The world is painted as one piece, not hex by hex:
+ *   1. Ground. Every pixel gets a kind of ground: its own hex's or, close to
+ *      an edge, sometimes the neighbor's, so that grounds run into each other
+ *      instead of meeting along a ruled line.
+ *   2. Shores: surf on the water, a rim of wet sand on the land.
+ *   3. Things standing on the ground, far ones first so near ones overlap
+ *      them: tufts, dunes, trees, hills, mountains.
+ *   4. Rivers along hex edges.
  */
 
-import { TERRAIN, Terrain } from '../data/terrain.ts'
+import { Terrain } from '../data/terrain.ts'
+import { Rng } from '../engine/core/rng.ts'
 import { buildNeighborTable } from '../engine/hex/grid.ts'
 import type { GameMap } from '../engine/map/types.ts'
 import {
-  BACKDROP,
-  COAST_BASE,
-  FOAM_BRIGHT,
-  FOAM_SOFT,
-  OCEAN_BASE,
-  rgb,
-  RIVER,
-  RIVER_GLINT,
-  SHALLOWS,
-} from './palette.ts'
+  detailFor,
+  FEATURE_H,
+  FEATURE_PAD,
+  FEATURE_W,
+  landmarkFor,
+  newFeatureBuffer,
+  paintHills,
+  paintMountain,
+  treeFor,
+  waveFor,
+} from './featureArt.ts'
+import type { Sprite } from './featureArt.ts'
+import {
+  blendOf,
+  Ground,
+  GROUND_COUNT,
+  groundTone,
+  hexGrounds,
+  isWaterGround,
+  MOTTLE,
+  RAMP_BASE,
+  RAMP_SIZE,
+  RAMPS,
+} from './groundArt.ts'
+import { hash2, SmoothField } from './noise.ts'
+import { BACKDROP, FOAM_BRIGHT, FOAM_SOFT, rgb, RIVER, RIVER_GLINT, SHALLOWS } from './palette.ts'
 import {
   edgeBands,
+  edgeZones,
   HALF_W,
   HEX_H,
   HEX_PIXELS,
@@ -35,9 +59,6 @@ import {
   mapPixelHeight,
   mapPixelWidth,
 } from './pixelHex.ts'
-import type { PixelList } from './pixelHex.ts'
-import { hashIndex, TILE_VARIANTS, tileStyles } from './tileArt.ts'
-import type { TileArt } from './tileArt.ts'
 
 /** The painted world as raw pixels. Pixels outside every hex are 0 (clear). */
 export interface MapPixels {
@@ -48,87 +69,389 @@ export interface MapPixels {
   readonly pixels: Uint32Array
 }
 
-export function composeMapPixels(map: GameMap, art: TileArt): MapPixels {
+/** Which ground every pixel of the world shows. Pixels outside every hex are Ground.None. */
+export interface GroundPixels {
+  readonly width: number
+  readonly height: number
+  readonly grounds: Uint8Array
+}
+
+// Each pattern that runs across the world gets its own stream of numbers.
+const SALT_BORDER = 11
+const SALT_TONE_BROAD = 12
+const SALT_TONE_FINE = 13
+const SALT_GRAIN = 14
+const SALT_POOLS = 15
+const SALT_RIM = 16
+const SALT_POOL_EDGES = 17
+const SALT_SWELL_BROAD = 18
+const SALT_SWELL_FINE = 19
+const SALT_DETAILS = 21
+const SALT_LANDMARKS = 22
+const SALT_TREES = 23
+const SALT_WAVES = 24
+
+const IS_WATER = (() => {
+  const flags = new Uint8Array(GROUND_COUNT)
+  for (let g = 0; g < GROUND_COUNT; g++) flags[g] = isWaterGround(g) ? 1 : 0
+  return flags
+})()
+
+/**
+ * Step 1: decide the ground of every pixel.
+ *
+ * A pattern of slow swells runs across the world. Along an edge between two
+ * different grounds, the swell decides which side pushes into the other and
+ * how far, so the line between them wanders. Both hexes read the same swell,
+ * so they always agree about who owns a pixel.
+ */
+export function paintGround(map: GameMap): GroundPixels {
+  return groundPixels(map, hexGrounds(map), buildNeighborTable(map))
+}
+
+function groundPixels(map: GameMap, hexGround: Uint8Array, neighbors: Int32Array): GroundPixels {
   const width = mapPixelWidth(map)
   const height = mapPixelHeight(map)
-  const pixels = new Uint32Array(width * height)
-  const neighbors = buildNeighborTable(map)
-  const bands = edgeBands()
+  const grounds = new Uint8Array(width * height)
+  const zones = edgeZones()
+  const border = new SmoothField(width, height, 5.5, SALT_BORDER, map.wrap)
   const n = map.width * map.height
 
-  /** Paint a list of hex-box pixels for the hex whose box starts at (ox, oy). */
-  const paint = (ox: number, oy: number, list: PixelList, pick: (gx: number, gy: number) => number): void => {
-    for (let k = 0; k < list.length; k += 2) {
-      let gx = ox + list[k]
-      if (gx >= width) gx -= width
-      const gy = oy + list[k + 1]
-      const color = pick(gx, gy)
-      if (color !== 0) pixels[gy * width + gx] = color
-    }
-  }
+  /** The strongest claim a neighbor has made on each pixel of the hex being painted. */
+  const claimed = new Float32Array(HEX_PIXELS)
+  const touched: number[] = []
 
-  // 1. Terrain tiles.
-  const styles = tileStyles(map)
   for (let i = 0; i < n; i++) {
+    const own = hexGround[i]
     const col = i % map.width
     const row = (i - col) / map.width
     const ox = hexOriginX(col, row)
     const oy = hexOriginY(row)
-    const tile = art.tiles[styles[i]][hashIndex(i, 1) % TILE_VARIANTS]
     for (let y = 1; y < HEX_H - 1; y++) {
       const half = hexHalfWidth(y)
       const rowStart = (oy + y) * width
       for (let x = HALF_W - half; x < HALF_W + half; x++) {
         let gx = ox + x
         if (gx >= width) gx -= width
-        pixels[rowStart + gx] = tile[y * HEX_W + x]
+        grounds[rowStart + gx] = own
       }
+    }
+
+    for (let d = 0; d < 6; d++) {
+      const j = neighbors[i * 6 + d]
+      if (j < 0) continue
+      const other = hexGround[j]
+      if (other === own) continue
+      const blend = blendOf(own, other)
+      // The two hexes read the swell with opposite signs: where one gains, the other gives.
+      const sign = i < j ? 1 : -1
+      const zone = zones[d]
+      const limit = blend.reach + blend.dither
+      for (let k = 0; k < zone.depth.length; k++) {
+        const depth = zone.depth[k]
+        if (depth >= limit) continue
+        const lx = zone.pixels[2 * k]
+        const ly = zone.pixels[2 * k + 1]
+        let gx = ox + lx
+        if (gx >= width) gx -= width
+        const gy = oy + ly
+        const checker = ((gx + gy) & 1) === 0 ? 1 : -1
+        const claim = sign * (blend.reach * border.at(gx, gy) + blend.dither * checker) - depth
+        const p = ly * HEX_W + lx
+        if (claim > claimed[p]) {
+          if (claimed[p] === 0) touched.push(p)
+          claimed[p] = claim
+          grounds[gy * width + gx] = other
+        }
+      }
+    }
+    for (const p of touched) claimed[p] = 0
+    touched.length = 0
+  }
+  return { width, height, grounds }
+}
+
+/**
+ * The slow change of tone across the world, from about -1 to 1, that mottles
+ * the ground. Land is mottled in rounded patches. Water gets long, low
+ * streaks instead, so it reads as swell and not as blotches.
+ */
+function toneField(width: number, height: number, wrap: boolean, grounds: Uint8Array): Float32Array {
+  const tone = new Float32Array(width * height)
+  new SmoothField(width, height, 11, SALT_TONE_BROAD, wrap).addTo(tone, width, height, 0.58)
+  new SmoothField(width, height, 4.4, SALT_TONE_FINE, wrap).addTo(tone, width, height, 0.45)
+  const swell = new Float32Array(width * height)
+  new SmoothField(width, height, 22, SALT_SWELL_BROAD, wrap, 5).addTo(swell, width, height, 0.65)
+  new SmoothField(width, height, 9, SALT_SWELL_FINE, wrap, 2.6).addTo(swell, width, height, 0.42)
+  for (let g = 0; g < tone.length; g++) {
+    if (IS_WATER[grounds[g]] === 1) tone[g] = swell[g]
+  }
+  return tone
+}
+
+/** MOTTLE's cut-off points are given on this scale: a tone of 1 is 127. */
+const TONE_SCALE = 127
+
+const POOL_WATER = rgb(0x3472a6)
+const POOL_DEEP = rgb(0x2a5f92)
+const POOL_GLINT = rgb(0x80b9df)
+
+export function composeMapPixels(map: GameMap): MapPixels {
+  const neighbors = buildNeighborTable(map)
+  const hexGround = hexGrounds(map)
+  const { width, height, grounds } = groundPixels(map, hexGround, neighbors)
+  const pixels = new Uint32Array(width * height)
+  const tone = toneField(width, height, map.wrap, grounds)
+  const wrap = map.wrap
+  const n = map.width * map.height
+
+  const groundAt = (x: number, y: number): number => {
+    if (y < 0 || y >= height) return Ground.None
+    if (x < 0) {
+      if (!wrap) return Ground.None
+      x += width
+    } else if (x >= width) {
+      if (!wrap) return Ground.None
+      x -= width
+    }
+    return grounds[y * width + x]
+  }
+
+  // --- 1. Ground colours ---------------------------------------------------
+  const low = new Int16Array(GROUND_COUNT)
+  const high = new Int16Array(GROUND_COUNT)
+  const darkSpeck = new Int16Array(GROUND_COUNT)
+  const lightSpeck = new Int16Array(GROUND_COUNT)
+  for (let g = 0; g < GROUND_COUNT; g++) {
+    low[g] = MOTTLE[g].low
+    high[g] = MOTTLE[g].high
+    darkSpeck[g] = MOTTLE[g].darkSpeck
+    lightSpeck[g] = 256 - MOTTLE[g].lightSpeck
+  }
+  const pools = new SmoothField(width, height, 6.5, SALT_POOLS, wrap, 4.5)
+  const poolEdges = new SmoothField(width, height, 2.6, SALT_POOL_EDGES, wrap)
+  const mud = groundTone(Ground.Marsh, RAMP_BASE - 2)
+  for (let y = 0; y < height; y++) {
+    const rowStart = y * width
+    for (let x = 0; x < width; x++) {
+      const g = rowStart + x
+      const ground = grounds[g]
+      if (ground === Ground.None) continue
+      const h = hash2(x, y, SALT_GRAIN)
+      // A little grain roughens the outlines of the light and dark patches.
+      const t = tone[g] * TONE_SCALE + (h & 0x1f) - 16
+      let step = t < low[ground] ? -1 : t > high[ground] ? 1 : 0
+      const speck = (h >>> 8) & 0xff
+      if (speck < darkSpeck[ground]) step = -2
+      else if (speck >= lightSpeck[ground]) step = 2
+      let color = RAMPS[ground * RAMP_SIZE + RAMP_BASE + step]
+      if (ground === Ground.Marsh) {
+        // Standing water collects in the hollows of a marsh.
+        const pool = pools.at(x, y) + 0.3 * poolEdges.at(x, y)
+        if (pool > 0.36) {
+          color = pool > 0.6 ? POOL_DEEP : POOL_WATER
+          if ((h >>> 16) % 29 === 0) color = POOL_GLINT
+        } else if (pool > 0.27) {
+          color = mud
+        }
+      }
+      pixels[g] = color
     }
   }
 
-  // 2. Water: soften the step between deep and shallow, add surf at shores.
-  const ocean = rgb(OCEAN_BASE)
-  const coast = rgb(COAST_BASE)
+  // --- 2. Shores -------------------------------------------------------------
   const foamBright = rgb(FOAM_BRIGHT)
   const foamSoft = rgb(FOAM_SOFT)
   const shallows = rgb(SHALLOWS)
-  const checker = (color: number) => (gx: number, gy: number) => (((gx + gy) & 1) === 0 ? color : 0)
-  const sparse = (color: number) => (gx: number, gy: number) =>
-    (gx & 1) === 0 && (gy & 1) === 0 ? color : 0
-  const surf = (gx: number, gy: number): number => ((gx + 2 * gy) % 5 === 0 ? foamSoft : foamBright)
-  const lapping = (gx: number, gy: number): number => ((gx + gy) % 3 === 0 ? 0 : shallows)
+  const rim = new Uint32Array(GROUND_COUNT)
+  for (let g = 1; g < GROUND_COUNT; g++) rim[g] = rgb(0xd2bc78)
+  rim[Ground.Sand] = groundTone(Ground.Sand, RAMP_BASE - 1)
+  rim[Ground.Tundra] = groundTone(Ground.Tundra, RAMP_BASE - 2)
+  rim[Ground.Snow] = groundTone(Ground.Snow, RAMP_BASE - 1)
+  rim[Ground.Marsh] = groundTone(Ground.Marsh, RAMP_BASE - 2)
 
   for (let i = 0; i < n; i++) {
-    const terrain = map.terrain[i]
-    if (!TERRAIN[terrain].water) continue
+    const ownWater = IS_WATER[hexGround[i]]
+    let coastal = false
+    for (let d = 0; d < 6; d++) {
+      const j = neighbors[i * 6 + d]
+      if (j >= 0 && IS_WATER[hexGround[j]] !== ownWater) coastal = true
+    }
+    if (!coastal) continue
     const col = i % map.width
     const row = (i - col) / map.width
     const ox = hexOriginX(col, row)
     const oy = hexOriginY(row)
-    for (let d = 0; d < 6; d++) {
-      const j = neighbors[i * 6 + d]
-      if (j < 0) continue
-      const other = map.terrain[j]
-      if (terrain === Terrain.Ocean && other === Terrain.Coast) {
-        paint(ox, oy, bands[d][0], checker(coast))
-        paint(ox, oy, bands[d][1], sparse(coast))
-      } else if (terrain === Terrain.Coast && other === Terrain.Ocean) {
-        paint(ox, oy, bands[d][0], sparse(ocean))
+    for (let ly = 1; ly < HEX_H - 1; ly++) {
+      const half = hexHalfWidth(ly)
+      const y = oy + ly
+      for (let lx = HALF_W - half; lx < HALF_W + half; lx++) {
+        let x = ox + lx
+        if (x >= width) x -= width
+        const g = y * width + x
+        const ground = grounds[g]
+        const a = groundAt(x - 1, y)
+        const b = groundAt(x + 1, y)
+        const c = groundAt(x, y - 1)
+        const e = groundAt(x, y + 1)
+        if (IS_WATER[ground]) {
+          const isLand = (k: number): boolean => k !== Ground.None && IS_WATER[k] === 0
+          if (isLand(a) || isLand(b) || isLand(c) || isLand(e)) {
+            // Surf where the water touches land.
+            pixels[g] = (x + 2 * y) % 5 === 0 ? foamSoft : foamBright
+          } else if (
+            isLand(groundAt(x - 2, y)) ||
+            isLand(groundAt(x + 2, y)) ||
+            isLand(groundAt(x, y - 2)) ||
+            isLand(groundAt(x, y + 2)) ||
+            isLand(groundAt(x - 1, y - 1)) ||
+            isLand(groundAt(x + 1, y - 1)) ||
+            isLand(groundAt(x - 1, y + 1)) ||
+            isLand(groundAt(x + 1, y + 1))
+          ) {
+            // Then a broken line of paler water.
+            if ((x + y) % 3 !== 0) pixels[g] = shallows
+          }
+        } else if (IS_WATER[a] === 1 || IS_WATER[b] === 1 || IS_WATER[c] === 1 || IS_WATER[e] === 1) {
+          // The land's edge: wet sand, or ice, with gaps so it is not a drawn outline.
+          if (hash2(x, y, SALT_RIM) % 4 !== 0) pixels[g] = rim[ground]
+        }
       }
-    }
-    // Surf goes on last so nothing above paints over it.
-    for (let d = 0; d < 6; d++) {
-      const j = neighbors[i * 6 + d]
-      if (j < 0 || TERRAIN[map.terrain[j]].water) continue
-      paint(ox, oy, bands[d][1], lapping)
-      paint(ox, oy, bands[d][0], surf)
     }
   }
 
-  // 3. Rivers along hex edges. Each bank is one pixel wide, so a river is two.
+  // --- 3. Things on the ground -------------------------------------------------
+  // Everything is filed under the row its foot stands on, then drawn from the
+  // top of the map down, so that nearer things overlap farther ones.
+  const spriteRows: number[][] = []
+  const hexRows: number[][] = []
+  for (let y = 0; y < height; y++) {
+    spriteRows.push([])
+    hexRows.push([])
+  }
+  const sprites: Sprite[] = []
+  const spriteIds = new Map<Sprite, number>()
+  const place = (s: Sprite, x: number, y: number, onWater: number): void => {
+    const foot = y - s.anchorY + s.height - 1
+    if (foot < 0 || foot >= height) return
+    let id = spriteIds.get(s)
+    if (id === undefined) {
+      id = sprites.length
+      sprites.push(s)
+      spriteIds.set(s, id)
+    }
+    spriteRows[foot].push(id, x - s.anchorX, y - s.anchorY, onWater)
+  }
+
+  /**
+   * Visit spots spread evenly over the world, about one per `cell` pixels
+   * each way, each nudged off the grid so they do not line up.
+   */
+  const scatter = (cell: number, salt: number, visit: (x: number, y: number, h: number) => void): void => {
+    const rows = Math.ceil(height / cell)
+    const cols = Math.ceil(width / cell)
+    for (let r = 0; r < rows; r++) {
+      const shift = (r & 1) * cell * 0.5
+      for (let c = 0; c < cols; c++) {
+        const h = hash2(c, r, salt)
+        let x = Math.floor(c * cell + shift + ((h & 0xff) / 256) * cell * 0.8)
+        const y = Math.floor(r * cell + (((h >>> 8) & 0xff) / 256) * cell * 0.8)
+        if (y >= height) continue
+        if (x >= width) {
+          if (!wrap) continue
+          x -= width
+        }
+        visit(x, y, h >>> 16)
+      }
+    }
+  }
+
+  scatter(9, SALT_WAVES, (x, y, h) => {
+    const s = waveFor(grounds[y * width + x], h)
+    if (s) place(s, x, y, 1)
+  })
+  scatter(6, SALT_DETAILS, (x, y, h) => {
+    const s = detailFor(grounds[y * width + x], h)
+    if (s) place(s, x, y, 0)
+  })
+  scatter(12, SALT_LANDMARKS, (x, y, h) => {
+    const s = landmarkFor(grounds[y * width + x], h)
+    if (s) place(s, x, y, 0)
+  })
+  scatter(5, SALT_TREES, (x, y, h) => {
+    const g = y * width + x
+    const s = treeFor(grounds[g], h, tone[g])
+    if (s) place(s, x, y, 0)
+  })
+  for (let i = 0; i < n; i++) {
+    const terrain = map.terrain[i]
+    if (terrain !== Terrain.Hills && terrain !== Terrain.Mountain) continue
+    const row = Math.floor(i / map.width)
+    hexRows[Math.min(height - 1, hexOriginY(row) + 26)].push(i)
+  }
+
+  /** Stamp a picture onto the world. It only lands on its own element: land things on land, waves on water. */
+  const stamp = (
+    source: Uint32Array,
+    sourceWidth: number,
+    sourceHeight: number,
+    left: number,
+    top: number,
+    onWater: number,
+  ): void => {
+    for (let j = 0; j < sourceHeight; j++) {
+      const y = top + j
+      if (y < 0 || y >= height) continue
+      for (let k = 0; k < sourceWidth; k++) {
+        const color = source[j * sourceWidth + k]
+        if (color === 0) continue
+        let x = left + k
+        if (x < 0) {
+          if (!wrap) continue
+          x += width
+        } else if (x >= width) {
+          if (!wrap) continue
+          x -= width
+        }
+        const g = y * width + x
+        const ground = grounds[g]
+        if (ground === Ground.None || IS_WATER[ground] !== onWater) continue
+        pixels[g] = color
+      }
+    }
+  }
+
+  const buffer = newFeatureBuffer()
+  for (let y = 0; y < height; y++) {
+    for (const i of hexRows[y]) {
+      const col = i % map.width
+      const row = (i - col) / map.width
+      const ox = hexOriginX(col, row)
+      const oy = hexOriginY(row)
+      const toneAt = (lx: number, ly: number): number => {
+        const gy = oy + ly
+        if (gy < 0 || gy >= height) return 0
+        let gx = (ox + lx) % width
+        if (gx < 0) gx += width
+        return tone[gy * width + gx]
+      }
+      buffer.fill(0)
+      const rng = new Rng(`${map.seed}/high-ground/${i}`)
+      if (map.terrain[i] === Terrain.Hills) paintHills(buffer, rng, hexGround[i], toneAt)
+      else paintMountain(buffer, rng, hexGround[i], toneAt)
+      stamp(buffer, FEATURE_W, FEATURE_H, ox - FEATURE_PAD, oy - FEATURE_PAD, 0)
+    }
+    const list = spriteRows[y]
+    for (let k = 0; k < list.length; k += 4) {
+      const s = sprites[list[k]]
+      stamp(s.pixels, s.width, s.height, list[k + 1], list[k + 2], list[k + 3])
+    }
+  }
+
+  // --- 4. Rivers along hex edges. Each bank is one pixel wide, so a river is two.
+  const bands = edgeBands()
   const river = rgb(RIVER)
   const glint = rgb(RIVER_GLINT)
-  const flow = (gx: number, gy: number): number => ((gx + 3 * gy) % 7 === 0 ? glint : river)
   for (let i = 0; i < n; i++) {
     const bits = map.rivers[i]
     if (bits === 0) continue
@@ -137,7 +460,14 @@ export function composeMapPixels(map: GameMap, art: TileArt): MapPixels {
     const ox = hexOriginX(col, row)
     const oy = hexOriginY(row)
     for (let d = 0; d < 6; d++) {
-      if (bits & (1 << d)) paint(ox, oy, bands[d][0], flow)
+      if ((bits & (1 << d)) === 0) continue
+      const list = bands[d][0]
+      for (let k = 0; k < list.length; k += 2) {
+        let gx = ox + list[k]
+        if (gx >= width) gx -= width
+        const gy = oy + list[k + 1]
+        pixels[gy * width + gx] = (gx + 3 * gy) % 7 === 0 ? glint : river
+      }
     }
   }
 
@@ -224,7 +554,7 @@ export interface MapImage extends MapPixels {
   readonly canvas: HTMLCanvasElement
 }
 
-export function buildMapImage(map: GameMap, art: TileArt): MapImage {
-  const composed = composeMapPixels(map, art)
+export function buildMapImage(map: GameMap): MapImage {
+  const composed = composeMapPixels(map)
   return { ...composed, canvas: pixelsToCanvas(composed.pixels, composed.width, composed.height) }
 }

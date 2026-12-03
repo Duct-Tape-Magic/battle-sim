@@ -13,8 +13,8 @@ It runs entirely in the browser. There is no server and no account.
 Milestones 0 and 1 of 10 are done. So far the game is its world:
 
 - A world generator that turns a seed into continents, mountain chains, climate bands and rivers. The standard world is 84 × 60 hexes and wraps east to west.
-- Original pixel-art terrain, drawn by code.
-- A map you can drag and zoom with a mouse or with your fingers, a minimap, and a panel that explains any hex you pick.
+- Original pixel-art terrain, painted by code across the whole world, so grass, sand, forest and sea run a little way into each other instead of meeting along ruled hex edges.
+- A map you move with a two-finger swipe (or a finger on a touch screen), a minimap, and a panel that explains any hex you pick.
 
 Next is milestone 2: units, movement and battles.
 
@@ -22,11 +22,12 @@ Next is milestone 2: units, movement and battles.
 
 | | Mouse and keyboard | Touch |
 |---|---|---|
-| Move the map | Drag, or arrow keys / WASD | Drag |
-| Zoom | Scroll wheel, trackpad pinch, or `+` and `-` | Pinch |
+| Move the map | Swipe with two fingers on a trackpad, with no click. Also the scroll wheel (hold Shift to go sideways) and the arrow keys or WASD. | Drag |
 | Inspect a hex | Click it | Tap it |
 | Hex grid on or off | `G`, or the Grid button | Grid button |
-| Jump across the world | Click the minimap | Tap the minimap |
+| Jump across the world | Click or drag on the minimap | Tap or drag on the minimap |
+
+The map does not zoom. It always shows about the same stretch of the world, roughly 400 hexes, at a size picked for your screen. Phones show fewer hexes so that each one stays big enough to tap.
 
 The **World** button lets you type a seed and pick a size. The seed is kept in the page address, so a link always opens the same world.
 
@@ -58,7 +59,7 @@ Every push to `main` is tested, built and published to GitHub Pages by `.github/
 ```
 src/engine/   the rules: hex math, random numbers, world generator. No screen code.
 src/data/     tables of game content, starting with terrain
-src/render/   tile art, the world picture, the map view
+src/render/   terrain art, the world picture, the map view
 src/ui/       the interface around the map
 tests/        tests for the engine and the drawing math
 tools/        command-line helpers
