@@ -10,8 +10,9 @@
  *                start; longer roads follow over the century.
  *   4. Railroads laid along the main roads from the 1830s, biggest cities first.
  *                Neighboring hexes that both have a road, or both a railroad,
- *                are always joined, as in Civilization, so routes are laid to
- *                keep clear of each other except where they meet.
+ *                are always joined, as in Civilization, with a bridge where a
+ *                river runs between them. So routes are laid to keep clear of
+ *                each other except where they meet.
  *   5. Forts     at passes and bridges on the roads.
  *   6. Land      each city improves the land around it as it grows:
  *                farmland, mines and lumber camps.
@@ -49,7 +50,6 @@ import type { GridSpec } from '../hex/grid.ts'
 import { HexPathfinder } from '../hex/path.ts'
 import type { StepCost } from '../hex/path.ts'
 import { forEachWithin, labelRegions } from '../hex/regions.ts'
-import { routesCanJoin } from './development.ts'
 import type { City, Development } from './development.ts'
 import { NameBook } from './placeNames.ts'
 import type { GameMap } from './types.ts'
@@ -458,11 +458,18 @@ export function planDevelopment(map: GameMap): DevelopmentPlan {
 
   // As in Civilization, a hex either has a road or it has not, and two
   // neighboring hexes that both have one are joined without anyone ordering
-  // it, unless a river with no bridge runs between them. Railroads work the
-  // same way. The planner counts on that: a step between two hexes that
-  // already have a road is a step along a road, and a new road keeps clear
-  // of the old ones except where it joins them, so that the country does not
-  // fill up with short cuts between roads that happen to pass side by side.
+  // it. Railroads work the same way. The planner counts on that: a step
+  // between two hexes that already have a road is a step along a road, and a
+  // new road keeps clear of the old ones except where it joins them, so that
+  // the country does not fill up with short cuts between roads that happen
+  // to pass side by side.
+  //
+  // A river is the one thing the planner will not take for granted while it
+  // lays the roads: until a road has been laid across, somebody still has
+  // the bridge to build. Once every road is down, neighbors on opposite
+  // banks are joined like any others (see "Routes join up" below).
+  /** While routes are being laid: do these neighbors count as joined once both have a route? */
+  const routesCanJoin = (hex: number, direction: number): boolean => (map.rivers[hex] & (1 << direction)) === 0
   /** The year each hex first has a road, and a railroad. 0 is never. */
   const roadAt = new Uint16Array(n)
   const railAt = new Uint16Array(n)
@@ -474,7 +481,7 @@ export function planDevelopment(map: GameMap): DevelopmentPlan {
     let touching = 0
     for (let d = 0; d < 6; d++) {
       const j = neighbors[hex * 6 + d]
-      if (j >= 0 && j !== from && years[j] > 0 && routesCanJoin(map, hex, d)) touching++
+      if (j >= 0 && j !== from && years[j] > 0 && routesCanJoin(hex, d)) touching++
     }
     return touching
   }
@@ -482,7 +489,7 @@ export function planDevelopment(map: GameMap): DevelopmentPlan {
     const work = roadWork(from, to, d)
     if (roadAt[to] === 0) return work + SETTLEMENT.routeCrowding * wouldTouch(roadAt, to, from)
     // Two hexes with roads are already joined, unless a river with no bridge parts them.
-    const joined = roadAt[from] > 0 && (roadSince[from * 6 + d] > 0 || routesCanJoin(map, from, d))
+    const joined = roadAt[from] > 0 && (roadSince[from * 6 + d] > 0 || routesCanJoin(from, d))
     return joined ? work * SETTLEMENT.roadReuse : work
   }
   for (const link of byRoadYear) {
@@ -564,7 +571,7 @@ export function planDevelopment(map: GameMap): DevelopmentPlan {
       (from, to, d) => {
         const at = from * 6 + d
         const work = railWork(from, to, d)
-        const open = routesCanJoin(map, from, d)
+        const open = routesCanJoin(from, d)
         // Two hexes with track are already joined, unless a river with no bridge parts them.
         if (railAt[from] > 0 && railAt[to] > 0 && (railSince[at] > 0 || open)) return work * SETTLEMENT.railReuse
         const alongRoad =
@@ -604,32 +611,10 @@ export function planDevelopment(map: GameMap): DevelopmentPlan {
     }
   }
 
-  // --- Routes join up ---------------------------------------------------------------
-  // Every pair of neighboring hexes that both have a road is linked from the
-  // first year both do, and the same for railroads. Only a river keeps
-  // neighbors apart: it is crossed where a bridge was laid above and nowhere else.
-  for (let i = 0; i < n; i++) {
-    if (roadAt[i] === 0) continue
-    for (let d = 0; d < 3; d++) {
-      const j = neighbors[i * 6 + d]
-      if (j < 0 || roadAt[j] === 0 || !routesCanJoin(map, i, d)) continue
-      const there = i * 6 + d
-      const back = j * 6 + d + 3
-      const roadYear = Math.max(roadAt[i], roadAt[j])
-      if (roadSince[there] === 0 || roadSince[there] > roadYear) {
-        roadSince[there] = roadYear
-        roadSince[back] = roadYear
-      }
-      if (railAt[i] === 0 || railAt[j] === 0) continue
-      const railYear = Math.max(railAt[i], railAt[j])
-      if (railSince[there] === 0 || railSince[there] > railYear) {
-        railSince[there] = railYear
-        railSince[back] = railYear
-      }
-    }
-  }
-
   // --- 5. Forts ---------------------------------------------------------------------
+  // Forts are sited by the roads as they were laid, before neighbors are
+  // joined up below: a bridge on a through road is worth guarding, the short
+  // link between two roads that happen to pass on either bank is not.
   const improvement = new Uint8Array(n)
   const improvementSince = new Uint16Array(n)
   const fortLand = improvementDef(Improvement.Fort).terrains
@@ -675,6 +660,35 @@ export function planDevelopment(map: GameMap): DevelopmentPlan {
     improvement[fort] = Improvement.Fort
     improvementSince[fort] = fiveYear(FIRST_YEAR + share * 100)
   })
+
+  // --- Routes join up ---------------------------------------------------------------
+  // Last of all for the routes: every pair of neighboring hexes that both
+  // have a road is linked from the first year both do, and the same for
+  // railroads. Nothing keeps neighbors apart: across a river the link is a
+  // bridge. A city has a road from the start, so a road that passes beside
+  // one runs into it.
+  const hasRoadFrom = roadAt.slice()
+  for (const site of sites) hasRoadFrom[site.hex] = FIRST_YEAR
+  for (let i = 0; i < n; i++) {
+    if (hasRoadFrom[i] === 0) continue
+    for (let d = 0; d < 3; d++) {
+      const j = neighbors[i * 6 + d]
+      if (j < 0 || hasRoadFrom[j] === 0) continue
+      const there = i * 6 + d
+      const back = j * 6 + d + 3
+      const roadYear = Math.max(hasRoadFrom[i], hasRoadFrom[j])
+      if (roadSince[there] === 0 || roadSince[there] > roadYear) {
+        roadSince[there] = roadYear
+        roadSince[back] = roadYear
+      }
+      if (railAt[i] === 0 || railAt[j] === 0) continue
+      const railYear = Math.max(railAt[i], railAt[j])
+      if (railSince[there] === 0 || railSince[there] > railYear) {
+        railSince[there] = railYear
+        railSince[back] = railYear
+      }
+    }
+  }
 
   // --- 6. The land around each city ---------------------------------------------------
   for (const site of sites) {

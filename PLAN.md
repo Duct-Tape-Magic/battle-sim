@@ -10,7 +10,7 @@
 |---|---|
 | M0 Foundations | Done. Project, tests, automatic publishing, hex math, seeded random numbers. |
 | M1 The map | Built and live: world generator, pixel-art terrain, a fixed-size map view moved with a two-finger swipe, minimap, hex inspector. Reworked twice after your reviews (decisions 20 to 26). Checked at laptop and phone sizes in a desktop browser. **Still needs your try on a real iPad and phone.** |
-| M2 The settled world | Built and live: cities and capitals, roads, railroads, bridges, harbors, farmland, mines, lumber camps and forts, placed by the generator and drawn in pixel art, with a Year control that steps a world from 1800 to 2000. Rivers are redrawn as winding streams. Added ahead of units at your request (decisions 27 and 28). The rules behind it are my proposals: assumptions 9 to 19 in section 7 are waiting for your yes or no. |
+| M2 The settled world | Built and live: cities and capitals, roads, railroads, bridges, harbors, farmland, mines, lumber camps and forts, placed by the generator and drawn in pixel art, with a Year control that steps a world from 1800 to 2000. Rivers are redrawn as winding streams. Added ahead of units at your request (decisions 27 and 28). The rules behind it are my proposals: assumptions 9 to 18 in section 7 are waiting for your yes or no. |
 | M3 Skirmish | Next, once you have looked at the settled world. |
 
 Play the current build at <https://duct-tape-magic.github.io/battle-sim/>. What the first three milestones settled along the way:
@@ -102,7 +102,7 @@ From your look at the settled world on 3 December 2026:
 
 | # | Topic | Your choice | What it means for the game |
 |---|---|---|---|
-| 29 | Roads and railroads joining up | If they can connect, they connect, the same as Civ 1 | A hex either has a road or it has not. Two neighboring hexes that both have a road are always joined, and the same for railroads. Nobody lays single links. |
+| 29 | Roads and railroads joining up | If they can connect, they connect, the same as Civ 1 | A hex either has a road or it has not. Two neighboring hexes that both have a road are always joined, and the same for railroads, with no exceptions: where a river runs between them, the link is a bridge. A city always has a road. Nobody lays single links. |
 
 **Deliberately not in the game:** founding cities, civilian buildings and wonders, a science slider, nuclear and biological weapons, online multiplayer.
 
@@ -201,7 +201,7 @@ An average Standard world (`npm run map:stats`):
 
 A route runs from the middle of one hex to the middle of the next. Laying one is harder over rough land (a road over a mountain is seven times the work of one over grassland, a railroad twelve times) and a bridge costs extra, which is why both follow the valleys.
 
-**Routes join up by themselves (decision 29).** A hex either has a road or it has not, and two neighboring hexes that both have one are connected without anyone ordering it, exactly as in Civilization. Railroads work the same way, and a railroad hex beside a road hex is joined to it by road. The one thing that keeps neighbors apart is a river: it is crossed only where a bridge has been built (assumption 19). Because everything side by side joins, the planner lays new routes clear of the old ones except where they meet, so the map shows a network and not a web. The rule lives in one function (`joinRoutes` in `src/engine/map/development.ts`) that play will call whenever a road or railroad is built.
+**Routes join up by themselves (decision 29).** A hex either has a road or it has not, and two neighboring hexes that both have one are connected without anyone ordering it, exactly as in Civilization. Railroads work the same way, and a railroad hex beside a road hex is joined to it by road. Nothing keeps neighbors apart: where a river runs between them the link is a bridge, and a city always has a road, so a road that passes beside a town runs into it. Because everything side by side joins, the planner lays new routes clear of the old ones except where they meet, so the map shows a network and not a web. (In play, a road or bridge that has been wrecked stays down until engineers mend it.) The rule lives in one function (`joinRoutes` in `src/engine/map/development.ts`) that play will call whenever a road or railroad is built.
 
 **Land improvements (starting values, in `src/data/improvements.ts`)**
 
@@ -821,4 +821,3 @@ Added with the settled world (milestone 2). You asked for land improvements like
 | 16 | A city works the land within two hexes | One hex (tighter, more bare country) or three |
 | 17 | Railroads are main lines: stations for the better half of the cities and every capital, about six in ten road hexes | Rail to every town by 1950 |
 | 18 | Rivers stay on hex sides (lines to defend and bridge) and are drawn as natural streams | Rivers running through the middle of hexes |
-| 19 | Neighboring road hexes do not join across a river by themselves: a crossing has to be built as a bridge | Roads on both banks always join, with a bridge appearing at every such pair |

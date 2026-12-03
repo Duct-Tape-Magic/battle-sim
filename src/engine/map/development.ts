@@ -48,9 +48,9 @@ export interface Development {
   /**
    * Roads and railroads. Bit d is set when a route leaves the hex toward its
    * neighbor in direction d (0 = E, 1 = NE, 2 = NW, 3 = W, 4 = SW, 5 = SE).
-   * Both hexes carry the bit, each for its own side. Neighboring hexes that
-   * both have a route are always linked, unless a river with no bridge runs
-   * between them (see joinRoutes).
+   * Both hexes carry the bit, each for its own side. A hex has a road when
+   * any of its bits is set, and a city always has one. Neighboring hexes
+   * that both have a road are always linked (see joinRoutes).
    */
   readonly roads: Uint8Array
   /** The same, for the links that are railroads. A railroad is always also a road. */
@@ -81,39 +81,43 @@ export function routeAt(development: Development, hex: number, direction: number
 }
 
 /**
- * Would two neighboring hexes join up if both had a route? Always, unless a
- * river runs between them: a river is crossed only where a bridge was built.
- */
-export function routesCanJoin(map: GameMap, hex: number, direction: number): boolean {
-  return (map.rivers[hex] & (1 << direction)) === 0
-}
-
-/**
  * Join up the routes, as in Civilization: a hex either has a road or it has
  * not, and two neighboring hexes that both have one are linked without
- * anyone having to order it. Railroads work the same way, and a railroad
- * hex beside a road hex is joined to it by road. The one thing that keeps
- * neighbors apart is a river with no bridge.
+ * anyone having to order it. Nothing keeps them apart: where a river runs
+ * between them, the link is a bridge. A city always has a road, so a road
+ * that passes beside one runs into it. Railroads work the same way, and a
+ * railroad hex beside a road hex is joined to it by road.
  *
  * Sets the missing links in `roads` and `rails` in place. Call it whenever a
  * road or railroad is added.
  */
-export function joinRoutes(map: GameMap, neighbors: Int32Array, roads: Uint8Array, rails: Uint8Array): void {
+export function joinRoutes(
+  neighbors: Int32Array,
+  cityAt: Int16Array,
+  roads: Uint8Array,
+  rails: Uint8Array,
+): void {
+  // Joining never gives a road to a hex that had none, so who has one is settled before any link is set.
+  const hasRoad = new Uint8Array(roads.length)
+  const hasRail = new Uint8Array(roads.length)
   for (let hex = 0; hex < roads.length; hex++) {
-    if (roads[hex] === 0) continue
+    if (roads[hex] !== 0 || cityAt[hex] >= 0) hasRoad[hex] = 1
+    if (rails[hex] !== 0) hasRail[hex] = 1
+  }
+  for (let hex = 0; hex < roads.length; hex++) {
+    if (hasRoad[hex] === 0) continue
     // East, north-east and north-west: each pair of neighbors is looked at once.
     for (let d = 0; d < 3; d++) {
       const other = neighbors[hex * 6 + d]
-      if (other < 0 || roads[other] === 0 || !routesCanJoin(map, hex, d)) continue
+      if (other < 0 || hasRoad[other] === 0) continue
       const bit = 1 << d
       const back = 1 << (d + 3)
-      // Joining never gives a route to a hex that had none, so one pass is enough.
-      if (rails[hex] !== 0 && rails[other] !== 0) {
+      roads[hex] |= bit
+      roads[other] |= back
+      if (hasRail[hex] === 1 && hasRail[other] === 1) {
         rails[hex] |= bit
         rails[other] |= back
       }
-      roads[hex] |= bit
-      roads[other] |= back
     }
   }
 }

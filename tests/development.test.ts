@@ -26,8 +26,8 @@ import {
   joinRoutes,
   possibleImprovements,
   routeAt,
-  routesCanJoin,
 } from '../src/engine/map/development.ts'
+import type { Development } from '../src/engine/map/development.ts'
 import { developmentAt, planDevelopment, populationAt } from '../src/engine/map/developmentPlan.ts'
 import { generateMap, mapSettings } from '../src/engine/map/generator.ts'
 import { inventName, NameBook } from '../src/engine/map/placeNames.ts'
@@ -36,6 +36,35 @@ import type { GameMap } from '../src/engine/map/types.ts'
 import { cleanYear, DEFAULT_YEAR, YEAR_STEP } from '../src/ui/world.ts'
 
 const YEARS = [1800, 1825, 1850, 1875, 1900, 1925, 1950, 1975, 2000]
+
+/**
+ * Looks at every pair of neighboring hexes that both have a road: how many
+ * are left unjoined (roads, or railroads where both have track), how many
+ * face each other across a river, and how many are a city and its neighbor.
+ */
+function neighborsWithRoads(
+  map: GameMap,
+  neighbors: Int32Array,
+  development: Development,
+): { apart: number; acrossRivers: number; besideCities: number } {
+  // A city always has a road, whether or not one has reached it yet.
+  const hasRoad = (i: number): boolean => development.roads[i] !== 0 || development.cityAt[i] >= 0
+  const found = { apart: 0, acrossRivers: 0, besideCities: 0 }
+  for (let i = 0; i < map.width * map.height; i++) {
+    for (let d = 0; d < 3; d++) {
+      const j = neighbors[i * 6 + d]
+      if (j < 0) continue
+      const bit = 1 << d
+      if (hasRoad(i) && hasRoad(j)) {
+        if ((development.roads[i] & bit) === 0) found.apart++
+        if ((map.rivers[i] & bit) !== 0) found.acrossRivers++
+        if (development.cityAt[i] >= 0 || development.cityAt[j] >= 0) found.besideCities++
+      }
+      if (development.rails[i] !== 0 && development.rails[j] !== 0 && (development.rails[i] & bit) === 0) found.apart++
+    }
+  }
+  return found
+}
 
 describe('areas of the map', () => {
   const grid: GridSpec = { width: 12, height: 10, wrap: true }
@@ -430,42 +459,41 @@ for (const seed of ['battle-sim', 'alpha']) {
       expect(rails).toBeLessThan(roads * 0.9)
     })
 
-    it('joins neighboring hexes that both have a road, or both a railroad, unless a river parts them', () => {
+    it('joins every pair of neighboring hexes that both have a road, or both a railroad', () => {
+      let acrossRivers = 0
+      let besideCities = 0
       for (const development of byYear) {
-        let apart = 0
-        for (let i = 0; i < n; i++) {
-          for (let d = 0; d < 3; d++) {
-            const j = neighbors[i * 6 + d]
-            if (j < 0 || !routesCanJoin(map, i, d)) continue
-            const bit = 1 << d
-            if (development.roads[i] !== 0 && development.roads[j] !== 0 && (development.roads[i] & bit) === 0) apart++
-            if (development.rails[i] !== 0 && development.rails[j] !== 0 && (development.rails[i] & bit) === 0) apart++
-          }
-        }
-        expect(apart).toBe(0)
+        const found = neighborsWithRoads(map, neighbors, development)
+        expect(found.apart).toBe(0)
+        acrossRivers += found.acrossRivers
+        besideCities += found.besideCities
         // So joining them up again changes nothing.
         const roads = development.roads.slice()
         const rails = development.rails.slice()
-        joinRoutes(map, neighbors, roads, rails)
+        joinRoutes(neighbors, development.cityAt, roads, rails)
         expect(roads).toEqual(development.roads)
         expect(rails).toEqual(development.rails)
       }
+      // Nothing keeps neighbors apart: some of them face each other across a river, where the link is a bridge.
+      expect(acrossRivers).toBeGreaterThan(0)
+      expect(besideCities).toBeGreaterThan(0)
     })
 
-    it('crosses a river only where a bridge was laid', () => {
-      // Roads on both banks do not join across the water by themselves: every
-      // crossing is one the planner laid, with the year its road arrived.
-      let bridges = 0
-      let stray = 0
-      for (let i = 0; i < n; i++) {
-        for (let d = 0; d < 3; d++) {
-          if ((last.roads[i] & (1 << d)) === 0 || routesCanJoin(map, i, d)) continue
-          bridges++
-          if (plan.roadSince[i * 6 + d] === 0) stray++
+    it('never runs a road or railroad to a hex that has none', () => {
+      // A link is there exactly when both of its hexes have a road. The test
+      // above is one half of that; this is the other, for every year.
+      for (const development of byYear) {
+        for (let i = 0; i < n; i++) {
+          for (let d = 0; d < 6; d++) {
+            const bit = 1 << d
+            if ((development.roads[i] & bit) === 0) continue
+            const j = neighbors[i * 6 + d]
+            expect(j).toBeGreaterThanOrEqual(0)
+            expect(development.roads[j] & (1 << ((d + 3) % 6))).not.toBe(0)
+            if ((development.rails[i] & bit) !== 0) expect(development.rails[j] & (1 << ((d + 3) % 6))).not.toBe(0)
+          }
         }
       }
-      expect(bridges).toBeGreaterThan(0)
-      expect(stray).toBe(0)
     })
 
     it('gives every industry to some cities, and shipyards only to ports', () => {
@@ -607,14 +635,52 @@ for (const seed of ['battle-sim', 'alpha']) {
   })
 }
 
+describe('routes join up in the world the gaps were reported in', () => {
+  // "hollow-falcon-90", Standard size. The two roads into Zaramare, and the
+  // railroad and the road beside Gavenza, stood on neighboring hexes with a
+  // river between them and were not joined.
+  const map = generateMap(mapSettings('hollow-falcon-90', 'standard'))
+  const neighbors = buildNeighborTable(map)
+  const plan = planDevelopment(map)
+
+  it('leaves no two neighboring hexes with roads unjoined, in any year', () => {
+    let acrossRivers = 0
+    for (const year of YEARS) {
+      const found = neighborsWithRoads(map, neighbors, developmentAt(plan, year))
+      expect(found.apart).toBe(0)
+      acrossRivers += found.acrossRivers
+    }
+    expect(acrossRivers).toBeGreaterThan(0)
+  })
+
+  it('joins the hexes on either side of a city wherever both have a road', () => {
+    const world = developmentAt(plan, 1900)
+    let pairs = 0
+    for (const city of world.cities) {
+      for (let d = 0; d < 6; d++) {
+        const a = neighbors[city.hex * 6 + d]
+        const b = neighbors[city.hex * 6 + ((d + 1) % 6)]
+        if (a < 0 || b < 0 || world.roads[a] === 0 || world.roads[b] === 0) continue
+        pairs++
+        // From `a`, the next hex round the city lies two directions on.
+        expect(routeAt(world, a, (d + 2) % 6)).not.toBe(Route.None)
+        expect(routeAt(world, b, (d + 5) % 6)).not.toBe(Route.None)
+        // And both run into the city.
+        expect(routeAt(world, city.hex, d)).not.toBe(Route.None)
+        expect(routeAt(world, city.hex, (d + 1) % 6)).not.toBe(Route.None)
+      }
+    }
+    expect(pairs).toBeGreaterThan(0)
+  })
+})
+
 describe('routes join up', () => {
-  // A small dry world: nothing but grass, so only what the test adds matters.
-  const base = generateMap(mapSettings('battle-sim', 'small'))
-  const n = base.width * base.height
-  const neighbors = buildNeighborTable(base)
-  const dry: GameMap = { ...base, terrain: new Uint8Array(n).fill(Terrain.Grassland), rivers: new Uint8Array(n) }
+  const grid = generateMap(mapSettings('battle-sim', 'small'))
+  const n = grid.width * grid.height
+  const neighbors = buildNeighborTable(grid)
+  const noCities = new Int16Array(n).fill(-1)
   // Five hexes in a row, west to east, well away from the edges.
-  const row = [0, 1, 2, 3, 4].map((k) => 10 * base.width + 10 + k)
+  const row = [0, 1, 2, 3, 4].map((k) => 10 * grid.width + 10 + k)
   const EAST = 1
   const WEST = 1 << 3
 
@@ -631,7 +697,7 @@ describe('routes join up', () => {
   it('leaves roads alone when they are not side by side', () => {
     const roads = twoStubs()
     const rails = new Uint8Array(n)
-    joinRoutes(dry, neighbors, roads, rails)
+    joinRoutes(neighbors, noCities, roads, rails)
     expect(roads).toEqual(twoStubs())
     expect(rails.every((bits) => bits === 0)).toBe(true)
   })
@@ -642,7 +708,7 @@ describe('routes join up', () => {
     roads[row[1]] |= EAST
     roads[row[2]] = WEST
     const rails = new Uint8Array(n)
-    joinRoutes(dry, neighbors, roads, rails)
+    joinRoutes(neighbors, noCities, roads, rails)
     // The middle hex now runs on to the east as well, and its neighbor runs back to it.
     expect(roads[row[2]]).toBe(WEST | EAST)
     expect(roads[row[3]]).toBe(WEST | EAST)
@@ -651,6 +717,32 @@ describe('routes join up', () => {
     let roadHexes = 0
     for (const bits of roads) if (bits !== 0) roadHexes++
     expect(roadHexes).toBe(5)
+  })
+
+  it('links every neighbor that has a road, all the way round a hex', () => {
+    // Six roads that each pass one of the hexes around the middle one, pointing away from it.
+    const middle = row[2]
+    const roads = new Uint8Array(n)
+    const rails = new Uint8Array(n)
+    for (let d = 0; d < 6; d++) {
+      const ring = neighbors[middle * 6 + d]
+      const beyond = neighbors[ring * 6 + d]
+      roads[ring] |= 1 << d
+      roads[beyond] |= 1 << ((d + 3) % 6)
+    }
+    // The middle hex has no road yet: the ring joins up round it and leaves it alone.
+    joinRoutes(neighbors, noCities, roads, rails)
+    expect(roads[middle]).toBe(0)
+    for (let d = 0; d < 6; d++) {
+      const ring = neighbors[middle * 6 + d]
+      // Each ring hex: out to its own road, and to the ring hexes on either side.
+      expect(roads[ring]).toBe((1 << d) | (1 << ((d + 2) % 6)) | (1 << ((d + 4) % 6)))
+    }
+    // Give the middle hex a road and it is joined to all six.
+    roads[middle] = 1
+    joinRoutes(neighbors, noCities, roads, rails)
+    expect(roads[middle]).toBe(0b111111)
+    for (let d = 0; d < 6; d++) expect(roads[neighbors[middle * 6 + d]] & (1 << ((d + 3) % 6))).not.toBe(0)
   })
 
   it('links railroad to railroad by rail, and railroad to road by road', () => {
@@ -664,7 +756,7 @@ describe('routes join up', () => {
     rails[row[2]] = 1 << 1
     roads[north] = 1 << 4
     rails[north] = 1 << 4
-    joinRoutes(dry, neighbors, roads, rails)
+    joinRoutes(neighbors, noCities, roads, rails)
     // Track meets track: hex 1 and hex 2 are joined by rail (and so by road).
     expect(rails[row[1]] & EAST).toBe(EAST)
     expect(rails[row[2]] & WEST).toBe(WEST)
@@ -678,29 +770,21 @@ describe('routes join up', () => {
     for (let i = 0; i < n; i++) expect(rails[i] & ~roads[i]).toBe(0)
   })
 
-  it('does not join across a river with no bridge, and keeps a bridge that is there', () => {
-    const rivers = new Uint8Array(n)
-    rivers[row[2]] = EAST
-    rivers[row[3]] = WEST
-    const wet: GameMap = { ...dry, rivers }
-    expect(routesCanJoin(wet, row[2], 0)).toBe(false)
-    expect(routesCanJoin(wet, row[3], 3)).toBe(false)
-    expect(routesCanJoin(wet, row[1], 0)).toBe(true)
-
+  it('runs a road that passes beside a city into it, because a city always has a road', () => {
+    const cityAt = new Int16Array(n).fill(-1)
+    cityAt[row[2]] = 0
     const roads = twoStubs()
-    roads[row[1]] |= EAST
-    roads[row[2]] = WEST
     const rails = new Uint8Array(n)
-    joinRoutes(wet, neighbors, roads, rails)
-    expect(roads[row[2]]).toBe(WEST)
-    expect(roads[row[3]]).toBe(EAST)
-
-    // With a bridge already built, the link stays.
-    roads[row[2]] |= EAST
-    roads[row[3]] |= WEST
-    joinRoutes(wet, neighbors, roads, rails)
+    rails[row[3]] = EAST
+    rails[row[4]] = WEST
+    joinRoutes(neighbors, cityAt, roads, rails)
+    // The road from the west and the railroad from the east both run into the city, as roads.
     expect(roads[row[2]]).toBe(WEST | EAST)
+    expect(roads[row[1]]).toBe(WEST | EAST)
     expect(roads[row[3]]).toBe(WEST | EAST)
+    // The city has no track of its own, so the railroad stops beside it.
+    expect(rails[row[2]]).toBe(0)
+    expect(rails[row[3]]).toBe(EAST)
   })
 })
 
