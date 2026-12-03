@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { TERRAIN, Terrain } from '../src/data/terrain.ts'
+import { buildNeighborTable } from '../src/engine/hex/grid.ts'
 import { generateMap, mapSettings } from '../src/engine/map/generator.ts'
+import { landFocus } from '../src/render/focus.ts'
 import { composeMapPixels, hexPixels, shrinkPixels } from '../src/render/mapImage.ts'
 import { RIVER, RIVER_GLINT, rgb } from '../src/render/palette.ts'
 import {
@@ -128,6 +131,25 @@ describe('tile art', () => {
   it('gives every hex of a world a look that exists', () => {
     const map = generateMap(mapSettings('battle-sim', 'small'))
     for (const style of tileStyles(map)) expect(style).toBeLessThan(art.tiles.length)
+  })
+})
+
+describe('first view of a world', () => {
+  it('opens on open land with plenty more land around it', () => {
+    for (const seed of ['battle-sim', 'alpha', 'bravo']) {
+      const map = generateMap(mapSettings(seed))
+      const focus = landFocus(map)
+      expect(TERRAIN[map.terrain[focus]].water).toBe(false)
+      expect(map.terrain[focus]).not.toBe(Terrain.Snow)
+      const neighbors = buildNeighborTable(map)
+      let landAround = 0
+      for (let d = 0; d < 6; d++) {
+        const j = neighbors[focus * 6 + d]
+        if (j >= 0 && !TERRAIN[map.terrain[j]].water) landAround++
+      }
+      expect(landAround).toBeGreaterThanOrEqual(5)
+      expect(landFocus(map)).toBe(focus)
+    }
   })
 })
 

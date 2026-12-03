@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { GameMap } from '../engine/map/types.ts'
+import { landFocus } from '../render/focus.ts'
 import type { MapImage } from '../render/mapImage.ts'
 import { MapView } from '../render/mapView.ts'
 
@@ -41,8 +42,9 @@ export function MapCanvas({ map, image, grid, selected, onTap, onHover, onReady 
     }
   }, [onReady])
 
+  // A new world opens on its largest stretch of land.
   useEffect(() => {
-    viewRef.current?.setWorld(map, image)
+    viewRef.current?.setWorld(map, image, landFocus(map))
   }, [map, image])
 
   useEffect(() => {

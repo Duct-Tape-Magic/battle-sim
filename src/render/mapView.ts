@@ -159,14 +159,22 @@ export class MapView {
   // What the interface can ask for
   // -------------------------------------------------------------------------
 
-  /** Show a world. The camera recentres unless it is the same size as before. */
-  setWorld(map: GameMap, image: MapImage): void {
+  /**
+   * Show a world, looking at the given hex. Without one, the camera stays
+   * where it was if the new world is the same size, and otherwise recentres.
+   */
+  setWorld(map: GameMap, image: MapImage, focusIndex = -1): void {
     const sameShape =
       this.image !== null && this.image.width === image.width && this.image.height === image.height
     this.map = map
     this.image = image
     this.hover = -1
-    if (!sameShape) {
+    if (focusIndex >= 0 && focusIndex < map.width * map.height) {
+      const col = focusIndex % map.width
+      const row = (focusIndex - col) / map.width
+      this.camX = hexOriginX(col, row) + HEX_W / 2
+      this.camY = hexOriginY(row) + HEX_H / 2
+    } else if (!sameShape) {
       this.camX = image.width / 2
       this.camY = image.height / 2
     }
