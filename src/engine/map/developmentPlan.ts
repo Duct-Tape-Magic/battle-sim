@@ -9,6 +9,9 @@
  *                route across the land. Nearby cities are linked from the
  *                start; longer roads follow over the century.
  *   4. Railroads laid along the main roads from the 1830s, biggest cities first.
+ *                Neighboring hexes that both have a road, or both a railroad,
+ *                are always joined, as in Civilization, so routes are laid to
+ *                keep clear of each other except where they meet.
  *   5. Forts     at passes and bridges on the roads.
  *   6. Land      each city improves the land around it as it grows:
  *                farmland, mines and lumber camps.
@@ -46,6 +49,7 @@ import type { GridSpec } from '../hex/grid.ts'
 import { HexPathfinder } from '../hex/path.ts'
 import type { StepCost } from '../hex/path.ts'
 import { forEachWithin, labelRegions } from '../hex/regions.ts'
+import { routesCanJoin } from './development.ts'
 import type { City, Development } from './development.ts'
 import { NameBook } from './placeNames.ts'
 import type { GameMap } from './types.ts'
@@ -451,14 +455,39 @@ export function planDevelopment(map: GameMap): DevelopmentPlan {
     link.roadYear = ease <= SETTLEMENT.roadNear ? FIRST_YEAR : fiveYear(FIRST_YEAR + late * (SETTLEMENT.roadsDoneBy - FIRST_YEAR))
   }
   const byRoadYear = [...links].sort((x, y) => x.roadYear - y.roadYear || x.work - y.work || x.a - y.a || x.b - y.b)
+
+  // As in Civilization, a hex either has a road or it has not, and two
+  // neighboring hexes that both have one are joined without anyone ordering
+  // it, unless a river with no bridge runs between them. Railroads work the
+  // same way. The planner counts on that: a step between two hexes that
+  // already have a road is a step along a road, and a new road keeps clear
+  // of the old ones except where it joins them, so that the country does not
+  // fill up with short cuts between roads that happen to pass side by side.
+  /** The year each hex first has a road, and a railroad. 0 is never. */
+  const roadAt = new Uint16Array(n)
+  const railAt = new Uint16Array(n)
+  const noteYear = (years: Uint16Array, hex: number, year: number): void => {
+    if (years[hex] === 0 || year < years[hex]) years[hex] = year
+  }
+  /** How many hexes beside this one, not counting `from`, a new route here would join up with. */
+  const wouldTouch = (years: Uint16Array, hex: number, from: number): number => {
+    let touching = 0
+    for (let d = 0; d < 6; d++) {
+      const j = neighbors[hex * 6 + d]
+      if (j >= 0 && j !== from && years[j] > 0 && routesCanJoin(map, hex, d)) touching++
+    }
+    return touching
+  }
+  const roadStep: StepCost = (from, to, d) => {
+    const work = roadWork(from, to, d)
+    if (roadAt[to] === 0) return work + SETTLEMENT.routeCrowding * wouldTouch(roadAt, to, from)
+    // Two hexes with roads are already joined, unless a river with no bridge parts them.
+    const joined = roadAt[from] > 0 && (roadSince[from * 6 + d] > 0 || routesCanJoin(map, from, d))
+    return joined ? work * SETTLEMENT.roadReuse : work
+  }
   for (const link of byRoadYear) {
     // A new road joins an old one wherever that saves work, so roads merge into highways.
-    const path = finder.find(
-      sites[link.a].hex,
-      sites[link.b].hex,
-      (from, to, d) => roadWork(from, to, d) * (roadSince[from * 6 + d] > 0 ? SETTLEMENT.roadReuse : 1),
-      SETTLEMENT.roadReuse,
-    )
+    const path = finder.find(sites[link.a].hex, sites[link.b].hex, roadStep, SETTLEMENT.roadReuse)
     if (!path) continue
     for (let k = 0; k + 1 < path.hexes.length; k++) {
       const from = path.hexes[k]
@@ -468,6 +497,8 @@ export function planDevelopment(map: GameMap): DevelopmentPlan {
         roadSince[from * 6 + d] = link.roadYear
         roadSince[to * 6 + ((d + 3) % 6)] = link.roadYear
       }
+      noteYear(roadAt, from, link.roadYear)
+      noteYear(roadAt, to, link.roadYear)
     }
   }
 
@@ -532,13 +563,21 @@ export function planDevelopment(map: GameMap): DevelopmentPlan {
       sites[job.link.b].hex,
       (from, to, d) => {
         const at = from * 6 + d
-        const saving =
-          railSince[at] > 0
-            ? SETTLEMENT.railReuse
-            : roadSince[at] > 0 && roadSince[at] <= year
-              ? SETTLEMENT.railAlongRoad
-              : 1
-        return railWork(from, to, d) * saving
+        const work = railWork(from, to, d)
+        const open = routesCanJoin(map, from, d)
+        // Two hexes with track are already joined, unless a river with no bridge parts them.
+        if (railAt[from] > 0 && railAt[to] > 0 && (railSince[at] > 0 || open)) return work * SETTLEMENT.railReuse
+        const alongRoad =
+          roadAt[from] > 0 &&
+          roadAt[from] <= year &&
+          roadAt[to] > 0 &&
+          roadAt[to] <= year &&
+          ((roadSince[at] > 0 && roadSince[at] <= year) || open)
+        const cost = work * (alongRoad ? SETTLEMENT.railAlongRoad : 1)
+        if (railAt[to] > 0) return cost
+        // New track keeps clear of other track, and a line cut across open country keeps clear of roads too.
+        const touching = roadAt[to] > 0 ? wouldTouch(railAt, to, from) : wouldTouch(roadAt, to, from)
+        return cost + SETTLEMENT.routeCrowding * touching
       },
       SETTLEMENT.railReuse,
     )
@@ -557,6 +596,35 @@ export function planDevelopment(map: GameMap): DevelopmentPlan {
       if (roadSince[there] === 0 || roadSince[there] > year) {
         roadSince[there] = year
         roadSince[back] = year
+      }
+      for (const hex of [from, to]) {
+        noteYear(railAt, hex, year)
+        noteYear(roadAt, hex, year)
+      }
+    }
+  }
+
+  // --- Routes join up ---------------------------------------------------------------
+  // Every pair of neighboring hexes that both have a road is linked from the
+  // first year both do, and the same for railroads. Only a river keeps
+  // neighbors apart: it is crossed where a bridge was laid above and nowhere else.
+  for (let i = 0; i < n; i++) {
+    if (roadAt[i] === 0) continue
+    for (let d = 0; d < 3; d++) {
+      const j = neighbors[i * 6 + d]
+      if (j < 0 || roadAt[j] === 0 || !routesCanJoin(map, i, d)) continue
+      const there = i * 6 + d
+      const back = j * 6 + d + 3
+      const roadYear = Math.max(roadAt[i], roadAt[j])
+      if (roadSince[there] === 0 || roadSince[there] > roadYear) {
+        roadSince[there] = roadYear
+        roadSince[back] = roadYear
+      }
+      if (railAt[i] === 0 || railAt[j] === 0) continue
+      const railYear = Math.max(railAt[i], railAt[j])
+      if (railSince[there] === 0 || railSince[there] > railYear) {
+        railSince[there] = railYear
+        railSince[back] = railYear
       }
     }
   }

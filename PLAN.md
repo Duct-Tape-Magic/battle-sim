@@ -10,7 +10,7 @@
 |---|---|
 | M0 Foundations | Done. Project, tests, automatic publishing, hex math, seeded random numbers. |
 | M1 The map | Built and live: world generator, pixel-art terrain, a fixed-size map view moved with a two-finger swipe, minimap, hex inspector. Reworked twice after your reviews (decisions 20 to 26). Checked at laptop and phone sizes in a desktop browser. **Still needs your try on a real iPad and phone.** |
-| M2 The settled world | Built and live: cities and capitals, roads, railroads, bridges, harbors, farmland, mines, lumber camps and forts, placed by the generator and drawn in pixel art, with a Year control that steps a world from 1800 to 2000. Rivers are redrawn as winding streams. Added ahead of units at your request (decisions 27 and 28). The rules behind it are my proposals: assumptions 9 to 18 in section 7 are waiting for your yes or no. |
+| M2 The settled world | Built and live: cities and capitals, roads, railroads, bridges, harbors, farmland, mines, lumber camps and forts, placed by the generator and drawn in pixel art, with a Year control that steps a world from 1800 to 2000. Rivers are redrawn as winding streams. Added ahead of units at your request (decisions 27 and 28). The rules behind it are my proposals: assumptions 9 to 19 in section 7 are waiting for your yes or no. |
 | M3 Skirmish | Next, once you have looked at the settled world. |
 
 Play the current build at <https://duct-tape-magic.github.io/battle-sim/>. What the first three milestones settled along the way:
@@ -98,6 +98,12 @@ From your second review of the map on 3 December 2026:
 | 27 | What comes next | Road networks, cities, rivers, railroads and land improvements, ahead of units | A new milestone 2, "The settled world". Skirmish and every milestone after it move down one. |
 | 28 | Land improvements | Something similar to Civilization's, such as farmland | Farmland, mines, lumber camps and forts stand on the map and each does a job (section 3.2). Which improvements, what they give and who builds them are my proposals: assumptions 9 to 13 in section 7. |
 
+From your look at the settled world on 3 December 2026:
+
+| # | Topic | Your choice | What it means for the game |
+|---|---|---|---|
+| 29 | Roads and railroads joining up | If they can connect, they connect, the same as Civ 1 | A hex either has a road or it has not. Two neighboring hexes that both have a road are always joined, and the same for railroads. Nobody lays single links. |
+
 **Deliberately not in the game:** founding cities, civilian buildings and wonders, a science slider, nuclear and biological weapons, online multiplayer.
 
 ---
@@ -170,7 +176,7 @@ A second pass over the finished land, the settlement planner, decides what peopl
 2. **Capitals and regions.** About one city in six becomes a capital (eight on a Standard world), chosen to be good sites far from each other. Every city belongs to the region of its nearest capital, and the cities of a region share a style of invented name.
 3. **Industry and people.** Each city takes the industry its surroundings suit (section 3.6): about a quarter of the cities each for farming, gunsmiths, foundries and shipyards, and only a port builds ships. A city starts in 1800 with 3,000 to 25,000 people (capitals have more) and grows about sevenfold by 2000, ports and river cities a little faster.
 4. **Roads.** Every city is joined to the others on its landmass by the cheapest route over the land, so roads go round mountains and wetland and bridge a river only where they must. Neighboring cities get direct roads as well, which gives the network its loops. Short roads exist in 1800 and nearly all the rest are finished by 1900.
-5. **Railroads.** From 1835 the better half of the cities, and every capital, get a station, and main lines join the stations along the roads, most important first. A line may run through a lesser town without stopping. Branch lines between the largest cities follow until 1940. A little over half of the road network ends up with track.
+5. **Railroads.** From 1835 the better half of the cities, and every capital, get a station, and main lines join the stations along the roads, most important first. A line may run through a lesser town without stopping. Branch lines between the largest cities follow until 1940. About six in ten road hexes end up with track.
 6. **Forts** stand out in the country along the roads, at passes, bridges and heights: about one for every three or four cities.
 7. **Improved land.** Each city works the land within two hexes of it and improves more of that land as it grows.
 
@@ -180,11 +186,11 @@ An average Standard world (`npm run map:stats`):
 
 | Year | Hexes with a road | Of them with a railroad | Farmland | Mines | Lumber camps | Forts | Towns | Cities | Great cities |
 |---|---|---|---|---|---|---|---|---|---|
-| 1800 | 150 | 0 | 106 | 35 | 27 | 6 | 38 | 8 | 0 |
-| 1850 | 336 | 36 | 132 | 45 | 35 | 9 | 34 | 12 | 0 |
-| 1900 | 378 | 162 | 172 | 57 | 47 | 13 | 17 | 29 | 0 |
-| 1950 | 385 | 220 | 207 | 65 | 59 | 13 | 8 | 32 | 6 |
-| 2000 | 385 | 220 | 237 | 72 | 71 | 13 | 3 | 34 | 9 |
+| 1800 | 149 | 0 | 106 | 35 | 27 | 6 | 38 | 8 | 0 |
+| 1850 | 318 | 37 | 132 | 45 | 35 | 9 | 34 | 12 | 0 |
+| 1900 | 353 | 160 | 172 | 57 | 47 | 13 | 17 | 29 | 0 |
+| 1950 | 359 | 217 | 207 | 65 | 59 | 13 | 8 | 32 | 6 |
+| 2000 | 359 | 217 | 237 | 72 | 71 | 13 | 3 | 34 | 9 |
 
 **Roads and railroads (starting values, in `src/data/routes.ts`)**
 
@@ -194,6 +200,8 @@ An average Standard world (`npm run map:stats`):
 | Railroad | 1830 | A tenth of the usual cost between stations you hold | Also serves as a road. Stretches supply lines. Needs the military railway. |
 
 A route runs from the middle of one hex to the middle of the next. Laying one is harder over rough land (a road over a mountain is seven times the work of one over grassland, a railroad twelve times) and a bridge costs extra, which is why both follow the valleys.
+
+**Routes join up by themselves (decision 29).** A hex either has a road or it has not, and two neighboring hexes that both have one are connected without anyone ordering it, exactly as in Civilization. Railroads work the same way, and a railroad hex beside a road hex is joined to it by road. The one thing that keeps neighbors apart is a river: it is crossed only where a bridge has been built (assumption 19). Because everything side by side joins, the planner lays new routes clear of the old ones except where they meet, so the map shows a network and not a web. The rule lives in one function (`joinRoutes` in `src/engine/map/development.ts`) that play will call whenever a road or railroad is built.
 
 **Land improvements (starting values, in `src/data/improvements.ts`)**
 
@@ -811,5 +819,6 @@ Added with the settled world (milestone 2). You asked for land improvements like
 | 14 | A game starts with the 1800 picture: small towns, the short roads, no railroads. The Year control is only a preview of peaceful growth. | Start later or more built up; drop the Year control once play begins |
 | 15 | About 46 cities on a Standard world, eight of them capitals, at least four hexes apart | More and smaller, or fewer and larger |
 | 16 | A city works the land within two hexes | One hex (tighter, more bare country) or three |
-| 17 | Railroads are main lines: stations for the better half of the cities and every capital, a little over half of the roads | Rail to every town by 1950 |
+| 17 | Railroads are main lines: stations for the better half of the cities and every capital, about six in ten road hexes | Rail to every town by 1950 |
 | 18 | Rivers stay on hex sides (lines to defend and bridge) and are drawn as natural streams | Rivers running through the middle of hexes |
+| 19 | Neighboring road hexes do not join across a river by themselves: a crossing has to be built as a bridge | Roads on both banks always join, with a bridge appearing at every such pair |

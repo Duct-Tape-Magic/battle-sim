@@ -48,7 +48,9 @@ export interface Development {
   /**
    * Roads and railroads. Bit d is set when a route leaves the hex toward its
    * neighbor in direction d (0 = E, 1 = NE, 2 = NW, 3 = W, 4 = SW, 5 = SE).
-   * Both hexes carry the bit, each for its own side.
+   * Both hexes carry the bit, each for its own side. Neighboring hexes that
+   * both have a route are always linked, unless a river with no bridge runs
+   * between them (see joinRoutes).
    */
   readonly roads: Uint8Array
   /** The same, for the links that are railroads. A railroad is always also a road. */
@@ -76,6 +78,44 @@ export function routeAt(development: Development, hex: number, direction: number
   const bit = 1 << direction
   if ((development.rails[hex] & bit) !== 0) return Route.Railroad
   return (development.roads[hex] & bit) !== 0 ? Route.Road : Route.None
+}
+
+/**
+ * Would two neighboring hexes join up if both had a route? Always, unless a
+ * river runs between them: a river is crossed only where a bridge was built.
+ */
+export function routesCanJoin(map: GameMap, hex: number, direction: number): boolean {
+  return (map.rivers[hex] & (1 << direction)) === 0
+}
+
+/**
+ * Join up the routes, as in Civilization: a hex either has a road or it has
+ * not, and two neighboring hexes that both have one are linked without
+ * anyone having to order it. Railroads work the same way, and a railroad
+ * hex beside a road hex is joined to it by road. The one thing that keeps
+ * neighbors apart is a river with no bridge.
+ *
+ * Sets the missing links in `roads` and `rails` in place. Call it whenever a
+ * road or railroad is added.
+ */
+export function joinRoutes(map: GameMap, neighbors: Int32Array, roads: Uint8Array, rails: Uint8Array): void {
+  for (let hex = 0; hex < roads.length; hex++) {
+    if (roads[hex] === 0) continue
+    // East, north-east and north-west: each pair of neighbors is looked at once.
+    for (let d = 0; d < 3; d++) {
+      const other = neighbors[hex * 6 + d]
+      if (other < 0 || roads[other] === 0 || !routesCanJoin(map, hex, d)) continue
+      const bit = 1 << d
+      const back = 1 << (d + 3)
+      // Joining never gives a route to a hex that had none, so one pass is enough.
+      if (rails[hex] !== 0 && rails[other] !== 0) {
+        rails[hex] |= bit
+        rails[other] |= back
+      }
+      roads[hex] |= bit
+      roads[other] |= back
+    }
+  }
 }
 
 /**

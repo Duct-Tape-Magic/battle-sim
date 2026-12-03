@@ -153,6 +153,13 @@ export const SETTLEMENT = {
    * a few highways.
    */
   roadReuse: 0.65,
+  /**
+   * Neighboring hexes that both have a road join up by themselves, so a new
+   * road or railroad pays this much extra work for every other route it would
+   * touch on its way. Higher keeps routes further apart; 0 lets them run side
+   * by side and knit into a web.
+   */
+  routeCrowding: 1.5,
 
   /** Railroads: the main lines are laid between these years, the branch lines after. */
   railFrom: 1835,
