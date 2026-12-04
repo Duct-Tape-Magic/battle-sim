@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { CitySize } from '../src/data/cities.ts'
 import { Improvement } from '../src/data/improvements.ts'
 import { TERRAIN, Terrain } from '../src/data/terrain.ts'
 import { Rng } from '../src/engine/core/rng.ts'
 import { buildNeighborTable } from '../src/engine/hex/grid.ts'
+import { canTakeRoad, changeLand, cityBar, possibleImprovements, wreckableAt } from '../src/engine/map/development.ts'
+import type { Development, LandChange } from '../src/engine/map/development.ts'
 import { developmentAt, planDevelopment } from '../src/engine/map/developmentPlan.ts'
 import { generateMap, mapSettings } from '../src/engine/map/generator.ts'
 import {
@@ -24,7 +27,16 @@ import {
   isWaterGround,
   RAMP_SIZE,
 } from '../src/render/groundArt.ts'
-import { composeMapPixels, hexPixels, paintGround, shrinkPixels } from '../src/render/mapImage.ts'
+import {
+  changedHexes,
+  composeMapPixels,
+  hexPixels,
+  MapPainter,
+  paintGround,
+  shrinkPixels,
+  shrinkRows,
+  shrunkRows,
+} from '../src/render/mapImage.ts'
 import { hash2, SmoothField } from '../src/render/noise.ts'
 import { FOAM_BRIGHT, FOAM_SOFT, RIVER, RIVER_GLINT, rgb, SHALLOWS } from '../src/render/palette.ts'
 import {
@@ -938,5 +950,125 @@ describe('settled world picture', () => {
     expect(piers).toBeGreaterThan(0)
     expect(boats).toBeGreaterThan(0)
     expect(foreign).toBe(0)
+  })
+})
+
+describe('a picture brought up to date', () => {
+  const map = generateMap(mapSettings('battle-sim', 'small'))
+  const neighbors = buildNeighborTable(map)
+  const n = map.width * map.height
+  const start = developmentAt(planDevelopment(map), 1800)
+  const painter = new MapPainter(map)
+  const picture = painter.paint(start)
+
+  /** The first hex, from a place on, where a change can be made. */
+  const find = (from: number, fits: (hex: number) => boolean): number => {
+    for (let k = 0; k < n; k++) if (fits((from + k) % n)) return (from + k) % n
+    throw new Error('This world has no such hex.')
+  }
+  const change = (land: Development, one: LandChange): Development => changeLand(map, land, neighbors, one)
+  /** The world with a city at another size. */
+  const grown = (land: Development, id: number, citizens: number): Development => ({
+    ...land,
+    cities: land.cities.map((city) =>
+      city.id === id ? { ...city, population: citizens * 5, size: CitySize.GreatCity as typeof city.size } : city,
+    ),
+  })
+  /** How many pixels of two pictures differ, and whether all of them lie in the given parts. */
+  const compare = (
+    a: Uint32Array,
+    b: Uint32Array,
+    parts: readonly { top: number; bottom: number; left: number; right: number }[],
+  ): { differ: number; outside: number } => {
+    let differ = 0
+    let outside = 0
+    for (let g = 0; g < a.length; g++) {
+      if (a[g] === b[g]) continue
+      differ++
+      const x = g % picture.width
+      const y = (g - x) / picture.width
+      if (!parts.some((part) => y >= part.top && y < part.bottom && x >= part.left && x < part.right)) outside++
+    }
+    return { differ, outside }
+  }
+
+  it('adds up the tone of one pixel exactly as it does for the whole world', () => {
+    const field = new SmoothField(180, 70, 11, 12, true)
+    const fine = new SmoothField(180, 70, 4.4, 13, true)
+    const whole = new Float32Array(180 * 70)
+    field.addTo(whole, 180, 70, 0.58)
+    fine.addTo(whole, 180, 70, 0.45)
+    let wrong = 0
+    for (let y = 0; y < 70; y++) {
+      for (let x = 0; x < 180; x++) {
+        const alone = Math.fround(Math.fround(field.part(x, y, 0.58)) + fine.part(x, y, 0.45))
+        if (alone !== whole[y * 180 + x]) wrong++
+      }
+    }
+    expect(wrong).toBe(0)
+  })
+
+  it('finds the hexes where the world has changed', () => {
+    expect(changedHexes(start, start)).toEqual([])
+    const road = find(0, (hex) => wreckableAt(start, hex) === 'road')
+    const wrecked = change(start, { kind: 'wreck', hex: road })
+    // A wrecked road is gone from its hex and from the links of the hexes beside it.
+    const found = changedHexes(start, wrecked) ?? []
+    expect(found).toContain(road)
+    expect(found.length).toBeGreaterThan(1)
+    expect(found.length).toBeLessThanOrEqual(7)
+    // A city's name is not in the picture; its size is.
+    const renamed = { ...start, cities: start.cities.map((city) => ({ ...city, name: `${city.name}!` })) }
+    expect(changedHexes(start, renamed)).toEqual([])
+    expect(changedHexes(start, grown(start, 0, 20))).toEqual([start.cities[0].hex])
+    // Another year is another picture altogether.
+    expect(changedHexes(start, { ...start, year: 1900 })).toBeNull()
+  })
+
+  it('paints nothing again when nothing that shows has changed', () => {
+    const before = picture.pixels.slice()
+    expect(painter.repaint(picture, start, { ...start })).toEqual([])
+    expect(picture.pixels).toEqual(before)
+  })
+
+  it('paints only around a change, and ends with the picture a fresh paint gives', () => {
+    // A wrecked road, new farmland, a city grown great.
+    let land = change(start, { kind: 'wreck', hex: find(0, (hex) => wreckableAt(start, hex) === 'road') })
+    const farm = find(Math.floor(n / 3), (hex) => possibleImprovements(map, land, neighbors, hex).includes(Improvement.Farmland))
+    land = change(land, { kind: 'improve', hex: farm, improvement: Improvement.Farmland })
+    land = grown(land, land.cities.length - 1, 20)
+    const before = picture.pixels.slice()
+    const parts = painter.repaint(picture, start, land)
+    expect(parts.length).toBeGreaterThan(0)
+    let area = 0
+    for (const part of parts) area += (part.bottom - part.top) * (part.right - part.left)
+    expect(area).toBeLessThan(picture.pixels.length / 4)
+    // Something changed, and only inside the parts it says it painted.
+    const moved = compare(before, picture.pixels, parts)
+    expect(moved.differ).toBeGreaterThan(0)
+    expect(moved.outside).toBe(0)
+    expect(compare(picture.pixels, composeMapPixels(map, land).pixels, []).differ).toBe(0)
+
+    // Then a new road, a new city, and a second city grown: the picture keeps up.
+    let later = change(land, { kind: 'road', hex: find(Math.floor(n / 2), (hex) => canTakeRoad(map, land, neighbors, hex)) })
+    later = change(later, { kind: 'city', hex: find(Math.floor(n / 5), (hex) => cityBar(map, later, hex) === ''), name: 'Newtown' })
+    later = grown(later, 0, 14)
+    expect(later.cities.length).toBe(land.cities.length + 1)
+    painter.repaint(picture, land, later)
+    expect(compare(picture.pixels, composeMapPixels(map, later).pixels, []).differ).toBe(0)
+
+    // A change everywhere paints the whole world again.
+    const year = { ...later, year: 1900 }
+    expect(painter.repaint(picture, later, year)).toEqual([{ top: 0, bottom: picture.height, left: 0, right: picture.width }])
+  })
+
+  it('shrinks a few rows of the picture as it shrinks the whole of it', () => {
+    const whole = shrinkPixels(picture, 120, 70)
+    const [from, to] = shrunkRows(picture, 70, 200, 330)
+    expect(from).toBeLessThan(to)
+    // Every row of the big picture from 200 to 329 falls in those small rows.
+    expect(Math.floor((from * picture.height) / 70)).toBeLessThanOrEqual(200)
+    expect(Math.floor((to * picture.height) / 70)).toBeGreaterThanOrEqual(330)
+    expect(shrinkRows(picture, 120, 70, from, to)).toEqual(whole.subarray(from * 120, to * 120))
   })
 })

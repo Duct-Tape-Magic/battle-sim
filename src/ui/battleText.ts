@@ -15,6 +15,7 @@ export interface BattleText {
   readonly playerWon: boolean
   /** Who attacked whom. */
   readonly opening: string
+  /** The attacker's Attack and what it is made of. */
   readonly attack: string
   /** The defender's Defense and what it is made of. */
   readonly defense: string
@@ -30,7 +31,9 @@ export function trim(value: number): string {
 }
 
 function bonusText(bonus: Bonus): string {
-  return `${bonus.label.toLowerCase()} ${bonus.percent > 0 ? '+' : ''}${bonus.percent}%`
+  // A commander keeps their capital letters.
+  const label = /General |subordinate/.test(bonus.label) ? bonus.label : bonus.label.toLowerCase()
+  return `${label} ${bonus.percent > 0 ? '+' : ''}${bonus.percent}%`
 }
 
 /** `shelter` is what the defender's hex is, if it kept the rest of a stack alive: "city" or "fort". */
@@ -44,6 +47,10 @@ export function battleText(report: BattleReport, player: number, shelter: string
   const parts = [trim(report.baseDefense), ...report.bonuses.map(bonusText)]
   const defense =
     report.bonuses.length > 0 ? `${trim(report.defense)} (${parts.join(', ')})` : trim(report.defense)
+  const attack =
+    report.attackBonuses.length > 0
+      ? `${trim(report.attack)} (${[trim(report.baseAttack), ...report.attackBonuses.map(bonusText)].join(', ')})`
+      : trim(report.attack)
 
   let outcome: string
   if (!won) {
@@ -63,11 +70,18 @@ export function battleText(report: BattleReport, player: number, shelter: string
     outcome += ` ${mine(report.promoted) ? 'Your' : 'The enemy'} unit is promoted to ${trainingDef(report.promoted.training).name}.`
   }
 
+  // A general who led a destroyed unit in person got away, or did not.
+  for (const { official, escaped } of report.generals) {
+    outcome += escaped
+      ? ` General ${official.name} got away, and leads no unit now.`
+      : ` General ${official.name} was lost with the unit.`
+  }
+
   return {
     title: playerWon ? 'Victory' : 'Defeat',
     playerWon,
     opening: `${named(attacker, true)} attacked ${named(defender, false)}.`,
-    attack: trim(report.attack),
+    attack,
     defense,
     chance: `${Math.round(report.chance * 100)}%`,
     outcome,

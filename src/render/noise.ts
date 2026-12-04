@@ -76,6 +76,29 @@ export class SmoothField {
     return a + (b - a) * ty
   }
 
+  /**
+   * What `addTo` adds at one pixel. The sums are done the same way, step for
+   * step, so that a part of the world painted on its own comes out exactly
+   * as it does when the whole world is painted.
+   */
+  part(x: number, y: number, amount: number): number {
+    const columns = this.columns
+    const v = this.values
+    const fx = x * this.perPixelX
+    const l = Math.floor(fx)
+    const r = this.wrap ? (l + 1) % columns : l + 1
+    const t = Math.fround(smooth(fx - l))
+    const fy = y * this.perPixelY
+    const cy = Math.floor(fy)
+    const ty = smooth(fy - cy) * amount
+    const keep = amount - ty
+    const top = cy * columns
+    const bottom = top + columns
+    const a = v[top + l] + (v[top + r] - v[top + l]) * t
+    const b = v[bottom + l] + (v[bottom + r] - v[bottom + l]) * t
+    return a * keep + b * ty
+  }
+
   /** Add this field, times `amount`, to every pixel of `out` (one number per pixel, row by row). */
   addTo(out: Float32Array, width: number, height: number, amount: number): void {
     const columns = this.columns

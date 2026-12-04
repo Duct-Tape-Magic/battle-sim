@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { Development } from '../engine/map/development.ts'
 import type { GameMap } from '../engine/map/types.ts'
-import { pixelsToCanvas, shrinkPixels } from '../render/mapImage.ts'
+import { pixelsToCanvas, shrinkPixels, shrinkRows, shrunkRows } from '../render/mapImage.ts'
 import type { MapImage } from '../render/mapImage.ts'
 import type { MapView } from '../render/mapView.ts'
 import { HEX_H, HEX_W, hexOriginX, hexOriginY } from '../render/pixelHex.ts'
@@ -22,12 +22,39 @@ interface Props {
  */
 export function Minimap({ view, map, image, development, holders }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  /** The world shrunk to the size of the minimap, kept so that a change to the world shrinks only its own rows again. */
+  const shrunk = useRef<{ pixels: Uint32Array; w: number; h: number; edition: number; small: HTMLCanvasElement } | null>(
+    null,
+  )
 
   useEffect(() => {
     const canvas = canvasRef.current
     const ctx = canvas?.getContext('2d')
     if (!canvas || !ctx) return
     let small: HTMLCanvasElement | null = null
+
+    /** The world at the size of the minimap. */
+    const shrink = (w: number, h: number): HTMLCanvasElement => {
+      const last = shrunk.current
+      if (last && last.pixels === image.pixels && last.w === w && last.h === h) {
+        if (last.edition === image.edition) return last.small
+        const smallCtx = last.small.getContext('2d')
+        if (last.edition === image.edition - 1 && image.fresh && smallCtx) {
+          // Part of the same picture has been painted again: shrink those rows only.
+          for (const rect of image.fresh) {
+            const [from, to] = shrunkRows(image, h, rect.top, rect.bottom)
+            if (to <= from) continue
+            const bytes = new Uint8ClampedArray(shrinkRows(image, w, h, from, to).buffer as ArrayBuffer)
+            smallCtx.putImageData(new ImageData(bytes, w, to - from), 0, from)
+          }
+          last.edition = image.edition
+          return last.small
+        }
+      }
+      const made = pixelsToCanvas(shrinkPixels(image, w, h), w, h)
+      shrunk.current = { pixels: image.pixels, w, h, edition: image.edition, small: made }
+      return made
+    }
 
     const draw = (): void => {
       if (!small) return
@@ -80,11 +107,11 @@ export function Minimap({ view, map, image, development, holders }: Props) {
       const dpr = window.devicePixelRatio || 1
       const w = Math.max(1, Math.round(box.width * dpr))
       const h = Math.max(1, Math.round(box.height * dpr))
-      if (!small || canvas.width !== w || canvas.height !== h) {
+      if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w
         canvas.height = h
-        small = pixelsToCanvas(shrinkPixels(image, w, h), w, h)
       }
+      small = shrink(w, h)
       draw()
     }
 

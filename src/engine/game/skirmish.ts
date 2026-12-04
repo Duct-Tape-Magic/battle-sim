@@ -14,6 +14,7 @@ import { Soldier } from '../../data/soldiers.ts'
 import type { SoldierId } from '../../data/soldiers.ts'
 import { terrainDef } from '../../data/terrain.ts'
 import { weaponByKey } from '../../data/weapons.ts'
+import { EMPTY_CABINET, startCabinet } from '../cabinet/cabinet.ts'
 import { seedFromString } from '../core/rng.ts'
 import { HexPathfinder } from '../hex/path.ts'
 import { stepCost } from '../units/movement.ts'
@@ -109,7 +110,7 @@ export function startSkirmish(ground: Ground): GameState {
         )
       : new Uint8Array(n).fill(1),
   )
-  return {
+  const game: GameState = {
     nations: SKIRMISH_NATIONS,
     player: 0,
     units,
@@ -124,7 +125,14 @@ export function startSkirmish(ground: Ground): GameState {
     orders: [],
     changes: [],
     nextId: units.length,
+    cabinets: SKIRMISH_NATIONS.map(() => EMPTY_CABINET),
+    nextOfficial: 0,
   }
+  // Each nation starts with an inventor, a general and an advocate, and candidates to choose from.
+  // Who they are comes from luck of its own, so that it does not shift the luck of the fights.
+  const people = { ...game, rng: seedFromString(`${ground.map.seed}/cabinet`) }
+  const staffed = SKIRMISH_NATIONS.reduce((now, _, nation) => startCabinet(now, nation), people)
+  return { ...staffed, rng: game.rng }
 }
 
 function placeArmy(ground: Ground, base: number, owner: number, placed: readonly Unit[]): Unit[] {

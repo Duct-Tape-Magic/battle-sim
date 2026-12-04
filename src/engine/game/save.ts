@@ -9,10 +9,16 @@
  * rules change.
  */
 
+import { EMPTY_CABINET } from '../cabinet/cabinet.ts'
+import { FRESH } from '../units/unit.ts'
 import type { GameState } from './game.ts'
 
-/** The version of the save format. Raise it whenever the shape of a game changes. */
-export const SAVE_VERSION = 1
+/**
+ * The version of the save format. Raise it whenever the shape of a game
+ * changes. Version 2 added the War Cabinet; a save of version 1 is brought
+ * up to date as it is read (see `loadGame`).
+ */
+export const SAVE_VERSION = 2
 
 /** A game as it is written down: everything in it is plain JSON. */
 export interface SavedGame {
@@ -61,6 +67,22 @@ export function unpack(runs: readonly number[]): Uint8Array {
   return bits
 }
 
+/**
+ * A game saved before there was a War Cabinet, as a game of today: its
+ * nations have empty cabinets, to which candidates come forward at the start
+ * of their next turn, and its units have no commanders.
+ */
+function fromVersion1(old: SavedGame['game']): SavedGame['game'] {
+  const nations = Array.isArray(old.nations) ? old.nations : []
+  return {
+    ...old,
+    units: (Array.isArray(old.units) ? old.units : []).map((unit) => ({ ...FRESH, ...unit })),
+    orders: (Array.isArray(old.orders) ? old.orders : []).map((order) => ({ ...order, quirk: 0, commander: -1, inPerson: false })),
+    cabinets: nations.map(() => EMPTY_CABINET),
+    nextOfficial: 0,
+  }
+}
+
 /** A game as it is written down. */
 export function saveGame(game: GameState, seed: string, size: string): SavedGame {
   return { app: 'battle-sim', version: SAVE_VERSION, seed, size, game: { ...game, explored: game.explored.map(pack) } }
@@ -74,11 +96,22 @@ export function saveGame(game: GameState, seed: string, size: string): SavedGame
 export function loadGame(saved: unknown, hexes?: number): GameState | null {
   if (typeof saved !== 'object' || saved === null) return null
   const file = saved as Partial<SavedGame>
-  if (file.app !== 'battle-sim' || file.version !== SAVE_VERSION || typeof file.game !== 'object' || file.game === null) {
-    return null
-  }
-  const game = file.game
-  const lists: unknown[] = [game.nations, game.units, game.explored, game.home, game.cities, game.towns, game.treasury, game.tax, game.orders, game.changes]
+  if (file.app !== 'battle-sim' || typeof file.game !== 'object' || file.game === null) return null
+  if (file.version !== SAVE_VERSION && file.version !== 1) return null
+  const game = file.version === 1 ? fromVersion1(file.game) : file.game
+  const lists: unknown[] = [
+    game.nations,
+    game.units,
+    game.explored,
+    game.home,
+    game.cities,
+    game.towns,
+    game.treasury,
+    game.tax,
+    game.orders,
+    game.changes,
+    game.cabinets,
+  ]
   if (!lists.every(Array.isArray) || typeof game.turn !== 'number' || typeof game.rng !== 'object') return null
   const explored = game.explored.map((runs) => unpack(runs))
   if (hexes !== undefined && explored.some((seen) => seen.length !== hexes)) return null

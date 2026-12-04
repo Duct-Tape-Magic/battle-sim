@@ -14,17 +14,21 @@
  *   attacks for certain at an even chance or better. At a worse chance it may
  *   still attack: the worse the chance, the less likely (see `attackWill`).
  *   When it does not, it holds where it stands and thinks again next turn.
+ *   While it holds it wrecks the farmland, mine or lumber camp it stands on,
+ *   if that land feeds a city of another nation. It leaves forts and roads
+ *   alone: it shelters in the one and marches on the other.
  *
  * It plays by the same rules through the same actions as the player. It
  * knows the land from the start, but sees your units only by sight.
  */
 
+import { Improvement } from '../../data/improvements.ts'
 import { terrainDef } from '../../data/terrain.ts'
 import type { MobilityClass } from '../../data/terrain.ts'
 import { nextUint32 } from '../core/rng.ts'
 import { startSide } from '../city/turn.ts'
 import type { TurnEvent } from '../city/turn.ts'
-import { freshlyTaken, ownsCity, restSide, townAt, unitById, winnerOf } from '../game/game.ts'
+import { freshlyTaken, groundAfter, holderOf, ownsCity, restSide, townAt, unitById, winnerOf } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
 import { nearestSeen, sightOf, wouldSeeEnemy } from '../game/sight.ts'
 import { gridDistance } from '../hex/grid.ts'
@@ -33,6 +37,7 @@ import { attackHex, oddsAgainst, targetsOf } from '../units/battle.ts'
 import type { BattleReport, Odds } from '../units/battle.ts'
 import { knowledgeOf, moveUnit, pathTo, reachOf, SPENT, stepCost } from '../units/movement.ts'
 import { isSettlers, mobilityOf, numbersOf } from '../units/unit.ts'
+import { wreck } from '../units/wreck.ts'
 import { runEconomy, runSettlers } from './economy.ts'
 import type { Unit } from '../units/unit.ts'
 
@@ -56,6 +61,8 @@ export type Will = (chance: number) => number
 export const HOME_GUARDS = 2
 /** No unit is given more orders than this in one turn. */
 const MOST_ORDERS = 12
+/** What a hunter wrecks: the land a city lives on. */
+const RAIDED: readonly number[] = [Improvement.Farmland, Improvement.Mine, Improvement.LumberCamp]
 
 /** One thing the computer did, for the screen to play back. */
 export type TurnStep =
@@ -75,23 +82,42 @@ export type TurnStep =
       /** The game after the fight. */
       readonly game: GameState
     }
+  | {
+      readonly kind: 'wreck'
+      /** The unit as it was before it wrecked the land it stands on. */
+      readonly unit: Unit
+      /** The improvement that is gone (see src/data/improvements.ts). */
+      readonly improvement: number
+      /** The hex of the city whose land it was. */
+      readonly city: number
+      /** The game after it. */
+      readonly game: GameState
+    }
 
 export interface SideTurn {
   /** The game after everything the side did. */
   readonly game: GameState
-  /** The land as it stands now: the side may have founded a city. */
+  /** The land as it stands now: the side may have founded a city or wrecked an improvement. */
   readonly ground: Ground
   readonly steps: readonly TurnStep[]
 }
 
-/** The units that guard the home city: the best Defense first, the older unit between equals. */
+/**
+ * The units that guard the home city: the two with the best Defense, the
+ * older unit between equals. While one of them is not there yet, the best
+ * unit that is stands in for it and stays. So a guard relieved by a unit
+ * with a newer weapon does not march off before that unit arrives.
+ */
 export function guardsOf(game: GameState, nation: number): number[] {
-  if (!ownsCity(game, nation, game.home[nation])) return []
-  return game.units
+  const home = game.home[nation]
+  if (!ownsCity(game, nation, home)) return []
+  const armed = game.units
     .filter((unit) => unit.owner === nation && !isSettlers(unit))
     .sort((a, b) => numbersOf(b).defense - numbersOf(a).defense || a.id - b.id)
-    .slice(0, HOME_GUARDS)
-    .map((unit) => unit.id)
+  const guards = armed.slice(0, HOME_GUARDS)
+  const missing = guards.filter((unit) => unit.hex !== home).length
+  const standIns = armed.slice(HOME_GUARDS).filter((unit) => unit.hex === home).slice(0, missing)
+  return [...guards, ...standIns].map((unit) => unit.id)
 }
 
 /**
@@ -192,6 +218,24 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
     )
   }
 
+  /**
+   * Wreck the land the unit stands on, if it feeds a city of another
+   * nation. Says whether it did. It takes the unit's Movement for the turn.
+   */
+  const raid = (unit: Unit): boolean => {
+    const improvement = ground.development.improvements[unit.hex]
+    const city = ground.development.cities[ground.development.workedBy[unit.hex]]
+    if (!RAIDED.includes(improvement) || !city) return false
+    const holder = holderOf(game, city.hex)
+    if (holder < 0 || holder === nation) return false
+    const wrecked = wreck(ground, game, unit.id)
+    if (!wrecked) return false
+    game = wrecked
+    ground = groundAfter(ground, { kind: 'wreck', hex: unit.hex })
+    steps.push({ kind: 'wreck', unit, improvement, city: city.hex, game })
+    return true
+  }
+
   const hunters = game.units
     .filter((unit) => unit.owner === nation && !guards.includes(unit.id) && !isSettlers(unit))
     // The hardest hitters go first, so the others find the way cleared.
@@ -216,8 +260,12 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
         game = battle.game
         continue
       }
-      // Beside an enemy it will not attack this turn: hold.
-      if (best || garrisons(unit)) break
+      // Beside an enemy it will not attack this turn: hold, and lay waste to the land underfoot.
+      if (best) {
+        raid(unit)
+        break
+      }
+      if (garrisons(unit)) break
 
       const enemy = nearestSeen(ground, game, sightOf(ground, game, nation), unit.hex)
       const target = enemy ? enemy.hex : cityFor(unit)

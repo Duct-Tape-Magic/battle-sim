@@ -34,7 +34,7 @@ describe('who wins', () => {
 })
 
 describe("the computer's guard", () => {
-  it('is the two units with the best Defense', () => {
+  it('is the two units with the best Defense, and a unit at home stands in for one that is not there yet', () => {
     expect(HOME_GUARDS).toBe(2)
     const state = homes(
       game(
@@ -48,7 +48,10 @@ describe("the computer's guard", () => {
       at(0, 0),
       MIDDLE,
     )
-    expect(guardsOf(state, 1)).toEqual([3, 1])
+    // The Guards are a step from home: until they arrive, the Cavalry stay with the Infantry.
+    expect(guardsOf(state, 1)).toEqual([3, 1, 0])
+    const arrived = { ...state, units: state.units.map((one) => (one.id === 3 ? { ...one, hex: MIDDLE } : one)) }
+    expect(guardsOf(arrived, 1)).toEqual([3, 1])
     // A side with no city to go home to keeps no guard.
     expect(guardsOf(game(unit(0, 1, MIDDLE)), 1)).toEqual([])
   })
@@ -288,6 +291,78 @@ describe('a city the computer has just taken', () => {
   })
 })
 
+describe("the computer's wrecking", () => {
+  const farm = toward(field(), MIDDLE, 0)
+  /** A free city far off, so that holding the one in the middle does not win the game. */
+  const far = at(0, 8)
+  /** A city in the middle with one improvement on the hex east of it. */
+  const country = (improvement: number): Ground =>
+    settle(
+      groundAfter(groundAfter(field(), { kind: 'city', hex: MIDDLE, name: 'Home' }), { kind: 'improve', hex: farm, improvement }),
+      far,
+    )
+  /** The computer's hunter on that hex, beside a guard dug in in the city, which `holder` holds (-1: nobody). */
+  const siege = (holder: number): GameState => ({
+    ...game(unit(0, 1, farm), { ...unit(1, 0, MIDDLE, Soldier.Guards), dugIn: true }),
+    home: [holder === 0 ? MIDDLE : -1, -1],
+    cities: [holder === 0 ? [MIDDLE] : [], holder === 1 ? [MIDDLE] : []],
+    towns: [town(MIDDLE), town(far)],
+  })
+  const never = (): number => 0
+
+  it('wrecks the land of your city that a hunter stands on, while it holds beside a unit it will not attack', () => {
+    for (const improvement of [Improvement.Farmland, Improvement.Mine, Improvement.LumberCamp]) {
+      const ground = country(improvement)
+      expect(ground.development.workedBy[farm]).toBe(0)
+      const turn = playSide(ground, siege(0), 1, never)
+      expect(turn.steps.map((step) => step.kind)).toEqual(['wreck'])
+      const step = turn.steps[0]
+      expect(step.kind === 'wreck' && step.improvement).toBe(improvement)
+      expect(step.kind === 'wreck' && step.city).toBe(MIDDLE)
+      // The land is bare again, the game has it on record, and it took the unit's turn.
+      expect(turn.ground.development.improvements[farm]).toBe(Improvement.None)
+      expect(turn.game.changes).toEqual([{ kind: 'wreck', hex: farm }])
+      expect(unitById(turn.game, 0)!.movesLeft).toBe(0)
+      expect(unitById(turn.game, 0)!.hex).toBe(farm)
+    }
+  })
+
+  it('attacks instead when it has the will to', () => {
+    const turn = playSide(country(Improvement.Farmland), siege(0), 1, () => 1)
+    expect(turn.steps[0].kind).toBe('fight')
+    expect(turn.game.changes).toEqual([])
+  })
+
+  it('leaves a fort alone, and a road', () => {
+    expect(playSide(country(Improvement.Fort), siege(0), 1, never).steps).toEqual([])
+    const road = settle(groundAfter(groundAfter(field(), { kind: 'city', hex: MIDDLE, name: 'Home' }), { kind: 'road', hex: farm }), far)
+    expect(road.development.roads[farm]).not.toBe(0)
+    const turn = playSide(road, siege(0), 1, never)
+    expect(turn.steps).toEqual([])
+    expect(turn.ground.development.roads[farm]).not.toBe(0)
+  })
+
+  it('leaves the land of a free city alone, and of its own', () => {
+    const ground = country(Improvement.Farmland)
+    expect(playSide(ground, siege(-1), 1, never).steps).toEqual([])
+    // Its own city, with one of your units beside the hunter on the far side.
+    const own: GameState = {
+      ...siege(1),
+      units: [unit(0, 1, farm), { ...unit(1, 0, toward(ground, farm, 0), Soldier.Guards), dugIn: true }],
+    }
+    expect(playSide(ground, own, 1, never).steps).toEqual([])
+  })
+
+  it('does not stop to wreck on the march', () => {
+    // Nobody beside it: it walks into the empty city instead.
+    const state: GameState = { ...siege(0), units: [unit(0, 1, farm), unit(1, 0, at(8, 8))] }
+    const turn = playSide(country(Improvement.Farmland), state, 1, never)
+    expect(turn.steps[0].kind).toBe('move')
+    expect(turn.ground.development.improvements[farm]).toBe(Improvement.Farmland)
+    expect(turn.game.cities[1]).toEqual([MIDDLE])
+  })
+})
+
 describe('ending the turn', () => {
   it('starts each nation\'s turn with its tax and upkeep, and counts the turn', () => {
     const ground = groundAfter(field(), { kind: 'city', hex: MIDDLE, name: 'Home' })
@@ -343,12 +418,19 @@ describe('a skirmish against the computer', () => {
   it('takes cities from a player who never moves, and keeps its guard at home', () => {
     let state = startSkirmish(ground)
     expect(state.cities).toEqual([[state.home[0]], [state.home[1]]])
-    const guards = guardsOf(state, 1)
-    for (let turn = 0; turn < 30 && winnerOf(state) === null; turn++) state = endPlayerTurn(ground, state).game
+    // The land changes as the computer's Settlers found cities: each turn is played on the land the last one left.
+    let land = ground
+    for (let turn = 0; turn < 30 && winnerOf(state) === null; turn++) {
+      const end = endPlayerTurn(land, state)
+      state = end.game
+      land = end.ground
+    }
     // Free cities at first, and in the end the player's own: the game is over.
     expect(state.cities[1].length).toBeGreaterThan(2)
     if (winnerOf(state) === null) {
-      for (const id of guards) expect(unitById(state, id)?.hex).toBe(state.home[1])
+      // Its guards may have been relieved by better-armed units, but two stand at home.
+      const there = guardsOf(state, 1).filter((id) => unitById(state, id)?.hex === state.home[1])
+      expect(there.length).toBeGreaterThanOrEqual(HOME_GUARDS)
     } else {
       expect(winnerOf(state)).toBe(1)
       expect(state.cities[0]).toEqual([])
@@ -362,7 +444,12 @@ describe('a skirmish against the computer', () => {
   it('plays the same way every time', () => {
     const play = (): GameState => {
       let state = startSkirmish(ground)
-      for (let turn = 0; turn < 10; turn++) state = endPlayerTurn(ground, state).game
+      let land = ground
+      for (let turn = 0; turn < 10; turn++) {
+        const end = endPlayerTurn(land, state)
+        state = end.game
+        land = end.ground
+      }
       return state
     }
     expect(play()).toEqual(play())

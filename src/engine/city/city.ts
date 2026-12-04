@@ -7,11 +7,11 @@
  */
 
 import { Building, BUILDINGS, GRANARY_PERCENT, MARKET_HALL_PERCENT } from '../../data/buildings.ts'
+import { Portfolio } from '../../data/cabinet.ts'
 import { CITY_WORK_RADIUS } from '../../data/cities.ts'
 import {
   BARE_YIELD,
   CAPTURE_UNREST,
-  CAPTURE_UNREST_TURNS,
   CITIZENS_PER_UNREST,
   CITY_FOOD,
   FOOD_PER_CITIZEN,
@@ -26,7 +26,8 @@ import {
   WATERWORKS_LIMIT,
 } from '../../data/economy.ts'
 import { improvementDef } from '../../data/improvements.ts'
-import { freshlyTaken, holderOf } from '../game/game.ts'
+import { advocateBonus, salariesOf } from '../cabinet/cabinet.ts'
+import { freshlyTaken, holderOf, settlingLeft } from '../game/game.ts'
 import type { GameState, Ground, Town } from '../game/game.ts'
 import { forEachWithin } from '../hex/regions.ts'
 import { numbersOf } from '../units/unit.ts'
@@ -147,7 +148,7 @@ export function unrestOf(game: GameState, town: Town): Unrest {
   const tax = game.tax[holder] ?? START_TAX
   if (tax > START_TAX) parts.push({ label: `Tax at ${tax}%`, points: (tax - START_TAX) / 10 })
   if (freshlyTaken(game, town)) {
-    const left = CAPTURE_UNREST_TURNS - (game.turn - town.taken)
+    const left = settlingLeft(game, town)
     parts.push({ label: `Taken lately (${left} more ${left === 1 ? 'turn' : 'turns'})`, points: CAPTURE_UNREST })
   }
   let garrison = 0
@@ -178,6 +179,7 @@ export function taxOf(game: GameState, town: Town): number {
   if (mood === 'revolt') return 0
   let tax = (town.citizens * TAX_PER_STEP * (game.tax[holder] ?? START_TAX)) / 10
   if (levelOf(town, Building.MarketHall) > 0) tax = (tax * (100 + MARKET_HALL_PERCENT)) / 100
+  tax = (tax * (100 + advocateBonus(game, holder, Portfolio.Treasury))) / 100
   if (mood === 'restless') tax /= 2
   return Math.floor(tax)
 }
@@ -193,7 +195,13 @@ export function incomeOf(game: GameState, nation: number): number {
   return townsOf(game, nation).reduce((sum, town) => sum + taxOf(game, town), 0)
 }
 
-/** What a nation's units cost it each turn. */
+/** What a nation's units cost it each turn. A Supply advocate brings it down. */
 export function upkeepOf(game: GameState, nation: number): number {
-  return game.units.filter((unit) => unit.owner === nation).length * UNIT_UPKEEP
+  const full = game.units.filter((unit) => unit.owner === nation).length * UNIT_UPKEEP
+  return Math.round((full * (100 - advocateBonus(game, nation, Portfolio.Supply))) / 100)
+}
+
+/** What a nation pays out each turn: the upkeep of its units and the salaries of its cabinet. */
+export function costsOf(game: GameState, nation: number): number {
+  return upkeepOf(game, nation) + salariesOf(game, nation)
 }

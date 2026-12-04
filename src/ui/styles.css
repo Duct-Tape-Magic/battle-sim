@@ -981,6 +981,133 @@ select {
   color: var(--muted);
 }
 
+/* ---------- War Cabinet ---------- */
+
+.cabinet-dialog {
+  position: relative;
+  width: min(720px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+.cabinet-dialog .close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+}
+
+.official-list,
+.fact-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.official-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  align-items: start;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  background: var(--field);
+}
+
+.official-name {
+  font-weight: 700;
+}
+
+.official-name .muted {
+  display: block;
+  font-weight: 400;
+  font-size: 12px;
+}
+
+.official-does,
+.official-work,
+.official-list .is-warning {
+  grid-column: 1;
+}
+
+.official-work {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.official-work select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.official-action {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.is-warning {
+  color: var(--accent);
+}
+
+.fact-list {
+  gap: 4px;
+}
+
+.fact-name {
+  font-weight: 700;
+}
+
+.fact-list li.is-done .fact-name {
+  color: #8df7a6;
+}
+
+.fact-text {
+  display: block;
+  font-size: 12px;
+}
+
+.button.has-alert {
+  position: relative;
+}
+
+.button.has-alert::after {
+  content: '';
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--line-dark);
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.unit-select {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+}
+
+.unit-select select {
+  width: 100%;
+  min-width: 0;
+}
+
+.unit-card-line.commander {
+  color: var(--accent);
+}
+
 .save-dialog {
   width: min(520px, 100%);
   max-height: 100%;
@@ -1011,7 +1138,27 @@ select {
 
 /* ---------- Phones ---------- */
 
+/* The top bar holds a lot: on anything but a wide screen the tag line makes way. */
+@media (max-width: 1500px) {
+  .brand-tag {
+    display: none;
+  }
+}
+
 @media (max-width: 680px) {
+  /* On a phone an official's buttons go under their lines, not beside them. */
+  .official-list li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .official-action {
+    grid-column: 1;
+    grid-row: auto;
+    flex-direction: row;
+    align-items: center;
+    margin-top: 4px;
+  }
+
   .brand-tag,
   .brand-name,
   .hover-readout,

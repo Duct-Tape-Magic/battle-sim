@@ -9,18 +9,42 @@
  * - Its capital gets a Barracks, so that the units it buys there are Regulars.
  * - It keeps one unit of Settlers at work. They found a city if a good site
  *   is near; otherwise they improve the land of its cities.
+ * - Its cabinet: every inventor with nothing to do is put on an invention,
+ *   one in their own field if there is one. It hires one candidate a turn,
+ *   of the kind it has fewest of, while its salaries stay within a quarter
+ *   of its tax. It dismisses nobody.
+ * - A unit standing in one of its cities is given the newest weapon of its
+ *   line, when there is money for it.
  * - What is left goes on units, bought in turn: Infantry, Cavalry, Infantry,
- *   Gunners with field guns.
+ *   Gunners, each with the newest weapon of its line. Every unit gets a
+ *   subordinate of the general who would add the most to it; its generals
+ *   lead nobody in person, and so are never lost in a fight.
  */
 
 import { Building, buildingDef } from '../../data/buildings.ts'
 import { SITE_NEAR, SITE_ON } from '../../data/cities.ts'
 import { UNIT_UPKEEP } from '../../data/economy.ts'
+import { GENERAL_TYPES, OFFICIAL_KINDS, OfficialKind, SEATS } from '../../data/cabinet.ts'
 import { Soldier } from '../../data/soldiers.ts'
-import { weaponByKey } from '../../data/weapons.ts'
+import { WEAPONS } from '../../data/weapons.ts'
+import {
+  cabinetOf,
+  feeOf,
+  generalsOf,
+  hire,
+  hireBar,
+  newestOf,
+  openInventions,
+  rankOf,
+  salariesOf,
+  salaryOf,
+  setCommander,
+  setProject,
+} from '../cabinet/cabinet.ts'
+import type { Official } from '../cabinet/cabinet.ts'
 import { autoBuild, autoSettle, foundBar, foundCity } from '../units/settlers.ts'
 import { incomeOf, landOf, levelOf, moodOf, townsOf, upkeepOf } from '../city/city.ts'
-import { buildingBar, buyBuilding, buyUnit, disband, unitBar } from '../city/market.ts'
+import { buildingBar, buyBuilding, buyUnit, disband, rearm, rearmBar, rearmPrice, unitBar } from '../city/market.ts'
 import { unitById } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
 import { gridDistance } from '../hex/grid.ts'
@@ -47,10 +71,89 @@ const SITE_REACH = 8
 /** A site must be at least this good: the sum of the land on it and around it. */
 const SITE_WORTH = 6
 
+/** Its salaries may take up this share of its tax, in percent. */
+const SALARY_SHARE = 25
+/** It keeps this much back when it hires or re-arms, for the units it means to buy. */
+const RESERVE = 60
+
 /** What the nation would have left each turn if it kept one more unit. */
 function spare(game: GameState, nation: number): number {
   const due = game.orders.filter((order) => order.nation === nation).length * UNIT_UPKEEP
-  return incomeOf(game, nation) - upkeepOf(game, nation) - due - UNIT_UPKEEP
+  return incomeOf(game, nation) - upkeepOf(game, nation) - salariesOf(game, nation) - due - UNIT_UPKEEP
+}
+
+/** How much a general adds to a unit, for choosing between them: a bonus that counts only sometimes counts half. */
+function worthOf(general: Official): number {
+  const type = GENERAL_TYPES[general.specialty]
+  if (!type || type.leads !== 'land') return 0
+  return rankOf(general) * (type.attackPercent + type.defensePercent) * (type.when === 'always' ? 2 : 1)
+}
+
+/** The general whose subordinates the nation's units get, or -1 with no general. */
+export function bestGeneral(game: GameState, nation: number): number {
+  let best: Official | null = null
+  for (const general of generalsOf(game, nation)) {
+    if (worthOf(general) > 0 && (!best || worthOf(general) > worthOf(best))) best = general
+  }
+  return best ? best.id : -1
+}
+
+/**
+ * The nation's cabinet for this turn: inventors put to work, one candidate
+ * hired if it can pay for one, and a commander for every unit with none.
+ */
+export function runCabinetAi(start: GameState, nation: number): GameState {
+  let game = start
+
+  // Inventors with nothing to do: an invention in their own field first, and one nobody is on before one somebody is.
+  for (const inventor of cabinetOf(game, nation).officials) {
+    if (inventor.kind !== OfficialKind.Inventor || inventor.project !== null) continue
+    const busy = new Set(cabinetOf(game, nation).officials.map((one) => one.project))
+    const open = openInventions(game, nation)
+    const choice =
+      open.find((one) => one.field === inventor.specialty && !busy.has(one.key)) ??
+      open.find((one) => !busy.has(one.key)) ??
+      open.find((one) => one.field === inventor.specialty) ??
+      open[0]
+    if (choice) game = setProject(game, nation, inventor.id, choice.key)
+  }
+
+  // One candidate: of the kind it has fewest of, and the ablest of those.
+  const cabinet = cabinetOf(game, nation)
+  if (cabinet.officials.length < SEATS) {
+    const count = (kind: number): number => cabinet.officials.filter((one) => one.kind === kind).length
+    const fewest = Math.min(...OFFICIAL_KINDS.map((kind) => count(kind.id)))
+    const wanted = cabinet.candidates
+      .filter((one) => count(one.kind) === fewest)
+      .filter((one) => (salariesOf(game, nation) + salaryOf(one)) * 100 <= incomeOf(game, nation) * SALARY_SHARE)
+      .filter((one) => (game.treasury[nation] ?? 0) >= feeOf(one) + RESERVE && hireBar(game, nation, one.id) === '')
+      .sort((a, b) => b.ability - a.ability || a.id - b.id)[0]
+    if (wanted && spare(game, nation) - salaryOf(wanted) >= 0) game = hire(game, nation, wanted.id) ?? game
+  }
+
+  // A commander for every unit that has none.
+  const general = bestGeneral(game, nation)
+  if (general >= 0) {
+    for (const unit of game.units) {
+      if (unit.owner === nation && unit.weapon !== null && unit.commander < 0) {
+        game = setCommander(game, unit.id, general, false)
+      }
+    }
+  }
+  return game
+}
+
+/** Give the nation's units that stand in its cities the newest weapon of their line, while there is money for it. */
+function rearmGarrisons(start: GameState, nation: number): GameState {
+  let game = start
+  for (const unit of start.units) {
+    if (unit.owner !== nation || unit.weapon === null) continue
+    const newest = newestOf(game, nation, WEAPONS[unit.weapon].key)
+    if (newest.id === unit.weapon || rearmBar(game, unit.id, newest.id) !== '') continue
+    if ((game.treasury[nation] ?? 0) < rearmPrice(game, nation, newest.id) + RESERVE) continue
+    game = rearm(game, unit.id, newest.id) ?? game
+  }
+  return game
 }
 
 /** Is there land of the nation's cities that Settlers could still improve? */
@@ -131,19 +234,24 @@ export function runEconomy(ground: Ground, start: GameState, nation: number): Ga
     }
   }
 
+  // The cabinet, and new weapons for the units at home.
+  game = runCabinetAi(game, nation)
+  game = rearmGarrisons(game, nation)
+
   // Units, while they can be paid for and kept.
+  const general = bestGeneral(game, nation)
   for (let bought = 0; bought < MOST_BOUGHT && spare(game, nation) >= 0; bought++) {
     const count =
       game.units.filter((unit) => unit.owner === nation && !isSettlers(unit)).length +
       game.orders.filter((order) => order.nation === nation && order.weapon !== null).length
     const [soldier, weaponKey] = SHOPPING[count % SHOPPING.length]
-    const weapon = weaponByKey(weaponKey).id
+    const weapon = newestOf(game, nation, weaponKey).id
     // The capital first, for its Barracks; then the biggest city with room.
     const where = townsOf(game, nation)
       .sort((a, b) => Number(b.hex === home) - Number(a.hex === home) || b.citizens - a.citizens || a.hex - b.hex)
       .find((town) => unitBar(game, nation, town.hex, soldier, weapon) === '')
     if (!where) break
-    game = buyUnit(game, nation, where.hex, soldier, weapon) ?? game
+    game = buyUnit(game, nation, where.hex, soldier, weapon, general) ?? game
   }
   return game
 }

@@ -258,7 +258,8 @@ function WorldSummary({
       <p className="hint">
         Hold four cities in five, or take the enemy's last city, before it does the same to you. Walk a unit into a
         city with no enemy in it to take it. Your cities pay tax each turn and every unit costs 6: select a city of
-        yours to buy units, Settlers and buildings there.
+        yours to buy units, Settlers and buildings there. Open Cabinet at the top to set your inventor to work and to
+        hire officials.
       </p>
       <p className="hint">
         <span className="mouse-only">

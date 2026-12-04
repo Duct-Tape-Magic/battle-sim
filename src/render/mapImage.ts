@@ -19,10 +19,11 @@
 
 import { Terrain } from '../data/terrain.ts'
 import { Rng } from '../engine/core/rng.ts'
-import { buildNeighborTable } from '../engine/hex/grid.ts'
+import { buildNeighborTable, gridDistance } from '../engine/hex/grid.ts'
 import { emptyDevelopment } from '../engine/map/development.ts'
-import type { Development } from '../engine/map/development.ts'
+import type { City, Development } from '../engine/map/development.ts'
 import { riverNetwork } from '../engine/map/riverNetwork.ts'
+import type { RiverNetwork } from '../engine/map/riverNetwork.ts'
 import type { GameMap } from '../engine/map/types.ts'
 import {
   detailFor,
@@ -65,8 +66,8 @@ import {
   mapPixelHeight,
   mapPixelWidth,
 } from './pixelHex.ts'
-import { Built, paintRivers, paintRoutes } from './routeArt.ts'
-import type { Layers } from './routeArt.ts'
+import { Built, paintRivers, paintRoutes, riverWander } from './routeArt.ts'
+import type { Layers, RiverWander, Span } from './routeArt.ts'
 import {
   fieldColor,
   paintCities,
@@ -116,6 +117,58 @@ const IS_WATER = (() => {
 })()
 
 /**
+ * What a world's painter keeps from one paint to the next. None of it
+ * depends on what has been built, so it is worked out once for a world.
+ */
+interface Kit {
+  readonly map: GameMap
+  readonly neighbors: Int32Array
+  readonly width: number
+  readonly height: number
+  readonly network: RiverNetwork
+  readonly wander: RiverWander
+  readonly border: SmoothField
+  readonly toneBroad: SmoothField
+  readonly toneFine: SmoothField
+  readonly swellBroad: SmoothField
+  readonly swellFine: SmoothField
+  readonly pools: SmoothField
+  readonly poolEdges: SmoothField
+  readonly bloom: SmoothField
+  readonly copse: SmoothField
+}
+
+function kitFor(map: GameMap): Kit {
+  const neighbors = buildNeighborTable(map)
+  const width = mapPixelWidth(map)
+  const height = mapPixelHeight(map)
+  const wrap = map.wrap
+  return {
+    map,
+    neighbors,
+    width,
+    height,
+    network: riverNetwork(map, neighbors),
+    wander: riverWander(width, height, wrap),
+    border: new SmoothField(width, height, 5.5, SALT_BORDER, wrap),
+    toneBroad: new SmoothField(width, height, 11, SALT_TONE_BROAD, wrap),
+    toneFine: new SmoothField(width, height, 4.4, SALT_TONE_FINE, wrap),
+    swellBroad: new SmoothField(width, height, 22, SALT_SWELL_BROAD, wrap, 5),
+    swellFine: new SmoothField(width, height, 9, SALT_SWELL_FINE, wrap, 2.6),
+    pools: new SmoothField(width, height, 6.5, SALT_POOLS, wrap, 4.5),
+    poolEdges: new SmoothField(width, height, 2.6, SALT_POOL_EDGES, wrap),
+    bloom: new SmoothField(width, height, 12, SALT_BLOOM, wrap),
+    copse: new SmoothField(width, height, 15, SALT_COPSE, wrap),
+  }
+}
+
+// How much of each pattern goes into the tone of the ground.
+const TONE_BROAD = 0.58
+const TONE_FINE = 0.45
+const SWELL_BROAD = 0.65
+const SWELL_FINE = 0.42
+
+/**
  * Step 1: decide the ground of every pixel.
  *
  * A pattern of slow swells runs across the world. Along an edge between two
@@ -124,22 +177,30 @@ const IS_WATER = (() => {
  * so they always agree about who owns a pixel.
  */
 export function paintGround(map: GameMap, development?: Development): GroundPixels {
-  return groundPixels(map, hexGrounds(map, development), buildNeighborTable(map))
+  const kit = kitFor(map)
+  const grounds = new Uint8Array(kit.width * kit.height)
+  groundPixels(kit, hexGrounds(map, development), grounds, everyHex(map))
+  return { width: kit.width, height: kit.height, grounds }
 }
 
-function groundPixels(map: GameMap, hexGround: Uint8Array, neighbors: Int32Array): GroundPixels {
-  const width = mapPixelWidth(map)
-  const height = mapPixelHeight(map)
-  const grounds = new Uint8Array(width * height)
+/** Every hex of a world, in index order. */
+function everyHex(map: GameMap): Int32Array {
+  const hexes = new Int32Array(map.width * map.height)
+  for (let i = 0; i < hexes.length; i++) hexes[i] = i
+  return hexes
+}
+
+/** Write the ground of every pixel of the given hexes into `grounds`. */
+function groundPixels(kit: Kit, hexGround: Uint8Array, grounds: Uint8Array, hexes: Int32Array): void {
+  const { map, neighbors, width, border } = kit
   const zones = edgeZones()
-  const border = new SmoothField(width, height, 5.5, SALT_BORDER, map.wrap)
-  const n = map.width * map.height
 
   /** The strongest claim a neighbor has made on each pixel of the hex being painted. */
   const claimed = new Float32Array(HEX_PIXELS)
   const touched: number[] = []
 
-  for (let i = 0; i < n; i++) {
+  for (let at = 0; at < hexes.length; at++) {
+    const i = hexes[at]
     const own = hexGround[i]
     const col = i % map.width
     const row = (i - col) / map.width
@@ -186,7 +247,6 @@ function groundPixels(map: GameMap, hexGround: Uint8Array, neighbors: Int32Array
     for (const p of touched) claimed[p] = 0
     touched.length = 0
   }
-  return { width, height, grounds }
 }
 
 /**
@@ -194,17 +254,29 @@ function groundPixels(map: GameMap, hexGround: Uint8Array, neighbors: Int32Array
  * the ground. Land is mottled in rounded patches. Water gets long, low
  * streaks instead, so it reads as swell and not as blotches.
  */
-function toneField(width: number, height: number, wrap: boolean, grounds: Uint8Array): Float32Array {
+function toneField(kit: Kit, grounds: Uint8Array): Float32Array {
+  const { width, height } = kit
   const tone = new Float32Array(width * height)
-  new SmoothField(width, height, 11, SALT_TONE_BROAD, wrap).addTo(tone, width, height, 0.58)
-  new SmoothField(width, height, 4.4, SALT_TONE_FINE, wrap).addTo(tone, width, height, 0.45)
+  kit.toneBroad.addTo(tone, width, height, TONE_BROAD)
+  kit.toneFine.addTo(tone, width, height, TONE_FINE)
   const swell = new Float32Array(width * height)
-  new SmoothField(width, height, 22, SALT_SWELL_BROAD, wrap, 5).addTo(swell, width, height, 0.65)
-  new SmoothField(width, height, 9, SALT_SWELL_FINE, wrap, 2.6).addTo(swell, width, height, 0.42)
+  kit.swellBroad.addTo(swell, width, height, SWELL_BROAD)
+  kit.swellFine.addTo(swell, width, height, SWELL_FINE)
   for (let g = 0; g < tone.length; g++) {
     if (IS_WATER[grounds[g]] === 1) tone[g] = swell[g]
   }
   return tone
+}
+
+/**
+ * The tone at one pixel: the number `toneField` gives it, worked out for
+ * that pixel alone. Painting a part of the world uses this, so as not to
+ * work the tone out for all of it.
+ */
+function toneAt(kit: Kit, x: number, y: number, water: boolean): number {
+  return water
+    ? Math.fround(Math.fround(kit.swellBroad.part(x, y, SWELL_BROAD)) + kit.swellFine.part(x, y, SWELL_FINE))
+    : Math.fround(Math.fround(kit.toneBroad.part(x, y, TONE_BROAD)) + kit.toneFine.part(x, y, TONE_FINE))
 }
 
 /** MOTTLE's cut-off points are given on this scale: a tone of 1 is 127. */
@@ -215,17 +287,22 @@ const POOL_DEEP = rgb(0x2a5f92)
 const POOL_GLINT = rgb(0x80b9df)
 
 /**
- * Paint the world. Given what has been built on it (see
- * src/engine/map/development.ts), its cities, roads and fields are painted too.
+ * Paint a span of the world into the layers, which must be clear there.
+ * Painting the whole world gives the finished picture. Painting a part of
+ * it gives that part as the whole picture has it, except near the edge of
+ * the span, where what stands just outside is missing (see MapPainter).
  */
-export function composeMapPixels(map: GameMap, development: Development = emptyDevelopment(map)): MapPixels {
-  const neighbors = buildNeighborTable(map)
+function paintSpan(kit: Kit, development: Development, layers: Layers, span: Span, whole: boolean): void {
+  const { map, neighbors, width, height } = kit
+  const { pixels, grounds, built } = layers
+  const { hexes } = span
   const hexGround = hexGrounds(map, development)
-  const { width, height, grounds } = groundPixels(map, hexGround, neighbors)
-  const pixels = new Uint32Array(width * height)
-  const tone = toneField(width, height, map.wrap, grounds)
+  groundPixels(kit, hexGround, grounds, hexes)
+  // The whole world's tone is quickest worked out in one go; a part's, pixel by pixel.
+  const tone = whole ? toneField(kit, grounds) : null
+  const toneOf = (x: number, y: number, g: number): number =>
+    tone ? tone[g] : toneAt(kit, x, y, IS_WATER[grounds[g]] === 1)
   const wrap = map.wrap
-  const n = map.width * map.height
 
   const groundAt = (x: number, y: number): number => {
     if (y < 0 || y >= height) return Ground.None
@@ -250,38 +327,47 @@ export function composeMapPixels(map: GameMap, development: Development = emptyD
     darkSpeck[g] = MOTTLE[g].darkSpeck
     lightSpeck[g] = 256 - MOTTLE[g].lightSpeck
   }
-  const pools = new SmoothField(width, height, 6.5, SALT_POOLS, wrap, 4.5)
-  const poolEdges = new SmoothField(width, height, 2.6, SALT_POOL_EDGES, wrap)
+  const { pools, poolEdges } = kit
   const mud = groundTone(Ground.Marsh, RAMP_BASE - 2)
-  for (let y = 0; y < height; y++) {
-    const rowStart = y * width
-    for (let x = 0; x < width; x++) {
-      const g = rowStart + x
-      const ground = grounds[g]
-      if (ground === Ground.None) continue
-      if (ground === Ground.Fields) {
-        pixels[g] = fieldColor(x, y, width)
-        continue
-      }
-      const h = hash2(x, y, SALT_GRAIN)
-      // A little grain roughens the outlines of the light and dark patches.
-      const t = tone[g] * TONE_SCALE + (h & 0x1f) - 16
-      let step = t < low[ground] ? -1 : t > high[ground] ? 1 : 0
-      const speck = (h >>> 8) & 0xff
-      if (speck < darkSpeck[ground]) step = -2
-      else if (speck >= lightSpeck[ground]) step = 2
-      let color = RAMPS[ground * RAMP_SIZE + RAMP_BASE + step]
-      if (ground === Ground.Marsh) {
-        // Standing water collects in the hollows of a marsh.
-        const pool = pools.at(x, y) + 0.3 * poolEdges.at(x, y)
-        if (pool > 0.36) {
-          color = pool > 0.6 ? POOL_DEEP : POOL_WATER
-          if ((h >>> 16) % 29 === 0) color = POOL_GLINT
-        } else if (pool > 0.27) {
-          color = mud
+  for (let at = 0; at < hexes.length; at++) {
+    const i = hexes[at]
+    const col = i % map.width
+    const row = (i - col) / map.width
+    const ox = hexOriginX(col, row)
+    const oy = hexOriginY(row)
+    for (let ly = 1; ly < HEX_H - 1; ly++) {
+      const half = hexHalfWidth(ly)
+      const y = oy + ly
+      const rowStart = y * width
+      for (let lx = HALF_W - half; lx < HALF_W + half; lx++) {
+        let x = ox + lx
+        if (x >= width) x -= width
+        const g = rowStart + x
+        const ground = grounds[g]
+        if (ground === Ground.Fields) {
+          pixels[g] = fieldColor(x, y, width)
+          continue
         }
+        const h = hash2(x, y, SALT_GRAIN)
+        // A little grain roughens the outlines of the light and dark patches.
+        const t = (tone ? tone[g] : toneOf(x, y, g)) * TONE_SCALE + (h & 0x1f) - 16
+        let step = t < low[ground] ? -1 : t > high[ground] ? 1 : 0
+        const speck = (h >>> 8) & 0xff
+        if (speck < darkSpeck[ground]) step = -2
+        else if (speck >= lightSpeck[ground]) step = 2
+        let color = RAMPS[ground * RAMP_SIZE + RAMP_BASE + step]
+        if (ground === Ground.Marsh) {
+          // Standing water collects in the hollows of a marsh.
+          const pool = pools.at(x, y) + 0.3 * poolEdges.at(x, y)
+          if (pool > 0.36) {
+            color = pool > 0.6 ? POOL_DEEP : POOL_WATER
+            if ((h >>> 16) % 29 === 0) color = POOL_GLINT
+          } else if (pool > 0.27) {
+            color = mud
+          }
+        }
+        pixels[g] = color
       }
-      pixels[g] = color
     }
   }
 
@@ -296,7 +382,8 @@ export function composeMapPixels(map: GameMap, development: Development = emptyD
   rim[Ground.Snow] = groundTone(Ground.Snow, RAMP_BASE - 1)
   rim[Ground.Marsh] = groundTone(Ground.Marsh, RAMP_BASE - 2)
 
-  for (let i = 0; i < n; i++) {
+  for (let at = 0; at < hexes.length; at++) {
+    const i = hexes[at]
     const ownWater = IS_WATER[hexGround[i]]
     let coastal = false
     for (let d = 0; d < 6; d++) {
@@ -347,24 +434,18 @@ export function composeMapPixels(map: GameMap, development: Development = emptyD
   }
 
   // --- 3. What has been made ---------------------------------------------------
-  const built = new Uint8Array(width * height)
-  const layers: Layers = { width, height, wrap, pixels, grounds, built }
-  const network = riverNetwork(map, neighbors)
-  paintRivers(layers, map, network)
-  paintWorkGrounds(layers, map, development, hexGround)
-  paintRoutes(layers, map, development, neighbors, network)
-  paintCities(layers, map, development)
-  paintImprovements(layers, map, development)
+  const { network } = kit
+  paintRivers(layers, map, network, span, kit.wander)
+  paintWorkGrounds(layers, map, development, hexGround, span)
+  paintRoutes(layers, map, development, neighbors, network, span)
+  paintCities(layers, map, development, span)
+  paintImprovements(layers, map, development, span)
 
   // --- 4. What grows and stands on the ground -------------------------------------
   // Everything is filed under the row its foot stands on, then drawn from the
   // top of the map down, so that nearer things overlap farther ones.
-  const spriteRows: number[][] = []
-  const hexRows: number[][] = []
-  for (let y = 0; y < height; y++) {
-    spriteRows.push([])
-    hexRows.push([])
-  }
+  const spriteRows: (number[] | undefined)[] = new Array(height)
+  const hexRows: (number[] | undefined)[] = new Array(height)
   const sprites: Sprite[] = []
   const spriteIds = new Map<Sprite, number>()
   const place = (s: Sprite, x: number, y: number, onWater: number): void => {
@@ -376,17 +457,18 @@ export function composeMapPixels(map: GameMap, development: Development = emptyD
       sprites.push(s)
       spriteIds.set(s, id)
     }
-    spriteRows[foot].push(id, x - s.anchorX, y - s.anchorY, onWater)
+    ;(spriteRows[foot] ??= []).push(id, x - s.anchorX, y - s.anchorY, onWater)
   }
 
   /**
    * Visit spots spread evenly over the world, about one per `cell` pixels
-   * each way, each nudged off the grid so they do not line up.
+   * each way, each nudged off the grid so they do not line up. Only the
+   * spots inside the span are visited.
    */
   const scatter = (cell: number, salt: number, visit: (x: number, y: number, h: number) => void): void => {
-    const rows = Math.ceil(height / cell)
+    const rows = Math.min(Math.ceil(height / cell), Math.ceil(span.bottom / cell))
     const cols = Math.ceil(width / cell)
-    for (let r = 0; r < rows; r++) {
+    for (let r = Math.max(0, Math.floor(span.top / cell) - 1); r < rows; r++) {
       const shift = (r & 1) * cell * 0.5
       for (let c = 0; c < cols; c++) {
         const h = hash2(c, r, salt)
@@ -397,6 +479,7 @@ export function composeMapPixels(map: GameMap, development: Development = emptyD
           if (!wrap) continue
           x -= width
         }
+        if (x < span.left || x >= span.right) continue
         visit(x, y, h >>> 16)
       }
     }
@@ -406,7 +489,7 @@ export function composeMapPixels(map: GameMap, development: Development = emptyD
     const s = waveFor(grounds[y * width + x], h)
     if (s) place(s, x, y, 1)
   })
-  const bloom = new SmoothField(width, height, 12, SALT_BLOOM, wrap)
+  const { bloom, copse } = kit
   scatter(6, SALT_DETAILS, (x, y, h) => {
     const s = detailFor(grounds[y * width + x], h, bloom.at(x, y))
     if (s) place(s, x, y, 0)
@@ -417,16 +500,16 @@ export function composeMapPixels(map: GameMap, development: Development = emptyD
   })
   scatter(5, SALT_TREES, (x, y, h) => {
     const g = y * width + x
-    const s = treeFor(grounds[g], h, tone[g])
+    const s = treeFor(grounds[g], h, toneOf(x, y, g))
     if (s) place(s, x, y, 0)
   })
   // Out in the open the odd tree stands alone, and here and there a few gather into a copse.
-  const copse = new SmoothField(width, height, 15, SALT_COPSE, wrap)
   scatter(8, SALT_LONE_TREES, (x, y, h) => {
     const s = loneTreeFor(grounds[y * width + x], h, copse.at(x, y))
     if (s) place(s, x, y, 0)
   })
-  for (let i = 0; i < n; i++) {
+  for (let at = 0; at < hexes.length; at++) {
+    const i = hexes[at]
     const terrain = map.terrain[i]
     if (IS_WATER[hexGround[i]] === 1 && map.temperature[i] < 0.24) {
       // Ice drifts on the coldest seas, thickest nearest the pole.
@@ -443,7 +526,7 @@ export function composeMapPixels(map: GameMap, development: Development = emptyD
     }
     if (terrain !== Terrain.Hills && terrain !== Terrain.Mountain) continue
     const row = Math.floor(i / map.width)
-    hexRows[Math.min(height - 1, hexOriginY(row) + 26)].push(i)
+    ;(hexRows[Math.min(height - 1, hexOriginY(row) + 26)] ??= []).push(i)
   }
 
   /**
@@ -491,33 +574,260 @@ export function composeMapPixels(map: GameMap, development: Development = emptyD
   }
 
   const buffer = newFeatureBuffer()
-  for (let y = 0; y < height; y++) {
-    for (const i of hexRows[y]) {
+  for (let y = span.top; y < span.bottom; y++) {
+    for (const i of hexRows[y] ?? []) {
       const col = i % map.width
       const row = (i - col) / map.width
       const ox = hexOriginX(col, row)
       const oy = hexOriginY(row)
-      const toneAt = (lx: number, ly: number): number => {
+      const toneHere = (lx: number, ly: number): number => {
         const gy = oy + ly
         if (gy < 0 || gy >= height) return 0
         let gx = (ox + lx) % width
         if (gx < 0) gx += width
-        return tone[gy * width + gx]
+        return toneOf(gx, gy, gy * width + gx)
       }
       buffer.fill(0)
       const rng = new Rng(`${map.seed}/high-ground/${i}`)
-      if (map.terrain[i] === Terrain.Hills) paintHills(buffer, rng, hexGround[i], toneAt)
-      else paintMountain(buffer, rng, hexGround[i], toneAt)
+      if (map.terrain[i] === Terrain.Hills) paintHills(buffer, rng, hexGround[i], toneHere)
+      else paintMountain(buffer, rng, hexGround[i], toneHere)
       stamp(buffer, FEATURE_W, FEATURE_H, ox - FEATURE_PAD, oy - FEATURE_PAD, 0, false)
     }
-    const list = spriteRows[y]
+    const list = spriteRows[y] ?? []
     for (let k = 0; k < list.length; k += 4) {
       const s = sprites[list[k]]
       stamp(s.pixels, s.width, s.height, list[k + 1], list[k + 2], list[k + 3], true)
     }
   }
+}
 
-  return { width, height, wraps: map.wrap, pixels }
+/** A rectangle of the picture: rows `top` to `bottom - 1`, columns `left` to `right - 1`. */
+export interface PixelRect {
+  readonly top: number
+  readonly bottom: number
+  readonly left: number
+  readonly right: number
+}
+
+/** Room, in pixels, for what stands on a hex to reach past it: a hill, the edge of a town, a tree. */
+const SPILL = 40
+/** A change to a hex can show this many hexes away: its ground runs into its neighbors, and trees make way. */
+const CARRY = 2
+/** The hexes painted beyond those, so that the part that is kept comes out as the whole picture has it. */
+const RING = 3
+/** Changed hexes this close together are painted in one go. */
+const GROUP = 4
+
+/** Do two cities look the same? The name is not part of the picture. */
+function sameCity(a: City | undefined, b: City | undefined): boolean {
+  if (!a || !b) return a === b
+  return (
+    a.id === b.id &&
+    a.hex === b.hex &&
+    a.capital === b.capital &&
+    a.region === b.region &&
+    a.population === b.population &&
+    a.size === b.size &&
+    a.industry === b.industry &&
+    a.port === b.port &&
+    a.harbor === b.harbor &&
+    a.river === b.river
+  )
+}
+
+/**
+ * The hexes where two states of a world's development differ in a way that
+ * shows, or null if they differ everywhere: another year, another world.
+ */
+export function changedHexes(before: Development, after: Development): number[] | null {
+  const n = after.roads.length
+  if (before.year !== after.year || before.roads.length !== n) return null
+  const changed: number[] = []
+  for (let hex = 0; hex < n; hex++) {
+    if (
+      before.roads[hex] !== after.roads[hex] ||
+      before.rails[hex] !== after.rails[hex] ||
+      before.improvements[hex] !== after.improvements[hex] ||
+      !sameCity(before.cities[before.cityAt[hex]], after.cities[after.cityAt[hex]])
+    ) {
+      changed.push(hex)
+    }
+  }
+  return changed
+}
+
+/**
+ * Paints one world, and keeps a picture of it up to date.
+ *
+ * Painting the world takes a moment. So when something changes on it (a
+ * road is wrecked, a city grows), only that part is painted again: the
+ * hexes around the change are painted on a spare sheet, with a ring of
+ * hexes around them so that what stands there (hills, trees, the edge of a
+ * town) falls on the middle as it does in the whole picture. Then the
+ * middle is copied into the picture. Every pattern in the art is fixed to
+ * its place in the world, so the part comes out exactly as it would if the
+ * whole world were painted again.
+ */
+export class MapPainter {
+  private readonly kit: Kit
+  private readonly everything: Span
+  /** The spare sheet. It is clear between paints. */
+  private spare: Layers | null = null
+
+  constructor(map: GameMap) {
+    this.kit = kitFor(map)
+    const { width, height } = this.kit
+    const hexes = everyHex(map)
+    this.everything = { hexes, inside: new Uint8Array(hexes.length).fill(1), top: 0, bottom: height, left: 0, right: width }
+  }
+
+  private sheet(pixels?: Uint32Array): Layers {
+    const { width, height, map } = this.kit
+    const size = width * height
+    return {
+      width,
+      height,
+      wrap: map.wrap,
+      pixels: pixels ?? new Uint32Array(size),
+      grounds: new Uint8Array(size),
+      built: new Uint8Array(size),
+    }
+  }
+
+  /** Paint the whole world as it stands. */
+  paint(development: Development): MapPixels {
+    const layers = this.sheet()
+    paintSpan(this.kit, development, layers, this.everything, true)
+    return { width: layers.width, height: layers.height, wraps: layers.wrap, pixels: layers.pixels }
+  }
+
+  /** The hexes within a number of steps of any of the given ones, in index order. */
+  private around(seeds: readonly number[], steps: number): Int32Array {
+    const { neighbors, map } = this.kit
+    const seen = new Uint8Array(map.width * map.height)
+    const all: number[] = []
+    let edge: number[] = []
+    for (const hex of seeds) {
+      if (seen[hex] === 1) continue
+      seen[hex] = 1
+      all.push(hex)
+      edge.push(hex)
+    }
+    for (let step = 0; step < steps; step++) {
+      const next: number[] = []
+      for (const hex of edge) {
+        for (let d = 0; d < 6; d++) {
+          const other = neighbors[hex * 6 + d]
+          if (other < 0 || seen[other] === 1) continue
+          seen[other] = 1
+          all.push(other)
+          next.push(other)
+        }
+      }
+      edge = next
+    }
+    return Int32Array.from(all).sort()
+  }
+
+  /**
+   * The rectangle of pixels around some hexes, with `room` more on every
+   * side. Hexes on both sides of the seam of a world that wraps take the
+   * full width.
+   */
+  private reach(hexes: Int32Array, room: number): PixelRect {
+    const { map, width, height } = this.kit
+    let top = height
+    let bottom = 0
+    let left = width
+    let right = 0
+    for (const hex of hexes) {
+      const col = hex % map.width
+      const row = (hex - col) / map.width
+      const ox = hexOriginX(col, row)
+      const oy = hexOriginY(row)
+      top = Math.min(top, oy - room)
+      bottom = Math.max(bottom, oy + HEX_H + room)
+      left = Math.min(left, ox - room)
+      right = Math.max(right, ox + HEX_W + room)
+    }
+    if (left < 0 || right > width) {
+      left = 0
+      right = width
+    }
+    return { top: Math.max(0, top), bottom: Math.min(height, bottom), left, right }
+  }
+
+  /**
+   * Bring a picture painted for `before` up to date with `after`. Returns
+   * the parts of the picture that were painted again: none if nothing that
+   * shows has changed.
+   */
+  repaint(picture: MapPixels, before: Development, after: Development): PixelRect[] {
+    const { kit } = this
+    const { map, width, height } = kit
+    const changed = changedHexes(before, after)
+    if (changed !== null && changed.length === 0) return []
+
+    // Paint each cluster of changes with the hexes around it.
+    const groups: number[][] = []
+    let rest = changed ?? []
+    while (rest.length > 0) {
+      const first = rest[0]
+      groups.push(rest.filter((hex) => gridDistance(map, first, hex) <= GROUP))
+      rest = rest.filter((hex) => gridDistance(map, first, hex) > GROUP)
+    }
+    const spans = groups.map((group) => this.around(group, CARRY + RING))
+    let work = 0
+    for (const hexes of spans) work += hexes.length
+    if (changed === null || work > (map.width * map.height) / 3) {
+      // So much has changed that painting the whole world again is quicker.
+      picture.pixels.fill(0)
+      paintSpan(kit, after, this.sheet(picture.pixels), this.everything, true)
+      return [{ top: 0, bottom: height, left: 0, right: width }]
+    }
+
+    const spare = (this.spare ??= this.sheet())
+    const painted: PixelRect[] = []
+    groups.forEach((group, k) => {
+      const hexes = spans[k]
+      const inside = new Uint8Array(map.width * map.height)
+      for (const hex of hexes) inside[hex] = 1
+      const span: Span = { hexes, inside, ...this.reach(hexes, SPILL) }
+      paintSpan(kit, after, spare, span, false)
+
+      const middle = this.around(group, CARRY)
+      for (const hex of middle) {
+        const col = hex % map.width
+        const row = (hex - col) / map.width
+        const ox = hexOriginX(col, row)
+        const oy = hexOriginY(row)
+        for (let y = 1; y < HEX_H - 1; y++) {
+          const half = hexHalfWidth(y)
+          const rowStart = (oy + y) * width
+          for (let x = HALF_W - half; x < HALF_W + half; x++) {
+            let gx = ox + x
+            if (gx >= width) gx -= width
+            picture.pixels[rowStart + gx] = spare.pixels[rowStart + gx]
+          }
+        }
+      }
+      painted.push(this.reach(middle, 0))
+
+      // Leave the spare sheet clear for the next time.
+      spare.pixels.fill(0, span.top * width, span.bottom * width)
+      spare.grounds.fill(Ground.None, span.top * width, span.bottom * width)
+      spare.built.fill(Built.None, span.top * width, span.bottom * width)
+    })
+    return painted
+  }
+}
+
+/**
+ * Paint the world. Given what has been built on it (see
+ * src/engine/map/development.ts), its cities, roads and fields are painted too.
+ */
+export function composeMapPixels(map: GameMap, development: Development = emptyDevelopment(map)): MapPixels {
+  return new MapPainter(map).paint(development)
 }
 
 /** The pixels of one hex cut out of the world picture (28 x 32, clear outside the hex). */
@@ -541,11 +851,27 @@ export function hexPixels(image: MapPixels, col: number, row: number): Uint32Arr
  * Used for the minimap. Clear pixels count as the backdrop colour.
  */
 export function shrinkPixels(image: MapPixels, outWidth: number, outHeight: number): Uint32Array {
-  const out = new Uint32Array(outWidth * outHeight)
+  return shrinkRows(image, outWidth, outHeight, 0, outHeight)
+}
+
+/**
+ * The rows of the small picture that rows `top` to `bottom - 1` of the
+ * world picture fall in: the first of them, and the one after the last.
+ */
+export function shrunkRows(image: MapPixels, outHeight: number, top: number, bottom: number): [number, number] {
+  return [
+    Math.max(0, Math.floor((top * outHeight) / image.height)),
+    Math.min(outHeight, Math.ceil((bottom * outHeight) / image.height)),
+  ]
+}
+
+/** Rows `from` to `to - 1` of the small picture `shrinkPixels` makes, on their own. */
+export function shrinkRows(image: MapPixels, outWidth: number, outHeight: number, from: number, to: number): Uint32Array {
+  const out = new Uint32Array(outWidth * (to - from))
   const backR = (BACKDROP >> 16) & 0xff
   const backG = (BACKDROP >> 8) & 0xff
   const backB = BACKDROP & 0xff
-  for (let oy = 0; oy < outHeight; oy++) {
+  for (let oy = from; oy < to; oy++) {
     const y0 = Math.floor((oy * image.height) / outHeight)
     const y1 = Math.max(y0 + 1, Math.floor(((oy + 1) * image.height) / outHeight))
     for (let ox = 0; ox < outWidth; ox++) {
@@ -570,7 +896,7 @@ export function shrinkPixels(image: MapPixels, outWidth: number, outHeight: numb
         }
       }
       const count = (y1 - y0) * (x1 - x0)
-      out[oy * outWidth + ox] =
+      out[(oy - from) * outWidth + ox] =
         (0xff000000 |
           (Math.round(b / count) << 16) |
           (Math.round(g / count) << 8) |
@@ -598,9 +924,39 @@ export function pixelsToCanvas(pixels: Uint32Array, width: number, height: numbe
 /** The painted world, ready to draw. */
 export interface MapImage extends MapPixels {
   readonly canvas: HTMLCanvasElement
+  /** Paints this world, and paints parts of it again as it changes. */
+  readonly painter: MapPainter
+  /** How many times the picture has been brought up to date. */
+  readonly edition: number
+  /** The parts painted again since the edition before. Null on a picture that is new altogether. */
+  readonly fresh: readonly PixelRect[] | null
 }
 
-export function buildMapImage(map: GameMap, development?: Development): MapImage {
-  const composed = composeMapPixels(map, development)
-  return { ...composed, canvas: pixelsToCanvas(composed.pixels, composed.width, composed.height) }
+export function buildMapImage(map: GameMap, development: Development = emptyDevelopment(map)): MapImage {
+  const painter = new MapPainter(map)
+  const composed = painter.paint(development)
+  const canvas = pixelsToCanvas(composed.pixels, composed.width, composed.height)
+  return { ...composed, canvas, painter, edition: 0, fresh: null }
+}
+
+/**
+ * Bring the picture of a world up to date: it was painted for `before`,
+ * and the world now stands as `after`. Only the parts that changed are
+ * painted again, on the same canvas. Returns the picture itself if nothing
+ * that shows has changed, and otherwise the next edition of it. The old
+ * edition must not be used after that: both draw from the same canvas.
+ */
+export function repaintMapImage(image: MapImage, before: Development, after: Development): MapImage {
+  const fresh = image.painter.repaint(image, before, after)
+  if (fresh.length === 0) return image
+  const context = image.canvas.getContext('2d')
+  if (!context) throw new Error('This browser cannot draw to a canvas.')
+  const { width, pixels } = image
+  for (const rect of fresh) {
+    // The rows of the picture that changed, as they lie in memory; only the columns that changed are drawn.
+    const rows = rect.bottom - rect.top
+    const bytes = new Uint8ClampedArray(pixels.buffer as ArrayBuffer, pixels.byteOffset + rect.top * width * 4, rows * width * 4)
+    context.putImageData(new ImageData(bytes, width, rows), 0, rect.top, rect.left, 0, rect.right - rect.left, rows)
+  }
+  return { ...image, edition: image.edition + 1, fresh }
 }

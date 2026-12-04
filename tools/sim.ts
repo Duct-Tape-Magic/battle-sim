@@ -11,10 +11,12 @@
  * command always prints the same report.
  */
 
+import { INVENTIONS, TACTICS } from '../src/data/cabinet.ts'
 import { FIRST_YEAR } from '../src/data/cities.ts'
 import { SOLDIERS, Training } from '../src/data/soldiers.ts'
 import { attackWill, FAIR_CHANCE, HOME_GUARDS, playSide } from '../src/engine/ai/skirmishAi.ts'
 import type { Will } from '../src/engine/ai/skirmishAi.ts'
+import { cabinetOf, salariesOf } from '../src/engine/cabinet/cabinet.ts'
 import { startSide } from '../src/engine/city/turn.ts'
 import { incomeOf, upkeepOf } from '../src/engine/city/city.ts'
 import { groundOf, restSide, winnerOf, wonAsSuperpower } from '../src/engine/game/game.ts'
@@ -108,6 +110,21 @@ let mustered = 0
 let deserted = 0
 let founded = 0
 let works = 0
+/** Over all games: improvements the armies wrecked, and the games in which any was. */
+let wrecked = 0
+let gamesWithWrecks = 0
+/** Cabinets, over all games and both sides: officials hired, retired, resigned for want of pay, and seated at the end. */
+let hired = 0
+let retired = 0
+let resigned = 0
+let endOfficials = 0
+let endSalaries = 0
+/** For each invention and each tactic: the sides that got it, and the turns it took them, added up. */
+const inventedBy = new Map<string, { sides: number; turns: number }>()
+const developedBy = new Map<number, { sides: number; turns: number }>()
+/** Fights in which the attacker's commander, or the defender's, added something. */
+let ledAttacks = 0
+let ledDefenses = 0
 /** At the end of all games: each side's units, citizens, income and upkeep, and the turns the games ran. */
 let endUnits = 0
 let endCitizens = 0
@@ -146,7 +163,14 @@ function record(report: BattleReport, sheltered: boolean): void {
   for (const unit of report.destroyed) tallyOf(unit).lost++
   if (report.won) lostInStacks += report.destroyed.length - 1
   if (report.bonuses.length === 0) noHelp++
-  for (const bonus of report.bonuses) helped.set(bonus.label, (helped.get(bonus.label) ?? 0) + 1)
+  // A commander goes by a name: all of them are counted as one thing.
+  const led = (label: string): boolean => label.startsWith('General ') || label.endsWith('subordinate')
+  if (report.attackBonuses.some((bonus) => led(bonus.label))) ledAttacks++
+  for (const bonus of report.bonuses) {
+    const label = led(bonus.label) ? 'Its commander' : bonus.label
+    if (label === 'Its commander') ledDefenses++
+    helped.set(label, (helped.get(label) ?? 0) + 1)
+  }
   if (sheltered) inShelter++
   const band = report.chance < 0.4 ? 0 : report.chance < 0.5 ? 1 : report.chance < 0.6 ? 2 : report.chance < 0.7 ? 3 : 4
   bandFights[band]++
@@ -170,6 +194,7 @@ for (let g = 0; g < games; g++) {
 
   let firstFight = -1
   let lastFight = -1
+  let wreckedHere = 0
   let turn = 0
   for (; turn < MOST_TURNS && winnerOf(game) === null; turn++) {
     game = { ...game, turn }
@@ -186,12 +211,27 @@ for (let g = 0; g < games; g++) {
             tallyOf(event.unit).fielded++
           } else if (event.kind === 'deserted') deserted++
           else if (event.kind === 'built') works++
+          else if (event.kind === 'retired') retired++
+          else if (event.kind === 'resigned') resigned++
+          else if (event.kind === 'invented') {
+            const count = inventedBy.get(event.key) ?? { sides: 0, turns: 0 }
+            inventedBy.set(event.key, { sides: count.sides + 1, turns: count.turns + turn })
+          } else if (event.kind === 'tactic') {
+            const count = developedBy.get(event.tactic) ?? { sides: 0, turns: 0 }
+            developedBy.set(event.tactic, { sides: count.sides + 1, turns: count.turns + turn })
+          }
         }
       }
+      const seatedBefore = new Set(cabinetOf(game, nation).officials.map((one) => one.id))
       const side = playSide(ground, game, nation, will)
+      hired += cabinetOf(side.game, nation).officials.filter((one) => !seatedBefore.has(one.id)).length
       ground = side.ground
       slowestTurn = Math.max(slowestTurn, performance.now() - before)
       for (const step of side.steps) {
+        if (step.kind === 'wreck') {
+          wrecked++
+          wreckedHere++
+        }
         if (step.kind !== 'fight') continue
         record(step.report, shelters(ground, step.report.defender.hex))
         if (firstFight < 0) firstFight = turn
@@ -201,6 +241,7 @@ for (let g = 0; g < games; g++) {
     }
   }
 
+  if (wreckedHere > 0) gamesWithWrecks++
   if (firstFight >= 0) {
     gamesWithFights++
     firstFightTurn += firstFight + 1
@@ -231,6 +272,8 @@ for (let g = 0; g < games; g++) {
   endIncome += (incomeOf(game, 0) + incomeOf(game, 1)) / 2
   endUpkeep += (upkeepOf(game, 0) + upkeepOf(game, 1)) / 2
   endTreasury += (game.treasury[0] + game.treasury[1]) / 2
+  endOfficials += (cabinetOf(game, 0).officials.length + cabinetOf(game, 1).officials.length) / 2
+  endSalaries += (salariesOf(game, 0) + salariesOf(game, 1)) / 2
   citiesHeld[0] += game.cities[0].length
   citiesHeld[1] += game.cities[1].length
   citiesHeld[2] += ground.development.cities.length - game.cities[0].length - game.cities[1].length
@@ -287,9 +330,35 @@ out.push('MONEY')
 out.push(`  A game ran ${average(turnsPlayed, played)} turns on average.`)
 out.push(`  ${average(mustered, played)} units were bought a game, and ${average(deserted, played)} deserted for want of pay.`)
 out.push(`  Settlers finished ${average(works, played)} improvements and roads a game.`)
+out.push(`  The armies wrecked ${average(wrecked, played)} improvements a game: some in ${gamesWithWrecks} of the ${played} games.`)
 out.push(
   `  At the end a side had ${average(endUnits, played)} units and ${average(endCitizens, played)} citizens, ` +
     `took ${average(endIncome, played)} in tax a turn, paid ${average(endUpkeep, played)} in upkeep, and had ${average(endTreasury, played, 0)} in hand.`,
+)
+out.push('')
+out.push('CABINETS')
+out.push(
+  `  A side hired ${average(hired, played * 2)} officials a game on top of its first three. ` +
+    `${average(retired, played * 2, 2)} retired and ${average(resigned, played * 2, 2)} resigned for want of pay.`,
+)
+out.push(`  At the end a side had ${average(endOfficials, played)} officials and paid them ${average(endSalaries, played)} a turn.`)
+out.push('  Invented                       sides   share   on turn')
+for (const invention of INVENTIONS) {
+  const count = inventedBy.get(invention.key) ?? { sides: 0, turns: 0 }
+  out.push(
+    `    ${invention.name.padEnd(28)} ${String(count.sides).padStart(6)}  ${percent(count.sides, played * 2)}   ${average(count.turns, count.sides, 0).padStart(6)}`,
+  )
+}
+out.push('  Tactics developed              sides   share   on turn')
+for (const [tactic, count] of [...developedBy].sort((a, b) => a[0] - b[0])) {
+  out.push(
+    `    ${TACTICS[tactic].name.padEnd(28)} ${String(count.sides).padStart(6)}  ${percent(count.sides, played * 2)}   ${average(count.turns, count.sides, 0).padStart(6)}`,
+  )
+}
+if (developedBy.size === 0) out.push('    None.')
+out.push(
+  `  A commander added to the attacker's Attack in ${percent(ledAttacks, fights).trim()} of the fights, ` +
+    `and to the defender's Defense in ${percent(ledDefenses, fights).trim()}.`,
 )
 out.push('')
 out.push('FIGHTS')

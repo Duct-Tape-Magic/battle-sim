@@ -17,7 +17,7 @@ import { hash2 } from './noise.ts'
 import { rgb } from './palette.ts'
 import { HALF_W, HEX_H, hexOriginX, hexOriginY } from './pixelHex.ts'
 import { Built, mixColors, pixelAt } from './routeArt.ts'
-import type { Layers } from './routeArt.ts'
+import type { Layers, Span } from './routeArt.ts'
 
 const SALT_BAND = 41
 const SALT_LOT = 42
@@ -523,8 +523,9 @@ const PAVING_WAY = rgb(0xdad4c6)
  * age of the motor car), and the buildings on it. Drawn after the roads:
  * where they run into town they become its streets.
  */
-export function paintCities(layers: Layers, map: GameMap, development: Development): void {
+export function paintCities(layers: Layers, map: GameMap, development: Development, span: Span): void {
   for (const city of development.cities) {
+    if (span.inside[city.hex] === 0) continue
     const style = ROOFS[city.region % ROOFS.length]
     const paved = development.year >= 1900 && city.size !== CitySize.Town
     const buildings = cityBuildings(layers, map, city, development.year)
@@ -613,9 +614,9 @@ export function paintWorkGrounds(
   map: GameMap,
   development: Development,
   hexGround: Uint8Array,
+  span: Span,
 ): void {
-  const n = map.width * map.height
-  for (let hex = 0; hex < n; hex++) {
+  for (const hex of span.hexes) {
     const kind = development.improvements[hex]
     if (kind !== Improvement.LumberCamp && kind !== Improvement.Fort) continue
     const cx = centerX(map, hex)
@@ -630,9 +631,8 @@ export function paintWorkGrounds(
   }
 }
 
-export function paintImprovements(layers: Layers, map: GameMap, development: Development): void {
-  const n = map.width * map.height
-  for (let hex = 0; hex < n; hex++) {
+export function paintImprovements(layers: Layers, map: GameMap, development: Development, span: Span): void {
+  for (const hex of span.hexes) {
     const kind = development.improvements[hex]
     if (kind === Improvement.None) continue
     const cx = centerX(map, hex)

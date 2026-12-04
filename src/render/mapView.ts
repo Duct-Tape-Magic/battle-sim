@@ -281,9 +281,11 @@ export class MapView {
   setWorld(map: GameMap, image: MapImage, focusIndex = -1): void {
     const sameShape =
       this.image !== null && this.image.width === image.width && this.image.height === image.height
+    // The same world with part of its picture painted again: nothing else about the view changes.
+    const sameWorld = sameShape && this.map === map
     this.map = map
     this.image = image
-    this.hover = -1
+    if (!sameWorld) this.hover = -1
     if (focusIndex >= 0 && focusIndex < map.width * map.height) {
       const col = focusIndex % map.width
       const row = (focusIndex - col) / map.width
@@ -297,7 +299,7 @@ export class MapView {
       this.chooseScale()
       this.clampCamera()
     }
-    this.paintFog()
+    if (!sameWorld || !this.fog) this.paintFog()
     this.invalidate()
   }
 

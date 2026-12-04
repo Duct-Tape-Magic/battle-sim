@@ -18,7 +18,7 @@ function played(): GameState {
     towns: [{ ...town(MIDDLE, 4), food: 7, auto: false, worked: [at(4, 3)], taken: 3 }, town(at(7, 7))],
     treasury: [123, 45],
     tax: [40, 30],
-    orders: [{ nation: 0, hex: MIDDLE, soldier: Soldier.Settlers, weapon: null, training: 1 }],
+    orders: [{ nation: 0, hex: MIDDLE, soldier: Soldier.Settlers, weapon: null, training: 1, quirk: 0, commander: -1, inPerson: false }],
     changes: [
       { kind: 'road', hex: at(4, 3) },
       { kind: 'city', hex: at(0, 4), name: 'Far' },

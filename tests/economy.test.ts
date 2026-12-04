@@ -235,7 +235,9 @@ describe('buying a unit', () => {
     const next = buyUnit(state, 0, HOME, Soldier.Infantry, MUSKET) as GameState
     expect(next.treasury).toEqual([88, 150])
     expect(next.units).toEqual([])
-    expect(next.orders).toEqual([{ nation: 0, hex: HOME, soldier: Soldier.Infantry, weapon: MUSKET, training: Training.Conscript }])
+    expect(next.orders).toEqual([
+      { nation: 0, hex: HOME, soldier: Soldier.Infantry, weapon: MUSKET, training: Training.Conscript, quirk: 0, commander: -1, inPerson: false },
+    ])
     expect(state.orders).toEqual([])
   })
 
@@ -246,8 +248,9 @@ describe('buying a unit', () => {
     expect(unitBar(state, 1, HOME, Soldier.Infantry, MUSKET)).toBe('not your city')
     expect(unitBar(state, 0, at(0, 0), Soldier.Infantry, MUSKET)).toBe('not your city')
     expect(unitBar({ ...state, treasury: [61, 0] }, 0, HOME, Soldier.Infantry, MUSKET)).toBe('not enough money')
-    expect(unitBar(state, 0, HOME, Soldier.Raiders, MUSKET)).toBe('not for sale yet')
-    expect(unitBar(state, 0, HOME, Soldier.Infantry, weaponByKey('machine-gun').id)).toBe('not for sale yet')
+    expect(unitBar(state, 0, HOME, Soldier.Sailors, MUSKET)).toBe('not for sale yet')
+    expect(unitBar(state, 0, HOME, Soldier.Raiders, MUSKET)).toBe('needs the Ambush tactic')
+    expect(unitBar(state, 0, HOME, Soldier.Infantry, weaponByKey('machine-gun').id)).toBe('not invented yet')
     expect(unitBar(state, 0, HOME, Soldier.Infantry, null)).toBe('pick a weapon')
     expect(unitBar(state, 0, HOME, Soldier.Settlers, MUSKET)).toBe('Settlers carry no weapon')
     expect(buyUnit(state, 1, HOME, Soldier.Infantry, MUSKET)).toBeNull()

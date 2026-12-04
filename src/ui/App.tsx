@@ -5,8 +5,10 @@ import { Improvement, improvementDef } from '../data/improvements.ts'
 import { terrainDef } from '../data/terrain.ts'
 import { endPlayerTurn } from '../engine/ai/skirmishAi.ts'
 import type { TurnStep } from '../engine/ai/skirmishAi.ts'
-import { incomeOf, MOOD_NAMES, upkeepOf } from '../engine/city/city.ts'
-import { buyBuilding, buyUnit, disband, setAuto, setTax, toggleWork } from '../engine/city/market.ts'
+import { cabinetOf, dismiss, hire, openInventions, setCommander, setProject } from '../engine/cabinet/cabinet.ts'
+import { OfficialKind } from '../data/cabinet.ts'
+import { costsOf, incomeOf, MOOD_NAMES } from '../engine/city/city.ts'
+import { buyBuilding, buyUnit, disband, rearm, setAuto, setTax, toggleWork } from '../engine/city/market.ts'
 import type { TurnEvent } from '../engine/city/turn.ts'
 import { holderOf, townAt, unitById, unitsAt, winnerOf, wonAsSuperpower } from '../engine/game/game.ts'
 import type { GameState, Ground } from '../engine/game/game.ts'
@@ -34,11 +36,14 @@ import type { Work } from '../engine/units/settlers.ts'
 import { isSettlers, unitName } from '../engine/units/unit.ts'
 import type { Build, Unit } from '../engine/units/unit.ts'
 import { hasBridge, wreck, wreckTarget } from '../engine/units/wreck.ts'
-import { buildMapImage } from '../render/mapImage.ts'
+import { buildMapImage, repaintMapImage } from '../render/mapImage.ts'
+import type { MapImage } from '../render/mapImage.ts'
 import type { MapLabel, MapUnit, MapView } from '../render/mapView.ts'
 import { unitSprite } from '../render/unitSprites.ts'
 import { BattleReportCard } from './BattleReportCard.tsx'
 import type { News } from './BattleReportCard.tsx'
+import { CabinetDialog } from './CabinetDialog.tsx'
+import { cabinetNews } from './cabinetText.ts'
 import { CityPanel, sizeOf } from './CityPanel.tsx'
 import type { Design } from './CityPanel.tsx'
 import { GameOverCard } from './GameOverCard.tsx'
@@ -76,6 +81,8 @@ export function App() {
   const [unitsOpen, setUnitsOpen] = useState(false)
   const closeUnits = useCallback(() => setUnitsOpen(false), [])
   const [savesOpen, setSavesOpen] = useState(false)
+  const [cabinetOpen, setCabinetOpen] = useState(false)
+  const closeCabinet = useCallback(() => setCabinetOpen(false), [])
   /** A saved game the player asked for: it opens in place of a new game on its world. */
   const [loaded, setLoaded] = useState<{ world: WorldChoice; game: GameState } | null>(null)
   /** The unit the player bought last, offered again in every city. */
@@ -128,7 +135,17 @@ export function App() {
     // The towns are read through `sizes`: the picture changes only when a city's size does.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [land, sizes])
-  const image = useMemo(() => buildMapImage(map, development), [map, development])
+  // The picture of the world. When the land changes, only the part that changed is painted again.
+  const painted = useRef<{ map: typeof map; development: Development; image: MapImage } | null>(null)
+  const image = useMemo(() => {
+    const last = painted.current
+    const next =
+      last !== null && last.map === map
+        ? repaintMapImage(last.image, last.development, development)
+        : buildMapImage(map, development)
+    painted.current = { map, development, image: next }
+    return next
+  }, [map, development])
   const ground = useMemo<Ground>(() => ({ map, development, neighbors }), [map, development, neighbors])
   const [gameOpening, setGameOpening] = useState(opening)
   /** The selected unit, or -1. It always stands on the selected hex. */
@@ -260,6 +277,7 @@ export function App() {
     setHover(-1)
     setDialogOpen(false)
     setSavesOpen(false)
+    setCabinetOpen(false)
   }, [])
 
   /** Open a saved game, on whichever world it was played. */
@@ -436,7 +454,7 @@ export function App() {
   const handleBuyUnit = useCallback(
     (design: Design) => {
       if (!free()) return
-      const next = buyUnit(game, game.player, selected, design.soldier, design.weapon)
+      const next = buyUnit(game, game.player, selected, design.soldier, design.weapon, design.commander, design.inPerson)
       if (!next) return
       setGame(next)
       setLastBought(design)
@@ -475,9 +493,57 @@ export function App() {
     [game, winner],
   )
 
+  // Orders for the cabinet, and for the selected unit's commander and weapon.
+  const handleHire = useCallback(
+    (id: number) => {
+      if (!free()) return
+      const next = hire(game, game.player, id)
+      if (next) setGame(next)
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [game, winner],
+  )
+  const handleDismiss = useCallback(
+    (id: number) => {
+      if (free()) setGame(dismiss(game, game.player, id))
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [game, winner],
+  )
+  const handleProject = useCallback(
+    (id: number, key: string | null) => {
+      if (free()) setGame(setProject(game, game.player, id, key))
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [game, winner],
+  )
+  const handleCommand = useCallback(
+    (general: number, inPerson: boolean) => {
+      if (unit && free()) setGame(setCommander(game, unit.id, general, inPerson))
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [game, unit, winner],
+  )
+  const handleRearm = useCallback(
+    (weapon: number) => {
+      if (!unit || !free()) return
+      const next = rearm(game, unit.id, weapon)
+      if (next) setGame(next)
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [game, unit, winner],
+  )
+  // An inventor with nothing to do, while there is something to invent, is worth a mark on the Cabinet button.
+  const cabinetAlert = useMemo(
+    () =>
+      openInventions(game, game.player).length > 0 &&
+      cabinetOf(game, game.player).officials.some((one) => one.kind === OfficialKind.Inventor && one.project === null),
+    [game],
+  )
+
   /** What happened as the player's turn began, in words. */
   const turnNews = useCallback(
-    (events: readonly TurnEvent[], built: Development): News[] => {
+    (events: readonly TurnEvent[], built: Development, turn: number): News[] => {
       const named = (hex: number): string => built.cities[built.cityAt[hex]]?.name ?? 'A city'
       return events.map((event): News => {
         switch (event.kind) {
@@ -498,6 +564,8 @@ export function App() {
             return { text: `Your Settlers finished the ${workName(event.build).toLowerCase()}.`, good: true }
           case 'idle':
             return { text: `Your Settlers have nothing left to improve at ${named(event.hex)}. They are off auto.`, good: true }
+          default:
+            return cabinetNews(event, turn)
         }
       })
     },
@@ -547,7 +615,7 @@ export function App() {
     clearReport()
     /** The player's next turn has begun: say what happened as it did, and save the game. */
     const begin = (): void => {
-      const told = turnNews(end.events, end.ground.development)
+      const told = turnNews(end.events, end.ground.development, end.game.turn)
       if (told.length > 0) setNews((list) => [...list, ...told])
       if (winnerOf(end.game) === null) autosave(world, end.game)
     }
@@ -602,6 +670,17 @@ export function App() {
         })
         return
       }
+      if (step.kind === 'wreck') {
+        show(step.game)
+        // Only the player's own land is news: what the enemy does to others, the player does not know.
+        if (holderOf(step.game, step.city) === player) {
+          const what = improvementDef(step.improvement).name.toLowerCase()
+          const name = development.cities[development.cityAt[step.city]]?.name ?? 'your city'
+          setNews((list) => [...list, { text: `The enemy wrecked a ${what} of ${name}.`, good: false }])
+        }
+        play(index + 1)
+        return
+      }
       const { report: result } = step
       const hex = result.defender.hex
       const left = unitsAt(step.game, hex)
@@ -625,7 +704,7 @@ export function App() {
     setEnemyMoving(true)
     setGame(end.rested)
     play(0)
-  }, [ground, game, view, winner, world, turnNews, cityNews, clearReport])
+  }, [ground, game, development, view, winner, world, turnNews, cityNews, clearReport])
 
   /** Start a new game on this world. */
   const playAgain = useCallback(() => {
@@ -672,7 +751,7 @@ export function App() {
   // Enter ends the turn.
   // While the units or the saved games are open the map's keys rest; those screens close themselves on Escape.
   useEffect(() => {
-    if (!view || unitsOpen || savesOpen) return
+    if (!view || unitsOpen || savesOpen || cabinetOpen) return
     const onKey = (e: KeyboardEvent): void => {
       if (e.metaKey || e.ctrlKey || e.altKey) return
       const target = e.target
@@ -715,6 +794,10 @@ export function App() {
         case 'U':
           setUnitsOpen(true)
           break
+        case 'c':
+        case 'C':
+          setCabinetOpen(true)
+          break
         case 'Enter':
           handleEndTurn()
           break
@@ -731,7 +814,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [view, unitsOpen, savesOpen, handleEndTurn, clearReport])
+  }, [view, unitsOpen, savesOpen, cabinetOpen, handleEndTurn, clearReport])
 
   // The city on the selected hex as the game knows it, if the player has seen it.
   const selectedTown =
@@ -757,7 +840,7 @@ export function App() {
         world={world}
         date={dateOf(game.turn)}
         money={game.treasury[game.player] ?? 0}
-        net={incomeOf(game, game.player) - upkeepOf(game, game.player)}
+        net={incomeOf(game, game.player) - costsOf(game, game.player)}
         tax={game.tax[game.player] ?? 30}
         onTax={handleTax}
         onOpenSaves={() => setSavesOpen(true)}
@@ -769,6 +852,8 @@ export function App() {
         onRandomWorld={() => changeWorld({ seed: randomSeed(), size: world.size })}
         onOpenWorldDialog={() => setDialogOpen(true)}
         onOpenUnits={() => setUnitsOpen(true)}
+        onOpenCabinet={() => setCabinetOpen(true)}
+        cabinetAlert={cabinetAlert}
         turn={game.turn}
         cities={game.cities[game.player].length}
         allCities={development.cities.length}
@@ -867,6 +952,9 @@ export function App() {
                 autoCity={autoCityName}
                 onAuto={handleAutoSettlers}
                 onDisband={handleDisband}
+                onCommand={handleCommand}
+                onRearm={handleRearm}
+                locked={enemyMoving || winner !== null}
               />
             )
           }
@@ -879,6 +967,16 @@ export function App() {
           <NewWorldDialog world={world} onCreate={changeWorld} onClose={() => setDialogOpen(false)} />
         )}
         {unitsOpen && <UnitGallery onClose={closeUnits} />}
+        {cabinetOpen && (
+          <CabinetDialog
+            game={game}
+            locked={enemyMoving || winner !== null}
+            onHire={handleHire}
+            onDismiss={handleDismiss}
+            onProject={handleProject}
+            onClose={closeCabinet}
+          />
+        )}
         {savesOpen && (
           <SaveDialog
             world={world}

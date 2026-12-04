@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BUILDINGS } from '../data/buildings.ts'
+import { quirkDef } from '../data/cabinet.ts'
 import { CITY_SIZES, CitySize } from '../data/cities.ts'
 import { WATERWORKS_LIMIT } from '../data/economy.ts'
 import { Soldier, soldierDef, trainingDef } from '../data/soldiers.ts'
+import type { SoldierId } from '../data/soldiers.ts'
 import { weaponDef } from '../data/weapons.ts'
+import { canRaise, quirkFor } from '../engine/cabinet/cabinet.ts'
 import {
   canGrow,
   growthNeed,
@@ -18,29 +21,33 @@ import {
 } from '../engine/city/city.ts'
 import {
   buildingBar,
+  priceFor,
   recruitTraining,
   SOLDIERS_FOR_SALE,
   unitBar,
-  unitPrice,
   weaponsForSale,
 } from '../engine/city/market.ts'
 import type { GameState, Ground, Town } from '../engine/game/game.ts'
 import { DIRECTION_VECTORS } from '../engine/hex/hex.ts'
-import { unitNumbers } from '../engine/units/numbers.ts'
+import { FRESH, numbersOf } from '../engine/units/unit.ts'
 import { hexPixels } from '../render/mapImage.ts'
 import type { MapImage } from '../render/mapImage.ts'
 import { HEX_H, HEX_W, ROW_STEP } from '../render/pixelHex.ts'
 import { trim } from './battleText.ts'
+import { commandChoices, commandValue } from './cabinetText.ts'
 
 /** The size of a city by its citizens: a Town has 1 to 5, a City 6 to 11, a Great city 12 or more. */
 export function sizeOf(citizens: number): number {
   return citizens >= 12 ? CitySize.GreatCity : citizens >= 6 ? CitySize.City : CitySize.Town
 }
 
-/** A unit the player might buy again: its soldiers and its weapon. */
+/** A unit the player might buy again: its soldiers, its weapon and its commander. */
 export interface Design {
   readonly soldier: number
   readonly weapon: number | null
+  /** The id of the general it is led by, or -1 for nobody, and whether the general leads it in person. */
+  readonly commander: number
+  readonly inPerson: boolean
 }
 
 interface Props {
@@ -231,26 +238,32 @@ function LandMap({ ground, image, town, locked, onAuto, onToggleWork }: Props) {
   )
 }
 
-/** Buying a unit: soldiers, a weapon, and what the two make together. */
+/** Buying a unit: soldiers, a weapon, a commander, and what they make together. */
 function Recruiting({ game, town, locked, last, onBuyUnit }: Props) {
-  const weapons = useMemo(() => weaponsForSale(), [])
+  const nation = game.player
+  const weapons = weaponsForSale(game, nation)
   const [soldier, setSoldier] = useState<number>(Soldier.Infantry)
   const [weaponId, setWeaponId] = useState(weapons[0].id)
+  // The commander picked last is offered again, as long as that general is still in office.
+  const [picked, setPicked] = useState(() => (last ? commandValue(last.commander, last.inPerson) : 'none'))
   const settlers = soldier === Soldier.Settlers
   const weapon = settlers ? null : weaponId
   const training = recruitTraining(town)
-  const numbers = unitNumbers(soldier, weapon === null ? null : weaponDef(weapon), training)
-  const price = unitPrice(soldier, weapon, training)
-  const bar = unitBar(game, game.player, town.hex, soldier, weapon)
+  const quirk = quirkDef(quirkFor(game, nation, weapon))
+  const numbers = numbersOf({ ...FRESH, id: -1, owner: nation, hex: town.hex, soldier: soldier as SoldierId, weapon, movesLeft: 0, training, quirk: quirk.id })
+  const price = priceFor(game, nation, soldier, weapon, training)
+  const bar = unitBar(game, nation, town.hex, soldier, weapon)
+  const choices = commandChoices(game, nation)
+  const command = choices.find((choice) => choice.value === picked) ?? choices[0]
   const waiting = game.orders.filter((order) => order.hex === town.hex)
   const again = last && (last.soldier !== soldier || last.weapon !== weapon) ? last : null
-  const againBar = again ? unitBar(game, game.player, town.hex, again.soldier, again.weapon) : ''
+  const againBar = again ? unitBar(game, nation, town.hex, again.soldier, again.weapon) : ''
   return (
     <>
       <h3 className="section-title">Buy a unit</h3>
       <div className="buy-row">
         <select value={soldier} onChange={(e) => setSoldier(Number(e.target.value))} aria-label="Soldiers">
-          {SOLDIERS_FOR_SALE.map((id) => (
+          {SOLDIERS_FOR_SALE.filter((id) => canRaise(game, nation, id)).map((id) => (
             <option key={id} value={id}>
               {soldierDef(id).name}
             </option>
@@ -258,25 +271,47 @@ function Recruiting({ game, town, locked, last, onBuyUnit }: Props) {
         </select>
         {!settlers && (
           <select value={weaponId} onChange={(e) => setWeaponId(Number(e.target.value))} aria-label="Weapon">
-            {weapons.map((one) => (
-              <option key={one.id} value={one.id}>
-                {one.name}
-              </option>
-            ))}
+            {weapons.map((one) => {
+              const stamp = quirkDef(quirkFor(game, nation, one.id)).name
+              return (
+                <option key={one.id} value={one.id}>
+                  {one.name}
+                  {stamp === '' ? '' : ` (${stamp})`}
+                </option>
+              )
+            })}
           </select>
         )}
       </div>
+      {!settlers && choices.length > 1 && (
+        <div className="buy-row">
+          <select value={command.value} onChange={(e) => setPicked(e.target.value)} aria-label="Commander">
+            {choices.map((choice) => (
+              <option key={choice.value} value={choice.value}>
+                {choice.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       <p className="buy-numbers">
         {settlers
           ? 'Attack 0 · Defense 1 · Movement 2. Build roads and improvements, and found cities. They take one citizen with them.'
-          : `${trainingDef(training).name}s · Attack ${trim(numbers.attack)} · Defense ${trim(numbers.defense)} · Movement ${numbers.movement}${numbers.trained ? '' : ' · not trained on this weapon'}`}
+          : `${trainingDef(training).name}s · Attack ${trim(numbers.attack)} · Defense ${trim(numbers.defense)} · Movement ${numbers.movement}${numbers.trained ? '' : ' · not trained on this weapon'}${quirk.name === '' ? '' : ` · ${quirk.name} design: ${quirk.text}`}`}
       </p>
       <div className="buy-row">
         <button
           type="button"
           className="button"
           disabled={locked || bar !== ''}
-          onClick={() => onBuyUnit({ soldier, weapon })}
+          onClick={() =>
+            onBuyUnit({
+              soldier,
+              weapon,
+              commander: settlers ? -1 : command.general,
+              inPerson: !settlers && command.inPerson,
+            })
+          }
         >
           Buy for {price}
         </button>
@@ -285,7 +320,7 @@ function Recruiting({ game, town, locked, last, onBuyUnit }: Props) {
       {again && (
         <div className="buy-row">
           <button type="button" className="button" disabled={locked || againBar !== ''} onClick={() => onBuyUnit(again)}>
-            Again: {designName(again)} for {unitPrice(again.soldier, again.weapon, training)}
+            Again: {designName(again)} for {priceFor(game, nation, again.soldier, again.weapon, training)}
           </button>
         </div>
       )}
@@ -298,7 +333,7 @@ function Recruiting({ game, town, locked, last, onBuyUnit }: Props) {
 }
 
 /** "Infantry with musket", "Settlers". */
-export function designName(design: Design): string {
+export function designName(design: { readonly soldier: number; readonly weapon: number | null }): string {
   const soldiers = soldierDef(design.soldier).name
   return design.weapon === null ? soldiers : `${soldiers} with ${weaponDef(design.weapon).name.toLowerCase()}`
 }

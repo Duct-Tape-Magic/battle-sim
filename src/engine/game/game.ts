@@ -6,7 +6,9 @@
  * save, replay and hand to the computer player.
  */
 
-import { CAPTURE_UNREST_TURNS, SUPERPOWER_SHARE } from '../../data/economy.ts'
+import { SUPERPOWER_SHARE } from '../../data/economy.ts'
+import { settlingTurns } from '../cabinet/cabinet.ts'
+import type { Cabinet } from '../cabinet/cabinet.ts'
 import type { RngState } from '../core/rng.ts'
 import { buildNeighborTable } from '../hex/grid.ts'
 import { changeLand } from '../map/development.ts'
@@ -60,6 +62,11 @@ export interface Order {
   /** The id of its weapon, or null for Settlers. */
   readonly weapon: number | null
   readonly training: number
+  /** The quirk of the weapon's design. */
+  readonly quirk: number
+  /** The commander it was bought with: a general's id, or -1 for nobody. */
+  readonly commander: number
+  readonly inPerson: boolean
 }
 
 export interface GameState {
@@ -97,6 +104,10 @@ export interface GameState {
   readonly changes: readonly LandChange[]
   /** The id the next new unit gets. */
   readonly nextId: number
+  /** For each nation, its War Cabinet. */
+  readonly cabinets: readonly Cabinet[]
+  /** The id the next new candidate gets. */
+  readonly nextOfficial: number
 }
 
 /** The land a game is played on, and what is built on it. */
@@ -129,7 +140,12 @@ export function withTown(game: GameState, town: Town): GameState {
 
 /** Has the city changed hands so lately that its people are still unsettled? */
 export function freshlyTaken(game: GameState, town: Town): boolean {
-  return game.turn - town.taken < CAPTURE_UNREST_TURNS
+  return settlingLeft(game, town) > 0
+}
+
+/** The turns a city that has changed hands will stay unsettled. A Morale advocate of its holder's shortens them. */
+export function settlingLeft(game: GameState, town: Town): number {
+  return Math.max(0, settlingTurns(game, holderOf(game, town.hex)) - (game.turn - town.taken))
 }
 
 export function unitById(game: GameState, id: number): Unit | null {

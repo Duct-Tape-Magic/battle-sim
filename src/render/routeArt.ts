@@ -44,6 +44,22 @@ export interface Layers {
   readonly built: Uint8Array
 }
 
+/**
+ * The part of the world one paint covers: all of it, or the hexes around
+ * something that changed (see MapPainter in mapImage.ts).
+ */
+export interface Span {
+  /** The hexes to paint, in index order. */
+  readonly hexes: Int32Array
+  /** 1 for each hex of the world that is being painted. */
+  readonly inside: Uint8Array
+  /** The pixels those hexes, and what stands on them, can reach: rows `top` to `bottom - 1`, columns `left` to `right - 1`. */
+  readonly top: number
+  readonly bottom: number
+  readonly left: number
+  readonly right: number
+}
+
 /** The position of a pixel in the layers, or -1 if it is off the picture. */
 export function pixelAt(layers: Layers, x: number, y: number): number {
   if (y < 0 || y >= layers.height) return -1
@@ -89,12 +105,26 @@ function riverRadius(flow: number): number {
   return 1.85
 }
 
-export function paintRivers(layers: Layers, map: GameMap, network: RiverNetwork): void {
+/** The slow patterns that make rivers wander. They are the same for a world however often it is painted. */
+export interface RiverWander {
+  readonly x: SmoothField
+  readonly y: SmoothField
+}
+
+export function riverWander(width: number, height: number, wrap: boolean): RiverWander {
+  return {
+    x: new SmoothField(width, height, 7, SALT_WANDER_X, wrap),
+    y: new SmoothField(width, height, 7, SALT_WANDER_Y, wrap),
+  }
+}
+
+export function paintRivers(layers: Layers, map: GameMap, network: RiverNetwork, span: Span, wander: RiverWander): void {
   const { stretches } = network
   if (stretches.length === 0) return
   const { width, height, wrap, pixels, grounds, built } = layers
-  const wanderX = new SmoothField(width, height, 7, SALT_WANDER_X, wrap)
-  const wanderY = new SmoothField(width, height, 7, SALT_WANDER_Y, wrap)
+  const wanderX = wander.x
+  const wanderY = wander.y
+  const { inside } = span
 
   // Where a corner is: the north or south tip of the hex that owns it.
   const cornerX = (corner: number): number => {
@@ -137,6 +167,9 @@ export function paintRivers(layers: Layers, map: GameMap, network: RiverNetwork)
 
   for (let s = 0; s < stretches.length; s++) {
     const stretch = stretches[s]
+    // Only the stretches that run by a hex being painted.
+    const after = stretch.next >= 0 ? stretches[stretch.next].to >> 1 : stretch.to >> 1
+    if (inside[stretch.from >> 1] === 0 && inside[stretch.to >> 1] === 0 && inside[after] === 0) continue
     const ax = cornerX(stretch.from)
     const ay = cornerY(stretch.from)
     const bx = near(cornerX(stretch.to), ax)
@@ -177,8 +210,8 @@ export function paintRivers(layers: Layers, map: GameMap, network: RiverNetwork)
     const g = pixelAt(layers, x, y)
     return g >= 0 && built[g] === Built.River
   }
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
+  for (let y = span.top; y < span.bottom; y++) {
+    for (let x = span.left; x < span.right; x++) {
       const g = y * width + x
       if (built[g] !== Built.River) continue
       if (isWaterGround(grounds[g])) {
@@ -198,8 +231,8 @@ export function paintRivers(layers: Layers, map: GameMap, network: RiverNetwork)
   // The near bank, below and to the right of the water, is a line of darker ground:
   // the river runs in a bed of its own instead of lying on top of the land.
   const bank = rgb(RIVER_BANK)
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
+  for (let y = span.top; y < span.bottom; y++) {
+    for (let x = span.left; x < span.right; x++) {
       const g = y * width + x
       if (built[g] !== Built.None || grounds[g] === Ground.None || isWaterGround(grounds[g])) continue
       if (isRiver(x, y - 1) || isRiver(x - 1, y)) pixels[g] = mixColors(pixels[g], bank, 0.34)
@@ -378,12 +411,12 @@ export function paintRoutes(
   development: Development,
   neighbors: Int32Array,
   network: RiverNetwork,
+  span: Span,
 ): void {
-  const { width, height, pixels, grounds, built } = layers
-  const n = map.width * map.height
+  const { width, pixels, grounds, built } = layers
   const lines = new RouteLines(map, development, neighbors)
   const all: Line[] = []
-  for (let hex = 0; hex < n; hex++) hexLines(lines, development, hex, all)
+  for (const hex of span.hexes) hexLines(lines, development, hex, all)
 
   const onLand = (g: number): boolean => g >= 0 && grounds[g] !== Ground.None && !isWaterGround(grounds[g])
 
@@ -439,8 +472,8 @@ export function paintRoutes(
 
   // --- A dark verge along the lower right of every route, as if lit from the upper left
   const verge = rgb(ROAD_VERGE)
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
+  for (let y = span.top; y < span.bottom; y++) {
+    for (let x = span.left; x < span.right; x++) {
       const g = y * width + x
       if (built[g] !== Built.None || !onLand(g)) continue
       const above = pixelAt(layers, x, y - 1)
@@ -454,7 +487,7 @@ export function paintRoutes(
   }
 
   // --- Bridges wherever a route crosses a river ----------------------------------------
-  for (let hex = 0; hex < n; hex++) {
+  for (const hex of span.hexes) {
     // East, north-east and north-west only: the other sides belong to the neighbors.
     for (let d = 0; d < 3; d++) {
       const bit = 1 << d
@@ -474,7 +507,7 @@ export function paintRoutes(
 
   // --- Harbors: a pier out from every port, with a boat alongside ------------------------
   for (const city of development.cities) {
-    if (!city.port || city.harbor < 0) continue
+    if (!city.port || city.harbor < 0 || span.inside[city.hex] === 0) continue
     paintHarbor(layers, lines, city.hex, city.harbor, development.year)
   }
 }

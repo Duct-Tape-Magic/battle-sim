@@ -7,8 +7,11 @@
 
 import { Terrain } from './terrain.ts'
 
-/** What a nation has in its treasury on the first turn. */
-export const START_TREASURY = 150
+/**
+ * What a nation has in its treasury on the first turn: enough to keep its
+ * first army for a while and to hire one or two officials besides.
+ */
+export const START_TREASURY = 300
 
 /** The tax rates a nation can set, in percent. */
 export const TAX_RATES: readonly number[] = [10, 20, 30, 40, 50]

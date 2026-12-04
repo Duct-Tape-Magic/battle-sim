@@ -5,7 +5,7 @@ interface Props {
   world: WorldChoice
   /** The date in the game: "Spring 1803". */
   date: string
-  /** The player's treasury, and what it gains or loses each turn as things stand: tax less upkeep. */
+  /** The player's treasury, and what it gains or loses each turn as things stand: tax less upkeep and salaries. */
   money: number
   net: number
   /** The player's tax rate in percent. */
@@ -21,6 +21,9 @@ interface Props {
   onRandomWorld: () => void
   onOpenWorldDialog: () => void
   onOpenUnits: () => void
+  onOpenCabinet: () => void
+  /** Something in the cabinet wants the player's attention: an inventor with nothing to do. */
+  cabinetAlert: boolean
   /** Turns played so far: 0 during the first turn. */
   turn: number
   /** How many cities the player holds, and how many there are. */
@@ -41,7 +44,7 @@ export function TopBar(props: Props) {
           <path d="M14 1 27 8.5v15L14 31 1 23.5v-15z" />
         </svg>
         <span className="brand-name">Battle Sim</span>
-        <span className="brand-tag">Cities and money</span>
+        <span className="brand-tag">The War Cabinet</span>
       </div>
 
       <button
@@ -71,7 +74,7 @@ export function TopBar(props: Props) {
 
       <span
         className={props.net < 0 ? 'turn-value money is-losing' : 'turn-value money'}
-        title="Your treasury, and what it gains or loses each turn: the tax your cities pay, less 6 for every unit."
+        title="Your treasury, and what it gains or loses each turn: the tax your cities pay, less 6 for every unit and the salaries of your cabinet."
       >
         <span className="turn-label">Money</span> {props.money}{' '}
         <span className="money-net">
@@ -118,6 +121,19 @@ export function TopBar(props: Props) {
         title="End the turn: the enemy moves, then your cities pay their tax and your units get their Movement back (Enter)"
       >
         {props.enemyMoving ? 'Enemy turn' : 'End turn'}
+      </button>
+
+      <button
+        type="button"
+        className={props.cabinetAlert ? 'button second-row has-alert' : 'button second-row'}
+        onClick={props.onOpenCabinet}
+        title={
+          props.cabinetAlert
+            ? 'Your War Cabinet: an inventor has nothing to work on (C)'
+            : 'Your War Cabinet: inventors, generals and advocates (C)'
+        }
+      >
+        Cabinet
       </button>
 
       <button type="button" className="button second-row" onClick={props.onOpenSaves} title="Save or load a game">

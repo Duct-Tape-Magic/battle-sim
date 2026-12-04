@@ -1,5 +1,8 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
+import { quirkDef } from '../data/cabinet.ts'
 import { DUG_IN_PERCENT } from '../data/terrain.ts'
+import { quirkFor } from '../engine/cabinet/cabinet.ts'
+import { rearmBar, rearmPrice, weaponsForSale } from '../engine/city/market.ts'
 import { ownsCity, runsOut, turnsFromLoss } from '../engine/game/game.ts'
 import type { GameState } from '../engine/game/game.ts'
 import { workName } from '../engine/units/settlers.ts'
@@ -8,6 +11,7 @@ import { isSettlers, numbersOf, unitName, unitWeapon } from '../engine/units/uni
 import type { Build, Unit } from '../engine/units/unit.ts'
 import { paintUnit } from '../render/unitArt.ts'
 import { trim } from './battleText.ts'
+import { commandChoices, commandLine, commandValue } from './cabinetText.ts'
 import { Picture } from './UnitGallery.tsx'
 
 interface Props {
@@ -30,6 +34,12 @@ interface Props {
   autoCity: string
   onAuto: (auto: boolean) => void
   onDisband: () => void
+  /** Give the selected unit a commander: a general's id, or -1 for nobody, in person or through a subordinate. */
+  onCommand: (general: number, inPerson: boolean) => void
+  /** Give the selected unit another weapon, for its price. */
+  onRearm: (weapon: number) => void
+  /** Nothing may be ordered just now: the enemy is moving, or the game is over. */
+  locked: boolean
 }
 
 /** The units on the selected hex, one card each. Click one of your own to select it. */
@@ -47,6 +57,9 @@ export function UnitCards({
   autoCity,
   onAuto,
   onDisband,
+  onCommand,
+  onRearm,
+  locked,
 }: Props) {
   if (units.length === 0) return null
   const owner = game.nations[units[0].owner]
@@ -62,6 +75,7 @@ export function UnitCards({
           key={unit.id}
           unit={unit}
           supply={mine ? supplyLine(game, unit) : null}
+          command={mine ? commandLine(game, unit) : ''}
           color={owner.color}
           selected={unit.id === selectedId}
           onSelect={mine ? onSelect : null}
@@ -105,6 +119,10 @@ export function UnitCards({
           <span className="muted">Uses up the unit's Movement for this turn.</span>
         </div>
       )}
+      {chosen && !isSettlers(chosen) && <Command game={game} unit={chosen} locked={locked} onCommand={onCommand} />}
+      {chosen && !isSettlers(chosen) && ownsCity(game, chosen.owner, chosen.hex) && (
+        <Rearm key={chosen.id} game={game} unit={chosen} locked={locked} onRearm={onRearm} />
+      )}
       {chosen && (
         <div className="unit-order">
           <button type="button" className="button is-quiet" onClick={onDisband}>
@@ -138,15 +156,105 @@ function supplyLine(game: GameState, unit: Unit): { text: string; urgent: boolea
   return { text: `Must reach your city within ${turns} turns`, urgent: turns <= 3 }
 }
 
+/** Who leads the selected unit: nobody, a general in person, or a general's subordinate. */
+function Command({
+  game,
+  unit,
+  locked,
+  onCommand,
+}: {
+  game: GameState
+  unit: Unit
+  locked: boolean
+  onCommand: (general: number, inPerson: boolean) => void
+}) {
+  const choices = commandChoices(game, unit.owner, unit)
+  if (choices.length < 2) return null
+  const now = commandValue(unit.commander, unit.inPerson)
+  return (
+    <div className="unit-order">
+      <label className="unit-select">
+        <span className="muted">Commander</span>
+        <select
+          value={choices.some((choice) => choice.value === now) ? now : 'none'}
+          disabled={locked}
+          onChange={(e) => {
+            const choice = choices.find((one) => one.value === e.target.value)
+            if (choice) onCommand(choice.general, choice.inPerson)
+          }}
+        >
+          {choices.map((choice) => (
+            <option key={choice.value} value={choice.value}>
+              {choice.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <span className="muted">A new commander's bonus starts with your next turn.</span>
+    </div>
+  )
+}
+
+/** Give the selected unit, which stands in a city of yours, another weapon you have. */
+function Rearm({
+  game,
+  unit,
+  locked,
+  onRearm,
+}: {
+  game: GameState
+  unit: Unit
+  locked: boolean
+  onRearm: (weapon: number) => void
+}) {
+  const weapons = weaponsForSale(game, unit.owner).filter((weapon) => weapon.id !== unit.weapon)
+  const [picked, setPicked] = useState(-1)
+  if (weapons.length === 0) return null
+  // The newest weapon is offered first.
+  const weapon = weapons.find((one) => one.id === picked) ?? weapons[weapons.length - 1]
+  const bar = rearmBar(game, unit.id, weapon.id)
+  return (
+    <div className="unit-order">
+      <label className="unit-select">
+        <span className="muted">Re-arm with</span>
+        <select value={weapon.id} disabled={locked} onChange={(e) => setPicked(Number(e.target.value))}>
+          {weapons.map((one) => {
+            const stamp = quirkDef(quirkFor(game, unit.owner, one.id)).name
+            return (
+              <option key={one.id} value={one.id}>
+                {one.name}
+                {stamp === '' ? '' : ` (${stamp})`}
+              </option>
+            )
+          })}
+        </select>
+      </label>
+      <button
+        type="button"
+        className="button"
+        disabled={locked || bar !== ''}
+        title={bar === '' ? undefined : `Cannot: ${bar}`}
+        onClick={() => onRearm(weapon.id)}
+      >
+        Re-arm for {rearmPrice(game, unit.owner, weapon.id)}
+      </button>
+      <span className="muted">The unit keeps its soldiers, its training and its wins.</span>
+    </div>
+  )
+}
+
 function UnitCard({
   unit,
   supply,
+  command,
   color,
   selected,
   onSelect,
 }: {
   unit: Unit
   supply: { text: string; urgent: boolean } | null
+  /** Who leads it and what that adds, or '' for a unit with no commander. */
+  command: string
   color: number
   selected: boolean
   onSelect: ((id: number) => void) | null
@@ -164,6 +272,12 @@ function UnitCard({
         <span className={unit.movesLeft > 0 ? 'unit-card-line' : 'unit-card-line muted'}>
           {unit.movesLeft > 0 ? `Movement ${trim(unit.movesLeft)} of ${numbers.movement} left` : 'No Movement left'}
         </span>
+        {unit.quirk !== 0 && (
+          <span className="unit-card-line muted">
+            {quirkDef(unit.quirk).name} design: {quirkDef(unit.quirk).text}
+          </span>
+        )}
+        {command !== '' && <span className="unit-card-line commander">{command}</span>}
         {unit.dugIn && !isSettlers(unit) && <span className="unit-card-line dug-in">Dug in: Defense +{DUG_IN_PERCENT}%</span>}
         {unit.job && (
           <span className="unit-card-line dug-in">
