@@ -44,7 +44,7 @@ export function TopBar(props: Props) {
           <path d="M14 1 27 8.5v15L14 31 1 23.5v-15z" />
         </svg>
         <span className="brand-name">Battle Sim</span>
-        <span className="brand-tag">The War Cabinet</span>
+        <span className="brand-tag">Trading economy</span>
       </div>
 
       <button
