@@ -5,9 +5,10 @@
  *   the army started from and stay there, dug in. They never attack.
  * - Every other unit is a hunter. It goes for the nearest of your units its
  *   side can see, or for the city your army started from when it sees none,
- *   and halts on the way as soon as one comes into sight. It attacks a unit
- *   beside it when its chance is fair, and holds where it stands when it is
- *   not.
+ *   and halts on the way as soon as one comes into sight. Beside one, it
+ *   attacks for certain at an even chance or better. At a worse chance it may
+ *   still attack: the worse the chance, the less likely (see `attackWill`).
+ *   When it does not, it holds where it stands and thinks again next turn.
  *
  * It plays by the same rules through the same actions as the player. It
  * knows the land from the start, but sees your units only by sight.
@@ -15,6 +16,7 @@
 
 import { terrainDef } from '../../data/terrain.ts'
 import type { MobilityClass } from '../../data/terrain.ts'
+import { nextUint32 } from '../core/rng.ts'
 import { restSide, unitById, winnerOf } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
 import { nearestSeen, sightOf, wouldSeeEnemy } from '../game/sight.ts'
@@ -25,8 +27,22 @@ import { knowledgeOf, moveUnit, pathTo, reachOf, SPENT, stepCost } from '../unit
 import { mobilityOf, numbersOf } from '../units/unit.ts'
 import type { Unit } from '../units/unit.ts'
 
-/** A hunter attacks when its chance to win is at least this. */
+/** A hunter always attacks when its chance to win is at least this. */
 export const FAIR_CHANCE = 0.5
+
+/**
+ * How likely a hunter is to attack, from 0 to 1, given its chance to win.
+ * At an even chance or better it always does. Below that its will falls
+ * away faster than the chance does: 64% at a 40% chance, 36% at 30%, 16% at
+ * 20%, 4% at 10%. It thinks again every turn, so a standoff does not last.
+ */
+export function attackWill(chance: number): number {
+  const part = Math.min(1, Math.max(0, chance) / FAIR_CHANCE)
+  return part * part
+}
+
+/** How likely a hunter is to attack at a given chance to win: `attackWill`, or another rule to try out. */
+export type Will = (chance: number) => number
 /** How many units stay to guard the city the army started from. */
 export const HOME_GUARDS = 2
 /** No unit is given more orders than this in one turn. */
@@ -65,8 +81,11 @@ export function guardsOf(game: GameState, nation: number): number[] {
     .map((unit) => unit.id)
 }
 
-/** Play one side's whole turn. */
-export function playSide(ground: Ground, start: GameState, nation: number): SideTurn {
+/**
+ * Play one side's whole turn. `will` says how likely a hunter is to attack at
+ * a given chance to win; the simulator passes other rules to try them out.
+ */
+export function playSide(ground: Ground, start: GameState, nation: number, will: Will = attackWill): SideTurn {
   let game = start
   const steps: TurnStep[] = []
   const finder = new HexPathfinder(ground.map, ground.neighbors)
@@ -117,6 +136,20 @@ export function playSide(ground: Ground, start: GameState, nation: number): Side
     }
   }
 
+  /**
+   * Decide something that happens with this likelihood. Anything short of
+   * certain either way takes a roll from the game's luck, so that the same
+   * game always plays out the same way.
+   */
+  const dares = (likelihood: number): boolean => {
+    if (likelihood >= 1) return true
+    if (likelihood <= 0) return false
+    const rng = { ...game.rng }
+    const roll = nextUint32(rng) / 4294967296
+    game = { ...game, rng }
+    return roll < likelihood
+  }
+
   const guards = guardsOf(game, nation)
   const hunters = game.units
     .filter((unit) => unit.owner === nation && !guards.includes(unit.id))
@@ -129,20 +162,20 @@ export function playSide(ground: Ground, start: GameState, nation: number): Side
       const unit = unitById(game, id)
       if (!unit || winnerOf(game) !== null) break
 
-      // Attack the unit beside it that it is likeliest to beat, if the chance is fair.
+      // Attack the unit beside it that it is likeliest to beat, if it has the will to.
       let best: Odds | null = null
       for (const hex of targetsOf(ground, game, unit)) {
         const odds = oddsAgainst(ground, game, unit, hex)
         if (odds && (!best || odds.chance > best.chance)) best = odds
       }
-      if (best && best.chance >= FAIR_CHANCE) {
+      if (best && dares(will(best.chance))) {
         const battle = attackHex(ground, game, id, best.defender.hex)
         if (!battle) break
         steps.push({ kind: 'fight', report: battle.report, game: battle.game })
         game = battle.game
         continue
       }
-      // Beside an enemy it should not attack: hold.
+      // Beside an enemy it will not attack this turn: hold.
       if (best) break
 
       const enemy = nearestSeen(ground, game, sightOf(ground, game, nation), unit.hex)

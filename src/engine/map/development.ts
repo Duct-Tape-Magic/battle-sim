@@ -122,6 +122,63 @@ export function joinRoutes(
   }
 }
 
+/** What a Wreck order would destroy on a hex. */
+export type Wreckable = 'improvement' | 'railroad' | 'road'
+
+/**
+ * What a unit standing on a hex would wreck, or null if nothing there can
+ * be. One thing goes at a time, as in Civilization: the improvement first (a
+ * fort is one), then the railroad, which leaves its road, then the road.
+ * Nothing in a city can be wrecked.
+ */
+export function wreckableAt(development: Development, hex: number): Wreckable | null {
+  if (development.cityAt[hex] >= 0) return null
+  if (development.improvements[hex] !== Improvement.None) return 'improvement'
+  if (development.rails[hex] !== 0) return 'railroad'
+  return development.roads[hex] !== 0 ? 'road' : null
+}
+
+/**
+ * The world after one Wreck order on a hex: a new snapshot, or the same one
+ * if nothing there can be wrecked. What is wrecked is simply gone.
+ *
+ * A road is its links to the roads beside it, so wrecking a hex's road cuts
+ * every link it had, and the bridges with them. A neighbor left with no link
+ * at all has no road any more: a stretch cut off on every side leads nowhere.
+ * A city keeps its road whatever happens next to it.
+ */
+export function wreckAt(development: Development, neighbors: Int32Array, hex: number): Development {
+  const what = wreckableAt(development, hex)
+  if (what === null) return development
+  if (what === 'improvement') {
+    const improvements = development.improvements.slice()
+    improvements[hex] = Improvement.None
+    return { ...development, improvements }
+  }
+  const cut = (links: Uint8Array): Uint8Array => {
+    const next = links.slice()
+    for (let d = 0; d < 6; d++) {
+      const other = neighbors[hex * 6 + d]
+      if (other >= 0) next[other] &= ~(1 << ((d + 3) % 6))
+    }
+    next[hex] = 0
+    return next
+  }
+  if (what === 'railroad') return { ...development, rails: cut(development.rails) }
+  return { ...development, roads: cut(development.roads) }
+}
+
+/** The world with every Wreck order of a game carried out on it, in order. */
+export function wreckedDevelopment(
+  development: Development,
+  neighbors: Int32Array,
+  wrecks: readonly number[],
+): Development {
+  let now = development
+  for (const hex of wrecks) now = wreckAt(now, neighbors, hex)
+  return now
+}
+
 /**
  * Does a hex have water next door, as farmland needs? Water is a river along
  * one of its sides, a lake or the sea beside it, a city beside it, or a

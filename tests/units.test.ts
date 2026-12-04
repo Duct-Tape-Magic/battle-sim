@@ -90,24 +90,24 @@ describe('the three numbers of a unit', () => {
   const musket = weaponByKey('musket')
 
   it('are the weapon\'s own for the baseline soldier', () => {
-    expect(unitNumbers(Soldier.Infantry, musket)).toEqual({ attack: 4, defense: 4, movement: 2, trained: true })
+    expect(unitNumbers(Soldier.Infantry, musket)).toEqual({ attack: 6, defense: 4, movement: 2, trained: true })
   })
 
   it('shift with the soldier type', () => {
-    expect(unitNumbers(Soldier.Assault, musket)).toMatchObject({ attack: 6, defense: 4, movement: 2 })
-    expect(unitNumbers(Soldier.Guards, musket)).toMatchObject({ attack: 4, defense: 6, movement: 2 })
-    expect(unitNumbers(Soldier.Scouts, musket)).toMatchObject({ attack: 4, defense: 4, movement: 3 })
-    expect(unitNumbers(Soldier.Militia, musket)).toMatchObject({ attack: 3, defense: 3, movement: 2 })
+    expect(unitNumbers(Soldier.Assault, musket)).toMatchObject({ attack: 9, defense: 4, movement: 2 })
+    expect(unitNumbers(Soldier.Guards, musket)).toMatchObject({ attack: 6, defense: 6, movement: 2 })
+    expect(unitNumbers(Soldier.Scouts, musket)).toMatchObject({ attack: 6, defense: 4, movement: 3 })
+    expect(unitNumbers(Soldier.Militia, musket)).toMatchObject({ attack: 4.5, defense: 3, movement: 2 })
   })
 
   it('are cut for soldiers using a weapon they are not trained on, but never in Movement', () => {
-    expect(unitNumbers(Soldier.Gunners, musket)).toEqual({ attack: 2, defense: 2, movement: 2, trained: false })
+    expect(unitNumbers(Soldier.Gunners, musket)).toEqual({ attack: 3, defense: 2, movement: 2, trained: false })
     const tank = weaponByKey('medium-tank')
     const crewed = unitNumbers(Soldier.Cavalry, tank)
     const misused = unitNumbers(Soldier.Assault, tank)
-    expect(crewed).toMatchObject({ attack: 24, defense: 16, movement: 4, trained: true })
+    expect(crewed).toMatchObject({ attack: 36, defense: 16, movement: 4, trained: true })
     // 90% off for a machine, and then the Assault troops' own +50% Attack.
-    expect(misused.attack).toBeCloseTo(24 * 0.1 * 1.5)
+    expect(misused.attack).toBeCloseTo(36 * 0.1 * 1.5)
     expect(misused.defense).toBeCloseTo(16 * 0.1)
     expect(misused.movement).toBe(4)
     expect(UNTRAINED_CUT.aircraft).toBe(90)

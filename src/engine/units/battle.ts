@@ -132,6 +132,8 @@ export function oddsAgainst(ground: Ground, game: GameState, unit: Unit, hex: nu
 export interface BattleReport extends Odds {
   /** Did the attacker win? */
   readonly won: boolean
+  /** The number rolled, from 0 to 1: the attacker won if it came in under its chance. */
+  readonly roll: number
   /** Every unit destroyed: the loser first, then any that fell with it. */
   readonly destroyed: readonly Unit[]
   /** The units of the defender's hex before the fight. */
@@ -153,7 +155,8 @@ export function attackHex(ground: Ground, game: GameState, unitId: number, hex: 
   if (!odds) return null
 
   const rng = { ...game.rng }
-  const won = nextUint32(rng) / 4294967296 < odds.chance
+  const roll = nextUint32(rng) / 4294967296
+  const won = roll < odds.chance
   const stack = unitsAt(game, hex)
   const sheltered = shelters(ground, hex)
   let destroyed: Unit[]
@@ -168,5 +171,5 @@ export function attackHex(ground: Ground, game: GameState, unitId: number, hex: 
     if (gone.has(other.id)) continue
     units.push(other.id === unit.id ? { ...other, movesLeft: left < SPENT ? 0 : left, dugIn: false } : other)
   }
-  return { game: { ...game, units, rng }, report: { ...odds, won, destroyed, stack, sheltered } }
+  return { game: { ...game, units, rng }, report: { ...odds, won, roll, destroyed, stack, sheltered } }
 }

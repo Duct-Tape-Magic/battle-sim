@@ -282,6 +282,20 @@ button.unit-card {
   color: #8df7a6;
 }
 
+.unit-card-line.supply.is-urgent {
+  color: #ff9d8a;
+}
+
+/* An order for the selected unit, under the cards. */
+.unit-order {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+
 /* The report of the last fight, or of the enemy's turn, in the top right corner of the map. */
 .battle-report {
   position: absolute;

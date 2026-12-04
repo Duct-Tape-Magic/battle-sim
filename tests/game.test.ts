@@ -187,7 +187,7 @@ describe('a unit', () => {
     expect(mobilityOf(unit(0, 0, 0, Soldier.Cavalry, 'sabre-and-lance'))).toBe('mounted')
     expect(mobilityOf(unit(0, 0, 0, Soldier.Gunners, 'field-gun'))).toBe('wheeled')
     expect(mobilityOf(unit(0, 0, 0, Soldier.Sailors, 'frigate'))).toBeNull()
-    const settlers: Unit = { id: 0, owner: 0, hex: 0, soldier: Soldier.Settlers, weapon: null, movesLeft: 2, dugIn: false }
+    const settlers: Unit = { id: 0, owner: 0, hex: 0, soldier: Soldier.Settlers, weapon: null, movesLeft: 2, dugIn: false, away: 0 }
     expect(unitName(settlers)).toBe('Settlers')
     expect(mobilityOf(settlers)).toBe('foot')
   })

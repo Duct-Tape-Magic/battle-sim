@@ -84,8 +84,8 @@ describe('the odds of a fight', () => {
     const gun = unit(2, 0, MIDDLE, Soldier.Gunners, 'field-gun')
     const enemy = unit(1, 1, EAST)
     const even = oddsBetween(ground, infantry, enemy)
-    expect(even).toMatchObject({ attack: 4, baseDefense: 4, defense: 4, chance: 0.5, bonuses: [] })
-    expect(oddsBetween(ground, gun, enemy).chance).toBeCloseTo(2 / 3)
+    expect(even).toMatchObject({ attack: 6, baseDefense: 4, defense: 4, chance: 0.6, bonuses: [] })
+    expect(oddsBetween(ground, gun, enemy).chance).toBeCloseTo(3 / 4)
   })
 
   it('add up what helps the defender: the land, a fort, being dug in, a river', () => {
@@ -105,7 +105,7 @@ describe('the odds of a fight', () => {
       { label: 'Across a river', percent: RIVER_DEFENSE_PERCENT },
     ])
     expect(odds.defense).toBe(12)
-    expect(odds.chance).toBe(0.25)
+    expect(odds.chance).toBeCloseTo(1 / 3)
     // From a side the river does not run along, there is no river in it.
     const fromNorth = unit(2, 0, toward(ground, EAST, 2))
     expect(oddsBetween(ground, fromNorth, enemy).defense).toBe(10)
@@ -242,15 +242,15 @@ describe('a fight', () => {
     const ground = field()
     const gun = unit(0, 0, MIDDLE, Soldier.Gunners, 'field-gun')
     const state = game(gun, { ...unit(1, 1, EAST, Soldier.Guards), dugIn: true })
-    // Attack 8 against Defense 6 and a half again: 8 in 17.
+    // Attack 12 against Defense 6 and a half again: 12 in 21.
     let wins = 0
     const fights = 4000
     for (let k = 0; k < fights; k++) {
       const battle = attackHex(ground, { ...state, rng: seedFromString(`fight ${k}`) }, 0, EAST)
       if (battle?.report.won) wins++
     }
-    expect(wins / fights).toBeGreaterThan(8 / 17 - 0.03)
-    expect(wins / fights).toBeLessThan(8 / 17 + 0.03)
+    expect(wins / fights).toBeGreaterThan(12 / 21 - 0.03)
+    expect(wins / fights).toBeLessThan(12 / 21 + 0.03)
   })
 
   it('goes the same way every time from the same state', () => {
@@ -296,9 +296,9 @@ describe('the battle report', () => {
       title: 'Victory',
       playerWon: true,
       opening: 'Your Cavalry with sabre and lance attacked enemy Guards with musket.',
-      attack: '6',
+      attack: '9',
       defense: '12 (6, hills +50%, dug in +50%)',
-      chance: '33%',
+      chance: '43%',
       outcome: 'Enemy Guards with musket was destroyed, and the other unit on the hex with it.',
     })
     const lost = battleText(fight(ground, state, 0, EAST, false).report, 0, 'city')

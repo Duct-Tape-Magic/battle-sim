@@ -42,7 +42,7 @@ export function unit(
   soldier: SoldierId = Soldier.Infantry,
   weapon = 'musket',
 ): Unit {
-  const made: Unit = { id, owner, hex, soldier, weapon: weaponByKey(weapon).id, movesLeft: 0, dugIn: false }
+  const made: Unit = { id, owner, hex, soldier, weapon: weaponByKey(weapon).id, movesLeft: 0, dugIn: false, away: 0 }
   return { ...made, movesLeft: numbersOf(made).movement }
 }
 
@@ -60,6 +60,7 @@ export function game(...units: Unit[]): GameState {
     rng: seedFromString('test'),
     explored: [known, known],
     home: [-1, -1],
+    wrecks: [],
   }
 }
 

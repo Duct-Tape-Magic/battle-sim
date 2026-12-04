@@ -26,7 +26,7 @@ import { Route, routeDef } from '../../data/routes.ts'
 import { RIVER_CROSSING_COST, terrainDef } from '../../data/terrain.ts'
 import type { MobilityClass } from '../../data/terrain.ts'
 import { MinHeap } from '../core/heap.ts'
-import { STACK_LIMIT, unitById } from '../game/game.ts'
+import { ownsCity, STACK_LIMIT, unitById } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
 import { routeAt } from '../map/development.ts'
 import { explore, seesUnit, sightOf } from '../game/sight.ts'
@@ -214,7 +214,14 @@ export function moveUnit(ground: Ground, game: GameState, unitId: number, hex: n
   if (reached === 0) return { game, path, stoppedShort }
 
   const remaining = plan.left[planned[reached]]
-  const moved: Unit = { ...unit, hex: planned[reached], movesLeft: remaining < SPENT ? 0 : remaining, dugIn: false }
+  const moved: Unit = {
+    ...unit,
+    hex: planned[reached],
+    movesLeft: remaining < SPENT ? 0 : remaining,
+    dugIn: false,
+    // Entering a city of its own, even on the way through, starts a vehicle's count again.
+    away: path.some((step) => ownsCity(game, unit.owner, step)) ? 0 : unit.away,
+  }
   const seen = explore(ground, game.explored[unit.owner], path)
   return {
     game: {

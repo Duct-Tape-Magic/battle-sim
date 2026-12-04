@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "map:stats": "node tools/map-stats.ts"
+    "map:stats": "node tools/map-stats.ts",
+    "sim": "node tools/sim.ts"
   },
   "dependencies": {
     "react": "^19.3.1",

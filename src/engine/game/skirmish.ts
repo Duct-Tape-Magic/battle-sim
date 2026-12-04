@@ -94,6 +94,7 @@ export function startSkirmish(ground: Ground): GameState {
     rng: seedFromString(`${ground.map.seed}/skirmish`),
     explored,
     home: SKIRMISH_NATIONS.map((_, nation) => (bases ? bases[nation] : -1)),
+    wrecks: [],
   }
 }
 
@@ -124,6 +125,7 @@ function placeArmy(ground: Ground, base: number, owner: number, placed: readonly
       weapon: weaponByKey(weaponKey).id,
       movesLeft: 0,
       dugIn: false,
+      away: 0,
     }
     const mobility = mobilityOf(unit)
     const fits = (hex: number): boolean =>

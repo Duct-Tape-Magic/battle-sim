@@ -5,15 +5,18 @@ import { terrainDef } from '../data/terrain.ts'
 import { endPlayerTurn } from '../engine/ai/skirmishAi.ts'
 import type { TurnStep } from '../engine/ai/skirmishAi.ts'
 import { groundOf, unitById, unitsAt, winnerOf } from '../engine/game/game.ts'
-import type { GameState } from '../engine/game/game.ts'
+import type { GameState, Ground } from '../engine/game/game.ts'
 import { seesHex, seesUnit, sightOf } from '../engine/game/sight.ts'
 import { startSkirmish } from '../engine/game/skirmish.ts'
+import { wreckedDevelopment } from '../engine/map/development.ts'
 import { developmentAt, planDevelopment } from '../engine/map/developmentPlan.ts'
+import { buildNeighborTable } from '../engine/hex/grid.ts'
 import { generateMap, mapSettings } from '../engine/map/generator.ts'
 import { attackHex, targetsOf } from '../engine/units/battle.ts'
 import type { BattleReport } from '../engine/units/battle.ts'
 import { destinations, moveUnit, reachOf } from '../engine/units/movement.ts'
 import type { Unit } from '../engine/units/unit.ts'
+import { hasBridge, wreck, wreckTarget } from '../engine/units/wreck.ts'
 import { buildMapImage } from '../render/mapImage.ts'
 import type { MapLabel, MapUnit, MapView } from '../render/mapView.ts'
 import { unitSprite } from '../render/unitSprites.ts'
@@ -56,12 +59,16 @@ export function App() {
   // building is planned once, and the picture is repainted for each year.
   const map = useMemo(() => generateMap(mapSettings(world.seed, world.size)), [world])
   const plan = useMemo(() => planDevelopment(map), [map])
-  const development = useMemo(() => developmentAt(plan, year), [plan, year])
-  const image = useMemo(() => buildMapImage(map, development), [map, development])
+  const planned = useMemo(() => developmentAt(plan, year), [plan, year])
+  const neighbors = useMemo(() => buildNeighborTable(map), [map])
   // The game: two armies on this world. It starts again whenever the world changes.
-  const ground = useMemo(() => groundOf(map, development), [map, development])
   const opening = useMemo(() => startSkirmish(groundOf(map, developmentAt(plan, FIRST_YEAR))), [map, plan])
   const [game, setGame] = useState(opening)
+  // What stands on the land now: what was built, less what the game's units have wrecked.
+  const wrecks = game.wrecks
+  const development = useMemo(() => wreckedDevelopment(planned, neighbors, wrecks), [planned, neighbors, wrecks])
+  const image = useMemo(() => buildMapImage(map, development), [map, development])
+  const ground = useMemo<Ground>(() => ({ map, development, neighbors }), [map, development, neighbors])
   const [gameOpening, setGameOpening] = useState(opening)
   /** The selected unit, or -1. It always stands on the selected hex. */
   const [unitId, setUnitId] = useState(-1)
@@ -115,6 +122,14 @@ export function App() {
     () => (unit && winner === null ? targetsOf(ground, game, unit) : NO_HEXES),
     [ground, game, unit, winner],
   )
+  // What the selected unit would wreck where it stands, in words for its button, or '' for nothing.
+  const wreckLabel = useMemo(() => {
+    const what = unit && winner === null ? wreckTarget(ground, unit) : null
+    if (!unit || what === null) return ''
+    if (what === 'improvement') return `Wreck the ${improvementDef(development.improvements[unit.hex]).name.toLowerCase()}`
+    if (what === 'railroad') return 'Wreck the railroad'
+    return hasBridge(ground, unit.hex) ? 'Wreck the road and its bridge' : 'Wreck the road'
+  }, [ground, development, unit, winner])
   // Only the units the player can see are shown, on the map and in the panel.
   const unitsHere = useMemo(
     () => (selected >= 0 ? unitsAt(game, selected).filter((one) => seesUnit(ground, sight, one)) : []),
@@ -235,6 +250,15 @@ export function App() {
     },
     [ground, game, unit, view, winner],
   )
+
+  /** Wreck what the selected unit stands on. */
+  const handleWreck = useCallback(() => {
+    if (!unit || winner !== null || fighting.current) return
+    const next = wreck(ground, game, unit.id)
+    if (!next) return
+    setGame(next)
+    setReports([])
+  }, [ground, game, unit, winner])
 
   // A click selects. With a unit selected, a click on an enemy beside it attacks, and a click on a hex
   // it may go to sends it there.
@@ -536,7 +560,14 @@ export function App() {
           known={selected < 0 || explored[selected] === 1}
           units={
             unitsHere.length > 0 && (
-              <UnitCards game={game} units={unitsHere} selectedId={unit ? unit.id : -1} onSelect={setUnitId} />
+              <UnitCards
+                game={game}
+                units={unitsHere}
+                selectedId={unit ? unit.id : -1}
+                onSelect={setUnitId}
+                wreckLabel={wreckLabel}
+                onWreck={handleWreck}
+              />
             )
           }
           onClose={() => {

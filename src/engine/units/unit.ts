@@ -25,6 +25,8 @@ export interface Unit {
   readonly movesLeft: number
   /** It neither moved nor attacked last turn, and defends better until it does. */
   readonly dugIn: boolean
+  /** Turns it has ended away from home since it last stood in a city of its own. Only vehicles are held to it. */
+  readonly away: number
 }
 
 export function unitWeapon(unit: Unit): WeaponDef | null {
@@ -34,6 +36,16 @@ export function unitWeapon(unit: Unit): WeaponDef | null {
 /** The unit's Attack, Defense and Movement. */
 export function numbersOf(unit: Unit): UnitNumbers {
   return unitNumbers(unit.soldier, unitWeapon(unit))
+}
+
+/**
+ * How many turns the unit may stay away from home, or null for a unit that
+ * needs no supply. Engine-driven vehicles are the ones that have a limit
+ * (PLAN.md, section 3.5).
+ */
+export function homeLimit(unit: Unit): number | null {
+  const supply = unitWeapon(unit)?.supply
+  return supply && supply.kind === 'home' ? supply.turns : null
 }
 
 /** "Infantry with musket", "Settlers". */

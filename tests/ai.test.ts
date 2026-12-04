@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { FIRST_YEAR } from '../src/data/cities.ts'
 import { Soldier } from '../src/data/soldiers.ts'
 import { Terrain } from '../src/data/terrain.ts'
-import { endPlayerTurn, FAIR_CHANCE, guardsOf, HOME_GUARDS, playSide } from '../src/engine/ai/skirmishAi.ts'
+import { attackWill, endPlayerTurn, FAIR_CHANCE, guardsOf, HOME_GUARDS, playSide } from '../src/engine/ai/skirmishAi.ts'
+import { seedFromString } from '../src/engine/core/rng.ts'
 import { groundOf, restSide, unitById, winnerOf } from '../src/engine/game/game.ts'
 import type { GameState } from '../src/engine/game/game.ts'
 import { startSkirmish } from '../src/engine/game/skirmish.ts'
@@ -73,7 +74,7 @@ describe("the computer's hunters", () => {
     expect(turn.steps[0].kind).toBe('fight')
     if (turn.steps[0].kind !== 'fight') return
     expect(turn.steps[0].report.attacker.id).toBe(0)
-    expect(turn.steps[0].report.chance).toBeCloseTo(2 / 3)
+    expect(turn.steps[0].report.chance).toBeCloseTo(3 / 4)
     expect(turn.game.units).toHaveLength(1)
   })
 
@@ -86,15 +87,48 @@ describe("the computer's hunters", () => {
     expect(first.kind === 'fight' && first.report.defender.id).toBe(2)
   })
 
-  it('hold beside a unit they have a poor chance against', () => {
+  it('always have the will to attack at an even chance or better, and less and less below it', () => {
+    expect(attackWill(1)).toBe(1)
+    expect(attackWill(0.5)).toBe(1)
+    expect(attackWill(0.4)).toBeCloseTo(0.64)
+    expect(attackWill(0.3)).toBeCloseTo(0.36)
+    expect(attackWill(0.1)).toBeCloseTo(0.04)
+    expect(attackWill(0)).toBe(0)
+    for (let chance = 0.02; chance <= 1; chance += 0.02) {
+      expect(attackWill(chance)).toBeGreaterThanOrEqual(attackWill(chance - 0.02))
+    }
+  })
+
+  it('attack at a poor chance only some of the time: about as often as their will says', () => {
     const ground = field((map) => {
       map.terrain[at(5, 4)] = Terrain.Hills
     })
-    const infantry = unit(0, 1, MIDDLE)
-    const state = game(infantry, { ...unit(1, 0, at(5, 4), Soldier.Guards), dugIn: true })
-    const turn = playSide(ground, state, 1)
-    expect(turn.steps).toEqual([])
-    expect(turn.game).toBe(state)
+    // Attack 6 against Guards dug in on hills (12): one chance in three, and a will of four in nine.
+    const state = game(unit(0, 1, MIDDLE), { ...unit(1, 0, at(5, 4), Soldier.Guards), dugIn: true })
+    let attacks = 0
+    const games = 2000
+    for (let k = 0; k < games; k++) {
+      const turn = playSide(ground, { ...state, rng: seedFromString(`nerve ${k}`) }, 1)
+      if (turn.steps.length > 0) {
+        expect(turn.steps[0].kind).toBe('fight')
+        attacks++
+      }
+    }
+    expect(attacks / games).toBeGreaterThan(4 / 9 - 0.04)
+    expect(attacks / games).toBeLessThan(4 / 9 + 0.04)
+    // The same game always decides the same way.
+    expect(playSide(ground, state, 1)).toEqual(playSide(ground, state, 1))
+  })
+
+  it('hold where they stand when they will not attack, and attack whatever the chance when told to', () => {
+    const ground = field((map) => {
+      map.terrain[at(5, 4)] = Terrain.Hills
+    })
+    const state = game(unit(0, 1, MIDDLE), { ...unit(1, 0, at(5, 4), Soldier.Guards), dugIn: true })
+    const held = playSide(ground, state, 1, () => 0)
+    expect(held.steps).toEqual([])
+    expect(held.game).toBe(state)
+    expect(playSide(ground, state, 1, () => 1).steps[0].kind).toBe('fight')
   })
 
   it('march on the city the player started from when they see nobody', () => {
@@ -138,10 +172,11 @@ describe('ending the turn', () => {
     const gun = unit(1, 1, toward(ground, MIDDLE, 0), Soldier.Gunners, 'field-gun')
     const end = endPlayerTurn(ground, game(mine, gun))
     expect(end.rested.units[0].dugIn).toBe(true)
-    // Attack 8 against Guards dug in (9) is a poor chance: the gun holds.
-    expect(end.steps).toEqual([])
-    expect(end.game.turn).toBe(1)
-    expect(end.game.units.every((one) => one.dugIn && one.movesLeft === numbersOf(one).movement)).toBe(true)
+    // Attack 12 against Guards dug in (9, not 6): the gun attacks, and meets them dug in.
+    expect(end.steps).toHaveLength(1)
+    const hard = end.steps[0]
+    expect(hard.kind === 'fight' && hard.report.defense).toBe(9)
+    expect(end.game.units.every((one) => one.movesLeft === numbersOf(one).movement)).toBe(true)
     // Against plain infantry, dug in (6), it is fair, and the report shows the digging in.
     const soft = endPlayerTurn(ground, game(unit(0, 0, MIDDLE), gun))
     expect(soft.steps).toHaveLength(1)

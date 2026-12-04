@@ -11,7 +11,7 @@
 | M0 Foundations | Done. Project, tests, automatic publishing, hex math, seeded random numbers. |
 | M1 The map | Built and live: world generator, pixel-art terrain, a fixed-size map view moved with a two-finger swipe, minimap, hex inspector. Reworked twice after your reviews (decisions 20 to 26). Checked at laptop and phone sizes in a desktop browser. **Still needs your try on a real iPad and phone.** |
 | M2 The settled world | Built and live: cities and capitals, roads, railroads, bridges, harbors, farmland, mines, lumber camps and forts, placed by the generator and drawn in pixel art, with a Year control that steps a world from 1800 to 2000. Rivers are redrawn as winding streams. Added ahead of units at your request (decisions 27 and 28). The rules behind it are my proposals: assumptions 9 to 18 in section 7 are waiting for your yes or no. |
-| M3 Skirmish | Under way, in four steps (decision 48). **Step 1, Move, is built:** two armies of seven units stand at the two capitals the shortest march apart; a click selects a unit, a green ring turns round its hex, and a click on a hex it may reach sends it there; stacks of three; End Turn. **Step 2, Fight, is built** (decisions 49 to 51): a click on an enemy beside the selected unit attacks at once; one roll, and the loser is destroyed; the land, a fort, a river and digging in help the defender; a stack caught in the open falls with its defender; zones of control; a short animation and a battle report. **Step 3, Opponent, is built** (decisions 52 to 55): the map starts black and your units uncover it; enemy units show only while one of yours can see them; after End Turn the enemy army moves and attacks, hunting yours while two units guard its capital; the side that loses its last unit loses, and a card says who won and offers the same world again. Still to come: step 4 the rest (the vehicle home count, wrecking, the simulator). The unit art, with a picture for every soldier type and all 47 weapons, is under **Units** in the top bar (decision 46). |
+| M3 Skirmish | Under way, in four steps (decision 48). **Step 1, Move, is built:** two armies of seven units stand at the two capitals the shortest march apart; a click selects a unit, a green ring turns round its hex, and a click on a hex it may reach sends it there; stacks of three; End Turn. **Step 2, Fight, is built** (decisions 49 to 51): a click on an enemy beside the selected unit attacks at once; one roll, and the loser is destroyed; the land, a fort, a river and digging in help the defender; a stack caught in the open falls with its defender; zones of control; a short animation and a battle report. **Step 3, Opponent, is built** (decisions 52 to 55): the map starts black and your units uncover it; enemy units show only while one of yours can see them; after End Turn the enemy army moves and attacks, hunting yours while two units guard its capital; the side that loses its last unit loses, and a card says who won and offers the same world again. **Step 4, the rest, is built** (decisions 56 to 59): a selected unit standing on an improvement, a railroad or a road gets a Wreck button, which wrecks one thing and uses up its Movement for the turn; vehicles count their turns away from home, though no vehicle is in the skirmish yet; and `npm run sim` plays the computer against itself and prints a balance report. **The fun check has begun** (decisions 60 and 61): the first report showed the computer never finishing a game against itself, so every weapon's Attack was raised by half and the enemy now attacks on a sliding chance. Two games in three now reach a winner (section 4.7). The unit art, with a picture for every soldier type and all 47 weapons, is under **Units** in the top bar (decision 46). |
 
 Play the current build at <https://duct-tape-magic.github.io/battle-sim/>. What the first three milestones settled along the way:
 
@@ -139,6 +139,12 @@ From building the fight on 3 December 2026:
 | 53 | Sight | 1 hex, as in Civ 1 | A unit sees the hexes beside it. From hills it sees 2 hexes, from a mountain 3. Units in forest or jungle are seen only from the hex beside them. |
 | 54 | Winning a skirmish | Destroy the enemy army | The side that loses its last unit loses. (The full game's ways to win are in section 3.13.) |
 | 55 | The enemy in a skirmish | Hunts you, keeps a guard at home | Two units stay dug in at its capital. The rest march toward your army and your capital, and attack when their chance is fair. |
+| 56 | Vehicles in the skirmish | The rule only, no vehicle yet | The count of turns away from home is built and tested, but the skirmish armies stay as they are. Vehicles come when you can build your own units (milestone 4). |
+| 57 | Wrecking | One thing, the whole turn, as Civ 1 | One Wreck order wrecks one thing and uses up the unit's Movement for the turn. The improvement or fort goes first; then a railroad, which leaves its road; then the road. |
+| 58 | What wrecking leaves | Nothing, as Civ 1 | What is wrecked is simply gone. Settlers build it again in the usual number of turns. *(Replaces "it stays wrecked until Settlers mend it".)* |
+| 59 | The enemy and wrecking | Only you wrecked in the skirmish | The enemy army only marches and fights. It can learn to wreck in milestone 4, when wrecked land costs a city its income. |
+| 60 | Attack numbers | Raised: they were too low | Every weapon's Attack is up by half, rounded (musket 4 to 6, sabre and lance 6 to 9, field gun 8 to 12). Defense is unchanged. Infantry against infantry in the open is now 60%, against dug-in infantry 50%, and against infantry dug in on hills 43%. *(You asked for the rise; the size of it is mine, picked with the simulator: assumption 48.)* |
+| 61 | When the enemy attacks | A sliding chance | The better a hunter's chance to win, the likelier it is to attack. It need not be a straight line. *(The curve is mine: assumption 49. Replaces "attack when their chance is fair" in decision 55.)* |
 
 **Deliberately not in the game:** wonders, a science slider, nuclear and biological weapons, online multiplayer.
 
@@ -251,7 +257,7 @@ A route runs from the middle of one hex to the middle of the next. Laying one is
 - **Water next door** means a river along one side of the hex, a lake or the sea beside it, a city beside it, or a neighboring field that already has water. So farmland spreads out from rivers and coasts one hex at a time, the way irrigation does in Civilization, and dry plains far from any river stay empty.
 - **Food** grows a city and its pool of recruits. **Materials** refill its weapon stocks faster. Neither is money. Improvements make a city a better place to raise an army, which is what cities are for in this game.
 - A hex holds one improvement. A road or railroad can share the hex with it. A city's own hex holds none.
-- **Who builds what (decision 40).** Settlers build every improvement, road and railroad, by your order or on auto for a city (section 3.6). Any unit standing on an improvement, road or railroad can wreck it, and it stays wrecked until Settlers mend it. Wrecking arrives with units (milestone 3) and Settlers with cities and money (milestone 4). The data file still holds the first yields (2, 2 and 1); they become 3 with the cities milestone.
+- **Who builds what (decision 40).** Settlers build every improvement, road and railroad, by your order or on auto for a city (section 3.6). Any unit standing on an improvement, road or railroad can wreck it (decisions 57 and 58): one order wrecks one thing and uses up the unit's Movement for the turn. The improvement or fort goes first, then a railroad, which leaves its road, then the road, and a bridge goes with its road. What is wrecked is gone until Settlers build it again. Nothing in a city can be wrecked. Wrecking is in the game now; Settlers come with cities and money (milestone 4). The data file still holds the first yields (2, 2 and 1); they become 3 with the cities milestone.
 - The hex inspector already shows all of this: what stands on a hex, who works it, what it gives, and what bare land could take.
 
 ### 3.3 Units: soldiers × weapon × commander
@@ -263,7 +269,7 @@ Every unit has three parts, and all three are visible on its counter. Together t
 ├─ Soldiers:   Guards · Veteran
 ├─ Weapon:     Varga breech-loading rifle  (quirk: Precise)
 └─ Commander:  General Karl's subordinate  (Defender, level 3)
-Attack 7.9 · Defense 16.6 · Movement 2
+Attack 11.9 · Defense 16.6 · Movement 2
 ```
 
 **How the three numbers are made (decision 31)**
@@ -323,78 +329,78 @@ A weapon is a *design*: an invention plus the quirks of the inventor who created
 
 | Weapon | Attack | Defense | Movement | Price | Special |
 |---|---|---|---|---|---|
-| Musket* | 4 | 4 | 2 | 30 | |
-| Rifled musket | 5 | 6 | 2 | 50 | |
-| Breech-loading rifle | 6 | 8 | 2 | 75 | |
-| Magazine rifle | 8 | 10 | 2 | 95 | |
-| Machine gun | 4 | 16 | 1 | 140 | |
-| Semi-automatic rifle | 11 | 13 | 2 | 140 | |
-| Anti-tank launcher | 8 | 10 | 2 | 150 | Attack and Defense ×2 against vehicles |
-| Assault rifle | 14 | 16 | 2 | 160 | |
-| Modern infantry kit | 18 | 22 | 2 | 260 | |
+| Musket* | 6 | 4 | 2 | 30 | |
+| Rifled musket | 8 | 6 | 2 | 50 | |
+| Breech-loading rifle | 9 | 8 | 2 | 75 | |
+| Magazine rifle | 12 | 10 | 2 | 95 | |
+| Machine gun | 6 | 16 | 1 | 140 | |
+| Semi-automatic rifle | 17 | 13 | 2 | 140 | |
+| Anti-tank launcher | 12 | 10 | 2 | 150 | Attack and Defense ×2 against vehicles |
+| Assault rifle | 21 | 16 | 2 | 160 | |
+| Modern infantry kit | 27 | 22 | 2 | 260 | |
 
 *Horses.* Trained: Cavalry. On horseback. No supply.
 
 | Weapon | Attack | Defense | Movement | Price |
 |---|---|---|---|---|
-| Sabre and lance* | 6 | 2 | 4 | 25 |
-| Carbine and revolver | 8 | 5 | 4 | 60 |
+| Sabre and lance* | 9 | 2 | 4 | 25 |
+| Carbine and revolver | 12 | 5 | 4 | 60 |
 
 *Artillery.* Trained: Gunners. On wheels unless noted. No supply unless noted. A gun attacks the next hex like any other unit: it is a high Attack with almost no Defense, so it needs another unit beside it.
 
 | Weapon | Attack | Defense | Movement | Price | Special |
 |---|---|---|---|---|---|
-| Field gun* | 8 | 1 | 2 | 60 | |
-| Rifled cannon | 12 | 2 | 2 | 90 | |
-| Quick-firing gun | 18 | 3 | 2 | 160 | |
-| Heavy howitzer | 24 | 3 | 1 | 220 | The defender gets no bonus from a city or fort |
-| Anti-aircraft gun | 4 | 8 | 3 | 150 | Defense ×3 against aircraft |
-| Anti-tank gun | 6 | 12 | 3 | 150 | Defense ×2 against vehicles |
-| Self-propelled gun | 28 | 10 | 4 | 300 | On tracks. Home every 10 turns |
-| Surface-to-air missile | 2 | 12 | 3 | 320 | Defense ×4 against aircraft |
-| Guided rocket launcher | 44 | 5 | 3 | 420 | |
+| Field gun* | 12 | 1 | 2 | 60 | |
+| Rifled cannon | 18 | 2 | 2 | 90 | |
+| Quick-firing gun | 27 | 3 | 2 | 160 | |
+| Heavy howitzer | 36 | 3 | 1 | 220 | The defender gets no bonus from a city or fort |
+| Anti-aircraft gun | 6 | 8 | 3 | 150 | Defense ×3 against aircraft |
+| Anti-tank gun | 9 | 12 | 3 | 150 | Defense ×2 against vehicles |
+| Self-propelled gun | 42 | 10 | 4 | 300 | On tracks. Home every 10 turns |
+| Surface-to-air missile | 3 | 12 | 3 | 320 | Defense ×4 against aircraft |
+| Guided rocket launcher | 66 | 5 | 3 | 420 | |
 
 *Vehicles.* Trained: Cavalry. On tracks unless noted. A vehicle must reach one of your cities every so many turns or it is destroyed (section 3.5).
 
 | Weapon | Attack | Defense | Movement | Home every | Price |
 |---|---|---|---|---|---|
-| Armored car | 8 | 6 | 6 (wheels) | 12 turns | 140 |
-| Landship | 14 | 10 | 2 | 8 turns | 220 |
-| Medium tank | 24 | 16 | 4 | 10 turns | 340 |
-| Heavy tank | 30 | 24 | 3 | 8 turns | 480 |
-| Main battle tank | 36 | 28 | 4 | 10 turns | 560 |
-| Modern tank | 46 | 38 | 4 | 10 turns | 800 |
+| Armored car | 12 | 6 | 6 (wheels) | 12 turns | 140 |
+| Landship | 21 | 10 | 2 | 8 turns | 220 |
+| Medium tank | 36 | 16 | 4 | 10 turns | 340 |
+| Heavy tank | 45 | 24 | 3 | 8 turns | 480 |
+| Main battle tank | 54 | 28 | 4 | 10 turns | 560 |
+| Modern tank | 69 | 38 | 4 | 10 turns | 800 |
 
 *Ships.* Trained: Sailors. Water only. A ship has a number of attacks, refilled free in port (section 3.5).
 
 | Ship | Attack | Defense | Movement | Attacks | Price | Special |
 |---|---|---|---|---|---|---|
 | Transport* | 0 | 2 | 4 | none | 80 | Carries 2 land units |
-| Frigate* | 4 | 4 | 6 | 2 | 120 | |
-| Ship of the line* | 8 | 8 | 4 | 3 | 300 | |
-| Ironclad | 12 | 14 | 4 | 3 | 400 | |
-| Destroyer | 10 | 8 | 8 | 2 | 200 | Attack ×2 against submarines |
-| Cruiser | 16 | 14 | 7 | 3 | 420 | |
-| Battleship | 30 | 28 | 6 | 4 | 1000 | |
-| Submarine | 20 | 4 | 5 | 2 | 300 | Attacks ships only. Hidden |
-| Aircraft carrier | 2 | 30 | 7 | 1 | 900 | A base for 3 aircraft |
-| Missile destroyer | 36 | 24 | 8 | 3 | 800 | |
-| Attack submarine | 44 | 14 | 8 | 3 | 1200 | Attacks ships only. Hidden |
+| Frigate* | 6 | 4 | 6 | 2 | 120 | |
+| Ship of the line* | 12 | 8 | 4 | 3 | 300 | |
+| Ironclad | 18 | 14 | 4 | 3 | 400 | |
+| Destroyer | 15 | 8 | 8 | 2 | 200 | Attack ×2 against submarines |
+| Cruiser | 24 | 14 | 7 | 3 | 420 | |
+| Battleship | 45 | 28 | 6 | 4 | 1000 | |
+| Submarine | 30 | 4 | 5 | 2 | 300 | Attacks ships only. Hidden |
+| Aircraft carrier | 3 | 30 | 7 | 1 | 900 | A base for 3 aircraft |
+| Missile destroyer | 54 | 24 | 8 | 3 | 800 | |
+| Attack submarine | 66 | 14 | 8 | 3 | 1200 | Attacks ships only. Hidden |
 
 *Aircraft.* Trained: Aircrew. Movement is how far the aircraft can fly from its city or carrier and return. An aircraft has a number of attacks per flight, and each one used costs 10% of the aircraft's price to refill on landing (section 3.5).
 
 | Aircraft | Attack | Defense | Movement | Attacks | Price | Special |
 |---|---|---|---|---|---|---|
-| Biplane fighter | 6 | 6 | 6 | 1 | 200 | Fighter |
-| Bomber | 14 | 2 | 8 | 2 | 320 | |
-| Monoplane fighter | 14 | 14 | 8 | 2 | 350 | Fighter |
-| Dive bomber | 20 | 6 | 7 | 2 | 380 | Attack ×2 against ships |
-| Heavy bomber | 30 | 8 | 14 | 3 | 650 | |
-| Jet fighter | 24 | 24 | 10 | 2 | 600 | Fighter |
-| Jet bomber | 40 | 12 | 18 | 3 | 900 | |
-| Attack helicopter | 28 | 14 | 6 | 2 | 600 | Attack ×2 against vehicles |
-| Multirole fighter | 40 | 36 | 12 | 3 | 1300 | Fighter |
-| Stealth bomber | 56 | 20 | 20 | 3 | 2000 | Fighters cannot attack it |
+| Biplane fighter | 9 | 6 | 6 | 1 | 200 | Fighter |
+| Bomber | 21 | 2 | 8 | 2 | 320 | |
+| Monoplane fighter | 21 | 14 | 8 | 2 | 350 | Fighter |
+| Dive bomber | 30 | 6 | 7 | 2 | 380 | Attack ×2 against ships |
+| Heavy bomber | 45 | 8 | 14 | 3 | 650 | |
+| Jet fighter | 36 | 24 | 10 | 2 | 600 | Fighter |
+| Jet bomber | 60 | 12 | 18 | 3 | 900 | |
+| Attack helicopter | 42 | 14 | 6 | 2 | 600 | Attack ×2 against vehicles |
+| Multirole fighter | 60 | 36 | 12 | 3 | 1300 | Fighter |
+| Stealth bomber | 84 | 20 | 20 | 3 | 2000 | Fighters cannot attack it |
 
 **Part 3: commander (a general's type and level)**
 
@@ -463,6 +469,8 @@ An attack costs one point of Movement, and a unit with any Movement left can mak
 | Ships | A number of attacks | Can only move, and is destroyed if attacked | Free, in one of your ports |
 | Aircraft | A number of attacks per flight | Can only move, and is destroyed if attacked | 10% of the aircraft's price for each attack used, on landing |
 
+**How a vehicle's turns are counted.** The count goes up by one each time your turn ends with the vehicle outside your cities. Entering one of your cities, even on the way through, sets it back to nothing. A vehicle with a limit of 10 is destroyed at the end of its tenth turn away. Its card says how many turns it has left, in red for the last three. Until cities have owners (milestone 4), your only city is the one your army started from.
+
 Every attack a ship or aircraft makes uses one of its attacks, whatever the target. Being attacked uses none.
 
 **Aircraft in a fight.** Only fighters can attack aircraft. They do it at the enemy's city or carrier, and it is a normal fight. Otherwise an aircraft is lost only when its city or carrier is. Anti-aircraft weapons work through Defense: an aircraft's attack on them is still no-risk, but it usually does nothing. An aircraft can also bomb a city to take a citizen from it (section 3.12).
@@ -496,7 +504,7 @@ Everything a city gets is bought with money: units, buildings and Settlers. Ther
 **Settlers (decision 40)**
 
 - Bought in any city of 2 citizens or more for 60. They take one citizen with them. Attack 0, Defense 1, Movement 2 on foot.
-- **Orders:** Road (2 turns), Farmland (4), Lumber camp (4), Railroad (4, once the military railway is invented), Mine (6), Fort (6). They also mend what has been wrecked.
+- **Orders:** Road (2 turns), Farmland (4), Lumber camp (4), Railroad (4, once the military railway is invented), Mine (6), Fort (6). What has been wrecked they build again, in the same number of turns (decision 58).
 - **Auto:** assign Settlers to a city and they improve that city's land by themselves.
 - **Founding a city:** at least four hexes from any other city. The Settlers are used up and a town of 1 citizen appears.
 
@@ -799,7 +807,7 @@ battle-sim/
 │  │  ├─ hex/                       coordinates, neighbors, distance, paths
 │  │  ├─ map/                       terrain, generator
 │  │  ├─ game/                      the state of a game, turns, sight and fog of war, setting up a skirmish
-│  │  ├─ units/                     three-part builds, derived stats, movement, stacks, fights
+│  │  ├─ units/                     three-part builds, derived stats, movement, stacks, fights, wrecking
 │  │  ├─ cities/                    citizens, taxes, buildings, markets, depots
 │  │  ├─ cabinet/                   officials, candidates, research, subordinates
 │  │  ├─ diplomacy/
@@ -912,6 +920,9 @@ interface Development {
 - **Replay test:** a recorded list of actions must always produce the identical end state.
 - **Data checks:** every weapon has a price, every prerequisite exists, nothing in the trees is unreachable.
 - **Headless simulator** (`npm run sim`): the AI plays itself hundreds of times with no screen and prints a balance report covering win rates by nation, personality and cabinet mix; how far down the order of inventions each nation gets; price stability; the greedy-trader check; and game length. This is the main balancing tool and it starts in milestone 3.
+  - **What exists now:** `npm run sim` plays 200 skirmishes on Small worlds, the computer against itself, in about 3 seconds. `npm run sim -- 500 standard` changes how many games and the size of the worlds, and a third word (`npm run sim -- 200 small even`) tries out another rule for when a hunter attacks: `even`, `linear` or `always`. The report gives how the games ended, how long they took, how the fights went against the chances given, what helped the defender, and a table by kind of unit. The same command always prints the same report.
+  - **First report (3 December 2026).** No winner in 198 of 200 games. Each side loses about half its army in six fights over the first few turns, and then the hunters that are left will not attack dug-in units at less than an even chance, for the remaining 140 turns. Lowering the chance they want to 40% decides a third of the games; even with no bar at all, half the games end with both sides down to their two guards, which never attack. Moving first gives no advantage. Cavalry are spent fastest (88% lost; they hold only 29% of the time when attacked), and the field gun wins 67% of its attacks but holds only 22% of the time.
+  - **Second report, after decisions 60 and 61.** A winner in 126 of 200 games (63%), in 11 turns on average, with 4 of the winner's 7 units left. Moving first won 67 and moving second 59. The attacker won 65% of 1,790 fights, exactly its average chance. Of the 74 games with no winner, 53 ended with both sides down to their two guards, which never attack, and in the other 21 the units still out were field guns and cavalry that had no way through to the enemy: wheels cannot cross forest, hills or jungle without a road. Cavalry are still spent fastest (95% lost, holding 20% of the time when attacked) and the field gun wins 72% of its attacks but holds only 15% of the time.
 - **Browser smoke test** (later): start a game and play ten turns at desktop and phone sizes.
 - **Your playtest** at the end of every milestone.
 
@@ -1023,8 +1034,14 @@ Added with city management on 3 December 2026 (decisions 39 to 41). You approved
 | 39 | Zones of control do not stop a unit stepping onto a hex its own side already holds. (Civilization also lets a unit into its own city; that comes when cities have owners, in milestone 4.) | No exception |
 | 40 | A unit can be sent only over land you have seen, and its route is planned from what you can see. If an enemy you could not see bars the way, the unit stops there and keeps the Movement it has not spent | Sending a unit into the black; losing the rest of its Movement when stopped |
 | 41 | The computer knows the land and where your capital is from the first turn, but sees your units only by sight | It starts with a black map too and has to explore |
-| 42 | The skirmish enemy: its two best defenders are the guard and never attack. A hunter attacks when its chance is 50% or better, halts when one of your units comes into sight, and holds beside a unit it has a poor chance against. So an army that digs in and never moves is not stormed | A lower bar for attacking; guards that sally out; hunters that attack whatever the odds |
+| 42 | The skirmish enemy: its two best defenders are the guard and never attack. A hunter halts when one of your units comes into sight. (When it attacks: decision 61 and assumption 49.) | Guards that sally out once the hunters are gone |
 | 43 | After End Turn you watch only the stretches of the enemy's marches that your units can see, and every fight. Several fights in one enemy turn are listed in short in one report, at the top right | One report at a time, each to be closed; showing nothing but the results |
+| 44 | A road is its links to the roads beside it. Wrecking a hex's road cuts all of them, and a neighboring stretch left with no link at all loses its road too. A city always keeps its road | A lone stretch of road that stays on the map, leading nowhere |
+| 45 | A vehicle's turns away are counted when your own turn ends, and passing through one of your cities is enough to start the count again | Counting when the round ends; having to end the turn in the city |
+| 46 | Nothing yet tells you on the map that a vehicle was lost for want of supply, and the computer does not yet plan around the count. Both come with the first vehicles (milestone 4) | Building them now, unused |
+| 47 | The simulator: both sides are the computer and both know the land; a game with no winner after 150 turns is called off; one game is played on each world | The player's side starting with a black map; more games per world |
+| 48 | Attack is raised by half, the same for every weapon, ships and aircraft included. In the simulator a quarter more decided too few games, and double made the attacker win 71% of fights, which leaves little for the land and digging in to do | A smaller or larger rise; raising only the land weapons |
+| 49 | The enemy's will to attack: certain at an even chance or better; below that it is the square of (chance ÷ 50%), so 64% at a 40% chance, 36% at 30%, 16% at 20% and 4% at 10%. It thinks again every turn, so a standoff ends sooner or later. The decision is rolled from the game's own luck, so the same game still plays the same way | A straight line (as likely to attack as to win), which in the simulator decided fewer games because it often passes up good attacks |
 | 29 | A world's cities start in 1800 at 1 to 5 citizens, in step with the 3,000 to 25,000 people the planner gives them | Larger or smaller starts |
 
 **Left out for good (decision 45):** bombing a city's industry, paratroop drops, naval mines and landing craft. Reconnaissance flights and transport planes went with them. Hidden submarines are back.
@@ -1033,7 +1050,7 @@ Added with the settled world (milestone 2). You asked for land improvements like
 
 | # | Assumption | Alternative |
 |---|---|---|
-| 9 | Any unit can wreck what it stands on, and only Settlers mend it. (Who improves the land is settled: decision 40.) | A city repairs its own land in time |
+| 9 | Any unit can wreck what it stands on, and only Settlers build it again. (Who improves the land is settled: decision 40. How wrecking works: decisions 57 and 58.) | A city repairs its own land in time |
 | 10 | Four improvements: Farmland, Mine, Lumber camp and Fort | More kinds, such as oil wells after 1900, fishing harbors or plantations in the jungle |
 | 11 | Improvements give Food (growth and recruits) and Materials (weapon stocks), not money | They add straight to a city's funding |
 | 12 | Farmland needs water next door and spreads from rivers and coasts one hex at a time | Farmland anywhere on grassland |
