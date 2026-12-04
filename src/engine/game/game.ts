@@ -26,6 +26,28 @@ export interface Nation {
   readonly color: number
 }
 
+/** Weapons of one design, each enough to arm one unit: the weapon, the quirk of its design, and how many. */
+export interface Lot {
+  readonly weapon: number
+  readonly quirk: number
+  readonly count: number
+}
+
+/** How many weapons of a design a list of lots holds. */
+export function countIn(lots: readonly Lot[], weapon: number, quirk: number): number {
+  return lots.find((lot) => lot.weapon === weapon && lot.quirk === quirk)?.count ?? 0
+}
+
+/** A list of lots with this many more, or fewer, weapons of a design. A design with none left drops out. */
+export function withLots(lots: readonly Lot[], weapon: number, quirk: number, change: number): Lot[] {
+  const count = Math.max(0, countIn(lots, weapon, quirk) + change)
+  const others = lots.filter((lot) => !(lot.weapon === weapon && lot.quirk === quirk))
+  if (count === 0) return others
+  const at = lots.findIndex((lot) => lot.weapon === weapon && lot.quirk === quirk)
+  if (at < 0) return [...others, { weapon, quirk, count }]
+  return lots.map((lot, place) => (place === at ? { weapon, quirk, count } : lot))
+}
+
 /**
  * A city as the game knows it: how many people it has and what they have
  * been given. Where it stands and what it is called belong to the land
@@ -48,6 +70,29 @@ export interface Town {
   readonly taken: number
   /** The turn a building was last bought here: one purchase per city per turn. */
   readonly bought: number
+  /** Men who can be raised as soldiers now: every unit bought takes one. */
+  readonly recruits: number
+  /** Materials stored toward the next weapon its market makes. */
+  readonly materials: number
+  /** The weapons its market has for sale. */
+  readonly stock: readonly Lot[]
+  /** The weapons its holder keeps here, bought, captured or handed in, to issue or to sell. */
+  readonly depot: readonly Lot[]
+}
+
+/** The market of a city with nothing in it. */
+export const EMPTY_MARKET = { recruits: 0, materials: 0, stock: [], depot: [] } as const
+
+/** Mercenaries who have offered themselves to a nation in one of its cities, until a turn. */
+export interface Offer {
+  readonly nation: number
+  /** The city they would muster in. */
+  readonly hex: number
+  readonly soldier: number
+  readonly weapon: number
+  readonly quirk: number
+  /** The first turn on which the offer no longer stands. */
+  readonly until: number
 }
 
 /** A turn so long ago that nothing still remembers it. */
@@ -108,6 +153,8 @@ export interface GameState {
   readonly cabinets: readonly Cabinet[]
   /** The id the next new candidate gets. */
   readonly nextOfficial: number
+  /** Mercenaries for hire: at most one company for each nation. */
+  readonly offers: readonly Offer[]
 }
 
 /** The land a game is played on, and what is built on it. */
@@ -185,6 +232,8 @@ export function takeCity(game: GameState, nation: number, hex: number): GameStat
     towns: game.towns.map((town) => (town.hex === hex ? { ...town, taken: game.turn } : town)),
     // Units that were to muster there are lost with it.
     orders: game.orders.filter((order) => order.hex !== hex && !(finished && order.nation === loser)),
+    // Mercenaries who were waiting there go their way.
+    offers: game.offers.filter((offer) => offer.hex !== hex),
     units: finished ? game.units.filter((unit) => unit.owner !== loser) : game.units,
   }
 }

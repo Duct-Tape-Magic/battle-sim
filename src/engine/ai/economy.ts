@@ -14,11 +14,17 @@
  *   of the kind it has fewest of, while its salaries stay within a quarter
  *   of its tax. It dismisses nobody.
  * - A unit standing in one of its cities is given the newest weapon of its
- *   line, when there is money for it.
+ *   line that the city has, when there is money for it. The old weapon goes
+ *   into the depot.
+ * - It sells from its depots every weapon older than the newest it makes of
+ *   that line, and keeps the rest to issue.
+ * - It hires the mercenaries who offer themselves, when it can pay for them.
  * - What is left goes on units, bought in turn: Infantry, Cavalry, Infantry,
- *   Gunners, each with the newest weapon of its line. Every unit gets a
- *   subordinate of the general who would add the most to it; its generals
- *   lead nobody in person, and so are never lost in a fight.
+ *   Gunners, each with the newest weapon of its line that one of its cities
+ *   has, in the city where that weapon costs least: a depot's first. A city
+ *   with no recruits or no weapons sells none, so it buys where it can.
+ *   Every unit gets a subordinate of the general who would add the most to
+ *   it; its generals lead nobody in person, and so are never lost in a fight.
  */
 
 import { Building, buildingDef } from '../../data/buildings.ts'
@@ -26,7 +32,8 @@ import { SITE_NEAR, SITE_ON } from '../../data/cities.ts'
 import { UNIT_UPKEEP } from '../../data/economy.ts'
 import { GENERAL_TYPES, OFFICIAL_KINDS, OfficialKind, SEATS } from '../../data/cabinet.ts'
 import { Soldier } from '../../data/soldiers.ts'
-import { WEAPONS } from '../../data/weapons.ts'
+import { weaponByKey, WEAPONS } from '../../data/weapons.ts'
+import type { WeaponDef } from '../../data/weapons.ts'
 import {
   cabinetOf,
   feeOf,
@@ -44,7 +51,22 @@ import {
 import type { Official } from '../cabinet/cabinet.ts'
 import { autoBuild, autoSettle, foundBar, foundCity } from '../units/settlers.ts'
 import { incomeOf, landOf, levelOf, moodOf, townsOf, upkeepOf } from '../city/city.ts'
-import { buildingBar, buyBuilding, buyUnit, disband, rearm, rearmBar, rearmPrice, unitBar } from '../city/market.ts'
+import {
+  armsPrice,
+  buildingBar,
+  buyBuilding,
+  buyUnit,
+  disband,
+  hireMercenaries,
+  mercenaryBar,
+  mercenaryPrice,
+  offerTo,
+  rearm,
+  rearmBar,
+  rearmPrice,
+  sellArms,
+  unitBar,
+} from '../city/market.ts'
 import { unitById } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
 import { gridDistance } from '../hex/grid.ts'
@@ -143,15 +165,57 @@ export function runCabinetAi(start: GameState, nation: number): GameState {
   return game
 }
 
-/** Give the nation's units that stand in its cities the newest weapon of their line, while there is money for it. */
+/** A line of weapons, oldest first: a weapon and every weapon that follows it, whoever has invented them. */
+function lineFrom(key: string): WeaponDef[] {
+  const line = [weaponByKey(key)]
+  for (;;) {
+    const last = line[line.length - 1]
+    const next = WEAPONS.find((one) => one.needs === last.key && one.kind === last.kind)
+    if (!next) return line
+    line.push(next)
+  }
+}
+
+/** The weapon a line starts with. */
+function rootOf(weapon: WeaponDef): WeaponDef {
+  let root = weapon
+  for (;;) {
+    const before = WEAPONS.find((one) => one.key === root.needs && one.kind === root.kind)
+    if (!before) return root
+    root = before
+  }
+}
+
+/**
+ * Give the nation's units that stand in its cities the newest weapon of
+ * their line the city has, while there is money for it.
+ */
 function rearmGarrisons(start: GameState, nation: number): GameState {
   let game = start
   for (const unit of start.units) {
     if (unit.owner !== nation || unit.weapon === null) continue
-    const newest = newestOf(game, nation, WEAPONS[unit.weapon].key)
-    if (newest.id === unit.weapon || rearmBar(game, unit.id, newest.id) !== '') continue
-    if ((game.treasury[nation] ?? 0) < rearmPrice(game, nation, newest.id) + RESERVE) continue
-    game = rearm(game, unit.id, newest.id) ?? game
+    const better = lineFrom(WEAPONS[unit.weapon].key).slice(1).reverse()
+    for (const weapon of better) {
+      if (rearmBar(game, unit.id, weapon.id) !== '') continue
+      if ((game.treasury[nation] ?? 0) < (rearmPrice(game, unit.id, weapon.id) ?? 0) + RESERVE) continue
+      game = rearm(game, unit.id, weapon.id) ?? game
+      break
+    }
+  }
+  return game
+}
+
+/** Sell from the nation's depots every weapon older than the newest it makes of that line. */
+function sellOld(start: GameState, nation: number): GameState {
+  let game = start
+  for (const town of townsOf(start, nation)) {
+    for (const lot of town.depot) {
+      const root = rootOf(WEAPONS[lot.weapon])
+      const line = lineFrom(root.key)
+      const newest = line.indexOf(newestOf(game, nation, root.key))
+      if (line.findIndex((one) => one.id === lot.weapon) >= newest) continue
+      for (let sold = 0; sold < lot.count; sold++) game = sellArms(game, nation, town.hex, lot.weapon, lot.quirk) ?? game
+    }
   }
   return game
 }
@@ -234,9 +298,28 @@ export function runEconomy(ground: Ground, start: GameState, nation: number): Ga
     }
   }
 
-  // The cabinet, and new weapons for the units at home.
+  // An Arsenal for the capital, so that its market keeps more weapons, once there is money to spare for it.
+  const seat = townsOf(game, nation).find((town) => town.hex === home)
+  if (
+    seat &&
+    levelOf(seat, Building.Barracks) > 0 &&
+    levelOf(seat, Building.Arsenal) === 0 &&
+    spare(game, nation) >= 0 &&
+    afford(buildingDef(Building.Arsenal).price + 150)
+  ) {
+    game = buyBuilding(game, nation, home, Building.Arsenal) ?? game
+  }
+
+  // The cabinet, new weapons for the units at home, and old ones sold.
   game = runCabinetAi(game, nation)
   game = rearmGarrisons(game, nation)
+  game = sellOld(game, nation)
+
+  // Mercenaries, when it can pay for them and keep them.
+  const offer = offerTo(game, nation)
+  if (offer && spare(game, nation) >= 0 && mercenaryBar(game, nation) === '' && afford(mercenaryPrice(offer) + RESERVE)) {
+    game = hireMercenaries(game, nation) ?? game
+  }
 
   // Units, while they can be paid for and kept.
   const general = bestGeneral(game, nation)
@@ -245,13 +328,25 @@ export function runEconomy(ground: Ground, start: GameState, nation: number): Ga
       game.units.filter((unit) => unit.owner === nation && !isSettlers(unit)).length +
       game.orders.filter((order) => order.nation === nation && order.weapon !== null).length
     const [soldier, weaponKey] = SHOPPING[count % SHOPPING.length]
-    const weapon = newestOf(game, nation, weaponKey).id
-    // The capital first, for its Barracks; then the biggest city with room.
-    const where = townsOf(game, nation)
-      .sort((a, b) => Number(b.hex === home) - Number(a.hex === home) || b.citizens - a.citizens || a.hex - b.hex)
-      .find((town) => unitBar(game, nation, town.hex, soldier, weapon) === '')
-    if (!where) break
-    game = buyUnit(game, nation, where.hex, soldier, weapon, general) ?? game
+    // The newest weapon of the line that a city of its own can arm a unit with, where it costs least;
+    // between equals the capital, for its Barracks, then the biggest city.
+    let next: GameState | null = null
+    for (const weapon of lineFrom(weaponKey).reverse()) {
+      const where = townsOf(game, nation)
+        .filter((town) => unitBar(game, nation, town.hex, soldier, weapon.id) === '')
+        .sort(
+          (a, b) =>
+            (armsPrice(game, a, weapon.id) ?? 0) - (armsPrice(game, b, weapon.id) ?? 0) ||
+            Number(b.hex === home) - Number(a.hex === home) ||
+            b.citizens - a.citizens ||
+            a.hex - b.hex,
+        )[0]
+      if (!where) continue
+      next = buyUnit(game, nation, where.hex, soldier, weapon.id, general)
+      break
+    }
+    if (!next) break
+    game = next
   }
   return game
 }

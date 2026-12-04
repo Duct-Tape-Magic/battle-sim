@@ -58,7 +58,7 @@ import { numbersOf } from '../src/engine/units/unit.ts'
 import type { Unit } from '../src/engine/units/unit.ts'
 import { battleText } from '../src/ui/battleText.ts'
 import { cabinetNews, commandChoices, commandLine } from '../src/ui/cabinetText.ts'
-import { at, field, game, MIDDLE, NO_CABINET, settle, town, unit } from './field.ts'
+import { at, field, game, MIDDLE, NO_CABINET, settle, stocked, town, unit } from './field.ts'
 
 const HOME = MIDDLE
 const EAST = at(5, 4)
@@ -262,8 +262,8 @@ describe('inventors', () => {
     // The one who does the most leads: 4, and 60% of the other's 3.
     const both = seated(realm(), [outsider, own]).cabinets[0]
     expect(workRate(both, 'rifled-musket')).toBeCloseTo(5.8)
-    expect(turnsLeft(both, 'rifled-musket')).toBe(7)
-    expect(turnsLeft(seated(realm(), []).cabinets[0], 'rifled-musket')).toBeNull()
+    expect(turnsLeft(seated(realm(), [outsider, own]), 0, 'rifled-musket')).toBe(7)
+    expect(turnsLeft(seated(realm(), []), 0, 'rifled-musket')).toBeNull()
   })
 
   it('finish a weapon that carries the lead inventor\'s name and quirk, and are then free', () => {
@@ -298,8 +298,11 @@ describe('inventors', () => {
 })
 
 describe('new weapons', () => {
-  const invented = (quirk: number): GameState =>
-    seated(realm(unit(0, 0, HOME)), [], { invented: [{ key: 'rifled-musket', by: 'Person 0', quirk }] })
+  /** The first nation has invented the rifled musket, and its city has plenty of them. */
+  const invented = (quirk: number): GameState => ({
+    ...seated(realm(unit(0, 0, HOME)), [], { invented: [{ key: 'rifled-musket', by: 'Person 0', quirk }] }),
+    towns: [stocked(town(HOME, 5), 'rifled-musket', quirk)],
+  })
 
   it('are sold only to the nation that invented them', () => {
     const state = invented(Quirk.None)
@@ -314,8 +317,8 @@ describe('new weapons', () => {
 
   it('carry the quirk of their design: more Attack, more Defense, or a lower price', () => {
     // Conscripts with a rifled musket: 32 for the soldiers and 50 for the weapon.
-    expect(priceFor(invented(Quirk.None), 0, Soldier.Infantry, RIFLED, Training.Conscript)).toBe(82)
-    expect(priceFor(invented(Quirk.Frugal), 0, Soldier.Infantry, RIFLED, Training.Conscript)).toBe(75)
+    expect(priceFor(invented(Quirk.None), 0, HOME, Soldier.Infantry, RIFLED, Training.Conscript)).toBe(82)
+    expect(priceFor(invented(Quirk.Frugal), 0, HOME, Soldier.Infantry, RIFLED, Training.Conscript)).toBe(75)
     const plain = buyUnit(invented(Quirk.None), 0, HOME, Soldier.Infantry, RIFLED) as GameState
     const precise = buyUnit(invented(Quirk.Precise), 0, HOME, Soldier.Infantry, RIFLED) as GameState
     expect(precise.orders[0].quirk).toBe(Quirk.Precise)
@@ -594,8 +597,8 @@ describe('advocates', () => {
     expect(taxOf(plain, home)).toBe(30)
     expect(taxOf(seated(plain, [advocate(0, Portfolio.Treasury, 5)]), home)).toBe(36)
     // 40 for the soldiers of a Regular unit of Infantry, 30 for the musket: 12% off the soldiers only.
-    expect(priceFor(plain, 0, Soldier.Infantry, MUSKET, Training.Regular)).toBe(70)
-    expect(priceFor(seated(plain, [advocate(0, Portfolio.Recruiting, 3)]), 0, Soldier.Infantry, MUSKET, Training.Regular)).toBe(65)
+    expect(priceFor(plain, 0, HOME, Soldier.Infantry, MUSKET, Training.Regular)).toBe(70)
+    expect(priceFor(seated(plain, [advocate(0, Portfolio.Recruiting, 3)]), 0, HOME, Soldier.Infantry, MUSKET, Training.Regular)).toBe(65)
     expect(upkeepOf(plain, 0)).toBe(30)
     expect(upkeepOf(seated(plain, [advocate(0, Portfolio.Supply, 5)]), 0)).toBe(24)
     // Nobody else gains by it.
@@ -667,7 +670,7 @@ describe("the computer's cabinet", () => {
   it('buys the newest weapon of each line, and re-arms the units at home', () => {
     const state = {
       ...seated(realm(unit(0, 0, HOME), unit(1, 0, at(0, 0))), [general(0)], { invented: [{ key: 'rifled-musket', by: 'X', quirk: Quirk.None }] }),
-      towns: [town(HOME, 7)],
+      towns: [stocked(town(HOME, 7), 'rifled-musket')],
       treasury: [400, 0],
     }
     const after = runEconomy(country(), state, 0)

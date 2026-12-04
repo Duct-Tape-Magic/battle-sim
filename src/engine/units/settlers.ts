@@ -17,7 +17,7 @@ import { Improvement, improvementDef } from '../../data/improvements.ts'
 import { NAME_STYLES } from '../../data/placeNames.ts'
 import { Terrain, TERRAIN } from '../../data/terrain.ts'
 import { Rng } from '../core/rng.ts'
-import { groundAfter, LONG_AGO, unitById } from '../game/game.ts'
+import { EMPTY_MARKET, groundAfter, LONG_AGO, unitById } from '../game/game.ts'
 import type { GameState, Ground, Town } from '../game/game.ts'
 import { gridDistance } from '../hex/grid.ts'
 import { HexPathfinder } from '../hex/path.ts'
@@ -191,6 +191,8 @@ export function newTown(hex: number): Town {
     worked: [],
     taken: LONG_AGO,
     bought: LONG_AGO,
+    // Its market starts empty: recruits and weapons come with time.
+    ...EMPTY_MARKET,
   }
 }
 

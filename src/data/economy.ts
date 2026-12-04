@@ -5,7 +5,9 @@
  * This is a data table. Values are starting points to be tuned by playtesting.
  */
 
+import { Industry } from './cities.ts'
 import { Terrain } from './terrain.ts'
+import type { WeaponKind } from './weapons.ts'
 
 /**
  * What a nation has in its treasury on the first turn: enough to keep its
@@ -34,6 +36,8 @@ export const BARE_YIELD = 1
 export const IMPROVED_YIELD = 3
 /** Bare land that gives Materials. All other land gives Food. */
 export const MATERIALS_LAND: readonly number[] = [Terrain.Forest, Terrain.Hills, Terrain.Mountain]
+/** Materials from the city's own hex: its workshops. */
+export const CITY_MATERIALS = 2
 /** Food each citizen eats a turn. */
 export const FOOD_PER_CITIZEN = 1
 /** A city gains a citizen when its store reaches this much Food for each citizen it has. */
@@ -62,6 +66,63 @@ export const WINS_PER_PROMOTION = 2
 
 /** A nation that holds this share of all the cities in the world has won. */
 export const SUPERPOWER_SHARE = 0.8
+
+// ---------------------------------------------------------------------------
+// The market (PLAN.md, section 3.7)
+// ---------------------------------------------------------------------------
+
+/**
+ * What a weapon costs by how many of it the city has left, in percent of
+ * its price: the last one costs double, and with four or more in stock it
+ * costs its price. The place in the list is the number left.
+ */
+export const PRICE_LADDER: readonly number[] = [200, 200, 150, 120]
+export const PLENTY_PERCENT = 100
+
+/** How many of each weapon a city's market keeps: more of what its industry makes. */
+export const NORMAL_STOCK = 4
+export const INDUSTRY_STOCK = 8
+/** What an Arsenal adds to the stock of every weapon. */
+export const ARSENAL_STOCK = 4
+/** The Materials one more weapon in stock takes: fewer for what the city's industry makes. */
+export const REFILL_MATERIALS = 6
+export const INDUSTRY_REFILL_MATERIALS = 3
+
+/** The kinds of weapon each industry makes. */
+export const INDUSTRY_MAKES: Readonly<Record<number, readonly WeaponKind[]>> = {
+  [Industry.Farming]: ['horse'],
+  [Industry.Gunsmiths]: ['hand'],
+  [Industry.Foundry]: ['artillery'],
+  [Industry.Shipyard]: ['ship'],
+}
+/** The second industry a Factory gives a city, by its first. */
+export const SECOND_INDUSTRY: Readonly<Record<number, number>> = {
+  [Industry.Farming]: Industry.Gunsmiths,
+  [Industry.Gunsmiths]: Industry.Foundry,
+  [Industry.Foundry]: Industry.Gunsmiths,
+  [Industry.Shipyard]: Industry.Gunsmiths,
+}
+
+/** What a city pays for a weapon sold to it, in percent of what it would then sell it for. */
+export const SELL_PERCENT = 70
+export const EXCHANGE_SELL_PERCENT = 85
+
+/** A city has one recruit for each citizen at most, and a Farming city this many times as many. */
+export const FARMING_RECRUITS_TIMES = 2
+/** A recruit comes back to a city every this many turns. */
+export const RECRUIT_TURNS = 3
+
+/** How often the winner of a fight takes the loser's weapons, in percent. */
+export const LOOT_PERCENT = 50
+/** The work an invention takes, in percent, for a nation that holds a sample of the weapon. */
+export const SAMPLE_WORK_PERCENT = 50
+
+/** At the turn of each year, the chance in percent that mercenaries offer themselves to a nation. */
+export const MERCENARY_CHANCE_PERCENT = 25
+/** What mercenaries cost, in percent of the price of the same unit raised at home. */
+export const MERCENARY_PRICE_PERCENT = 150
+/** How many turns an offer stands. */
+export const MERCENARY_TURNS = 4
 
 /** "Spring 1803": the date of a turn, counting from 0. */
 export function dateOf(turn: number, firstYear = 1800): string {

@@ -16,11 +16,12 @@ import { FIRST_YEAR } from '../src/data/cities.ts'
 import { SOLDIERS, Training } from '../src/data/soldiers.ts'
 import { attackWill, FAIR_CHANCE, HOME_GUARDS, playSide } from '../src/engine/ai/skirmishAi.ts'
 import type { Will } from '../src/engine/ai/skirmishAi.ts'
-import { cabinetOf, salariesOf } from '../src/engine/cabinet/cabinet.ts'
+import { cabinetOf, quirkFor, salariesOf, weaponsOf } from '../src/engine/cabinet/cabinet.ts'
 import { startSide } from '../src/engine/city/turn.ts'
-import { incomeOf, upkeepOf } from '../src/engine/city/city.ts'
-import { groundOf, restSide, winnerOf, wonAsSuperpower } from '../src/engine/game/game.ts'
-import type { GameState } from '../src/engine/game/game.ts'
+import { incomeOf, townsOf, upkeepOf } from '../src/engine/city/city.ts'
+import { buyArms, ladderPercent, offerTo, sellArms } from '../src/engine/city/market.ts'
+import { countIn, groundOf, restSide, winnerOf, wonAsSuperpower } from '../src/engine/game/game.ts'
+import type { GameState, Ground } from '../src/engine/game/game.ts'
 import { startSkirmish } from '../src/engine/game/skirmish.ts'
 import { gridDistance } from '../src/engine/hex/grid.ts'
 import { developmentAt, planDevelopment } from '../src/engine/map/developmentPlan.ts'
@@ -125,6 +126,27 @@ const developedBy = new Map<number, { sides: number; turns: number }>()
 /** Fights in which the attacker's commander, or the defender's, added something. */
 let ledAttacks = 0
 let ledDefenses = 0
+/**
+ * Markets, sampled as each side's turn begins, over every weapon it makes in
+ * every city it holds: how many samples, what the weapon cost in percent of
+ * its price where there was one, and how often there was none.
+ */
+let stockSamples = 0
+let priceLevel = 0
+let pricedSamples = 0
+let soldOut = 0
+/** Cities sampled the same way, and those with no recruit left. */
+let townSamples = 0
+let noRecruits = 0
+/** Weapons taken from the loser of a fight, mercenaries offered and hired, and weapons lying in depots at the end. */
+let looted = 0
+let offered = 0
+let hiredMen = 0
+let endDepot = 0
+/** The greedy trader: worlds tried, what its trading lost it in all, and its best result. */
+let traderWorlds = 0
+let traderLoss = 0
+let traderBest = -Infinity
 /** At the end of all games: each side's units, citizens, income and upkeep, and the turns the games ran. */
 let endUnits = 0
 let endCitizens = 0
@@ -160,6 +182,7 @@ function record(report: BattleReport, sheltered: boolean): void {
   const defender = tallyOf(report.defender)
   defender.defended++
   if (!report.won) defender.held++
+  if (report.loot) looted++
   for (const unit of report.destroyed) tallyOf(unit).lost++
   if (report.won) lostInStacks += report.destroyed.length - 1
   if (report.bonuses.length === 0) noHelp++
@@ -177,6 +200,41 @@ function record(report: BattleReport, sheltered: boolean): void {
   if (report.won) bandWon[band]++
 }
 
+/**
+ * The greedy trader: a nation that does nothing for forty turns but buy
+ * every weapon its markets sell at no more than its price, and at the end
+ * sell them all back. Returns what its trading lost it: the money it paid
+ * out less the money it got back.
+ */
+function greedyTrader(ground: Ground, start: GameState): number {
+  // Money enough that it never runs short: only the trading is being measured.
+  let trader: GameState = { ...start, treasury: start.treasury.map(() => 100_000) }
+  let lost = 0
+  const trade = (next: GameState | null): void => {
+    if (!next) return
+    lost += trader.treasury[0] - next.treasury[0]
+    trader = next
+  }
+  for (let turn = 1; turn <= 40; turn++) {
+    trader = startSide(ground, { ...trader, turn }, 0).game
+    for (const town of townsOf(trader, 0)) {
+      for (const lot of town.stock) {
+        for (let n = 0; n < lot.count; n++) {
+          const now = townsOf(trader, 0).find((one) => one.hex === town.hex)
+          if (!now || ladderPercent(countIn(now.stock, lot.weapon, lot.quirk)) > 100) break
+          trade(buyArms(trader, 0, town.hex, lot.weapon, lot.quirk))
+        }
+      }
+    }
+  }
+  for (const town of townsOf(trader, 0)) {
+    for (const lot of town.depot) {
+      for (let n = 0; n < lot.count; n++) trade(sellArms(trader, 0, town.hex, lot.weapon, lot.quirk))
+    }
+  }
+  return lost
+}
+
 for (let g = 0; g < games; g++) {
   const map = generateMap(mapSettings(`sim-${g}`, size))
   let ground = groundOf(map, developmentAt(planDevelopment(map), FIRST_YEAR))
@@ -189,6 +247,12 @@ for (let g = 0; g < games; g++) {
   // Both sides are the computer, which knows the land from the start.
   game = { ...game, explored: game.explored.map((known) => new Uint8Array(known.length).fill(1)) }
   played++
+  if (traderWorlds < 20) {
+    const loss = greedyTrader(ground, game)
+    traderWorlds++
+    traderLoss += loss
+    traderBest = Math.max(traderBest, -loss)
+  }
   apart += gridDistance(map, game.home[0], game.home[1])
   for (const unit of game.units) tallyOf(unit).fielded++
 
@@ -213,6 +277,7 @@ for (let g = 0; g < games; g++) {
           else if (event.kind === 'built') works++
           else if (event.kind === 'retired') retired++
           else if (event.kind === 'resigned') resigned++
+          else if (event.kind === 'mercenaries') offered++
           else if (event.kind === 'invented') {
             const count = inventedBy.get(event.key) ?? { sides: 0, turns: 0 }
             inventedBy.set(event.key, { sides: count.sides + 1, turns: count.turns + turn })
@@ -222,8 +287,23 @@ for (let g = 0; g < games; g++) {
           }
         }
       }
+      for (const town of townsOf(game, nation)) {
+        townSamples++
+        if (town.recruits < 1) noRecruits++
+        for (const weapon of weaponsOf(game, nation)) {
+          const count = countIn(town.stock, weapon.id, quirkFor(game, nation, weapon.id))
+          stockSamples++
+          if (count < 1) soldOut++
+          else {
+            pricedSamples++
+            priceLevel += ladderPercent(count)
+          }
+        }
+      }
+      const waiting = offerTo(game, nation)
       const seatedBefore = new Set(cabinetOf(game, nation).officials.map((one) => one.id))
       const side = playSide(ground, game, nation, will)
+      if (waiting && !side.game.offers.includes(waiting)) hiredMen++
       hired += cabinetOf(side.game, nation).officials.filter((one) => !seatedBefore.has(one.id)).length
       ground = side.ground
       slowestTurn = Math.max(slowestTurn, performance.now() - before)
@@ -274,6 +354,7 @@ for (let g = 0; g < games; g++) {
   endTreasury += (game.treasury[0] + game.treasury[1]) / 2
   endOfficials += (cabinetOf(game, 0).officials.length + cabinetOf(game, 1).officials.length) / 2
   endSalaries += (salariesOf(game, 0) + salariesOf(game, 1)) / 2
+  for (const town of game.towns) endDepot += town.depot.reduce((sum, lot) => sum + lot.count, 0) / 2
   citiesHeld[0] += game.cities[0].length
   citiesHeld[1] += game.cities[1].length
   citiesHeld[2] += ground.development.cities.length - game.cities[0].length - game.cities[1].length
@@ -359,6 +440,22 @@ if (developedBy.size === 0) out.push('    None.')
 out.push(
   `  A commander added to the attacker's Attack in ${percent(ledAttacks, fights).trim()} of the fights, ` +
     `and to the defender's Defense in ${percent(ledDefenses, fights).trim()}.`,
+)
+out.push('')
+out.push('MARKETS')
+out.push(
+  `  As a side's turn began, a weapon it makes cost ${average(priceLevel, pricedSamples, 0)}% of its price on average in a city that had one, ` +
+    `and ${percent(soldOut, stockSamples).trim()} of the time the city had none.`,
+)
+out.push(`  ${percent(noRecruits, townSamples).trim()} of the time a city had no recruit left.`)
+out.push(
+  `  The winner of a fight took the loser's weapons ${average(looted, played)} times a game. ` +
+    `At the end a side had ${average(endDepot, played)} weapons lying in its depots.`,
+)
+out.push(`  Mercenaries offered themselves ${average(offered, played * 2, 2)} times a side a game, and were hired ${percent(hiredMen, offered).trim()} of the time.`)
+out.push(
+  `  The greedy trader, who buys every weapon going at its price for 40 turns and then sells them all back, lost ${average(traderLoss, traderWorlds, 0)} by it ` +
+    `on average over ${traderWorlds} worlds. Its best result was ${traderBest <= 0 ? `a loss of ${Math.round(-traderBest)}` : `a gain of ${Math.round(traderBest)}`}.`,
 )
 out.push('')
 out.push('FIGHTS')

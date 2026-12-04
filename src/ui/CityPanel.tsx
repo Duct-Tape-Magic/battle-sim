@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { BUILDINGS } from '../data/buildings.ts'
+import { Building, BUILDINGS } from '../data/buildings.ts'
 import { quirkDef } from '../data/cabinet.ts'
-import { CITY_SIZES, CitySize } from '../data/cities.ts'
-import { WATERWORKS_LIMIT } from '../data/economy.ts'
-import { Soldier, soldierDef, trainingDef } from '../data/soldiers.ts'
+import { CITY_SIZES, CitySize, industryDef } from '../data/cities.ts'
+import { dateOf, EXCHANGE_SELL_PERCENT, SECOND_INDUSTRY, SELL_PERCENT, WATERWORKS_LIMIT } from '../data/economy.ts'
+import { Soldier, soldierDef, Training, trainingDef } from '../data/soldiers.ts'
 import type { SoldierId } from '../data/soldiers.ts'
 import { weaponDef } from '../data/weapons.ts'
 import { canRaise, quirkFor } from '../engine/cabinet/cabinet.ts'
@@ -21,12 +21,27 @@ import {
 } from '../engine/city/city.ts'
 import {
   buildingBar,
+  buyArmsBar,
+  industriesOf,
+  marketPrice,
+  mercenaryBar,
+  mercenaryPrice,
+  nextMade,
+  normalStock,
+  offerTo,
   priceFor,
+  priceLadder,
+  recruitIn,
+  recruitsMost,
   recruitTraining,
+  refillCost,
+  sellPrice,
   SOLDIERS_FOR_SALE,
+  sourceOf,
   unitBar,
   weaponsForSale,
 } from '../engine/city/market.ts'
+import { countIn } from '../engine/game/game.ts'
 import type { GameState, Ground, Town } from '../engine/game/game.ts'
 import { DIRECTION_VECTORS } from '../engine/hex/hex.ts'
 import { FRESH, numbersOf } from '../engine/units/unit.ts'
@@ -45,6 +60,8 @@ export function sizeOf(citizens: number): number {
 export interface Design {
   readonly soldier: number
   readonly weapon: number | null
+  /** The quirk of the weapon's design. */
+  readonly quirk: number
   /** The id of the general it is led by, or -1 for nobody, and whether the general leads it in person. */
   readonly commander: number
   readonly inPerson: boolean
@@ -64,6 +81,10 @@ interface Props {
   /** The unit the player bought last, offered again with one click. */
   last: Design | null
   onBuyUnit: (design: Design) => void
+  /** Buy one weapon of a design from the market for the depot, or sell one from the depot to the market. */
+  onBuyArms: (weapon: number, quirk: number) => void
+  onSellArms: (weapon: number, quirk: number) => void
+  onHireMercenaries: () => void
   onBuyBuilding: (building: number) => void
   onAuto: (auto: boolean) => void
   onToggleWork: (land: number) => void
@@ -102,6 +123,16 @@ export function CityPanel(props: Props) {
   } else if (!canGrow(town)) growth = `needs a Waterworks to grow past ${WATERWORKS_LIMIT}`
   else if (harvest.surplus === 0) growth = 'not growing'
   else growth = `grows in ${Math.max(1, Math.ceil((need - town.food) / harvest.surplus))} turns`
+  const industries = industriesOf(ground, town).map((id) => industryDef(id).name)
+  const most = recruitsMost(ground, town)
+  const back = recruitIn(ground, game, town)
+  const making = nextMade(ground, game, town)
+  let made = 'every stock is full'
+  if (making) {
+    const short = refillCost(ground, town, making.weapon) - town.materials
+    const turns = harvest.materials > 0 ? Math.max(1, Math.ceil(short / harvest.materials)) : null
+    made = `next: ${lotName(making.weapon, making.quirk).toLowerCase()}${turns === null ? '' : turns === 1 ? ' next turn' : ` in ${turns} turns`}`
+  }
   return (
     <>
       <h3 className="section-title">Your city</h3>
@@ -130,12 +161,37 @@ export function CityPanel(props: Props) {
         </dd>
         <dt>Materials</dt>
         <dd>
-          {harvest.materials} a turn <span className="muted">(no use until weapons are traded)</span>
+          {harvest.materials} a turn make weapons for the market · {made}
+        </dd>
+        <dt>Industry</dt>
+        <dd>
+          {industries.join(' and ')}{' '}
+          <span className="muted">
+            (
+            {industries
+              .map((name) =>
+                name === 'Farming'
+                  ? 'twice the recruits, and more horse weapons, made faster'
+                  : name === 'Gunsmiths'
+                    ? 'more hand weapons, made faster'
+                    : name === 'Foundry'
+                      ? 'more artillery, made faster'
+                      : 'ships, when there are ships',
+              )
+              .join('; ')}
+            )
+          </span>
+        </dd>
+        <dt>Recruits</dt>
+        <dd className={town.recruits === 0 ? 'is-bad' : undefined}>
+          {town.recruits} of {most}
+          {back !== null && ` · one more ${back === 1 ? 'next turn' : `in ${back} turns`}`}
         </dd>
       </dl>
 
       <LandMap {...props} />
       <Recruiting {...props} />
+      <Market {...props} />
       <Buildings {...props} />
     </>
   )
@@ -238,26 +294,68 @@ function LandMap({ ground, image, town, locked, onAuto, onToggleWork }: Props) {
   )
 }
 
+/** "Rifled musket (Sturdy)": a design by its weapon and the quirk it carries. */
+export function lotName(weapon: number, quirk: number): string {
+  const stamp = quirkDef(quirk).name
+  return `${weaponDef(weapon).name}${stamp === '' ? '' : ` (${stamp})`}`
+}
+
+/** A design of a weapon in a city: how many its market has, and how many lie in the depot. */
+interface Arms {
+  readonly weapon: number
+  readonly quirk: number
+  readonly stock: number
+  readonly depot: number
+}
+
+/**
+ * Every design the city has or could have: the weapons its holder makes,
+ * and whatever else lies in its market or its depot, in the order of the
+ * weapons table.
+ */
+function designsAt(game: GameState, town: Town): Arms[] {
+  const nation = game.player
+  const seen = new Map<string, Arms>()
+  const add = (weapon: number, quirk: number): void => {
+    const key = `${weapon}:${quirk}`
+    if (!seen.has(key)) {
+      seen.set(key, { weapon, quirk, stock: countIn(town.stock, weapon, quirk), depot: countIn(town.depot, weapon, quirk) })
+    }
+  }
+  for (const weapon of weaponsForSale(game, nation)) add(weapon.id, quirkFor(game, nation, weapon.id))
+  for (const lot of [...town.stock, ...town.depot]) if (lot.count > 0) add(lot.weapon, lot.quirk)
+  return [...seen.values()].sort((a, b) => a.weapon - b.weapon || a.quirk - b.quirk)
+}
+
 /** Buying a unit: soldiers, a weapon, a commander, and what they make together. */
 function Recruiting({ game, town, locked, last, onBuyUnit }: Props) {
   const nation = game.player
-  const weapons = weaponsForSale(game, nation)
+  const designs = designsAt(game, town)
   const [soldier, setSoldier] = useState<number>(Soldier.Infantry)
-  const [weaponId, setWeaponId] = useState(weapons[0].id)
+  const [pickedArms, setPickedArms] = useState(`${designs[0].weapon}:${designs[0].quirk}`)
   // The commander picked last is offered again, as long as that general is still in office.
   const [picked, setPicked] = useState(() => (last ? commandValue(last.commander, last.inPerson) : 'none'))
   const settlers = soldier === Soldier.Settlers
-  const weapon = settlers ? null : weaponId
+  const arms = designs.find((one) => `${one.weapon}:${one.quirk}` === pickedArms) ?? designs[0]
+  const weapon = settlers ? null : arms.weapon
   const training = recruitTraining(town)
-  const quirk = quirkDef(quirkFor(game, nation, weapon))
+  const quirk = quirkDef(settlers ? 0 : arms.quirk)
   const numbers = numbersOf({ ...FRESH, id: -1, owner: nation, hex: town.hex, soldier: soldier as SoldierId, weapon, movesLeft: 0, training, quirk: quirk.id })
-  const price = priceFor(game, nation, soldier, weapon, training)
-  const bar = unitBar(game, nation, town.hex, soldier, weapon)
+  const price = priceFor(game, nation, town.hex, soldier, weapon, training, quirk.id)
+  const bar = unitBar(game, nation, town.hex, soldier, weapon, settlers ? undefined : quirk.id)
   const choices = commandChoices(game, nation)
   const command = choices.find((choice) => choice.value === picked) ?? choices[0]
   const waiting = game.orders.filter((order) => order.hex === town.hex)
-  const again = last && (last.soldier !== soldier || last.weapon !== weapon) ? last : null
-  const againBar = again ? unitBar(game, nation, town.hex, again.soldier, again.weapon) : ''
+  const again = last && (last.soldier !== soldier || last.weapon !== weapon || last.quirk !== quirk.id) ? last : null
+  const againQuirk = again && again.weapon !== null ? again.quirk : undefined
+  const againBar = again ? unitBar(game, nation, town.hex, again.soldier, again.weapon, againQuirk) : ''
+  // Where the weapon comes from, and what the next ones will cost.
+  const source = weapon === null ? null : sourceOf(game, town, weapon, quirk.id)
+  const ladder = weapon === null ? [] : priceLadder(game, town, weapon, quirk.id)
+  let from = ''
+  if (source?.from === 'depot') from = 'The weapon comes from your depot here, for nothing.'
+  else if (source && ladder.length > 1) from = `The weapon is ${ladder[0]} now. The next ${ladder.length === 2 ? 'one costs' : 'ones cost'} ${ladder.slice(1).join(', ')}: the fewer the market has left, the dearer.`
+  else if (source) from = `The weapon is ${ladder[0]}: it is the last one the market has.`
   return (
     <>
       <h3 className="section-title">Buy a unit</h3>
@@ -270,16 +368,13 @@ function Recruiting({ game, town, locked, last, onBuyUnit }: Props) {
           ))}
         </select>
         {!settlers && (
-          <select value={weaponId} onChange={(e) => setWeaponId(Number(e.target.value))} aria-label="Weapon">
-            {weapons.map((one) => {
-              const stamp = quirkDef(quirkFor(game, nation, one.id)).name
-              return (
-                <option key={one.id} value={one.id}>
-                  {one.name}
-                  {stamp === '' ? '' : ` (${stamp})`}
-                </option>
-              )
-            })}
+          <select value={`${arms.weapon}:${arms.quirk}`} onChange={(e) => setPickedArms(e.target.value)} aria-label="Weapon">
+            {designs.map((one) => (
+              <option key={`${one.weapon}:${one.quirk}`} value={`${one.weapon}:${one.quirk}`}>
+                {lotName(one.weapon, one.quirk)}
+                {one.depot > 0 ? ` · ${one.depot} in depot` : one.stock > 0 ? ` · ${one.stock} left` : ' · none left'}
+              </option>
+            ))}
           </select>
         )}
       </div>
@@ -308,6 +403,7 @@ function Recruiting({ game, town, locked, last, onBuyUnit }: Props) {
             onBuyUnit({
               soldier,
               weapon,
+              quirk: quirk.id,
               commander: settlers ? -1 : command.general,
               inPerson: !settlers && command.inPerson,
             })
@@ -317,15 +413,16 @@ function Recruiting({ game, town, locked, last, onBuyUnit }: Props) {
         </button>
         {bar !== '' && <span className="muted">Cannot: {bar}.</span>}
       </div>
+      {!settlers && bar === '' && from !== '' && <p className="muted">{from}</p>}
       {again && (
         <div className="buy-row">
           <button type="button" className="button" disabled={locked || againBar !== ''} onClick={() => onBuyUnit(again)}>
-            Again: {designName(again)} for {priceFor(game, nation, again.soldier, again.weapon, training)}
+            Again: {designName(again)} for {priceFor(game, nation, town.hex, again.soldier, again.weapon, training, againQuirk)}
           </button>
         </div>
       )}
       <p className="muted">
-        A unit musters here at the start of your next turn and costs upkeep every turn after.
+        A unit takes one recruit, musters here at the start of your next turn and costs upkeep every turn after.
         {waiting.length > 0 && ` Mustering: ${waiting.map((order) => designName(order)).join(', ')}.`}
       </p>
     </>
@@ -338,8 +435,89 @@ export function designName(design: { readonly soldier: number; readonly weapon: 
   return design.weapon === null ? soldiers : `${soldiers} with ${weaponDef(design.weapon).name.toLowerCase()}`
 }
 
+/**
+ * The city's market and your depot in it: what the market has of each
+ * weapon and asks for the next one, what lies in the depot and what the
+ * market would pay for it, and any mercenaries waiting to be hired here.
+ */
+function Market({ ground, game, town, locked, onBuyArms, onSellArms, onHireMercenaries }: Props) {
+  const nation = game.player
+  const designs = designsAt(game, town)
+  const offer = offerTo(game, nation)
+  const here = offer && offer.hex === town.hex ? offer : null
+  const hireBar = here ? mercenaryBar(game, nation) : ''
+  const share = town.buildings[Building.Exchange] ? EXCHANGE_SELL_PERCENT : SELL_PERCENT
+  return (
+    <>
+      <h3 className="section-title">Market and depot</h3>
+      <ul className="market-list">
+        {designs.map((one) => {
+          const ask = marketPrice(game, town, one.weapon, one.quirk)
+          const buyBar = buyArmsBar(game, nation, town.hex, one.weapon, one.quirk)
+          const keeps = normalStock(ground, town, one.weapon)
+          return (
+            <li key={`${one.weapon}:${one.quirk}`}>
+              <span className="market-name">
+                {lotName(one.weapon, one.quirk)}
+                <span className="muted">
+                  {one.stock} of {keeps} in the market{one.depot > 0 && ` · ${one.depot} in your depot`}
+                </span>
+              </span>
+              <span className="market-actions">
+                <button
+                  type="button"
+                  className="button"
+                  disabled={locked || buyBar !== ''}
+                  title={buyBar === '' ? 'Buy one for your depot here' : `Cannot: ${buyBar}`}
+                  onClick={() => onBuyArms(one.weapon, one.quirk)}
+                >
+                  {ask === null ? 'None left' : `Buy ${ask}`}
+                </button>
+                {one.depot > 0 && (
+                  <button
+                    type="button"
+                    className="button is-quiet"
+                    disabled={locked}
+                    title="Sell one from your depot to the market"
+                    onClick={() => onSellArms(one.weapon, one.quirk)}
+                  >
+                    Sell {sellPrice(game, town, one.weapon, one.quirk)}
+                  </button>
+                )}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+      <p className="muted">
+        A weapon costs its price while the market has four or more, and double for the last one. Weapons in your depot
+        arm the units you buy or re-arm here for nothing. The market pays {share}% of what it would then sell a weapon
+        for.
+      </p>
+      {here && (
+        <div className="mercenaries">
+          <p>
+            <strong>Mercenaries for hire:</strong> {trainingDef(Training.Veteran).name} {designName(here).replace(/^./, (c) => c.toLowerCase())}
+            {here.quirk === 0 ? '' : ` (${quirkDef(here.quirk).name})`}, until {dateOf(here.until)}. They bring their own
+            weapons and take no recruit.
+          </p>
+          <div className="buy-row">
+            <button type="button" className="button" disabled={locked || hireBar !== ''} onClick={onHireMercenaries}>
+              Hire for {mercenaryPrice(here)}
+            </button>
+            {hireBar !== '' && <span className="muted">Cannot: {hireBar}.</span>}
+          </div>
+        </div>
+      )}
+    </>
+  )
+}
+
 /** The buildings of the city, and the ones it could be given. */
-function Buildings({ game, town, locked, onBuyBuilding }: Props) {
+function Buildings({ ground, game, town, locked, onBuyBuilding }: Props) {
+  // A Factory gives the city the industry that goes with the one it has.
+  const first = ground.development.cities[ground.development.cityAt[town.hex]]?.industry ?? 0
+  const second = industryDef(SECOND_INDUSTRY[first] ?? first).name
   return (
     <>
       <h3 className="section-title">Buildings</h3>
@@ -355,7 +533,9 @@ function Buildings({ game, town, locked, onBuyBuilding }: Props) {
                 {building.levels > 1 && level > 0 && ` ${level} of ${building.levels}`}
                 {level > 0 && building.levels === 1 && ' ✓'}
               </span>
-              <span className="muted building-effect">{building.effect}</span>
+              <span className="muted building-effect">
+                {building.id === Building.Factory ? `A second industry: ${second}` : building.effect}
+              </span>
               {!done && (
                 <button
                   type="button"

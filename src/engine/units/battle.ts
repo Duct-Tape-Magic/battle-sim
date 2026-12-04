@@ -20,6 +20,8 @@
  *   and 3.10). Every general of the winning nation gains experience.
  * - A general who leads a destroyed unit in person escapes half the time,
  *   and is lost otherwise.
+ * - Half the time the winner takes the loser's weapons. They are laid in the
+ *   depot of the winner's nearest city, to issue or to sell.
  */
 
 import { Building, FORTRESS_PERCENT } from '../../data/buildings.ts'
@@ -31,7 +33,7 @@ import {
   Tactic,
   WOODS_COVER_PERCENT,
 } from '../../data/cabinet.ts'
-import { WINS_PER_PROMOTION } from '../../data/economy.ts'
+import { LOOT_PERCENT, WINS_PER_PROMOTION } from '../../data/economy.ts'
 import { Improvement, improvementDef } from '../../data/improvements.ts'
 import { Soldier, Training } from '../../data/soldiers.ts'
 import { Route } from '../../data/routes.ts'
@@ -39,8 +41,9 @@ import { DUG_IN_PERCENT, RIVER_DEFENSE_PERCENT, Terrain, terrainDef } from '../.
 import { nextUint32 } from '../core/rng.ts'
 import { commandIn, creditWin, generalOf, hasTactic, leave } from '../cabinet/cabinet.ts'
 import type { Official } from '../cabinet/cabinet.ts'
-import { ownsCity, townAt, unitById, unitsAt } from '../game/game.ts'
+import { ownsCity, townAt, unitById, unitsAt, withLots, withTown } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
+import { gridDistance } from '../hex/grid.ts'
 import { routeAt } from '../map/development.ts'
 import { hasRiver } from '../map/types.ts'
 import { SPENT } from './movement.ts'
@@ -213,6 +216,8 @@ export interface BattleReport extends Odds {
   readonly promoted: Unit | null
   /** The generals who led a destroyed unit in person, and whether each got away. */
   readonly generals: readonly { readonly official: Official; readonly escaped: boolean }[]
+  /** The loser's weapons, if the winner took them, and the city whose depot they went to. */
+  readonly loot: { readonly weapon: number; readonly quirk: number; readonly hex: number } | null
 }
 
 /** A unit after a fight it won: one more win to its name, and promoted if that makes enough. */
@@ -228,6 +233,20 @@ export interface Battle {
   readonly report: BattleReport
 }
 
+/** The city a nation holds that is nearest a hex, or -1 if it holds none. */
+function nearestCity(ground: Ground, game: GameState, nation: number, hex: number): number {
+  let best = -1
+  let least = Infinity
+  for (const city of game.cities[nation] ?? []) {
+    const far = gridDistance(ground.map, hex, city)
+    if (far < least) {
+      least = far
+      best = city
+    }
+  }
+  return best
+}
+
 /** Attack a neighboring hex. Returns null, and changes nothing, if the unit may not. */
 export function attackHex(ground: Ground, game: GameState, unitId: number, hex: number): Battle | null {
   const unit = unitById(game, unitId)
@@ -236,7 +255,8 @@ export function attackHex(ground: Ground, game: GameState, unitId: number, hex: 
   if (!odds) return null
 
   const rng = { ...game.rng }
-  const roll = nextUint32(rng) / 4294967296
+  const rolled = nextUint32(rng)
+  const roll = rolled / 4294967296
   const won = roll < odds.chance
   const stack = unitsAt(game, hex)
   const sheltered = shelters(ground, hex)
@@ -270,6 +290,19 @@ export function attackHex(ground: Ground, game: GameState, unitId: number, hex: 
     const owner = destroyed.find((lost) => lost.commander === one.official.id)?.owner ?? -1
     if (!one.escaped) after = leave(after, owner, one.official.id)
   }
-  after = creditWin(after, won ? unit.owner : odds.defender.owner)
-  return { game: after, report: { ...odds, won, roll, destroyed, stack, sheltered, promoted, generals } }
+  const victor = won ? unit.owner : odds.defender.owner
+  after = creditWin(after, victor)
+
+  // The loser's weapons, half the time: the last digits of the roll decide, which say nothing of who won.
+  let loot: BattleReport['loot'] = null
+  const loser = destroyed[0]
+  const depot = nearestCity(ground, after, victor, loser.hex)
+  if (loser.weapon !== null && depot >= 0 && rolled % 100 < LOOT_PERCENT) {
+    const town = townAt(after, depot)
+    if (town) {
+      after = withTown(after, { ...town, depot: withLots(town.depot, loser.weapon, loser.quirk, 1) })
+      loot = { weapon: loser.weapon, quirk: loser.quirk, hex: depot }
+    }
+  }
+  return { game: after, report: { ...odds, won, roll, destroyed, stack, sheltered, promoted, generals, loot } }
 }

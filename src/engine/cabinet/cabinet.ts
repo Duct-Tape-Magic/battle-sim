@@ -53,7 +53,7 @@ import {
 } from '../../data/cabinet.ts'
 import type { InventionDef } from '../../data/cabinet.ts'
 import { FIRST_YEAR } from '../../data/cities.ts'
-import { CAPTURE_UNREST_TURNS, TURNS_PER_YEAR } from '../../data/economy.ts'
+import { CAPTURE_UNREST_TURNS, SAMPLE_WORK_PERCENT, TURNS_PER_YEAR } from '../../data/economy.ts'
 import { Soldier } from '../../data/soldiers.ts'
 import { startingWeapons, weaponByKey, WEAPONS } from '../../data/weapons.ts'
 import type { WeaponDef } from '../../data/weapons.ts'
@@ -324,6 +324,25 @@ export function setProject(game: GameState, nation: number, id: number, key: str
   })
 }
 
+/** Does a nation hold a weapon it could study: in a depot or a market of its cities, or in the hands of a unit? */
+export function holdsSample(game: GameState, nation: number, weapon: number): boolean {
+  if (game.units.some((unit) => unit.owner === nation && unit.weapon === weapon)) return true
+  const held = game.cities[nation] ?? []
+  const among = (lots: readonly { weapon: number; count: number }[]): boolean =>
+    lots.some((lot) => lot.weapon === weapon && lot.count > 0)
+  return game.towns.some((town) => held.includes(town.hex) && (among(town.depot) || among(town.stock)))
+}
+
+/**
+ * The work an invention takes a nation: half as much while it holds a
+ * sample of the weapon, taken from an enemy or found in a city it took.
+ */
+export function workNeeded(game: GameState, nation: number, invention: InventionDef): number {
+  const weapon = invention.weapon === null ? undefined : WEAPONS.find((one) => one.key === invention.weapon)
+  if (!weapon || !holdsSample(game, nation, weapon.id)) return invention.work
+  return Math.ceil((invention.work * SAMPLE_WORK_PERCENT) / 100)
+}
+
 /** The work one inventor does on an invention in a turn: their Ingenuity, doubled in their own field. */
 export function workOf(inventor: Official, invention: InventionDef): number {
   return inventor.ability * (inventor.specialty === invention.field ? OWN_FIELD_TIMES : 1)
@@ -346,12 +365,13 @@ export function workRate(cabinet: Cabinet, key: string): number {
   )
 }
 
-/** Turns until an invention is finished at the present rate, or null with nobody at work on it. */
-export function turnsLeft(cabinet: Cabinet, key: string): number | null {
+/** Turns until a nation finishes an invention at the present rate, or null with nobody at work on it. */
+export function turnsLeft(game: GameState, nation: number, key: string): number | null {
+  const cabinet = cabinetOf(game, nation)
   const invention = inventionDef(key)
   const rate = workRate(cabinet, key)
   if (!invention || rate <= 0) return null
-  return Math.max(1, Math.ceil((invention.work - (cabinet.progress[key] ?? 0)) / rate))
+  return Math.max(1, Math.ceil((workNeeded(game, nation, invention) - (cabinet.progress[key] ?? 0)) / rate))
 }
 
 /** The weapons a nation can buy for its land units: those every nation starts with, and those it has invented. */
@@ -585,7 +605,7 @@ export function runCabinet(before: GameState, nation: number): { game: GameState
     const team = teamOn(cabinet, invention)
     if (team.length === 0) continue
     const done = (progress[invention.key] ?? 0) + workRate(cabinet, invention.key)
-    if (done < invention.work) {
+    if (done < workNeeded(game, nation, invention)) {
       progress[invention.key] = done
       continue
     }

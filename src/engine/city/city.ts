@@ -6,7 +6,7 @@
  * stored but the city's citizens, its Food and its buildings (`Town`).
  */
 
-import { Building, BUILDINGS, GRANARY_PERCENT, MARKET_HALL_PERCENT } from '../../data/buildings.ts'
+import { Building, BUILDINGS, GRANARY_PERCENT, MARKET_HALL_PERCENT, SAWMILL_PERCENT } from '../../data/buildings.ts'
 import { Portfolio } from '../../data/cabinet.ts'
 import { CITY_WORK_RADIUS } from '../../data/cities.ts'
 import {
@@ -14,6 +14,7 @@ import {
   CAPTURE_UNREST,
   CITIZENS_PER_UNREST,
   CITY_FOOD,
+  CITY_MATERIALS,
   FOOD_PER_CITIZEN,
   GARRISON_CALM,
   GROWTH_FOOD,
@@ -85,6 +86,7 @@ export function workedOf(ground: Ground, town: Town): number[] {
 export interface Harvest {
   /** Food brought in this turn, the city's own hex and the Granary included. */
   readonly food: number
+  /** Materials brought in this turn, the city's own workshops and the Sawmill and forge included. */
   readonly materials: number
   /** Food the citizens eat this turn. */
   readonly eaten: number
@@ -95,13 +97,14 @@ export interface Harvest {
 /** What a city brings in each turn. */
 export function harvestOf(ground: Ground, town: Town): Harvest {
   let food = CITY_FOOD
-  let materials = 0
+  let materials = CITY_MATERIALS
   for (const hex of workedOf(ground, town)) {
     const gives = yieldOf(ground, hex)
     food += gives.food
     materials += gives.materials
   }
   if (levelOf(town, Building.Granary) > 0) food = Math.floor((food * (100 + GRANARY_PERCENT)) / 100)
+  if (levelOf(town, Building.Sawmill) > 0) materials = Math.floor((materials * (100 + SAWMILL_PERCENT)) / 100)
   const eaten = town.citizens * FOOD_PER_CITIZEN
   return { food, materials, eaten, surplus: food - eaten }
 }

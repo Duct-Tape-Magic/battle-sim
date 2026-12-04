@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { FIRST_YEAR } from '../data/cities.ts'
 import { dateOf } from '../data/economy.ts'
+import { Training, trainingDef } from '../data/soldiers.ts'
 import { Improvement, improvementDef } from '../data/improvements.ts'
 import { terrainDef } from '../data/terrain.ts'
 import { endPlayerTurn } from '../engine/ai/skirmishAi.ts'
@@ -8,7 +9,19 @@ import type { TurnStep } from '../engine/ai/skirmishAi.ts'
 import { cabinetOf, dismiss, hire, openInventions, setCommander, setProject } from '../engine/cabinet/cabinet.ts'
 import { OfficialKind } from '../data/cabinet.ts'
 import { costsOf, incomeOf, MOOD_NAMES } from '../engine/city/city.ts'
-import { buyBuilding, buyUnit, disband, rearm, setAuto, setTax, toggleWork } from '../engine/city/market.ts'
+import {
+  buyArms,
+  buyBuilding,
+  buyUnit,
+  disband,
+  hireMercenaries,
+  mercenaryPrice,
+  rearm,
+  sellArms,
+  setAuto,
+  setTax,
+  toggleWork,
+} from '../engine/city/market.ts'
 import type { TurnEvent } from '../engine/city/turn.ts'
 import { holderOf, townAt, unitById, unitsAt, winnerOf, wonAsSuperpower } from '../engine/game/game.ts'
 import type { GameState, Ground } from '../engine/game/game.ts'
@@ -44,7 +57,7 @@ import { BattleReportCard } from './BattleReportCard.tsx'
 import type { News } from './BattleReportCard.tsx'
 import { CabinetDialog } from './CabinetDialog.tsx'
 import { cabinetNews } from './cabinetText.ts'
-import { CityPanel, sizeOf } from './CityPanel.tsx'
+import { CityPanel, designName, sizeOf } from './CityPanel.tsx'
 import type { Design } from './CityPanel.tsx'
 import { GameOverCard } from './GameOverCard.tsx'
 import { Inspector } from './Inspector.tsx'
@@ -454,7 +467,8 @@ export function App() {
   const handleBuyUnit = useCallback(
     (design: Design) => {
       if (!free()) return
-      const next = buyUnit(game, game.player, selected, design.soldier, design.weapon, design.commander, design.inPerson)
+      const quirk = design.weapon === null ? undefined : design.quirk
+      const next = buyUnit(game, game.player, selected, design.soldier, design.weapon, design.commander, design.inPerson, quirk)
       if (!next) return
       setGame(next)
       setLastBought(design)
@@ -471,6 +485,30 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [game, selected, winner],
   )
+  const handleBuyArms = useCallback(
+    (weapon: number, quirk: number) => {
+      if (!free()) return
+      const next = buyArms(game, game.player, selected, weapon, quirk)
+      if (next) setGame(next)
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [game, selected, winner],
+  )
+  const handleSellArms = useCallback(
+    (weapon: number, quirk: number) => {
+      if (!free()) return
+      const next = sellArms(game, game.player, selected, weapon, quirk)
+      if (next) setGame(next)
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [game, selected, winner],
+  )
+  const handleHireMercenaries = useCallback(() => {
+    if (!free()) return
+    const next = hireMercenaries(game, game.player)
+    if (next) setGame(next)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [game, winner])
   const handleCityAuto = useCallback(
     (auto: boolean) => {
       if (free()) setGame(setAuto(ground, game, game.player, selected, auto))
@@ -525,9 +563,9 @@ export function App() {
     [game, unit, winner],
   )
   const handleRearm = useCallback(
-    (weapon: number) => {
+    (weapon: number, quirk: number) => {
       if (!unit || !free()) return
-      const next = rearm(game, unit.id, weapon)
+      const next = rearm(game, unit.id, weapon, quirk)
       if (next) setGame(next)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -564,6 +602,11 @@ export function App() {
             return { text: `Your Settlers finished the ${workName(event.build).toLowerCase()}.`, good: true }
           case 'idle':
             return { text: `Your Settlers have nothing left to improve at ${named(event.hex)}. They are off auto.`, good: true }
+          case 'mercenaries':
+            return {
+              text: `Mercenaries offer themselves at ${named(event.offer.hex)}: ${trainingDef(Training.Veteran).name} ${designName(event.offer).replace(/^./, (c) => c.toLowerCase())}, for ${mercenaryPrice(event.offer)}, until ${dateOf(event.offer.until)}. Hire them in the city.`,
+              good: true,
+            }
           default:
             return cabinetNews(event, turn)
         }
@@ -887,6 +930,7 @@ export function App() {
           shelterOf={(report) =>
             development.improvements[report.defender.hex] === Improvement.Fort ? 'fort' : 'city'
           }
+          depotOf={(report) => (report.loot ? (development.cities[development.cityAt[report.loot.hex]]?.name ?? '') : '')}
           onClose={() => clearReport()}
         />
         {winner !== null && !enemyMoving && (
@@ -930,6 +974,9 @@ export function App() {
                 locked={enemyMoving || winner !== null}
                 last={lastBought}
                 onBuyUnit={handleBuyUnit}
+                onBuyArms={handleBuyArms}
+                onSellArms={handleSellArms}
+                onHireMercenaries={handleHireMercenaries}
                 onBuyBuilding={handleBuyBuilding}
                 onAuto={handleCityAuto}
                 onToggleWork={handleToggleWork}

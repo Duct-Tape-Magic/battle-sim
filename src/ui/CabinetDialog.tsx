@@ -27,6 +27,7 @@ import {
   salariesOf,
   salaryOf,
   turnsLeft,
+  workNeeded,
   workOf,
 } from '../engine/cabinet/cabinet.ts'
 import type { Official } from '../engine/cabinet/cabinet.ts'
@@ -78,7 +79,7 @@ export function CabinetDialog({ game, locked, onHire, onDismiss, onProject, onCl
             <option value="">Nothing</option>
             {open.map((invention) => {
               // How long this inventor would take alone, from where the work stands.
-              const left = invention.work - (cabinet.progress[invention.key] ?? 0)
+              const left = workNeeded(game, nation, invention) - (cabinet.progress[invention.key] ?? 0)
               const turns = Math.max(1, Math.ceil(left / workOf(official, invention)))
               return (
                 <option key={invention.key} value={invention.key}>
@@ -278,7 +279,10 @@ function progressText(game: GameState, key: string): string {
   const invention = inventionDef(key)
   if (!invention) return ''
   const done = trim(cabinet.progress[key] ?? 0)
-  const left = turnsLeft(cabinet, key)
-  if (left === null) return Number(done) > 0 ? `${done} of ${invention.work} done, nobody at work on it` : `${invention.work} work, nobody at work on it`
-  return `${done} of ${invention.work} done, ${left === 1 ? '1 turn' : `${left} turns`} left`
+  const left = turnsLeft(game, game.player, key)
+  // A sample of the weapon, taken from an enemy, halves the work.
+  const work = workNeeded(game, game.player, invention)
+  const sample = work < invention.work ? ' (half the work: you hold one to study)' : ''
+  if (left === null) return Number(done) > 0 ? `${done} of ${work} done${sample}, nobody at work on it` : `${work} work${sample}, nobody at work on it`
+  return `${done} of ${work} done${sample}, ${left === 1 ? '1 turn' : `${left} turns`} left`
 }

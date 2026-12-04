@@ -1,10 +1,8 @@
 /**
  * Buildings: what a city can be given, for money (PLAN.md, section 3.6).
  *
- * Only the buildings that already do something are here. The Sawmill and
- * forge, the Arsenal, the Factory and the Exchange wait for the trading
- * economy, the Port and the Naval base for navies, and the Rail hub for the
- * military railway.
+ * Only the buildings that already do something are here. The Port and the
+ * Naval base wait for navies, and the Rail hub for the military railway.
  *
  * This is a data table. Values are starting points to be tuned by playtesting.
  */
@@ -19,6 +17,10 @@ export const Building = {
   Barracks: 6,
   Academy: 7,
   Fortress: 8,
+  Sawmill: 9,
+  Arsenal: 10,
+  Factory: 11,
+  Exchange: 12,
 } as const
 
 export type BuildingId = (typeof Building)[keyof typeof Building]
@@ -42,6 +44,8 @@ export interface BuildingDef {
 /** Extra Food with a Granary, and extra tax with a Market hall, in percent. */
 export const GRANARY_PERCENT = 50
 export const MARKET_HALL_PERCENT = 50
+/** Extra Materials with a Sawmill and forge, in percent. */
+export const SAWMILL_PERCENT = 50
 /** Defense a unit in the city gains for each level of its Fortress, in percent. */
 export const FORTRESS_PERCENT = 25
 
@@ -99,6 +103,46 @@ export const BUILDINGS: readonly BuildingDef[] = [
     needs: null,
     calm: 0,
     effect: '+25% Defense for units in the city, each level',
+  },
+  {
+    id: Building.Sawmill,
+    key: 'sawmill',
+    name: 'Sawmill and forge',
+    price: 120,
+    levels: 1,
+    needs: null,
+    calm: 0,
+    effect: '+50% Materials',
+  },
+  {
+    id: Building.Arsenal,
+    key: 'arsenal',
+    name: 'Arsenal',
+    price: 150,
+    levels: 1,
+    needs: null,
+    calm: 0,
+    effect: 'The market keeps 4 more of every weapon',
+  },
+  {
+    id: Building.Factory,
+    key: 'factory',
+    name: 'Factory',
+    price: 400,
+    levels: 1,
+    needs: Building.Arsenal,
+    calm: 0,
+    effect: 'A second industry',
+  },
+  {
+    id: Building.Exchange,
+    key: 'exchange',
+    name: 'Exchange',
+    price: 300,
+    levels: 1,
+    needs: null,
+    calm: 0,
+    effect: 'Weapons sell for 85% of their price here, not 70%',
   },
 ]
 

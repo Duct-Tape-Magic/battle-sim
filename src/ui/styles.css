@@ -971,6 +971,53 @@ select {
   justify-content: center;
 }
 
+/* The market: one line for each design, with what the market has and the depot holds. */
+.market-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.market-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 8px;
+}
+
+.market-name {
+  display: flex;
+  flex-direction: column;
+  font-weight: 700;
+}
+
+.market-name .muted {
+  font-weight: 400;
+}
+
+.market-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.market-actions .button {
+  min-width: 64px;
+  justify-content: center;
+}
+
+.market-list + .muted {
+  margin-top: 8px;
+}
+
+.mercenaries {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 1px solid #e7c15a;
+}
+
 .order-buttons {
   display: flex;
   flex-wrap: wrap;

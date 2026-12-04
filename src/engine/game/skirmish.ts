@@ -15,12 +15,13 @@ import type { SoldierId } from '../../data/soldiers.ts'
 import { terrainDef } from '../../data/terrain.ts'
 import { weaponByKey } from '../../data/weapons.ts'
 import { EMPTY_CABINET, startCabinet } from '../cabinet/cabinet.ts'
+import { openMarket } from '../city/market.ts'
 import { seedFromString } from '../core/rng.ts'
 import { HexPathfinder } from '../hex/path.ts'
 import { stepCost } from '../units/movement.ts'
 import { FRESH, mobilityOf, numbersOf } from '../units/unit.ts'
 import type { Unit } from '../units/unit.ts'
-import { LONG_AGO, STACK_LIMIT } from './game.ts'
+import { EMPTY_MARKET, LONG_AGO, STACK_LIMIT } from './game.ts'
 import type { GameState, Ground, Nation, Town } from './game.ts'
 import { explore } from './sight.ts'
 
@@ -75,18 +76,25 @@ export function startingCitizens(population: number): number {
   return Math.min(5, Math.max(1, Math.ceil(population / 5)))
 }
 
-/** Every city of a world as a game finds it: its first citizens, an empty store, no buildings, on auto. */
+/**
+ * Every city of a world as a game finds it: its first citizens, an empty
+ * store, no buildings, on auto, and a market with all its recruits and its
+ * normal stock of the weapons every nation starts with.
+ */
 export function startingTowns(ground: Ground): Town[] {
-  return ground.development.cities.map((city) => ({
-    hex: city.hex,
-    citizens: startingCitizens(city.population),
-    food: 0,
-    buildings: BUILDINGS.map(() => 0),
-    auto: true,
-    worked: [],
-    taken: LONG_AGO,
-    bought: LONG_AGO,
-  }))
+  return ground.development.cities.map((city) =>
+    openMarket(ground, {
+      hex: city.hex,
+      citizens: startingCitizens(city.population),
+      food: 0,
+      buildings: BUILDINGS.map(() => 0),
+      auto: true,
+      worked: [],
+      taken: LONG_AGO,
+      bought: LONG_AGO,
+      ...EMPTY_MARKET,
+    }),
+  )
 }
 
 /** A new game: both nations in place, the player to move. */
@@ -127,6 +135,7 @@ export function startSkirmish(ground: Ground): GameState {
     nextId: units.length,
     cabinets: SKIRMISH_NATIONS.map(() => EMPTY_CABINET),
     nextOfficial: 0,
+    offers: [],
   }
   // Each nation starts with an inventor, a general and an advocate, and candidates to choose from.
   // Who they are comes from luck of its own, so that it does not shift the luck of the fights.

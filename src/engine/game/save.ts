@@ -9,16 +9,19 @@
  * rules change.
  */
 
+import { NORMAL_STOCK } from '../../data/economy.ts'
+import { startingWeapons } from '../../data/weapons.ts'
 import { EMPTY_CABINET } from '../cabinet/cabinet.ts'
 import { FRESH } from '../units/unit.ts'
+import { EMPTY_MARKET } from './game.ts'
 import type { GameState } from './game.ts'
 
 /**
  * The version of the save format. Raise it whenever the shape of a game
- * changes. Version 2 added the War Cabinet; a save of version 1 is brought
- * up to date as it is read (see `loadGame`).
+ * changes. Version 2 added the War Cabinet and version 3 the markets; an
+ * older save is brought up to date as it is read (see `loadGame`).
  */
-export const SAVE_VERSION = 2
+export const SAVE_VERSION = 3
 
 /** A game as it is written down: everything in it is plain JSON. */
 export interface SavedGame {
@@ -83,6 +86,23 @@ function fromVersion1(old: SavedGame['game']): SavedGame['game'] {
   }
 }
 
+/**
+ * A game saved before there were markets, as a game of today: every city
+ * has as many recruits as citizens, a few of each weapon every nation
+ * starts with in its market, and an empty depot. Weapons a nation has
+ * invented since come into its markets as its cities make them.
+ */
+function fromVersion2(old: SavedGame['game']): SavedGame['game'] {
+  const stock = startingWeapons()
+    .filter((weapon) => weapon.travel !== 'sea' && weapon.travel !== 'air')
+    .map((weapon) => ({ weapon: weapon.id, quirk: 0, count: NORMAL_STOCK }))
+  return {
+    ...old,
+    towns: (Array.isArray(old.towns) ? old.towns : []).map((town) => ({ ...EMPTY_MARKET, recruits: town.citizens, stock, ...town })),
+    offers: [],
+  }
+}
+
 /** A game as it is written down. */
 export function saveGame(game: GameState, seed: string, size: string): SavedGame {
   return { app: 'battle-sim', version: SAVE_VERSION, seed, size, game: { ...game, explored: game.explored.map(pack) } }
@@ -97,8 +117,10 @@ export function loadGame(saved: unknown, hexes?: number): GameState | null {
   if (typeof saved !== 'object' || saved === null) return null
   const file = saved as Partial<SavedGame>
   if (file.app !== 'battle-sim' || typeof file.game !== 'object' || file.game === null) return null
-  if (file.version !== SAVE_VERSION && file.version !== 1) return null
-  const game = file.version === 1 ? fromVersion1(file.game) : file.game
+  if (file.version !== SAVE_VERSION && file.version !== 2 && file.version !== 1) return null
+  let game = file.game
+  if (file.version === 1) game = fromVersion1(game)
+  if (file.version < SAVE_VERSION) game = fromVersion2(game)
   const lists: unknown[] = [
     game.nations,
     game.units,
@@ -111,6 +133,7 @@ export function loadGame(saved: unknown, hexes?: number): GameState | null {
     game.orders,
     game.changes,
     game.cabinets,
+    game.offers,
   ]
   if (!lists.every(Array.isArray) || typeof game.turn !== 'number' || typeof game.rng !== 'object') return null
   const explored = game.explored.map((runs) => unpack(runs))

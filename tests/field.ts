@@ -100,12 +100,39 @@ export function game(...units: Unit[]): GameState {
     // Empty cabinets, to which nobody comes forward: a test that wants officials seats them itself.
     cabinets: [NO_CABINET, NO_CABINET],
     nextOfficial: 0,
+    offers: [],
   }
 }
 
-/** A city as the game knows it, with this many citizens and nothing else. */
+/** More recruits and weapons than any test will use up: nothing is scarce, so everything costs its price. */
+export const PLENTY = 1000
+
+/**
+ * A city as the game knows it, with this many citizens and nothing else. Its
+ * market has plenty of recruits and of every weapon a nation starts with, so
+ * that a test of something else never runs short; a test of the market sets
+ * its own stock.
+ */
 export function town(hex: number, citizens = 3): Town {
-  return { hex, citizens, food: 0, buildings: BUILDINGS.map(() => 0), auto: true, worked: [], taken: LONG_AGO, bought: LONG_AGO }
+  return {
+    hex,
+    citizens,
+    food: 0,
+    buildings: BUILDINGS.map(() => 0),
+    auto: true,
+    worked: [],
+    taken: LONG_AGO,
+    bought: LONG_AGO,
+    recruits: PLENTY,
+    materials: 0,
+    stock: ['musket', 'sabre-and-lance', 'field-gun'].map((key) => ({ weapon: weaponByKey(key).id, quirk: 0, count: PLENTY })),
+    depot: [],
+  }
+}
+
+/** The same city with plenty of one more weapon in its market, of a design with this quirk. */
+export function stocked(place: Town, weapon: string, quirk = 0, count = PLENTY): Town {
+  return { ...place, stock: [...place.stock, { weapon: weaponByKey(weapon).id, quirk, count }] }
 }
 
 /** Settlers with all their Movement. */

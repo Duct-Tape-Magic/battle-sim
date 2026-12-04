@@ -88,8 +88,8 @@ describe("a city's land", () => {
     expect(autoWork(farmed, home)).toHaveLength(3)
     expect(autoWork(farmed, home)[0]).toBe(far)
     // The city's own hex gives 2 Food, and each citizen eats 1.
-    expect(harvestOf(farmed, home)).toEqual({ food: 2 + 3 + 1 + 1, materials: 0, eaten: 3, surplus: 4 })
-    expect(harvestOf(ground, home)).toEqual({ food: 5, materials: 0, eaten: 3, surplus: 2 })
+    expect(harvestOf(farmed, home)).toEqual({ food: 2 + 3 + 1 + 1, materials: 2, eaten: 3, surplus: 4 })
+    expect(harvestOf(ground, home)).toEqual({ food: 5, materials: 2, eaten: 3, surplus: 2 })
     // A Granary adds half again, rounded down.
     expect(harvestOf(ground, built(home, Building.Granary)).food).toBe(7)
   })
