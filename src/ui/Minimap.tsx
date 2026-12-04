@@ -32,13 +32,16 @@ export function Minimap({ view, map, image, development }: Props) {
       const w = canvas.width
       const h = canvas.height
       ctx.drawImage(small, 0, 0)
+      // Land the player has not seen stays dark here too.
+      const fog = view.getFog()
+      if (fog) ctx.drawImage(fog, 0, 0, w, h)
       const kx = w / image.width
       const ky = h / image.height
       // Cities show as dots: capitals in gold, the rest in white.
       const dot = Math.max(2, Math.round((window.devicePixelRatio || 1) * 1.5))
       for (const pass of [false, true]) {
         for (const city of development.cities) {
-          if (city.capital !== pass) continue
+          if (city.capital !== pass || !view.knows(city.hex)) continue
           const col = city.hex % map.width
           const row = (city.hex - col) / map.width
           const size = city.capital ? dot + 1 : dot

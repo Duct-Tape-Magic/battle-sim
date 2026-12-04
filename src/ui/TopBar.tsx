@@ -19,6 +19,10 @@ interface Props {
   /** Turns played so far: 0 during the first turn. */
   turn: number
   onEndTurn: () => void
+  /** The enemy is moving: the turn cannot be ended again until it is done. */
+  enemyMoving: boolean
+  /** The skirmish has been won or lost. */
+  over: boolean
 }
 
 export function TopBar(props: Props) {
@@ -86,9 +90,10 @@ export function TopBar(props: Props) {
         type="button"
         className="button end-turn"
         onClick={props.onEndTurn}
-        title="End the turn: every unit gets its Movement back (Enter)"
+        disabled={props.enemyMoving || props.over}
+        title="End the turn: the enemy moves, then every unit gets its Movement back (Enter)"
       >
-        End turn
+        {props.enemyMoving ? 'Enemy turn' : 'End turn'}
       </button>
 
       <button

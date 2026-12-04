@@ -11,7 +11,7 @@
 | M0 Foundations | Done. Project, tests, automatic publishing, hex math, seeded random numbers. |
 | M1 The map | Built and live: world generator, pixel-art terrain, a fixed-size map view moved with a two-finger swipe, minimap, hex inspector. Reworked twice after your reviews (decisions 20 to 26). Checked at laptop and phone sizes in a desktop browser. **Still needs your try on a real iPad and phone.** |
 | M2 The settled world | Built and live: cities and capitals, roads, railroads, bridges, harbors, farmland, mines, lumber camps and forts, placed by the generator and drawn in pixel art, with a Year control that steps a world from 1800 to 2000. Rivers are redrawn as winding streams. Added ahead of units at your request (decisions 27 and 28). The rules behind it are my proposals: assumptions 9 to 18 in section 7 are waiting for your yes or no. |
-| M3 Skirmish | Under way, in four steps (decision 48). **Step 1, Move, is built:** two armies of seven units stand at the two capitals the shortest march apart; a click selects a unit, a green ring turns round its hex, and a click on a hex it may reach sends it there; stacks of three; End Turn. **Step 2, Fight, is built** (decisions 49 to 51): a click on an enemy beside the selected unit attacks at once; one roll, and the loser is destroyed; the land, a fort, a river and digging in help the defender; a stack caught in the open falls with its defender; zones of control; a short animation and a battle report. The enemy army does not move or attack yet. Still to come: step 3 Opponent (the computer player, fog of war, winning and losing), step 4 the rest (the vehicle home count, wrecking, the simulator). The unit art, with a picture for every soldier type and all 47 weapons, is under **Units** in the top bar (decision 46). |
+| M3 Skirmish | Under way, in four steps (decision 48). **Step 1, Move, is built:** two armies of seven units stand at the two capitals the shortest march apart; a click selects a unit, a green ring turns round its hex, and a click on a hex it may reach sends it there; stacks of three; End Turn. **Step 2, Fight, is built** (decisions 49 to 51): a click on an enemy beside the selected unit attacks at once; one roll, and the loser is destroyed; the land, a fort, a river and digging in help the defender; a stack caught in the open falls with its defender; zones of control; a short animation and a battle report. **Step 3, Opponent, is built** (decisions 52 to 55): the map starts black and your units uncover it; enemy units show only while one of yours can see them; after End Turn the enemy army moves and attacks, hunting yours while two units guard its capital; the side that loses its last unit loses, and a card says who won and offers the same world again. Still to come: step 4 the rest (the vehicle home count, wrecking, the simulator). The unit art, with a picture for every soldier type and all 47 weapons, is under **Units** in the top bar (decision 46). |
 
 Play the current build at <https://duct-tape-magic.github.io/battle-sim/>. What the first three milestones settled along the way:
 
@@ -135,6 +135,10 @@ From building the fight on 3 December 2026:
 | 49 | Attacking | A click on an enemy beside the selected unit attacks at once, with no odds shown first | Exactly Civ 1: no preview and nothing to confirm. The report after the fight gives the Attack, the Defense and what raised it, the attacker's chance, and who was destroyed. *(Replaces the preview and the confirm step of section 3.5.)* |
 | 50 | Zones of control | Civ 1's rule | A unit may not step straight from one hex beside an enemy unit to another hex beside an enemy unit. Otherwise it moves and attacks freely, so it can come up to the enemy and attack in the same turn. As in Civ 1, the rule does not stop a unit joining its own side on a hex. *(Replaces "moving next to an enemy ends your movement" and assumption 26.)* |
 | 51 | Losing a stack | All destroyed, as in Civ 1 | When the defender of a stack is destroyed, every unit on its hex is destroyed with it, unless the hex is a city or a fort, where only the defender is lost. Stacking in the open is a risk. *(Replaces assumption 20.)* |
+| 52 | Fog of war | A black map, as in Civ 1 | The world starts black. Your units uncover the land they see, and land once seen stays on the map for good; it is not dimmed afterwards. Enemy units are drawn only while one of your units can see them. *(Replaces the "remembered" state of section 3.2.)* |
+| 53 | Sight | 1 hex, as in Civ 1 | A unit sees the hexes beside it. From hills it sees 2 hexes, from a mountain 3. Units in forest or jungle are seen only from the hex beside them. |
+| 54 | Winning a skirmish | Destroy the enemy army | The side that loses its last unit loses. (The full game's ways to win are in section 3.13.) |
+| 55 | The enemy in a skirmish | Hunts you, keeps a guard at home | Two units stay dug in at its capital. The rest march toward your army and your capital, and attack when their chance is fair. |
 
 **Deliberately not in the game:** wonders, a science slider, nuclear and biological weapons, online multiplayer.
 
@@ -172,7 +176,7 @@ Then you act in any order (move and attack, shop in cities, manage the cabinet, 
 - **Grid:** pointy-top hexagons stored with axial coordinates (the [Red Blob Games hex guide](https://www.redblobgames.com/grids/hexagons/) is the standard reference). East-west wraparound is built into the hex code from day one because it is painful to add later.
 - **World size:** 84×60 hexes (5,040 tiles). That is about 25% more tiles than the 80×50 world of Civ 1, with roughly the same shape on screen. It holds about eight nations. A Small world of 56×40 exists for quick games and testing.
 - **Generated from a seed.** The same seed and settings always produce the same map, so maps can be shared.
-- **Fog of war.** Each hex is unexplored, remembered or currently visible. Hills and mountains see farther; forest and jungle hide units until you are next to them.
+- **Fog of war (decisions 52 and 53).** The map starts black. A unit sees the hexes beside it, 2 hexes from hills and 3 from a mountain, and the land it sees stays on the map for good. Enemy units show only while one of your units can see them, and forest and jungle hide units until you are next to them. A unit can be sent only over land you have seen.
 
 **How a map is generated**
 
@@ -675,7 +679,7 @@ The first five are yours; the other seven were added in the same spirit. More ca
 - **Nations.** About eight invented nations. Each has a name, flag, color, a naming flavor (so its people and cities sound like they belong together) and an AI personality: aggressor, fortress-builder, sea power, trader or technologist. You pick one or customize your own.
 - **Diplomacy.** Every pair of nations is at war, at peace or allied. You can declare war, propose peace (terms: nothing, money or a city), and propose or break an alliance. Rivals decide based on relative strength, shared borders, grudges, personality and your Diplomacy advocate.
 - **Free cities** stay neutral unless attacked. Attacking one worsens every nation's opinion of you.
-- **The AI plays by the same rules** through the same actions the player uses. Difficulty levels change its income and prices, not its information.
+- **The AI plays by the same rules** through the same actions the player uses. Difficulty levels change its income and prices, not its information. It knows the land from the start, as a player who has played the map would, but it sees your units only when its own units can see them.
 
 **AI layers**
 
@@ -793,13 +797,13 @@ battle-sim/
 ├─ src/
 │  ├─ engine/                       the rules: no screen code allowed in here
 │  │  ├─ hex/                       coordinates, neighbors, distance, paths
-│  │  ├─ map/                       terrain, generator, fog of war
-│  │  ├─ game/                      the state of a game, turns, setting up a skirmish
+│  │  ├─ map/                       terrain, generator
+│  │  ├─ game/                      the state of a game, turns, sight and fog of war, setting up a skirmish
 │  │  ├─ units/                     three-part builds, derived stats, movement, stacks, fights
 │  │  ├─ cities/                    citizens, taxes, buildings, markets, depots
 │  │  ├─ cabinet/                   officials, candidates, research, subordinates
 │  │  ├─ diplomacy/
-│  │  ├─ ai/                        cabinet, economy, strategy, operations, tactics
+│  │  ├─ ai/                        the skirmish opponent; later cabinet, economy, strategy, operations, tactics
 │  │  └─ core/                      state, actions, events, turn sequence, random numbers, saves
 │  ├─ data/                         terrain, soldiers, weapons, tactics, industries, nations, names
 │  ├─ render/                       terrain art, unit art, map drawing, camera, mouse and touch on the map, animations
@@ -1017,6 +1021,10 @@ Added with city management on 3 December 2026 (decisions 39 to 41). You approved
 | 37 | What helps the defender is added together: hills (+50%) and dug in (+50%) make +100% | Multiplying them, as Civilization does, which makes strong positions stronger still |
 | 38 | Any unit can attack the hex beside it, even land it could not enter | Only land the unit could move onto |
 | 39 | Zones of control do not stop a unit stepping onto a hex its own side already holds. (Civilization also lets a unit into its own city; that comes when cities have owners, in milestone 4.) | No exception |
+| 40 | A unit can be sent only over land you have seen, and its route is planned from what you can see. If an enemy you could not see bars the way, the unit stops there and keeps the Movement it has not spent | Sending a unit into the black; losing the rest of its Movement when stopped |
+| 41 | The computer knows the land and where your capital is from the first turn, but sees your units only by sight | It starts with a black map too and has to explore |
+| 42 | The skirmish enemy: its two best defenders are the guard and never attack. A hunter attacks when its chance is 50% or better, halts when one of your units comes into sight, and holds beside a unit it has a poor chance against. So an army that digs in and never moves is not stormed | A lower bar for attacking; guards that sally out; hunters that attack whatever the odds |
+| 43 | After End Turn you watch only the stretches of the enemy's marches that your units can see, and every fight. Several fights in one enemy turn are listed in short in one report, at the top right | One report at a time, each to be closed; showing nothing but the results |
 | 29 | A world's cities start in 1800 at 1 to 5 citizens, in step with the 3,000 to 25,000 people the planner gives them | Larger or smaller starts |
 
 **Left out for good (decision 45):** bombing a city's industry, paratroop drops, naval mines and landing craft. Reconnaissance flights and transport planes went with them. Hidden submarines are back.

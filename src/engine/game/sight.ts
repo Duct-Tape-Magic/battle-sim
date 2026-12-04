@@ -1,0 +1,127 @@
+/**
+ * What each side can see: fog of war, as in Civilization.
+ *
+ * - The world starts unexplored. A unit sees the hexes next to it, one hex
+ *   further from hills and two further from a mountain. Land once seen stays
+ *   known for good.
+ * - Another side's units show only while one of your units can see the hex
+ *   they stand on. Forest and jungle hide the units in them from everyone
+ *   who is not on the next hex.
+ */
+
+import { terrainDef } from '../../data/terrain.ts'
+import { gridDistance } from '../hex/grid.ts'
+import type { Unit } from '../units/unit.ts'
+import type { GameState, Ground } from './game.ts'
+
+/** How far a unit sees from open ground, in hexes. */
+export const SIGHT = 1
+
+/** How far a unit standing on a hex sees. */
+export function sightFrom(ground: Ground, hex: number): number {
+  return SIGHT + terrainDef(ground.map.terrain[hex]).sightBonus
+}
+
+/** Call `visit` with every hex within a distance of a hex, itself included. */
+function eachHexWithin(ground: Ground, center: number, distance: number, visit: (hex: number) => void): void {
+  const { neighbors } = ground
+  visit(center)
+  if (distance <= 0) return
+  // Ring by ring: the hexes of each ring are the unvisited neighbors of the ring before.
+  const seen = new Set<number>([center])
+  let ring = [center]
+  for (let step = 0; step < distance; step++) {
+    const next: number[] = []
+    for (const hex of ring) {
+      for (let d = 0; d < 6; d++) {
+        const beside = neighbors[hex * 6 + d]
+        if (beside < 0 || seen.has(beside)) continue
+        seen.add(beside)
+        next.push(beside)
+        visit(beside)
+      }
+    }
+    ring = next
+  }
+}
+
+/** What a side sees right now. Arrays have one entry per hex. */
+export interface Sight {
+  readonly nation: number
+  /** 1 where one of its units can see the hex. */
+  readonly visible: Uint8Array
+  /** 1 on the hexes its units stand on and the hexes next to them. */
+  readonly near: Uint8Array
+}
+
+/** What a nation's units can see between them. */
+export function sightOf(ground: Ground, game: GameState, nation: number): Sight {
+  const n = ground.map.width * ground.map.height
+  const visible = new Uint8Array(n)
+  const near = new Uint8Array(n)
+  const done = new Set<number>()
+  for (const unit of game.units) {
+    if (unit.owner !== nation || done.has(unit.hex)) continue
+    done.add(unit.hex)
+    eachHexWithin(ground, unit.hex, sightFrom(ground, unit.hex), (hex) => {
+      visible[hex] = 1
+    })
+    eachHexWithin(ground, unit.hex, 1, (hex) => {
+      near[hex] = 1
+    })
+  }
+  return { nation, visible, near }
+}
+
+/** Can the side see what stands on this hex? Not into forest or jungle from further off than the next hex. */
+export function seesHex(ground: Ground, sight: Sight, hex: number): boolean {
+  if (sight.visible[hex] !== 1) return false
+  return sight.near[hex] === 1 || !terrainDef(ground.map.terrain[hex]).hidesUnits
+}
+
+/** Can the side see this unit? Its own, always. */
+export function seesUnit(ground: Ground, sight: Sight, unit: Unit): boolean {
+  return unit.owner === sight.nation || seesHex(ground, sight, unit.hex)
+}
+
+/**
+ * The land a side knows after a unit of its has stood on each of these
+ * hexes: a new array if anything was added, or the same one if not.
+ */
+export function explore(ground: Ground, explored: Uint8Array, hexes: readonly number[]): Uint8Array {
+  let next = explored
+  for (const from of hexes) {
+    eachHexWithin(ground, from, sightFrom(ground, from), (hex) => {
+      if (next[hex] === 1) return
+      if (next === explored) next = explored.slice()
+      next[hex] = 1
+    })
+  }
+  return next
+}
+
+/** The player unit nearest a hex among those a side can see, or null. */
+export function nearestSeen(ground: Ground, game: GameState, sight: Sight, from: number): Unit | null {
+  let best: Unit | null = null
+  let bestDistance = Infinity
+  for (const unit of game.units) {
+    if (unit.owner === sight.nation || !seesHex(ground, sight, unit.hex)) continue
+    const distance = gridDistance(ground.map, from, unit.hex)
+    if (distance < bestDistance) {
+      bestDistance = distance
+      best = unit
+    }
+  }
+  return best
+}
+
+/** Would a unit of this nation, standing on this hex, see a unit of any other side? */
+export function wouldSeeEnemy(ground: Ground, game: GameState, nation: number, hex: number): boolean {
+  const range = sightFrom(ground, hex)
+  for (const unit of game.units) {
+    if (unit.owner === nation) continue
+    const distance = gridDistance(ground.map, hex, unit.hex)
+    if (distance <= 1 || (distance <= range && !terrainDef(ground.map.terrain[unit.hex]).hidesUnits)) return true
+  }
+  return false
+}

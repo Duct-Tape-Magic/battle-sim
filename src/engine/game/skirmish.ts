@@ -17,6 +17,7 @@ import { mobilityOf, numbersOf } from '../units/unit.ts'
 import type { Unit } from '../units/unit.ts'
 import { STACK_LIMIT } from './game.ts'
 import type { GameState, Ground, Nation } from './game.ts'
+import { explore } from './sight.ts'
 
 export const SKIRMISH_NATIONS: readonly Nation[] = [
   { name: 'Your army', color: 0x2e6fd6 },
@@ -73,7 +74,27 @@ export function startSkirmish(ground: Ground): GameState {
       for (const unit of placeArmy(ground, base, owner, units)) units.push(unit)
     })
   }
-  return { nations: SKIRMISH_NATIONS, player: 0, units, turn: 0, rng: seedFromString(`${ground.map.seed}/skirmish`) }
+  const n = ground.map.width * ground.map.height
+  // You find the land as you go. The computer's army knows the land from the
+  // start, as it did in Civilization; it still sees your units only by sight.
+  const explored = SKIRMISH_NATIONS.map((_, nation) =>
+    nation === 0
+      ? explore(
+          ground,
+          new Uint8Array(n),
+          units.filter((unit) => unit.owner === nation).map((unit) => unit.hex),
+        )
+      : new Uint8Array(n).fill(1),
+  )
+  return {
+    nations: SKIRMISH_NATIONS,
+    player: 0,
+    units,
+    turn: 0,
+    rng: seedFromString(`${ground.map.seed}/skirmish`),
+    explored,
+    home: SKIRMISH_NATIONS.map((_, nation) => (bases ? bases[nation] : -1)),
+  }
 }
 
 function placeArmy(ground: Ground, base: number, owner: number, placed: readonly Unit[]): Unit[] {

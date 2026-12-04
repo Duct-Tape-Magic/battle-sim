@@ -282,15 +282,16 @@ button.unit-card {
   color: #8df7a6;
 }
 
-/* The report of the last fight, over the top of the map. */
+/* The report of the last fight, or of the enemy's turn, in the top right corner of the map. */
 .battle-report {
   position: absolute;
   top: 12px;
-  left: 50%;
+  right: calc(12px + env(safe-area-inset-right));
   z-index: 1;
   width: min(380px, calc(100% - 24px));
+  max-height: calc(100% - 200px);
+  overflow: auto;
   padding: 10px 12px;
-  transform: translateX(-50%);
 }
 
 .battle-report.is-won {
@@ -301,15 +302,38 @@ button.unit-card {
   border-color: #d2463a;
 }
 
-.battle-head .close {
-  margin: 0;
+.battle-report .close {
+  float: right;
+  margin: 0 0 4px 12px;
 }
 
-.battle-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+/* One fight. The enemy's turn can bring several, one under the other and each in short. */
+.battle + .battle {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 2px solid var(--line);
+}
+
+.battle-report .battle-count {
+  margin-bottom: 6px;
+  color: var(--accent);
+}
+
+.battle.is-short .battle-line {
+  margin-top: 0;
+}
+
+.battle.is-short.is-won .battle-outcome {
+  color: #8df7a6;
+}
+
+.battle.is-short.is-lost .battle-outcome {
+  color: #ff8f85;
+}
+
+.battle-detail {
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .battle-title {
@@ -351,6 +375,53 @@ button.unit-card {
 
 .battle-numbers dd {
   margin: 0;
+}
+
+/* The end of the skirmish, in the middle of the map. */
+.game-over {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 3;
+  width: min(360px, calc(100% - 24px));
+  padding: 18px 16px;
+  text-align: center;
+  transform: translate(-50%, -50%);
+}
+
+.game-over.is-won {
+  border-color: #1bc24c;
+}
+
+.game-over.is-lost {
+  border-color: #d2463a;
+}
+
+.game-over-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.is-won .game-over-title {
+  color: #8df7a6;
+}
+
+.is-lost .game-over-title {
+  color: #ff8f85;
+}
+
+.game-over-line {
+  margin: 8px 0 14px;
+}
+
+.game-over-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
 }
 
 .world-label {
@@ -801,9 +872,10 @@ select {
   .battle-report {
     top: 10px;
     left: calc(10px + env(safe-area-inset-left));
+    right: auto;
     width: calc(100% - 166px - env(safe-area-inset-left) - env(safe-area-inset-right));
+    max-height: 50%;
     padding: 8px 10px;
-    transform: none;
   }
 
   .battle-line,

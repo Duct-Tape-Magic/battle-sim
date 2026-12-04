@@ -26,6 +26,7 @@ import {
   hexOriginX,
   hexOriginY,
   hexOutline,
+  inHex,
   pixelToIndex,
   ROW_STEP,
 } from './pixelHex.ts'
@@ -74,6 +75,9 @@ export interface MapViewEvents {
   /** A hex was right-clicked, or pressed and held on a touch screen. */
   onAltTap?: (index: number) => void
 }
+
+/** The color of land nobody has seen yet. */
+const UNEXPLORED = 0x04060b
 
 /** How far past the top and bottom of the world the view may slide, in art pixels. */
 const EDGE_MARGIN = 12
@@ -146,6 +150,11 @@ export class MapView {
   } | null = null
   /** Hexes marked as ones the selected unit may attack. */
   private targets: readonly number[] = []
+  /** 1 on every hex the player has seen, or null when the whole world is known. */
+  private explored: Uint8Array | null = null
+  /** The fog: a picture the size of the world, dark over every hex not yet seen. */
+  private fog: HTMLCanvasElement | null = null
+  private readonly fogHex: HTMLCanvasElement
   /** A fight being played out. */
   private clash: {
     attacker: HTMLCanvasElement
@@ -205,6 +214,7 @@ export class MapView {
     this.hoverRing = ringSprite(rgba(0xffffff, 170), rgba(0x0b1220, 70))
     this.selectRing = ringSprite(rgba(0xffffff, 255), rgba(0x0b1220, 200))
     this.markSprite = markSprite()
+    this.fogHex = solidHex(rgba(UNEXPLORED, 255))
     this.targetRings = TARGET_OUTER.map((color) => ringSprite(rgba(color, 255), rgba(TARGET_INNER, 235)))
     this.bursts = [burstSprite(0), burstSprite(1)]
     this.spinRings = hexOutline().map(aroundTheHex)
@@ -285,7 +295,57 @@ export class MapView {
       this.chooseScale()
       this.clampCamera()
     }
+    this.paintFog()
     this.invalidate()
+  }
+
+  /**
+   * Hide the land the player has not seen: `explored` holds 1 for every hex
+   * that is known. Null shows the whole world.
+   */
+  setFog(explored: Uint8Array | null): void {
+    if (this.explored === explored) return
+    this.explored = explored
+    this.paintFog()
+    this.invalidate()
+  }
+
+  /** The fog as a picture the size of the world in art pixels, or null when there is none. */
+  getFog(): HTMLCanvasElement | null {
+    return this.fog
+  }
+
+  /** Has the player seen this hex? */
+  knows(index: number): boolean {
+    return !this.explored || this.explored[index] === 1
+  }
+
+  private paintFog(): void {
+    const { map, image, explored } = this
+    if (!map || !image || !explored || explored.length !== map.width * map.height) {
+      this.fog = null
+      return
+    }
+    let fog = this.fog
+    if (!fog || fog.width !== image.width || fog.height !== image.height) {
+      fog = document.createElement('canvas')
+      fog.width = image.width
+      fog.height = image.height
+      this.fog = fog
+    }
+    const ctx = fog.getContext('2d')
+    if (!ctx) return
+    ctx.clearRect(0, 0, fog.width, fog.height)
+    for (let index = 0; index < explored.length; index++) {
+      if (explored[index] === 1) continue
+      const col = index % map.width
+      const row = (index - col) / map.width
+      const x = hexOriginX(col, row)
+      const y = hexOriginY(row)
+      ctx.drawImage(this.fogHex, x, y)
+      // A hex that straddles the seam of a wrapping world also shows at the far left.
+      if (image.wraps && x + HEX_W > image.width) ctx.drawImage(this.fogHex, x - image.width, y)
+    }
   }
 
   setGrid(on: boolean): void {
@@ -649,6 +709,8 @@ export class MapView {
           ctx.restore()
         }
       }
+
+      if (this.fog) for (const x of copies) ctx.drawImage(this.fog, x, oy, mapW, mapH)
 
       for (const hex of this.marks) this.drawOnHex(this.markSprite, hex, copies, oy, s)
       // While a fight plays, the hex attacked is drawn by the fight.
@@ -1115,6 +1177,15 @@ function aroundTheHex(pixels: PixelList): PixelList {
   }
   points.sort((a, b) => a.angle - b.angle)
   return Int8Array.from(points.flatMap((point) => [point.x, point.y]))
+}
+
+/** A hex filled with one color. */
+function solidHex(color: number): HTMLCanvasElement {
+  const pixels = new Uint32Array(HEX_PIXELS)
+  for (let y = 0; y < HEX_H; y++) {
+    for (let x = 0; x < HEX_W; x++) if (inHex(x, y)) pixels[y * HEX_W + x] = color
+  }
+  return pixelsToCanvas(pixels, HEX_W, HEX_H)
 }
 
 /** A small green dot in the middle of a hex: "the selected unit may go here". */

@@ -34,14 +34,35 @@ interface Props {
   world: WorldChoice
   /** The units on the selected hex, shown above everything else about it. */
   units?: ReactNode
+  /** Has the player seen the selected hex? If not, nothing about it is told. */
+  known?: boolean
   onClose: () => void
 }
 
 /** The panel that explains the selected hex, or the world when nothing is selected. */
-export function Inspector({ map, image, development, index, world, units, onClose }: Props) {
+export function Inspector({ map, image, development, index, world, units, known = true, onClose }: Props) {
   const neighbors = useMemo(() => buildNeighborTable(map), [map])
   if (index < 0 || index >= map.terrain.length) {
     return <WorldSummary map={map} development={development} world={world} />
+  }
+  if (!known) {
+    const column = index % map.width
+    return (
+      <aside className="panel inspector" aria-label="Selected hex">
+        <div className="inspector-head">
+          <div className="inspector-title">
+            <h2 className="panel-title">Unexplored</h2>
+            <div className="muted">
+              Hex {column}, {(index - column) / map.width}
+            </div>
+            <p className="inspector-notes">Nobody in your army has seen this land yet. Send a unit there to find out what it is.</p>
+          </div>
+          <button type="button" className="button square close" onClick={onClose} aria-label="Close">
+            ×
+          </button>
+        </div>
+      </aside>
+    )
   }
 
   const def = terrainDef(map.terrain[index])
@@ -280,13 +301,16 @@ function WorldSummary({
       </div>
       <p className="hint">
         <span className="mouse-only">
-          Click one of your units (blue) to select it. Then click a hex with a green dot to move it there, or
-          an enemy (red) beside it to attack. End the turn at the top to move again. Swipe with two fingers, or
-          scroll, to move the map.
+          Destroy the enemy army (red) before it destroys yours. Click one of your units (blue) to select it.
+          Then click a hex with a green dot to move it there, or an enemy beside it to attack. The map is dark
+          until your units have seen it. End the turn at the top: the enemy moves, and you move again. Swipe
+          with two fingers, or scroll, to move the map.
         </span>
         <span className="touch-only">
-          Tap one of your units (blue) to select it. Then tap a hex with a green dot to move it there, or an
-          enemy (red) beside it to attack. End the turn at the top to move again. Drag to move the map.
+          Destroy the enemy army (red) before it destroys yours. Tap one of your units (blue) to select it. Then
+          tap a hex with a green dot to move it there, or an enemy beside it to attack. The map is dark until
+          your units have seen it. End the turn at the top: the enemy moves, and you move again. Drag to move
+          the map.
         </span>
       </p>
     </aside>

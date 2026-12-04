@@ -2,7 +2,11 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { FIRST_YEAR } from '../data/cities.ts'
 import { Improvement, improvementDef } from '../data/improvements.ts'
 import { terrainDef } from '../data/terrain.ts'
-import { endTurn, groundOf, unitById, unitsAt } from '../engine/game/game.ts'
+import { endPlayerTurn } from '../engine/ai/skirmishAi.ts'
+import type { TurnStep } from '../engine/ai/skirmishAi.ts'
+import { groundOf, unitById, unitsAt, winnerOf } from '../engine/game/game.ts'
+import type { GameState } from '../engine/game/game.ts'
+import { seesHex, seesUnit, sightOf } from '../engine/game/sight.ts'
 import { startSkirmish } from '../engine/game/skirmish.ts'
 import { developmentAt, planDevelopment } from '../engine/map/developmentPlan.ts'
 import { generateMap, mapSettings } from '../engine/map/generator.ts'
@@ -14,6 +18,7 @@ import { buildMapImage } from '../render/mapImage.ts'
 import type { MapLabel, MapUnit, MapView } from '../render/mapView.ts'
 import { unitSprite } from '../render/unitSprites.ts'
 import { BattleReportCard } from './BattleReportCard.tsx'
+import { GameOverCard } from './GameOverCard.tsx'
 import { Inspector } from './Inspector.tsx'
 import { MapCanvas } from './MapCanvas.tsx'
 import { Minimap } from './Minimap.tsx'
@@ -53,18 +58,6 @@ export function App() {
   const plan = useMemo(() => planDevelopment(map), [map])
   const development = useMemo(() => developmentAt(plan, year), [plan, year])
   const image = useMemo(() => buildMapImage(map, development), [map, development])
-  const labels = useMemo<readonly MapLabel[]>(
-    () =>
-      names
-        ? development.cities.map((city) => ({
-            hex: city.hex,
-            text: city.capital ? `★ ${city.name}` : city.name,
-            major: city.capital,
-          }))
-        : [],
-    [development, names],
-  )
-
   // The game: two armies on this world. It starts again whenever the world changes.
   const ground = useMemo(() => groundOf(map, development), [map, development])
   const opening = useMemo(() => startSkirmish(groundOf(map, developmentAt(plan, FIRST_YEAR))), [map, plan])
@@ -74,33 +67,65 @@ export function App() {
   const [unitId, setUnitId] = useState(-1)
   /** The unit now marching or fighting, which the map draws by itself until it is done. */
   const [marching, setMarching] = useState(-1)
-  /** The last fight, until it is closed or something else happens. */
-  const [report, setReport] = useState<BattleReport | null>(null)
-  /** A fight is playing out on the map: nothing else may be ordered until it is over. */
+  /** The last fight, or every fight of the enemy's last turn, until closed or something else happens. */
+  const [reports, setReports] = useState<readonly BattleReport[]>([])
+  /** The enemy's turn is playing out on the map. */
+  const [enemyMoving, setEnemyMoving] = useState(false)
+  /** A fight or the enemy's turn is playing out on the map: nothing may be ordered until it is over. */
   const fighting = useRef(false)
   if (gameOpening !== opening) {
     setGameOpening(opening)
     setGame(opening)
     setUnitId(-1)
     setMarching(-1)
-    setReport(null)
+    setReports([])
+    setEnemyMoving(false)
+    fighting.current = false
   }
+  const winner = winnerOf(game)
+
+  // Fog of war: the land the player has seen, and what the player's units see now.
+  const explored = game.explored[game.player]
+  const sight = useMemo(() => sightOf(ground, game, game.player), [ground, game])
+  const labels = useMemo<readonly MapLabel[]>(
+    () =>
+      names
+        ? development.cities
+            .filter((city) => explored[city.hex] === 1)
+            .map((city) => ({
+              hex: city.hex,
+              text: city.capital ? `★ ${city.name}` : city.name,
+              major: city.capital,
+            }))
+        : [],
+    [development, names, explored],
+  )
   const home = useMemo(() => opening.units.find((unit) => unit.owner === opening.player)?.hex ?? -1, [opening])
 
   const unit = useMemo(() => {
     const found = unitId >= 0 ? unitById(game, unitId) : null
     return found && found.hex === selected && found.owner === game.player ? found : null
   }, [game, unitId, selected])
-  const reach = useMemo(() => (unit ? reachOf(ground, game, unit) : null), [ground, game, unit])
+  const reach = useMemo(
+    () => (unit && winner === null ? reachOf(ground, game, unit, { explored, sight }) : null),
+    [ground, game, unit, winner, explored, sight],
+  )
   const marks = useMemo(() => (reach ? destinations(reach) : NO_HEXES), [reach])
-  const targets = useMemo(() => (unit ? targetsOf(ground, game, unit) : NO_HEXES), [ground, game, unit])
-  const unitsHere = useMemo(() => (selected >= 0 ? unitsAt(game, selected) : []), [game, selected])
+  const targets = useMemo(
+    () => (unit && winner === null ? targetsOf(ground, game, unit) : NO_HEXES),
+    [ground, game, unit, winner],
+  )
+  // Only the units the player can see are shown, on the map and in the panel.
+  const unitsHere = useMemo(
+    () => (selected >= 0 ? unitsAt(game, selected).filter((one) => seesUnit(ground, sight, one)) : []),
+    [ground, game, selected, sight],
+  )
 
   // One picture per occupied hex: the selected unit if it stands there, or else the first to arrive.
   const mapUnits = useMemo<readonly MapUnit[]>(() => {
     const stacks = new Map<number, Unit[]>()
     for (const one of game.units) {
-      if (one.id === marching) continue
+      if (one.id === marching || !seesUnit(ground, sight, one)) continue
       const stack = stacks.get(one.hex)
       if (stack) stack.push(one)
       else stacks.set(one.hex, [one])
@@ -111,7 +136,7 @@ export function App() {
       list.push({ hex, picture: unitSprite(top.soldier, top.weapon, game.nations[top.owner].color, stack.length) })
     }
     return list
-  }, [game, unitId, marching])
+  }, [ground, game, sight, unitId, marching])
 
   const changeWorld = useCallback((next: WorldChoice) => {
     setWorld((current) =>
@@ -143,12 +168,15 @@ export function App() {
   /** Send the selected unit to a hex. Says whether it was allowed to go. */
   const march = useCallback(
     (index: number): boolean => {
-      if (!unit || index < 0 || index === unit.hex) return false
+      if (!unit || winner !== null || index < 0 || index === unit.hex) return false
       const move = moveUnit(ground, game, unit.id, index)
       if (!move) return false
+      // An enemy nobody had seen barred the very first step: the unit stays, and the click is spent.
+      if (move.path.length < 2) return true
       setGame(move.game)
-      setReport(null)
-      setSelected(index)
+      setReports([])
+      // It may have stopped short of where it was sent, on meeting an enemy it had not seen.
+      setSelected(move.path[move.path.length - 1])
       if (view) {
         const id = unit.id
         setMarching(id)
@@ -158,7 +186,7 @@ export function App() {
       }
       return true
     },
-    [ground, game, unit, view],
+    [ground, game, unit, view, winner],
   )
 
   /**
@@ -167,7 +195,7 @@ export function App() {
    */
   const fight = useCallback(
     (index: number): boolean => {
-      if (!unit) return false
+      if (!unit || winner !== null) return false
       const battle = attackHex(ground, game, unit.id, index)
       if (!battle) return false
       const before = game
@@ -176,7 +204,7 @@ export function App() {
         fighting.current = false
         setGame((current) => (current === before ? battle.game : current))
         setMarching((current) => (current === unit.id ? -1 : current))
-        setReport(result)
+        setReports([result])
         if (result.won) return
         // The selected unit is gone: the next of its stack takes over, or nothing is selected.
         const rest = unitsAt(battle.game, unit.hex)
@@ -184,7 +212,7 @@ export function App() {
         setUnitId(next ? next.id : -1)
         if (!next) setSelected(-1)
       }
-      setReport(null)
+      setReports([])
       if (!view) {
         finish()
         return true
@@ -205,7 +233,7 @@ export function App() {
       )
       return true
     },
-    [ground, game, unit, view],
+    [ground, game, unit, view, winner],
   )
 
   // A click selects. With a unit selected, a click on an enemy beside it attacks, and a click on a hex
@@ -240,11 +268,98 @@ export function App() {
     [march],
   )
 
+  /**
+   * End the turn. The enemy's turn is worked out at once and then played back on the map, a move or a
+   * fight at a time, showing only what the player's units can see.
+   */
   const handleEndTurn = useCallback(() => {
-    if (fighting.current) return
-    setGame((current) => endTurn(current))
-    setReport(null)
-  }, [])
+    if (fighting.current || winner !== null) return
+    const end = endPlayerTurn(ground, game)
+    const player = game.player
+    setReports([])
+    if (!view || end.steps.length === 0) {
+      setGame(end.game)
+      return
+    }
+    const picture = (one: Unit, count = 1): HTMLCanvasElement =>
+      unitSprite(one.soldier, one.weapon, game.nations[one.owner].color, count)
+    /** Show a state of this turn, unless the game has been replaced meanwhile (a new world). */
+    let shown = end.rested
+    const show = (next: GameState): void => {
+      const from = shown
+      shown = next
+      setGame((current) => (current === from ? next : current))
+    }
+    const play = (index: number): void => {
+      const step: TurnStep | undefined = end.steps[index]
+      if (!step) {
+        show(end.game)
+        setMarching(-1)
+        setEnemyMoving(false)
+        fighting.current = false
+        return
+      }
+      if (step.kind === 'move') {
+        // The stretch of its way the player's units can see: the longest, and the last of equals.
+        const eyes = sightOf(ground, shown, player)
+        let stretch: number[] = []
+        let run: number[] = []
+        for (const hex of step.path) {
+          if (seesHex(ground, eyes, hex)) {
+            run.push(hex)
+            if (run.length >= stretch.length) stretch = run
+          } else {
+            run = []
+          }
+        }
+        show(step.game)
+        if (stretch.length < 2) {
+          play(index + 1)
+          return
+        }
+        setMarching(step.unit.id)
+        view.playMarch(picture(step.unit), stretch, () => {
+          setMarching(-1)
+          play(index + 1)
+        })
+        return
+      }
+      const { report: result } = step
+      const hex = result.defender.hex
+      const left = unitsAt(step.game, hex)
+      setMarching(result.attacker.id)
+      view.playClash(
+        picture(result.attacker),
+        picture(result.stack[0], result.stack.length),
+        left.length > 0 ? picture(left[0], left.length) : null,
+        result.attacker.hex,
+        hex,
+        result.won,
+        () => {
+          show(step.game)
+          setMarching(-1)
+          setReports((list) => [...list, result])
+          play(index + 1)
+        },
+      )
+    }
+    fighting.current = true
+    setEnemyMoving(true)
+    setGame(end.rested)
+    play(0)
+  }, [ground, game, view, winner])
+
+  /** Start the skirmish on this world again. */
+  const playAgain = useCallback(() => {
+    fighting.current = false
+    setGame(opening)
+    setSelected(-1)
+    setUnitId(-1)
+    setMarching(-1)
+    setReports([])
+    setEnemyMoving(false)
+    if (view && home >= 0) view.reveal(home)
+  }, [opening, view, home])
 
   // Tell the map which part of it the info panel covers, and keep the
   // selected hex from hiding behind that panel.
@@ -333,7 +448,7 @@ export function App() {
           setSelected(-1)
           setUnitId(-1)
           setDialogOpen(false)
-          setReport(null)
+          setReports([])
           break
         default:
           return
@@ -348,10 +463,14 @@ export function App() {
   if (hover >= 0 && hover < map.terrain.length) {
     const col = hover % map.width
     const row = (hover - col) / map.width
-    const city = development.cities[development.cityAt[hover]]
-    const improvement = development.improvements[hover]
-    const built = city ? `${city.name} · ` : improvement !== 0 ? `${improvementDef(improvement).name} · ` : ''
-    hoverLabel = `${built}${terrainDef(map.terrain[hover]).name} · ${col}, ${row}`
+    if (explored[hover] === 1) {
+      const city = development.cities[development.cityAt[hover]]
+      const improvement = development.improvements[hover]
+      const built = city ? `${city.name} · ` : improvement !== 0 ? `${improvementDef(improvement).name} · ` : ''
+      hoverLabel = `${built}${terrainDef(map.terrain[hover]).name} · ${col}, ${row}`
+    } else {
+      hoverLabel = `Unexplored · ${col}, ${row}`
+    }
   }
 
   return (
@@ -370,6 +489,8 @@ export function App() {
         onOpenUnits={() => setUnitsOpen(true)}
         turn={game.turn}
         onEndTurn={handleEndTurn}
+        enemyMoving={enemyMoving}
+        over={winner !== null}
       />
       <main className="stage" ref={stageRef}>
         <MapCanvas
@@ -382,6 +503,7 @@ export function App() {
           units={mapUnits}
           marks={marks}
           targets={targets}
+          explored={explored}
           focus={home}
           onTap={handleTap}
           onAltTap={handleAltTap}
@@ -389,12 +511,20 @@ export function App() {
           onReady={setView}
         />
         {view && <Minimap view={view} map={map} image={image} development={development} />}
-        {report && (
-          <BattleReportCard
-            report={report}
-            player={game.player}
-            shelter={development.improvements[report.defender.hex] === Improvement.Fort ? 'fort' : 'city'}
-            onClose={() => setReport(null)}
+        <BattleReportCard
+          reports={reports}
+          player={game.player}
+          shelterOf={(report) =>
+            development.improvements[report.defender.hex] === Improvement.Fort ? 'fort' : 'city'
+          }
+          onClose={() => setReports([])}
+        />
+        {winner !== null && !enemyMoving && (
+          <GameOverCard
+            won={winner === game.player}
+            turns={game.turn + 1}
+            onPlayAgain={playAgain}
+            onNewWorld={() => changeWorld({ seed: randomSeed(), size: world.size })}
           />
         )}
         <Inspector
@@ -403,6 +533,7 @@ export function App() {
           development={development}
           index={selected}
           world={world}
+          known={selected < 0 || explored[selected] === 1}
           units={
             unitsHere.length > 0 && (
               <UnitCards game={game} units={unitsHere} selectedId={unit ? unit.id : -1} onSelect={setUnitId} />

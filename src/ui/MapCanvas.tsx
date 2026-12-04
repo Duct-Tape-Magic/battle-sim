@@ -20,6 +20,8 @@ interface Props {
   marks: readonly number[]
   /** Hexes the selected unit may attack. */
   targets: readonly number[]
+  /** 1 on every hex the player has seen: the rest of the world is hidden. */
+  explored: Uint8Array
   /** The hex a new world opens on, or -1 for the middle of its largest land. */
   focus: number
   onTap: (index: number) => void
@@ -41,6 +43,7 @@ export function MapCanvas({
   units,
   marks,
   targets,
+  explored,
   focus,
   onTap,
   onAltTap,
@@ -86,6 +89,10 @@ export function MapCanvas({
     view.setWorld(map, image, fresh ? (focus >= 0 ? focus : landFocus(map)) : -1)
     // Only a new world moves the view: `focus` is read when one arrives, and not followed after that.
   }, [map, image])
+
+  useEffect(() => {
+    viewRef.current?.setFog(explored)
+  }, [explored])
 
   useEffect(() => {
     viewRef.current?.setLabels(labels)

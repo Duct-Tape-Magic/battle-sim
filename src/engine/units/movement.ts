@@ -15,6 +15,11 @@
  * - Zones of control, as in Civilization: a unit may not step straight from
  *   one hex beside an enemy unit to another hex beside an enemy unit, unless
  *   its own side already stands on the hex it steps to.
+ *
+ * And fog of war shapes it too (see sight.ts). A unit is sent only over
+ * land its side has seen, and the way is planned round the enemy units its
+ * side can see. If an enemy it could not see turns out to bar the way, the
+ * unit stops where it met it and keeps the Movement it had not yet spent.
  */
 
 import { Route, routeDef } from '../../data/routes.ts'
@@ -24,6 +29,8 @@ import { MinHeap } from '../core/heap.ts'
 import { STACK_LIMIT, unitById } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
 import { routeAt } from '../map/development.ts'
+import { explore, seesUnit, sightOf } from '../game/sight.ts'
+import type { Sight } from '../game/sight.ts'
 import { hasRiver } from '../map/types.ts'
 import { mobilityOf } from './unit.ts'
 import type { Unit } from './unit.ts'
@@ -57,7 +64,23 @@ export interface Reach {
   readonly canStop: Uint8Array
 }
 
-export function reachOf(ground: Ground, game: GameState, unit: Unit): Reach {
+/** What a side knows when it plans a move: the land it has seen and what it sees now. */
+export interface Knowledge {
+  readonly explored: Uint8Array
+  readonly sight: Sight
+}
+
+/** What the owner of a unit knows. */
+export function knowledgeOf(ground: Ground, game: GameState, nation: number): Knowledge {
+  return { explored: game.explored[nation], sight: sightOf(ground, game, nation) }
+}
+
+/**
+ * Everywhere a unit can get to this turn. With `known`, only over land its
+ * side has seen, and taking account only of the units its side can see;
+ * without, knowing everything.
+ */
+export function reachOf(ground: Ground, game: GameState, unit: Unit, known?: Knowledge): Reach {
   const { neighbors } = ground
   const n = ground.map.width * ground.map.height
   const left = new Float32Array(n).fill(-1)
@@ -73,6 +96,7 @@ export function reachOf(ground: Ground, game: GameState, unit: Unit): Reach {
   const zone = new Uint8Array(n)
   for (const other of game.units) {
     if (other.id === unit.id) continue
+    if (known && !seesUnit(ground, known.sight, other)) continue
     if (other.owner === unit.owner) {
       friends[other.hex]++
     } else if (closed[other.hex] === 0) {
@@ -98,6 +122,7 @@ export function reachOf(ground: Ground, game: GameState, unit: Unit): Reach {
     for (let d = 0; d < 6; d++) {
       const next = neighbors[here * 6 + d]
       if (next < 0 || done[next] === 1 || closed[next] === 1) continue
+      if (known && known.explored[next] !== 1) continue
       // Out of one enemy zone straight into another: only to join its own side.
       if (zone[here] === 1 && zone[next] === 1 && friends[next] === 0) continue
       const cost = stepCost(ground, mobility, here, next, d)
@@ -136,20 +161,71 @@ export function pathTo(reach: Reach, hex: number): number[] {
 
 export interface Move {
   readonly game: GameState
-  /** The hexes the unit passed through, from where it stood to where it stopped. */
+  /**
+   * The hexes the unit passed through, from where it stood to where it
+   * stopped. Only where it stood, if an unseen enemy barred its first step.
+   */
   readonly path: readonly number[]
+  /** It stopped before the hex it was sent to: an enemy its side could not see was in the way. */
+  readonly stoppedShort: boolean
 }
 
-/** Move a unit to a hex. Returns null, and changes nothing, if it is not allowed to go there. */
+/**
+ * Send a unit to a hex. Returns null, and changes nothing, if its side
+ * knows of no way for it to get there this turn.
+ */
 export function moveUnit(ground: Ground, game: GameState, unitId: number, hex: number): Move | null {
   const unit = unitById(game, unitId)
-  if (!unit || hex < 0 || hex >= ground.map.width * ground.map.height) return null
-  const reach = reachOf(ground, game, unit)
-  if (reach.canStop[hex] !== 1) return null
-  const remaining = reach.left[hex]
-  const moved: Unit = { ...unit, hex, movesLeft: remaining < SPENT ? 0 : remaining, dugIn: false }
+  const n = ground.map.width * ground.map.height
+  if (!unit || hex < 0 || hex >= n) return null
+  const plan = reachOf(ground, game, unit, knowledgeOf(ground, game, unit.owner))
+  if (plan.canStop[hex] !== 1) return null
+  const planned = pathTo(plan, hex)
+
+  // Walk it against what is really there.
+  const { neighbors } = ground
+  const friends = new Uint8Array(n)
+  const closed = new Uint8Array(n)
+  const zone = new Uint8Array(n)
+  for (const other of game.units) {
+    if (other.id === unit.id) continue
+    if (other.owner === unit.owner) {
+      friends[other.hex]++
+    } else if (closed[other.hex] === 0) {
+      closed[other.hex] = 1
+      for (let d = 0; d < 6; d++) {
+        const beside = neighbors[other.hex * 6 + d]
+        if (beside >= 0) zone[beside] = 1
+      }
+    }
+  }
+  let reached = 0
+  for (let k = 1; k < planned.length; k++) {
+    const here = planned[k - 1]
+    const next = planned[k]
+    if (closed[next] === 1) break
+    if (zone[here] === 1 && zone[next] === 1 && friends[next] === 0) break
+    reached = k
+  }
+  // Stopped short on a hex its own side has filled: back to the last one with room.
+  while (reached > 0 && friends[planned[reached]] >= STACK_LIMIT) reached--
+  const path = planned.slice(0, reached + 1)
+  const stoppedShort = reached < planned.length - 1
+  if (reached === 0) return { game, path, stoppedShort }
+
+  const remaining = plan.left[planned[reached]]
+  const moved: Unit = { ...unit, hex: planned[reached], movesLeft: remaining < SPENT ? 0 : remaining, dugIn: false }
+  const seen = explore(ground, game.explored[unit.owner], path)
   return {
-    game: { ...game, units: game.units.map((other) => (other.id === unitId ? moved : other)) },
-    path: pathTo(reach, hex),
+    game: {
+      ...game,
+      units: game.units.map((other) => (other.id === unitId ? moved : other)),
+      explored:
+        seen === game.explored[unit.owner]
+          ? game.explored
+          : game.explored.map((known, nation) => (nation === unit.owner ? seen : known)),
+    },
+    path,
+    stoppedShort,
   }
 }

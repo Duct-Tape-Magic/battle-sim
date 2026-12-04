@@ -46,7 +46,9 @@ export function unit(
   return { ...made, movesLeft: numbersOf(made).movement }
 }
 
+/** A game on the small world in which both sides know all the land. */
 export function game(...units: Unit[]): GameState {
+  const known = new Uint8Array(SIZE * SIZE).fill(1)
   return {
     nations: [
       { name: 'A', color: 0x2e6fd6 },
@@ -56,6 +58,8 @@ export function game(...units: Unit[]): GameState {
     units,
     turn: 0,
     rng: seedFromString('test'),
+    explored: [known, known],
+    home: [-1, -1],
   }
 }
 

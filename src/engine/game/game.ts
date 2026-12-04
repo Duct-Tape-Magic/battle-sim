@@ -31,6 +31,10 @@ export interface GameState {
   readonly turn: number
   /** Where the game's luck comes from. Every fight moves it on. */
   readonly rng: RngState
+  /** For each nation, the land it has seen: 1 on every hex one of its units has ever seen (see sight.ts). */
+  readonly explored: readonly Uint8Array[]
+  /** For each nation, the hex of the city it started from, or -1. */
+  readonly home: readonly number[]
 }
 
 /** The land a game is played on, and what is built on it. */
@@ -55,18 +59,37 @@ export function unitsAt(game: GameState, hex: number): Unit[] {
 }
 
 /**
- * End the turn: a unit that spent no Movement, so neither moved nor
- * attacked, is dug in; every unit gets its Movement back; and the count of
- * turns goes up by one. (The other side does not act yet: the computer
- * player arrives in a later step.)
+ * Rest one side at the end of its turn: a unit that spent no Movement, so
+ * neither moved nor attacked, is dug in, and every unit gets its Movement
+ * back for the next turn.
  */
-export function endTurn(game: GameState): GameState {
+export function restSide(game: GameState, nation: number): GameState {
   return {
     ...game,
-    turn: game.turn + 1,
     units: game.units.map((unit) => {
+      if (unit.owner !== nation) return unit
       const movement = numbersOf(unit).movement
       return { ...unit, movesLeft: movement, dugIn: unit.movesLeft >= movement }
     }),
   }
+}
+
+/** End the turn for everyone at once: every side rests, and the count of turns goes up by one. */
+export function endTurn(game: GameState): GameState {
+  let next = game
+  for (let nation = 0; nation < game.nations.length; nation++) next = restSide(next, nation)
+  return { ...next, turn: game.turn + 1 }
+}
+
+/**
+ * The winner, once only one nation has any units left, or null while the
+ * fight goes on. (A game with no units at all has no winner.)
+ */
+export function winnerOf(game: GameState): number | null {
+  let last = -1
+  for (const unit of game.units) {
+    if (last >= 0 && unit.owner !== last) return null
+    last = unit.owner
+  }
+  return last >= 0 ? last : null
 }
