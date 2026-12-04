@@ -3,7 +3,7 @@ import type { GameMap } from '../engine/map/types.ts'
 import { landFocus } from '../render/focus.ts'
 import type { MapImage } from '../render/mapImage.ts'
 import { MapView } from '../render/mapView.ts'
-import type { MapLabel } from '../render/mapView.ts'
+import type { MapLabel, MapUnit, SelectionStyle } from '../render/mapView.ts'
 
 interface Props {
   map: GameMap
@@ -12,30 +12,55 @@ interface Props {
   labels: readonly MapLabel[]
   grid: boolean
   selected: number
+  /** A plain ring for a hex, or the turning green ring for a selected unit. */
+  selectionStyle: SelectionStyle
+  /** The units to draw, one entry per hex that holds any. */
+  units: readonly MapUnit[]
+  /** Hexes the selected unit may go to. */
+  marks: readonly number[]
+  /** The hex a new world opens on, or -1 for the middle of its largest land. */
+  focus: number
   onTap: (index: number) => void
+  /** A right-click, or a press-and-hold on a touch screen. */
+  onAltTap: (index: number) => void
   onHover: (index: number) => void
   /** Called with the view once it exists, and with null when it goes away. */
   onReady: (view: MapView | null) => void
 }
 
 /** The canvas the world is drawn on. All the real work happens in MapView. */
-export function MapCanvas({ map, image, labels, grid, selected, onTap, onHover, onReady }: Props) {
+export function MapCanvas({
+  map,
+  image,
+  labels,
+  grid,
+  selected,
+  selectionStyle,
+  units,
+  marks,
+  focus,
+  onTap,
+  onAltTap,
+  onHover,
+  onReady,
+}: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const viewRef = useRef<MapView | null>(null)
   /** The world the view was last pointed at. */
   const shownMap = useRef<GameMap | null>(null)
 
   // The view always calls the newest handlers without being rebuilt.
-  const handlers = useRef({ onTap, onHover })
+  const handlers = useRef({ onTap, onAltTap, onHover })
   useEffect(() => {
-    handlers.current = { onTap, onHover }
-  }, [onTap, onHover])
+    handlers.current = { onTap, onAltTap, onHover }
+  }, [onTap, onAltTap, onHover])
 
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
     const view = new MapView(canvas, {
       onTap: (index) => handlers.current.onTap(index),
+      onAltTap: (index) => handlers.current.onAltTap(index),
       onHover: (index) => handlers.current.onHover(index),
     })
     viewRef.current = view
@@ -55,7 +80,8 @@ export function MapCanvas({ map, image, labels, grid, selected, onTap, onHover, 
     if (!view) return
     const fresh = shownMap.current !== map
     shownMap.current = map
-    view.setWorld(map, image, fresh ? landFocus(map) : -1)
+    view.setWorld(map, image, fresh ? (focus >= 0 ? focus : landFocus(map)) : -1)
+    // Only a new world moves the view: `focus` is read when one arrives, and not followed after that.
   }, [map, image])
 
   useEffect(() => {
@@ -67,8 +93,16 @@ export function MapCanvas({ map, image, labels, grid, selected, onTap, onHover, 
   }, [grid])
 
   useEffect(() => {
-    viewRef.current?.setSelected(selected)
-  }, [selected])
+    viewRef.current?.setSelected(selected, selectionStyle)
+  }, [selected, selectionStyle])
+
+  useEffect(() => {
+    viewRef.current?.setUnits(units)
+  }, [units])
+
+  useEffect(() => {
+    viewRef.current?.setMarks(marks)
+  }, [marks])
 
   return <canvas ref={canvasRef} className="map-canvas" aria-label="World map" />
 }

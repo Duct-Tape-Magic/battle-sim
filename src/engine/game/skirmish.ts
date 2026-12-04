@@ -1,0 +1,116 @@
+/**
+ * Setting up a skirmish: two small armies on a generated world.
+ *
+ * The two armies start at the two capitals that are the shortest march
+ * apart, so they share a landmass and meet quickly. Everything here follows
+ * from the world alone: the same world always gives the same start.
+ */
+
+import { Soldier } from '../../data/soldiers.ts'
+import type { SoldierId } from '../../data/soldiers.ts'
+import { terrainDef } from '../../data/terrain.ts'
+import { weaponByKey } from '../../data/weapons.ts'
+import { HexPathfinder } from '../hex/path.ts'
+import { stepCost } from '../units/movement.ts'
+import { mobilityOf, numbersOf } from '../units/unit.ts'
+import type { Unit } from '../units/unit.ts'
+import { STACK_LIMIT } from './game.ts'
+import type { GameState, Ground, Nation } from './game.ts'
+
+export const SKIRMISH_NATIONS: readonly Nation[] = [
+  { name: 'Your army', color: 0x2e6fd6 },
+  { name: 'Enemy army', color: 0xc0392b },
+]
+
+/**
+ * What each side starts with, all of it weapons a nation has from the start.
+ * The first three stand in the capital; the rest camp around it.
+ */
+export const SKIRMISH_ARMY: readonly (readonly [SoldierId, string])[] = [
+  [Soldier.Infantry, 'musket'],
+  [Soldier.Infantry, 'musket'],
+  [Soldier.Gunners, 'field-gun'],
+  [Soldier.Guards, 'musket'],
+  [Soldier.Scouts, 'musket'],
+  [Soldier.Cavalry, 'sabre-and-lance'],
+  [Soldier.Cavalry, 'sabre-and-lance'],
+]
+
+/**
+ * The two cities the armies start from: the pair of capitals the shortest
+ * march apart on foot (any two cities if the capitals share no land), the
+ * lower-numbered one first. Null on a world with no two cities joined by land.
+ */
+export function skirmishBases(ground: Ground): readonly [number, number] | null {
+  const { map, development, neighbors } = ground
+  const finder = new HexPathfinder(map, neighbors)
+  const onFoot = (from: number, to: number, direction: number): number => stepCost(ground, 'foot', from, to, direction)
+  const closestPair = (hexes: readonly number[]): readonly [number, number] | null => {
+    let best: readonly [number, number] | null = null
+    let bestCost = Infinity
+    for (let a = 0; a < hexes.length - 1; a++) {
+      const costs = finder.spread(hexes[a], onFoot)
+      for (let b = a + 1; b < hexes.length; b++) {
+        if (costs[hexes[b]] < bestCost) {
+          bestCost = costs[hexes[b]]
+          best = [hexes[a], hexes[b]]
+        }
+      }
+    }
+    return best
+  }
+  const capitals = development.cities.filter((city) => city.capital).map((city) => city.hex)
+  return closestPair(capitals) ?? closestPair(development.cities.map((city) => city.hex))
+}
+
+/** A new skirmish: both armies in place, the player to move. */
+export function startSkirmish(ground: Ground): GameState {
+  const units: Unit[] = []
+  const bases = skirmishBases(ground)
+  if (bases) {
+    bases.forEach((base, owner) => {
+      for (const unit of placeArmy(ground, base, owner, units)) units.push(unit)
+    })
+  }
+  return { nations: SKIRMISH_NATIONS, player: 0, units, turn: 0 }
+}
+
+function placeArmy(ground: Ground, base: number, owner: number, placed: readonly Unit[]): Unit[] {
+  const { map, neighbors } = ground
+  const army: Unit[] = []
+  const count = (hex: number): number =>
+    placed.filter((unit) => unit.hex === hex).length + army.filter((unit) => unit.hex === hex).length
+  const heldByOther = (hex: number): boolean => placed.some((unit) => unit.hex === hex && unit.owner !== owner)
+
+  // The base, then the hexes around it, then the hexes around those.
+  const spots = [base]
+  for (let ring = 0; ring < 2; ring++) {
+    for (const hex of [...spots]) {
+      for (let d = 0; d < 6; d++) {
+        const next = neighbors[hex * 6 + d]
+        if (next >= 0 && !spots.includes(next)) spots.push(next)
+      }
+    }
+  }
+
+  SKIRMISH_ARMY.forEach(([soldier, weaponKey], index) => {
+    const unit: Unit = {
+      id: placed.length + army.length,
+      owner,
+      hex: base,
+      soldier,
+      weapon: weaponByKey(weaponKey).id,
+      movesLeft: 0,
+    }
+    const mobility = mobilityOf(unit)
+    const fits = (hex: number): boolean =>
+      mobility !== null && terrainDef(map.terrain[hex]).moveCost[mobility] !== null && !heldByOther(hex)
+    // Three in the base; after that, a hex of its own if there is one, or else any hex with room.
+    const hex =
+      (index < STACK_LIMIT ? undefined : spots.find((spot) => spot !== base && fits(spot) && count(spot) === 0)) ??
+      spots.find((spot) => fits(spot) && count(spot) < STACK_LIMIT)
+    if (hex === undefined) return
+    army.push({ ...unit, hex, movesLeft: numbersOf(unit).movement })
+  })
+  return army
+}

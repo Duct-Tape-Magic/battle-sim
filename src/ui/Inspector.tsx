@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
+import type { ReactNode } from 'react'
 import { CITY_SIZES, industryDef } from '../data/cities.ts'
 import { Improvement, IMPROVEMENTS, improvementDef } from '../data/improvements.ts'
 import type { ImprovementDef } from '../data/improvements.ts'
@@ -31,11 +32,13 @@ interface Props {
   /** The selected hex, or -1 for none. */
   index: number
   world: WorldChoice
+  /** The units on the selected hex, shown above everything else about it. */
+  units?: ReactNode
   onClose: () => void
 }
 
 /** The panel that explains the selected hex, or the world when nothing is selected. */
-export function Inspector({ map, image, development, index, world, onClose }: Props) {
+export function Inspector({ map, image, development, index, world, units, onClose }: Props) {
   const neighbors = useMemo(() => buildNeighborTable(map), [map])
   if (index < 0 || index >= map.terrain.length) {
     return <WorldSummary map={map} development={development} world={world} />
@@ -73,6 +76,8 @@ export function Inspector({ map, image, development, index, world, onClose }: Pr
           ×
         </button>
       </div>
+
+      {units}
 
       {city && <CityFacts city={city} development={development} neighbors={neighbors} />}
 
@@ -275,12 +280,12 @@ function WorldSummary({
       </div>
       <p className="hint">
         <span className="mouse-only">
-          Swipe with two fingers, or scroll, to move the map. Click a hex to see what it does. Step the year at
-          the top to watch the world being built.
+          Click one of your units (blue) to select it, then click a marked hex to move it there. End the turn
+          at the top to move again. Swipe with two fingers, or scroll, to move the map.
         </span>
         <span className="touch-only">
-          Drag to move the map. Tap a hex to see what it does. Step the year at the top to watch the world
-          being built.
+          Tap one of your units (blue) to select it, then tap a marked hex to move it there. End the turn at
+          the top to move again. Drag to move the map.
         </span>
       </p>
     </aside>

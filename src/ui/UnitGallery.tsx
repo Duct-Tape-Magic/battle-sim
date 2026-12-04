@@ -177,7 +177,7 @@ function WeaponSection({ kind, tile }: { kind: WeaponKind; tile: number }) {
 }
 
 /** One picture, drawn at its true size and scaled up by a whole number so it stays crisp. */
-function Picture({ picture, scale, label }: { picture: UnitPicture; scale: number; label: string }) {
+export function Picture({ picture, scale, label }: { picture: UnitPicture; scale: number; label: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const pixels = useMemo(() => new Uint8ClampedArray(picture.pixels.buffer), [picture])
   useEffect(() => {

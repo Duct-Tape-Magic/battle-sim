@@ -16,6 +16,9 @@ interface Props {
   onRandomWorld: () => void
   onOpenWorldDialog: () => void
   onOpenUnits: () => void
+  /** Turns played so far: 0 during the first turn. */
+  turn: number
+  onEndTurn: () => void
 }
 
 export function TopBar(props: Props) {
@@ -76,6 +79,18 @@ export function TopBar(props: Props) {
       <div className="spacer" />
       <span className="hover-readout">{props.hoverLabel}</span>
 
+      <span className="turn-value" title="Each turn, every unit can spend its Movement once.">
+        <span className="turn-label">Turn</span> {props.turn + 1}
+      </span>
+      <button
+        type="button"
+        className="button end-turn"
+        onClick={props.onEndTurn}
+        title="End the turn: every unit gets its Movement back (Enter)"
+      >
+        End turn
+      </button>
+
       <button
         type="button"
         className="button"
@@ -87,7 +102,7 @@ export function TopBar(props: Props) {
 
       <button
         type="button"
-        className={props.names ? 'button is-on' : 'button'}
+        className={props.names ? 'button names-button is-on' : 'button names-button'}
         aria-pressed={props.names}
         onClick={props.onToggleNames}
         title="Show or hide city names (N)"

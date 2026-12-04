@@ -213,9 +213,69 @@ dd {
   white-space: nowrap;
 }
 
-.year-label {
+.year-label,
+.turn-label {
   color: var(--muted);
   font-weight: 400;
+}
+
+.turn-value {
+  margin-left: 8px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.button.end-turn {
+  border-color: #1bc24c;
+  color: #8df7a6;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* The units on the selected hex. */
+.unit-cards {
+  margin-top: 10px;
+}
+
+.unit-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-top: 6px;
+  padding: 6px 8px;
+  background: var(--field);
+  border: 2px solid var(--line);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.unit-card {
+  cursor: pointer;
+}
+
+.unit-card.is-selected {
+  border-color: #1bc24c;
+}
+
+.unit-card-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.unit-card-name {
+  font-weight: 700;
+}
+
+.unit-card-line {
+  font-size: 12px;
+}
+
+.unit-help {
+  margin-top: 6px;
+  font-size: 12px;
 }
 
 .world-label {
@@ -612,6 +672,8 @@ select {
   .hover-readout,
   .world-label,
   .year-label,
+  .turn-value,
+  .names-button,
   .new-button {
     display: none;
   }

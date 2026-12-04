@@ -1,0 +1,52 @@
+/**
+ * A unit on the map: these soldiers, with this weapon, on this hex.
+ *
+ * Units are plain values that are never changed in place; a move makes a new
+ * one. Training, commanders and digging in join them in later steps.
+ */
+
+import { soldierDef } from '../../data/soldiers.ts'
+import type { SoldierId } from '../../data/soldiers.ts'
+import type { MobilityClass } from '../../data/terrain.ts'
+import { weaponDef } from '../../data/weapons.ts'
+import type { WeaponDef } from '../../data/weapons.ts'
+import { unitNumbers } from './numbers.ts'
+import type { UnitNumbers } from './numbers.ts'
+
+export interface Unit {
+  readonly id: number
+  /** Which nation it belongs to: a place in the game's list of nations. */
+  readonly owner: number
+  readonly hex: number
+  readonly soldier: SoldierId
+  /** The id of its weapon, or null for soldiers who carry none (Settlers). */
+  readonly weapon: number | null
+  /** Movement it can still spend this turn. */
+  readonly movesLeft: number
+}
+
+export function unitWeapon(unit: Unit): WeaponDef | null {
+  return unit.weapon === null ? null : weaponDef(unit.weapon)
+}
+
+/** The unit's Attack, Defense and Movement. */
+export function numbersOf(unit: Unit): UnitNumbers {
+  return unitNumbers(unit.soldier, unitWeapon(unit))
+}
+
+/** "Infantry with musket", "Settlers". */
+export function unitName(unit: Unit): string {
+  const weapon = unitWeapon(unit)
+  const soldiers = soldierDef(unit.soldier).name
+  return weapon ? `${soldiers} with ${weapon.name.toLowerCase()}` : soldiers
+}
+
+/**
+ * How the unit crosses land, or null for a ship or an aircraft, which do not
+ * move over land at all (they arrive in later milestones).
+ */
+export function mobilityOf(unit: Unit): MobilityClass | null {
+  const weapon = unitWeapon(unit)
+  if (!weapon) return 'foot'
+  return weapon.travel === 'sea' || weapon.travel === 'air' ? null : weapon.travel
+}

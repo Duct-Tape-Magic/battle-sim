@@ -11,7 +11,7 @@
 | M0 Foundations | Done. Project, tests, automatic publishing, hex math, seeded random numbers. |
 | M1 The map | Built and live: world generator, pixel-art terrain, a fixed-size map view moved with a two-finger swipe, minimap, hex inspector. Reworked twice after your reviews (decisions 20 to 26). Checked at laptop and phone sizes in a desktop browser. **Still needs your try on a real iPad and phone.** |
 | M2 The settled world | Built and live: cities and capitals, roads, railroads, bridges, harbors, farmland, mines, lumber camps and forts, placed by the generator and drawn in pixel art, with a Year control that steps a world from 1800 to 2000. Rivers are redrawn as winding streams. Added ahead of units at your request (decisions 27 and 28). The rules behind it are my proposals: assumptions 9 to 18 in section 7 are waiting for your yes or no. |
-| M3 Skirmish | Next. The units it needs and the battle and supply rules were settled on 3 December 2026 (decisions 30 to 35, section 3.3 to 3.5). **The unit art is built ahead of it** (decision 46): a picture for every soldier type and all 47 weapons, with the soldier and weapon tables behind them. See it under **Units** in the top bar (or press U). |
+| M3 Skirmish | Under way, in four steps (decision 48). **Step 1, Move, is built:** two armies of seven units stand at the two capitals the shortest march apart; a click selects a unit, a green ring turns round its hex, and a click on a hex it may reach sends it there; stacks of three; End Turn. Still to come: step 2 Fight, step 3 Opponent (the computer player, fog of war, winning and losing), step 4 the rest (the vehicle home count, wrecking, the simulator). The unit art, with a picture for every soldier type and all 47 weapons, is under **Units** in the top bar (decision 46). |
 
 Play the current build at <https://duct-tape-magic.github.io/battle-sim/>. What the first three milestones settled along the way:
 
@@ -126,6 +126,7 @@ From the unit and battle design on 3 December 2026:
 | 45 | Sea and air extras | Hidden submarines come back. Bombing a city's industry, paratroop drops, naval mines and landing craft do not. Aircraft land in any city or on a carrier. | A submarine is seen only by an enemy unit one hex away. The Airfield building is removed. |
 | 46 | Unit pictures | Soldier with the weapon, on a hexagon of the nation's color | With a hand weapon or a horse, the unit is a figure dressed by its soldier type, carrying the weapon. With a gun, vehicle, ship or aircraft, it is the machine, with the soldier type's head as a small badge in the corner. Every pairing is put together from the two parts. As in Civ 1, the color behind the unit shows whose it is; here it is a hexagon the size of a map hex, not a square. *(Replaces the layered counter of decision 16.)* |
 | 47 | No dates on weapons | Weapons and other inventions have no year. They come in a fixed order, each needing the one before it, as in Civ 1. | The Year column is gone from every weapon table, and a design's name carries no year. Research no longer costs more ahead of a date. The game's own calendar (1800 to 2000) is unchanged. |
+| 48 | Selecting and moving | One click does both. A click on a hex with your unit selects it, and a bright green ring turns round the edge of its hex. A click on another hex sends the unit there if it is allowed to go. | A click on your own units always selects them; to move in with them, right-click (press and hold on a touch screen). Hexes the unit may reach carry a small green dot. Clicking the selected hex again picks the next unit of the stack. The skirmish milestone is built in four published steps: Move, Fight, Opponent, the rest. *(Replaces "right-click to move" in section 3.14.)* |
 
 **Deliberately not in the game:** wonders, a science slider, nuclear and biological weapons, online multiplayer.
 
@@ -721,9 +722,9 @@ Ships and aircraft use the same three-part recipe: Sailors × ship × Admiral, a
 | Field Manual | An in-game encyclopedia generated from the game's data tables |
 | Menus | New game, load and save, settings |
 
-**Desktop:** left-click to select, right-click to move or attack, a two-finger swipe or the mouse wheel to move the map, keyboard shortcuts for next unit, fortify and end turn. There is no zoom and no click-and-drag, so a click is never mistaken for a drag.
+**Desktop:** left-click to select a unit, and left-click a hex to move or attack there (decision 48); right-click to move in with your own units; a two-finger swipe or the mouse wheel to move the map; Enter to end the turn, with shortcuts for next unit and fortify to come. There is no zoom and no click-and-drag, so a click is never mistaken for a drag.
 
-**Touch:** tap to select, tap a destination to see the path, tap again to confirm; drag to move the map; long-press for the information a mouse hover would show. Nothing in the game depends on hovering. Buttons are at least 44 pixels. Phones use bottom sheets and full-screen dialogs in landscape; tablets and desktops use side panels.
+**Touch:** tap to select, tap a hex to move or attack there; press and hold to move in with your own units; drag to move the map. Nothing in the game depends on hovering. Buttons are at least 44 pixels. Phones use bottom sheets and full-screen dialogs in landscape; tablets and desktops use side panels.
 
 ---
 
@@ -783,6 +784,7 @@ battle-sim/
 │  ├─ engine/                       the rules: no screen code allowed in here
 │  │  ├─ hex/                       coordinates, neighbors, distance, paths
 │  │  ├─ map/                       terrain, generator, fog of war
+│  │  ├─ game/                      the state of a game, turns, setting up a skirmish
 │  │  ├─ units/                     three-part builds, derived stats, movement, stacks
 │  │  ├─ combat/                    odds preview, resolution
 │  │  ├─ cities/                    citizens, taxes, buildings, markets, depots
@@ -1001,6 +1003,9 @@ Added with city management on 3 December 2026 (decisions 39 to 41). You approved
 | 30 | Unrest: +1 for every 4 citizens; the Theater (−2) and Stadium (−3) join the Courthouse (−2) as the buildings that appease it | Other figures, other buildings |
 | 31 | Bombing a city uses the same roll as an attack on its best defender, and always hits an undefended city | A flat chance |
 | 32 | The order of inventions (decision 47): each weapon needs the one before it in its own list. The armored car needs the machine gun, the biplane fighter needs the armored car, gas shells need the heavy howitzer, the gas mask needs gas shells, and the military railway needs nothing | Other links between the lists |
+| 33 | Movement: a unit with any Movement left can always make one more step, even one that costs more than it has left; the step uses up the rest. A road costs half a point (a third for wheels) whatever the land, and a railroad is only a road until the military railway is invented | Civilization 1's rule, where a step that costs too much only sometimes succeeds |
+| 34 | Stacks: a unit may march through a full hex of its own side, but not stop on it. Units standing on a city are drawn over it | No marching through; draw the city and show its garrison another way |
+| 35 | A skirmish gives each side 2 Infantry, Guards, Scouts and Gunners with a field gun, and 2 Cavalry, at the two capitals the shortest march apart | Other armies; other starting places |
 | 29 | A world's cities start in 1800 at 1 to 5 citizens, in step with the 3,000 to 25,000 people the planner gives them | Larger or smaller starts |
 
 **Left out for good (decision 45):** bombing a city's industry, paratroop drops, naval mines and landing craft. Reconnaissance flights and transport planes went with them. Hidden submarines are back.

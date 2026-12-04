@@ -9,7 +9,8 @@
  * The view does not zoom. It always shows about the same number of hexes,
  * drawn at a whole number of screen pixels per art pixel so the pixel art
  * never blurs. It is redrawn only when something changes, which is kind to
- * phone batteries.
+ * phone batteries; the one thing that keeps it drawing is a selected unit,
+ * whose green ring turns, or a unit on the march.
  */
 
 import { clamp, mod } from '../engine/core/math.ts'
@@ -17,6 +18,7 @@ import type { GameMap } from '../engine/map/types.ts'
 import { pixelsToCanvas } from './mapImage.ts'
 import type { MapImage } from './mapImage.ts'
 import { BACKDROP, css, rgba } from './palette.ts'
+import type { PixelList } from './pixelHex.ts'
 import {
   HEX_H,
   HEX_PIXELS,
@@ -54,11 +56,23 @@ export interface MapLabel {
   readonly major: boolean
 }
 
+/** A unit, or the top of a stack, to draw on a hex. */
+export interface MapUnit {
+  readonly hex: number
+  /** Its picture, the size of a hex in art pixels. */
+  readonly picture: HTMLCanvasElement
+}
+
+/** How the selected hex is shown: a plain white ring, or the turning green ring of a selected unit. */
+export type SelectionStyle = 'hex' | 'unit'
+
 export interface MapViewEvents {
   /** The mouse moved over a different hex (-1 when it leaves the map). */
   onHover?: (index: number) => void
   /** A hex was clicked or tapped (-1 for a tap off the map). */
   onTap?: (index: number) => void
+  /** A hex was right-clicked, or pressed and held on a touch screen. */
+  onAltTap?: (index: number) => void
 }
 
 /** How far past the top and bottom of the world the view may slide, in art pixels. */
@@ -68,6 +82,19 @@ const LABEL_FONT = "ui-monospace, 'SF Mono', 'Cascadia Mono', 'Segoe UI Mono', M
 const LABEL_EDGE = 'rgba(8, 14, 26, 0.92)'
 /** "The mouse button is up." Not -1, which means a press that missed the map. */
 const NO_PRESS = -2
+/** How long a finger must rest on a hex to count as press-and-hold, in milliseconds. */
+const HOLD_TIME = 450
+
+/** The green ring round a selected unit: one turn of its bright part, in milliseconds. */
+const SPIN_PERIOD = 1500
+/** How much of the ring the bright part and its fading tail cover. */
+const SPIN_TAIL = 0.4
+const SPIN_LEVELS = 8
+/** Outer row of the ring, from its resting green to the bright head; then the inner row. */
+const SPIN_OUTER = shades(0x25e04f, 0xf4fff6, SPIN_LEVELS)
+const SPIN_INNER = shades(0x0f8a36, 0xb8ffc8, SPIN_LEVELS)
+/** How long a marching unit takes over each hex, in milliseconds. */
+const MARCH_PER_HEX = 95
 
 export class MapView {
   private readonly canvas: HTMLCanvasElement
@@ -89,6 +116,21 @@ export class MapView {
   private gridOn = true
   private labels: readonly MapLabel[] = []
   private selected = -1
+  private selectedStyle: SelectionStyle = 'hex'
+  private units: readonly MapUnit[] = []
+  /** Hexes marked as places the selected unit may go. */
+  private marks: readonly number[] = []
+  /** A unit sliding along its path. */
+  private march: {
+    picture: HTMLCanvasElement
+    path: readonly number[]
+    start: number
+    done: () => void
+    /** It has reached the end and `done` has been called; it waits there for the next setUnits. */
+    arrived: boolean
+  } | null = null
+  /** Something other than the turning ring changed since the last redraw. */
+  private changed = true
   private hover = -1
   /** Where the mouse is resting over the canvas, in canvas pixels. */
   private mouse: { x: number; y: number } | null = null
@@ -105,11 +147,19 @@ export class MapView {
   private dragMoved = false
   /** The hex the mouse button went down on, or NO_PRESS while the button is up. */
   private mousePress = NO_PRESS
+  /** The same for the right button. */
+  private altPress = NO_PRESS
+  /** The timer that turns a resting finger into press-and-hold, or 0. */
+  private holdTimer = 0
+  /** The finger now down has already counted as press-and-hold, so lifting it is not a tap. */
+  private held = false
 
   private readonly resizeObserver: ResizeObserver
   private readonly gridPatterns = new Map<number, CanvasPattern>()
   private readonly hoverRing: HTMLCanvasElement
   private readonly selectRing: HTMLCanvasElement
+  private readonly markSprite: HTMLCanvasElement
+  private readonly spinRings: readonly PixelList[]
 
   constructor(canvas: HTMLCanvasElement, events: MapViewEvents = {}) {
     const ctx = canvas.getContext('2d', { alpha: false })
@@ -119,6 +169,8 @@ export class MapView {
     this.events = events
     this.hoverRing = ringSprite(rgba(0xffffff, 170), rgba(0x0b1220, 70))
     this.selectRing = ringSprite(rgba(0xffffff, 255), rgba(0x0b1220, 200))
+    this.markSprite = markSprite()
+    this.spinRings = hexOutline().map(aroundTheHex)
 
     canvas.addEventListener('pointerdown', this.onPointerDown)
     canvas.addEventListener('pointermove', this.onPointerMove)
@@ -151,6 +203,7 @@ export class MapView {
   /** Stop listening and drawing. Call when the canvas goes away. */
   destroy(): void {
     this.destroyed = true
+    this.cancelHold()
     if (this.frame !== 0) cancelAnimationFrame(this.frame)
     this.frame = 0
     this.resizeObserver.disconnect()
@@ -210,10 +263,49 @@ export class MapView {
     this.invalidate()
   }
 
-  setSelected(index: number): void {
-    if (this.selected === index) return
+  /** The selected hex, or -1. A selected unit gets the turning green ring. */
+  setSelected(index: number, style: SelectionStyle = 'hex'): void {
+    if (this.selected === index && this.selectedStyle === style) return
     this.selected = index
+    this.selectedStyle = style
     this.invalidate()
+  }
+
+  /** The units to draw: one entry for each hex that holds any. */
+  setUnits(units: readonly MapUnit[]): void {
+    this.units = units
+    // The unit that was marching is now among them.
+    if (this.march?.arrived) this.march = null
+    this.invalidate()
+  }
+
+  /** Mark the hexes the selected unit may move to. An empty list marks none. */
+  setMarks(hexes: readonly number[]): void {
+    if (this.marks.length === 0 && hexes.length === 0) return
+    this.marks = hexes
+    this.invalidate()
+  }
+
+  /**
+   * Slide a unit's picture along a path of hexes, then call `done`. The
+   * caller leaves the unit out of setUnits until then. A march still under
+   * way is finished at once.
+   */
+  playMarch(picture: HTMLCanvasElement, path: readonly number[], done: () => void): void {
+    this.endMarch()
+    if (path.length < 2 || !this.sized) {
+      done()
+      return
+    }
+    this.march = { picture, path, start: performance.now(), done, arrived: false }
+    this.invalidate()
+  }
+
+  private endMarch(): void {
+    const march = this.march
+    if (!march) return
+    this.march = null
+    if (!march.arrived) march.done()
   }
 
   /** Slide the view by a number of hexes. */
@@ -398,11 +490,21 @@ export class MapView {
   // -------------------------------------------------------------------------
 
   private invalidate(): void {
+    this.changed = true
+    this.requestFrame()
+  }
+
+  private requestFrame(): void {
     if (this.frame !== 0 || this.destroyed || !this.sized) return
     this.frame = requestAnimationFrame(() => {
       this.frame = 0
       this.draw()
     })
+  }
+
+  /** Is something on the map moving by itself? */
+  private animating(): boolean {
+    return (this.march !== null && !this.march.arrived) || (this.selected >= 0 && this.selectedStyle === 'unit')
   }
 
   private draw(): void {
@@ -460,39 +562,125 @@ export class MapView {
         }
       }
 
+      for (const hex of this.marks) this.drawOnHex(this.markSprite, hex, copies, oy, s)
+      for (const unit of this.units) this.drawOnHex(unit.picture, unit.hex, copies, oy, s)
+      if (this.march) this.drawMarch(copies, oy, s, mapW)
+
       if (this.labels.length > 0) this.drawLabels(copies, oy, s, mapW)
 
       if (this.hover >= 0 && this.hover !== this.selected) {
-        this.drawRing(this.hoverRing, this.hover, copies, oy, s)
+        this.drawOnHex(this.hoverRing, this.hover, copies, oy, s)
       }
-      if (this.selected >= 0) this.drawRing(this.selectRing, this.selected, copies, oy, s)
+      if (this.selected >= 0) {
+        if (this.selectedStyle === 'unit') this.drawSpinner(this.selected, copies, oy, s)
+        else this.drawOnHex(this.selectRing, this.selected, copies, oy, s)
+      }
     }
 
-    for (const listener of this.listeners) listener()
+    // The turning ring alone moves nothing the listeners care about.
+    if (this.changed) {
+      this.changed = false
+      for (const listener of this.listeners) listener()
+    }
+    if (this.animating()) this.requestFrame()
   }
 
-  private drawRing(
-    ring: HTMLCanvasElement,
+  /** Call `place` with the canvas position of every copy of a hex that is on screen. */
+  private placesOf(
     index: number,
     copies: readonly number[],
     oy: number,
     s: number,
+    place: (x: number, y: number) => void,
   ): void {
     const map = this.map
-    if (!map || index >= map.width * map.height) return
+    if (!map || index < 0 || index >= map.width * map.height) return
     const col = index % map.width
     const row = (index - col) / map.width
     const y = oy + hexOriginY(row) * s
+    if (y + HEX_H * s < 0 || y > this.canvas.height) return
     for (const start of copies) {
       const x = start + hexOriginX(col, row) * s
       if (x + HEX_W * s < 0 || x > this.canvas.width) continue
-      this.ctx.drawImage(ring, x, y, HEX_W * s, HEX_H * s)
+      place(x, y)
     }
     // A hex that straddles the seam also shows at the far left of the screen.
     const image = this.image
     if (image && image.wraps && hexOriginX(col, row) + HEX_W > image.width) {
       const x = copies[0] + (hexOriginX(col, row) - image.width) * s
-      if (x + HEX_W * s >= 0) this.ctx.drawImage(ring, x, y, HEX_W * s, HEX_H * s)
+      if (x + HEX_W * s >= 0) place(x, y)
+    }
+  }
+
+  /** Draw a hex-sized picture on a hex. */
+  private drawOnHex(sprite: HTMLCanvasElement, index: number, copies: readonly number[], oy: number, s: number): void {
+    this.placesOf(index, copies, oy, s, (x, y) => this.ctx.drawImage(sprite, x, y, HEX_W * s, HEX_H * s))
+  }
+
+  /**
+   * The ring round a selected unit: green along the edge of the hex, with a
+   * bright part that runs round it and fades out behind.
+   */
+  private drawSpinner(index: number, copies: readonly number[], oy: number, s: number): void {
+    const ctx = this.ctx
+    const head = (performance.now() % SPIN_PERIOD) / SPIN_PERIOD
+    this.placesOf(index, copies, oy, s, (x, y) => {
+      this.spinRings.forEach((ring, k) => {
+        const colors = k === 0 ? SPIN_OUTER : SPIN_INNER
+        const count = ring.length / 2
+        let last = -1
+        for (let i = 0; i < count; i++) {
+          // How far behind the bright head this pixel is, as a share of the way round.
+          let behind = head - i / count
+          if (behind < 0) behind += 1
+          const glow = behind < SPIN_TAIL ? (1 - behind / SPIN_TAIL) ** 2 : 0
+          const level = Math.round(glow * (SPIN_LEVELS - 1))
+          if (level !== last) {
+            ctx.fillStyle = colors[level]
+            last = level
+          }
+          ctx.fillRect(x + ring[i * 2] * s, y + ring[i * 2 + 1] * s, s, s)
+        }
+      })
+    })
+  }
+
+  /** The marching unit, partway between two hexes of its path. */
+  private drawMarch(copies: readonly number[], oy: number, s: number, mapW: number): void {
+    const march = this.march
+    const map = this.map
+    const image = this.image
+    if (!march || !map || !image) return
+    const steps = march.path.length - 1
+    const at = (performance.now() - march.start) / MARCH_PER_HEX
+    if (at >= steps) {
+      // Arrived: stand on the last hex until the unit itself is drawn there.
+      this.drawOnHex(march.picture, march.path[steps], copies, oy, s)
+      if (!march.arrived) {
+        march.arrived = true
+        march.done()
+      }
+      return
+    }
+    const k = Math.floor(at)
+    const part = at - k
+    const from = march.path[k]
+    const to = march.path[k + 1]
+    const fromCol = from % map.width
+    const fromRow = (from - fromCol) / map.width
+    const toCol = to % map.width
+    const toRow = (to - toCol) / map.width
+    const fromX = hexOriginX(fromCol, fromRow)
+    let dx = hexOriginX(toCol, toRow) - fromX
+    // Across the seam of a wrapping world the next hex is one step away, not a world away.
+    if (image.wraps) dx = mod(dx + image.width / 2, image.width) - image.width / 2
+    const artX = Math.round(fromX + dx * part)
+    const artY = Math.round(hexOriginY(fromRow) + (hexOriginY(toRow) - hexOriginY(fromRow)) * part)
+    const starts = image.wraps ? [copies[0] - mapW, ...copies, copies[copies.length - 1] + mapW] : copies
+    for (const start of starts) {
+      const x = start + artX * s
+      if (x + HEX_W * s < 0 || x > this.canvas.width) continue
+      this.ctx.drawImage(march.picture, x, oy + artY * s, HEX_W * s, HEX_H * s)
     }
   }
 
@@ -588,9 +776,18 @@ export class MapView {
     return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
   }
 
+  private cancelHold(): void {
+    if (this.holdTimer !== 0) clearTimeout(this.holdTimer)
+    this.holdTimer = 0
+  }
+
   private readonly onPointerDown = (e: PointerEvent): void => {
     const p = this.position(e)
     if (e.pointerType === 'mouse') {
+      if (e.button === 2) {
+        this.altPress = this.indexAt(p.x, p.y)
+        return
+      }
       if (e.button !== 0) return
       this.mousePress = this.indexAt(p.x, p.y)
       try {
@@ -608,10 +805,19 @@ export class MapView {
     } catch {
       // The pointer is already gone; nothing to hold on to.
     }
+    this.cancelHold()
     if (this.pointers.size === 1) {
       this.pressX = p.x
       this.pressY = p.y
       this.dragMoved = false
+      this.held = false
+      // A finger that rests where it landed is a press-and-hold.
+      this.holdTimer = window.setTimeout(() => {
+        this.holdTimer = 0
+        if (this.pointers.size !== 1 || this.dragMoved) return
+        this.held = true
+        this.events.onAltTap?.(this.indexAt(this.pressX, this.pressY))
+      }, HOLD_TIME)
     } else {
       // A second finger: the two move the map together, and this is not a tap.
       this.dragMoved = true
@@ -635,6 +841,7 @@ export class MapView {
         // Small wobbles during a tap do not count as a drag.
         if (Math.hypot(p.x - this.pressX, p.y - this.pressY) < 10 * this.dpr) return
         this.dragMoved = true
+        this.cancelHold()
       } else {
         this.camX -= (p.x - held.x) / s
         this.camY -= (p.y - held.y) / s
@@ -656,6 +863,14 @@ export class MapView {
 
   private readonly onPointerUp = (e: PointerEvent): void => {
     if (e.pointerType === 'mouse') {
+      if (e.button === 2) {
+        const pressed = this.altPress
+        this.altPress = NO_PRESS
+        if (pressed === NO_PRESS || e.type !== 'pointerup') return
+        const p = this.position(e)
+        if (this.indexAt(p.x, p.y) === pressed) this.events.onAltTap?.(pressed)
+        return
+      }
       const pressed = this.mousePress
       this.mousePress = NO_PRESS
       if (pressed === NO_PRESS || e.type !== 'pointerup' || e.button !== 0) return
@@ -671,8 +886,9 @@ export class MapView {
     } catch {
       // Already released.
     }
+    this.cancelHold()
     if (this.pointers.size === 0) {
-      if (!this.dragMoved && e.type === 'pointerup') {
+      if (!this.dragMoved && !this.held && e.type === 'pointerup') {
         this.events.onTap?.(this.indexAt(this.pressX, this.pressY))
       }
     } else {
@@ -718,6 +934,46 @@ export class MapView {
   private readonly blockDefault = (e: Event): void => {
     e.preventDefault()
   }
+}
+
+/** `count` CSS colours running evenly from one colour to another. */
+function shades(from: number, to: number, count: number): string[] {
+  const list: string[] = []
+  for (let k = 0; k < count; k++) {
+    const t = k / (count - 1)
+    const channel = (shift: number): number =>
+      Math.round(((from >> shift) & 0xff) + (((to >> shift) & 0xff) - ((from >> shift) & 0xff)) * t)
+    list.push(css((channel(16) << 16) | (channel(8) << 8) | channel(0)))
+  }
+  return list
+}
+
+/** A list of a hex's pixels put in order round its centre, clockwise from the right-hand side. */
+function aroundTheHex(pixels: PixelList): PixelList {
+  const points: { x: number; y: number; angle: number }[] = []
+  for (let k = 0; k < pixels.length; k += 2) {
+    const x = pixels[k]
+    const y = pixels[k + 1]
+    points.push({ x, y, angle: Math.atan2(y - (HEX_H - 1) / 2, x - (HEX_W - 1) / 2) })
+  }
+  points.sort((a, b) => a.angle - b.angle)
+  return Int8Array.from(points.flatMap((point) => [point.x, point.y]))
+}
+
+/** A small green dot in the middle of a hex: "the selected unit may go here". */
+function markSprite(): HTMLCanvasElement {
+  const pixels = new Uint32Array(HEX_PIXELS)
+  const dot = ['.kk.', 'kGGk', 'kGGk', '.kk.']
+  const inks: Record<string, number> = { k: rgba(0x0b1220, 150), G: rgba(0x6ff08f, 245) }
+  const left = (HEX_W - dot[0].length) / 2
+  const top = (HEX_H - dot.length) / 2
+  dot.forEach((line, y) => {
+    for (let x = 0; x < line.length; x++) {
+      const ink = inks[line[x]]
+      if (ink !== undefined) pixels[(top + y) * HEX_W + left + x] = ink
+    }
+  })
+  return pixelsToCanvas(pixels, HEX_W, HEX_H)
 }
 
 /** A hex-shaped ring: the outer row of pixels in one colour, the next row in another. */
