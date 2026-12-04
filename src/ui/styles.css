@@ -568,14 +568,6 @@ select {
   color: var(--muted);
 }
 
-.summary .hint {
-  margin-top: 8px;
-}
-
-.summary-built {
-  margin-top: 6px;
-}
-
 /* ---------- Minimap ---------- */
 
 .minimap {
@@ -1265,14 +1257,6 @@ select {
     padding-bottom: calc(12px + env(safe-area-inset-bottom));
     border-width: 2px 0 0;
     box-shadow: 0 -2px 0 var(--line-dark);
-  }
-
-  .summary .summary-stats {
-    display: none;
-  }
-
-  .summary .hint {
-    margin-top: 4px;
   }
 
   .minimap {

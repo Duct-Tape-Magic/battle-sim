@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { CITY_SIZES } from '../data/cities.ts'
-import { Improvement, IMPROVEMENTS, improvementDef } from '../data/improvements.ts'
+import { Improvement, improvementDef } from '../data/improvements.ts'
 import type { ImprovementDef } from '../data/improvements.ts'
 import { Route, routeDef } from '../data/routes.ts'
 import {
@@ -9,20 +9,17 @@ import {
   MOBILITY_LABELS,
   RIVER_DEFENSE_PERCENT,
   RIVER_CROSSING_COST,
-  TERRAIN,
   terrainDef,
 } from '../data/terrain.ts'
 import { buildNeighborTable } from '../engine/hex/grid.ts'
 import { ALL_DIRECTIONS, DIRECTION_LABELS } from '../engine/hex/hex.ts'
 import { improvementBar, possibleImprovements, routeAt } from '../engine/map/development.ts'
 import type { Development } from '../engine/map/development.ts'
-import { WORLD_SIZES } from '../engine/map/generator.ts'
 import { hasRiver } from '../engine/map/types.ts'
 import type { GameMap } from '../engine/map/types.ts'
 import { hexPixels } from '../render/mapImage.ts'
 import type { MapImage } from '../render/mapImage.ts'
 import { HEX_H, HEX_W } from '../render/pixelHex.ts'
-import type { WorldChoice } from './world.ts'
 
 interface Props {
   map: GameMap
@@ -31,7 +28,6 @@ interface Props {
   development: Development
   /** The selected hex, or -1 for none. */
   index: number
-  world: WorldChoice
   /** The units on the selected hex, shown above everything else about it. */
   units?: ReactNode
   /** Has the player seen the selected hex? If not, nothing about it is told. */
@@ -41,11 +37,11 @@ interface Props {
   onClose: () => void
 }
 
-/** The panel that explains the selected hex, or the world when nothing is selected. */
-export function Inspector({ map, image, development, index, world, units, known = true, cityPanel, onClose }: Props) {
+/** The panel that explains the selected hex. Nothing is shown when no hex is selected. */
+export function Inspector({ map, image, development, index, units, known = true, cityPanel, onClose }: Props) {
   const neighbors = useMemo(() => buildNeighborTable(map), [map])
   if (index < 0 || index >= map.terrain.length) {
-    return <WorldSummary map={map} development={development} world={world} />
+    return null
   }
   if (!known) {
     const column = index % map.width
@@ -210,71 +206,6 @@ function couldTake(map: GameMap, development: Development, neighbors: Int32Array
   const dry = improvementBar(map, development, neighbors, index, Improvement.Farmland) === 'no water next door'
   const text = options.length > 0 ? joinWords(options) : 'Nothing'
   return dry ? `${text}. Farmland needs water next door.` : text
-}
-
-function WorldSummary({
-  map,
-  development,
-  world,
-}: {
-  map: GameMap
-  development: Development
-  world: WorldChoice
-}) {
-  const landPercent = useMemo(() => {
-    let land = 0
-    for (let i = 0; i < map.terrain.length; i++) if (!TERRAIN[map.terrain[i]].water) land++
-    return Math.round((100 * land) / map.terrain.length)
-  }, [map])
-  const built = useMemo(() => {
-    const counts = IMPROVEMENTS.map(() => 0)
-    let roads = 0
-    let rails = 0
-    for (let i = 0; i < development.improvements.length; i++) {
-      counts[development.improvements[i]]++
-      if (development.roads[i] !== 0) roads++
-      if (development.rails[i] !== 0) rails++
-    }
-    return {
-      counts,
-      roads,
-      rails,
-      capitals: development.cities.filter((city) => city.capital).length,
-    }
-  }, [development])
-
-  return (
-    <aside className="panel inspector summary" aria-label="About this world">
-      <h2 className="panel-title">{WORLD_SIZES[world.size].label}</h2>
-      <div className="muted summary-stats">
-        {map.width} × {map.height} hexes · {landPercent}% land · wraps east to west
-      </div>
-      <div className="summary-stats summary-built">
-        <span className="muted">Built so far:</span> {development.cities.length} cities, {built.capitals}{' '}
-        of them capitals · {built.roads} hexes with a road, {built.rails} with a railroad ·{' '}
-        {built.counts[Improvement.Farmland]} farmland, {built.counts[Improvement.Mine]} mines,{' '}
-        {built.counts[Improvement.LumberCamp]} lumber camps, {built.counts[Improvement.Fort]} forts
-      </div>
-      <p className="hint">
-        Hold four cities in five, or take the enemy's last city, before it does the same to you. Walk a unit into a
-        city with no enemy in it to take it. Your cities pay tax each turn and every unit costs 6: select a city of
-        yours to buy units, Settlers and buildings there. Open Cabinet at the top to set your inventor to work and to
-        hire officials.
-      </p>
-      <p className="hint">
-        <span className="mouse-only">
-          Click one of your units (blue) to select it. Then click a hex with a green dot to move it there, or an
-          enemy beside it to attack. The map is dark until your units have seen it. End the turn at the top: the
-          enemy moves, and you move again. Swipe with two fingers, or scroll, to move the map.
-        </span>
-        <span className="touch-only">
-          Tap one of your units (blue) to select it. Then tap a hex with a green dot to move it there, or an enemy
-          beside it to attack. The map is dark until your units have seen it. End the turn at the top: the enemy
-          moves, and you move again. Drag to move the map.
-        </span>
-      </p>
-    </aside>
-  )
 }
 
 /** A close-up of one hex, copied straight from the world picture. */

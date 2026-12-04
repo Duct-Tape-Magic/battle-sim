@@ -954,7 +954,6 @@ export function App() {
           image={image}
           development={development}
           index={selected}
-          world={world}
           known={selected < 0 || explored[selected] === 1}
           cityPanel={
             selectedTown && (
