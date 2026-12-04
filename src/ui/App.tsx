@@ -10,6 +10,7 @@ import { MapCanvas } from './MapCanvas.tsx'
 import { Minimap } from './Minimap.tsx'
 import { NewWorldDialog } from './NewWorldDialog.tsx'
 import { TopBar } from './TopBar.tsx'
+import { UnitGallery } from './UnitGallery.tsx'
 import {
   cleanYear,
   randomSeed,
@@ -31,6 +32,8 @@ export function App() {
   const [hover, setHover] = useState(-1)
   const [view, setView] = useState<MapView | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [unitsOpen, setUnitsOpen] = useState(false)
+  const closeUnits = useCallback(() => setUnitsOpen(false), [])
 
   // The world is rebuilt only when the seed or size changes. Its history of
   // building is planned once, and the picture is repainted for each year.
@@ -107,9 +110,10 @@ export function App() {
     return () => window.removeEventListener('resize', measure)
   }, [view, selected, map])
 
-  // Keyboard: arrows or WASD move the map, G toggles the grid, N the names, [ and ] step the year.
+  // Keyboard: arrows or WASD move the map, G toggles the grid, N the names, [ and ] step the year, U opens the units.
+  // While the units are open the map's keys rest; that screen closes itself on Escape.
   useEffect(() => {
-    if (!view) return
+    if (!view || unitsOpen) return
     const onKey = (e: KeyboardEvent): void => {
       if (e.metaKey || e.ctrlKey || e.altKey) return
       const target = e.target
@@ -148,6 +152,10 @@ export function App() {
         case 'N':
           setNames((on) => !on)
           break
+        case 'u':
+        case 'U':
+          setUnitsOpen(true)
+          break
         case '[':
           setYear((current) => cleanYear(current - YEAR_STEP))
           break
@@ -165,7 +173,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [view])
+  }, [view, unitsOpen])
 
   let hoverLabel = ''
   if (hover >= 0 && hover < map.terrain.length) {
@@ -190,6 +198,7 @@ export function App() {
         onToggleGrid={() => setGrid((on) => !on)}
         onRandomWorld={() => changeWorld({ seed: randomSeed(), size: world.size })}
         onOpenWorldDialog={() => setDialogOpen(true)}
+        onOpenUnits={() => setUnitsOpen(true)}
       />
       <main className="stage" ref={stageRef}>
         <MapCanvas
@@ -214,6 +223,7 @@ export function App() {
         {dialogOpen && (
           <NewWorldDialog world={world} onCreate={changeWorld} onClose={() => setDialogOpen(false)} />
         )}
+        {unitsOpen && <UnitGallery onClose={closeUnits} />}
       </main>
     </div>
   )

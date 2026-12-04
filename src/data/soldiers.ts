@@ -1,0 +1,201 @@
+/**
+ * Soldier types: who the men of a unit are.
+ *
+ * A unit is soldiers plus a weapon. The weapon sets the unit's Attack,
+ * Defense and Movement; the soldier type shifts them, and decides which kinds
+ * of weapon the unit handles at full value (PLAN.md, section 3.3).
+ *
+ * This is a data table. Values are starting points to be tuned by playtesting.
+ */
+
+import type { WeaponKind } from './weapons.ts'
+
+export const Soldier = {
+  Militia: 0,
+  Infantry: 1,
+  Assault: 2,
+  Guards: 3,
+  Scouts: 4,
+  Raiders: 5,
+  Cavalry: 6,
+  Gunners: 7,
+  Sailors: 8,
+  Aircrew: 9,
+  Settlers: 10,
+} as const
+
+export type SoldierId = (typeof Soldier)[keyof typeof Soldier]
+
+export interface SoldierDef {
+  readonly id: SoldierId
+  readonly key: string
+  readonly name: string
+  /** What the type is for, in a few words. */
+  readonly goodAt: string
+  /** Change to the weapon's Attack, in percent. */
+  readonly attackPercent: number
+  /** Change to the weapon's Defense, in percent. */
+  readonly defensePercent: number
+  /** Extra Movement when the unit travels on foot. */
+  readonly movementOnFoot: number
+  /** The kinds of weapon this type uses at full value. */
+  readonly trainedOn: readonly WeaponKind[]
+  /** Price as a multiple of Infantry. */
+  readonly priceFactor: number
+  /** Anything the numbers above do not say. */
+  readonly special: string
+}
+
+/** What a unit of Infantry costs. Every other type is a multiple of it. */
+export const INFANTRY_PRICE = 40
+
+/** Cut to Attack and Defense for a type using a weapon it is not trained on, in percent. */
+export const UNTRAINED_CUT: Readonly<Record<WeaponKind, number>> = {
+  hand: 50,
+  horse: 50,
+  artillery: 50,
+  vehicle: 90,
+  ship: 90,
+  aircraft: 90,
+}
+
+export const SOLDIERS: readonly SoldierDef[] = [
+  {
+    id: Soldier.Militia,
+    key: 'militia',
+    name: 'Militia',
+    goodAt: 'Being cheap',
+    attackPercent: -25,
+    defensePercent: -25,
+    movementOnFoot: 0,
+    trainedOn: ['hand'],
+    priceFactor: 0.5,
+    special: '',
+  },
+  {
+    id: Soldier.Infantry,
+    key: 'infantry',
+    name: 'Infantry',
+    goodAt: 'Nothing special; the baseline',
+    attackPercent: 0,
+    defensePercent: 0,
+    movementOnFoot: 0,
+    trainedOn: ['hand'],
+    priceFactor: 1,
+    special: '',
+  },
+  {
+    id: Soldier.Assault,
+    key: 'assault',
+    name: 'Assault troops',
+    goodAt: 'Attacking',
+    attackPercent: 50,
+    defensePercent: 0,
+    movementOnFoot: 0,
+    trainedOn: ['hand'],
+    priceFactor: 2,
+    special: '',
+  },
+  {
+    id: Soldier.Guards,
+    key: 'guards',
+    name: 'Guards',
+    goodAt: 'Defending',
+    attackPercent: 0,
+    defensePercent: 50,
+    movementOnFoot: 0,
+    trainedOn: ['hand'],
+    priceFactor: 2,
+    special: '',
+  },
+  {
+    id: Soldier.Scouts,
+    key: 'scouts',
+    name: 'Scouts',
+    goodAt: 'Moving',
+    attackPercent: 0,
+    defensePercent: 0,
+    movementOnFoot: 1,
+    trainedOn: ['hand'],
+    priceFactor: 1.5,
+    special: '',
+  },
+  {
+    id: Soldier.Raiders,
+    key: 'raiders',
+    name: 'Raiders',
+    goodAt: 'Ambush',
+    attackPercent: 0,
+    defensePercent: 0,
+    movementOnFoot: 0,
+    trainedOn: ['hand'],
+    priceFactor: 1.5,
+    special: 'Attack ×2 when attacking out of forest, jungle, hills or mountain. Needs the Ambush tactic.',
+  },
+  {
+    id: Soldier.Cavalry,
+    key: 'cavalry',
+    name: 'Cavalry',
+    goodAt: 'Riding horses, and later driving vehicles',
+    attackPercent: 0,
+    defensePercent: 0,
+    movementOnFoot: 0,
+    trainedOn: ['horse', 'vehicle'],
+    priceFactor: 2,
+    special: '',
+  },
+  {
+    id: Soldier.Gunners,
+    key: 'gunners',
+    name: 'Gunners',
+    goodAt: 'Serving artillery',
+    attackPercent: 0,
+    defensePercent: 0,
+    movementOnFoot: 0,
+    trainedOn: ['artillery'],
+    priceFactor: 1.5,
+    special: '',
+  },
+  {
+    id: Soldier.Sailors,
+    key: 'sailors',
+    name: 'Sailors',
+    goodAt: 'Crewing ships',
+    attackPercent: 0,
+    defensePercent: 0,
+    movementOnFoot: 0,
+    trainedOn: ['ship'],
+    priceFactor: 1.5,
+    special: '',
+  },
+  {
+    id: Soldier.Aircrew,
+    key: 'aircrew',
+    name: 'Aircrew',
+    goodAt: 'Flying aircraft',
+    attackPercent: 0,
+    defensePercent: 0,
+    movementOnFoot: 0,
+    trainedOn: ['aircraft'],
+    priceFactor: 3,
+    special: 'Available once the first aircraft is invented.',
+  },
+  {
+    id: Soldier.Settlers,
+    key: 'settlers',
+    name: 'Settlers',
+    goodAt: 'Improving land and founding cities',
+    attackPercent: 0,
+    defensePercent: 0,
+    movementOnFoot: 0,
+    trainedOn: [],
+    priceFactor: 1.5,
+    special: 'Carry no weapon: Attack 0, Defense 1, Movement 2 on foot. Take one citizen from the city that sends them.',
+  },
+]
+
+export function soldierDef(id: number): SoldierDef {
+  const def = SOLDIERS[id]
+  if (!def) throw new Error(`Unknown soldier type ${id}`)
+  return def
+}

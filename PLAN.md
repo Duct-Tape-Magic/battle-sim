@@ -11,7 +11,7 @@
 | M0 Foundations | Done. Project, tests, automatic publishing, hex math, seeded random numbers. |
 | M1 The map | Built and live: world generator, pixel-art terrain, a fixed-size map view moved with a two-finger swipe, minimap, hex inspector. Reworked twice after your reviews (decisions 20 to 26). Checked at laptop and phone sizes in a desktop browser. **Still needs your try on a real iPad and phone.** |
 | M2 The settled world | Built and live: cities and capitals, roads, railroads, bridges, harbors, farmland, mines, lumber camps and forts, placed by the generator and drawn in pixel art, with a Year control that steps a world from 1800 to 2000. Rivers are redrawn as winding streams. Added ahead of units at your request (decisions 27 and 28). The rules behind it are my proposals: assumptions 9 to 18 in section 7 are waiting for your yes or no. |
-| M3 Skirmish | Next, once you have looked at the settled world. |
+| M3 Skirmish | Next. The units it needs and the battle and supply rules were settled on 3 December 2026 (decisions 30 to 35, section 3.3 to 3.5). **The unit art is built ahead of it** (decision 46): a picture for every soldier type and all 47 weapons, with the soldier and weapon tables behind them. See it under **Units** in the top bar (or press U). |
 
 Play the current build at <https://duct-tape-magic.github.io/battle-sim/>. What the first three milestones settled along the way:
 
@@ -33,7 +33,7 @@ You are the president and commander-in-chief of a fictional nation, from the yea
 
 ### Design pillars
 
-1. **Commander-in-chief, not mayor.** Cities exist to fund and supply the army. There are no settlers, wonders or happiness sliders.
+1. **Commander-in-chief first.** Cities exist to fund and supply the army, and you run them the simple Civilization way: citizens work the land, Settlers improve it and found new towns, and you set one tax rate and buy buildings. There are no wonders and no science slider.
 2. **Every unit is a build.** Soldiers × weapon × commander. Changing any one part changes how the unit fights.
 3. **People are the tech tree.** Progress comes from who sits in your ten cabinet seats, and those people age, retire and die.
 4. **Markets, not build queues.** You shop for an army. Prices move, cities specialize, and foreign weapons can be bought from arms dealers.
@@ -55,14 +55,14 @@ From the twelve questions:
 | # | Topic | Your choice | What it means for the game |
 |---|---|---|---|
 | 1 | Opponents | AI only | No backend. The code is still organized so hot-seat or online play could be added later. |
-| 2 | Battles | Quick resolve on the map | Fights resolve in a second or two. Each unit carries a standing tactic you set in advance. |
-| 3 | Stacking | Up to 3 units per hex | Small mixed stacks. Artillery and bombers punish bunching up. |
+| 2 | Battles | Quick resolve on the map | Fights resolve in a second or two. Each unit carries a standing tactic you set in advance. *(Standing tactics dropped by decision 36.)* |
+| 3 | Stacking | Up to 3 units per hex | Small mixed stacks. |
 | 4 | Forces | Land, sea and air | Built in that order, each as its own milestone. |
 | 5 | World | Fully fictional | Invented nations, flags and names on generated maps. |
 | 6 | Advocates | Specialist ministers | Each holds one portfolio and gives a nation-wide bonus. |
-| 7 | Tactics | Whole army, creator gets a bonus | New tactics unlock for the nation. The general who created one has mastery of it. |
+| 7 | Tactics | Whole army, creator gets a bonus | New tactics unlock for the nation. The general who created one has mastery of it. *(Mastery dropped by decision 36.)* |
 | 8 | Marketplace | Full trading economy | Moving prices, city specialties, selling surplus, foreign designs from arms dealers. |
-| 9 | Cities | Capture only, light upgrades | Nobody founds cities. Each has a specialty industry and a few military upgrades. |
+| 9 | Cities | Capture only, light upgrades | Nobody founds cities. Each has a specialty industry and a few military upgrades. *(Changed by decisions 38 to 40.)* |
 | 10 | Officials | Careers of 20–30 years | Officials age, retire and die. Generals in the field can be killed or captured. |
 | 11 | Diplomacy | Simple war and peace | Each pair of nations is at war, at peace or allied. |
 | 12 | Nuclear weapons | Left out | The weapons tree ends with jets, guided missiles and precision weapons. |
@@ -73,7 +73,7 @@ From your follow-up on 3 December 2026:
 |---|---|---|---|
 | 13 | Game length | 800 turns, one turn every three months | A year is four turns. Careers of 20–30 years last 80–120 turns. |
 | 14 | Winning | Dominant Superpower (80% of all cities) or highest score in 2000 | There is no separate capital-conquest rule. |
-| 15 | Generals' tactics | Every general is always developing or improving one tactic | Tactics have levels. Progress is slow on its own and faster from winning battles. |
+| 15 | Generals' tactics | Every general is always developing or improving one tactic | Tactics have levels. Progress is slow on its own and faster from winning battles. *(Changed by decision 36: the general has the levels, not the tactic.)* |
 | 16 | Look | Retro pixel art confirmed | Unit counters show all three parts. |
 | 17 | Chemical weapons | In. Biological weapons stay out. | Gas shells and protective gear join the weapons tree. |
 | 18 | Stack size | Three by default, larger in special cases such as troops aboard ships | Stack capacity is a rule the game looks up, not a fixed number. |
@@ -104,7 +104,30 @@ From your look at the settled world on 3 December 2026:
 |---|---|---|---|
 | 29 | Roads and railroads joining up | If they can connect, they connect, the same as Civ 1 | A hex either has a road or it has not. Two neighboring hexes that both have a road are always joined, and the same for railroads, with no exceptions: where a river runs between them, the link is a bridge. A city always has a road. Nobody lays single links. |
 
-**Deliberately not in the game:** founding cities, civilian buildings and wonders, a science slider, nuclear and biological weapons, online multiplayer.
+From the unit and battle design on 3 December 2026:
+
+| # | Topic | Your choice | What it means for the game |
+|---|---|---|---|
+| 30 | Battles | Civ 1 style: a unit either wins completely or is destroyed | One fight, one side destroyed. No strength, morale, partial losses or retreats. The attacker's chance is Attack ÷ (Attack + Defense). |
+| 31 | Unit numbers | Every soldier and weapon pairing has one Attack, one Defense and one Movement | No separate attack values by target. A weapon that is unusual against something says so in a short rule. |
+| 32 | Soldier types | No more than twelve, each plainly good at one thing, and any type can use any weapon | Eleven types. A type using a weapon it is not trained on takes a large cut: 50% with simple gear, 90% with machines. |
+| 33 | No-risk attacks | A ship attacking the shore and a plane attacking the ground cannot lose | The same roll is made. A loss means nothing happens. A plane attacking a ship counts too. |
+| 34 | Supply | Most units need none. A few ground weapons count turns away from home; ships and planes count attacks. | A vehicle that does not reach one of your cities in time is destroyed. A ship or plane out of attacks can only move and is destroyed if attacked. Ships refill free in port; planes pay to refill on landing. |
+| 35 | The three lists | Soldiers, weapons and generals approved as drafted, with the aircraft carrier's Defense raised to 30 | Section 3.3 holds all three. The numbers are starting values to tune. |
+| 36 | Generals | They give Attack and Defense bonuses, never Movement, and develop a tactic only at a very high level | Seven types (the Marcher is gone). A general gains levels from time in office and from every fight the nation wins. Each general has one fixed tactic, shown when you hire them and developed at level 5. It then belongs to the whole nation for good. There are no stances to set per unit, no tactic levels and no mastery. |
+| 37 | Tactics | Special abilities come from generals: ambush troops, woods cover, tracked vehicles over mountains, bombing roads and railroads, suicide attacks by aircraft | Twelve tactics (section 3.10): your five and seven more in the same spirit. |
+| 38 | Inventors | Everything new for the army except tactics | The 47 weapons, the military railway, gas shells and the gas mask. Barbed wire, the motor truck and the signals and sensors branch are dropped. |
+| 39 | City management | Buildings in each city, working the land, taxes and unrest, and founding new cities, all bought with money | Section 3.6. The marketplace stays; there are no build queues. |
+| 40 | Settlers | Settlers improve the land as in Civ 1, by your order or on auto for a city | They also found cities, and they replace Engineers. A city on auto picks its own worked hexes. |
+| 41 | Citizens | A city's size is its count of citizens, each working one hex, as in Civ 1 | Replaces a population counted in people. Tax is paid per citizen, Settlers take one citizen with them, and a citizen with no hex left is idle but still pays tax. |
+| 42 | Bombing a city | A successful bombing reduces the city's citizens, and so its worked hexes, by 1. A city bombed below one citizen disappears. | An aircraft spends an attack on the city. Only a success costs the city a citizen. Cities can be wiped off the map this way. |
+| 43 | Waterworks | A city can reach 10 citizens without one | The Waterworks is needed to grow past 10. |
+| 44 | Unrest | It rises as a city gets bigger, and certain buildings appease it | +1 unrest for every 4 citizens. The Courthouse, Theater and Stadium each take some away. |
+| 45 | Sea and air extras | Hidden submarines come back. Bombing a city's industry, paratroop drops, naval mines and landing craft do not. Aircraft land in any city or on a carrier. | A submarine is seen only by an enemy unit one hex away. The Airfield building is removed. |
+| 46 | Unit pictures | Soldier with the weapon, on a hexagon of the nation's color | With a hand weapon or a horse, the unit is a figure dressed by its soldier type, carrying the weapon. With a gun, vehicle, ship or aircraft, it is the machine, with the soldier type's head as a small badge in the corner. Every pairing is put together from the two parts. As in Civ 1, the color behind the unit shows whose it is; here it is a hexagon the size of a map hex, not a square. *(Replaces the layered counter of decision 16.)* |
+| 47 | No dates on weapons | Weapons and other inventions have no year. They come in a fixed order, each needing the one before it, as in Civ 1. | The Year column is gone from every weapon table, and a design's name carries no year. Research no longer costs more ahead of a date. The game's own calendar (1800 to 2000) is unchanged. |
+
+**Deliberately not in the game:** wonders, a science slider, nuclear and biological weapons, online multiplayer.
 
 ---
 
@@ -115,24 +138,24 @@ From your look at the settled world on 3 December 2026:
 You move, then each rival nation moves. At the start of your turn the game runs a fixed sequence:
 
 1. **Money.** City funding comes in; unit upkeep and official salaries go out.
-2. **Markets.** City stocks refill and prices update.
-3. **Research.** Inventions and tactics advance; finished ones are announced.
+2. **Cities and markets.** Citizens bring in Food and Materials, cities grow or shrink, each city's mood is worked out, Settlers carry on with their work, and city stocks refill and prices update.
+3. **Research.** Inventions advance and generals gain experience; a finished invention or a newly developed tactic is announced.
 4. **People.** Officials age; some retire or die; the candidate pool refreshes.
-5. **Army.** Units in supply reinforce and recover morale; stationary units dig in; movement resets.
+5. **Army.** Movement resets; units that stayed put are dug in; ships in port and aircraft at their base refill their attacks; each vehicle away from your cities counts one more turn.
 
 Then you act in any order (move and attack, shop in cities, manage the cabinet, pick research, talk to other nations) and press **End Turn**.
 
 **Time scale:** one turn is three months, so a year is four turns and the full game is 800 turns. The first turn is January to March 1800 and the last is October to December 1999. Scores are compared when the calendar reaches the year 2000.
 
-**Keeping 800 turns moving.** Most turns should take seconds. Units can be told to hold, fortify or stand guard so they stop asking for orders, "next unit" jumps straight to units that need attention, purchases and reinforcements repeat from templates, and AI turns are fast.
+**Keeping 800 turns moving.** Most turns should take seconds. Units can be told to hold, fortify or stand guard so they stop asking for orders, "next unit" jumps straight to units that need attention, purchases repeat from templates, and AI turns are fast.
 
 **What a turn might feel like: spring 1866**
 
 1. Funding of 420 comes in; upkeep and salaries take 310.
-2. Your inventor Otto Varga finishes the breech-loading rifle. It enters production as the *Varga M1866* and your gunsmith cities start stocking it.
-3. Rifles are cheapest in a gunsmith town, so you buy two divisions of Regular line infantry there with the new rifle and put General Karl's subordinates in command. The price ticks up with each purchase.
+2. Your inventor Otto Varga finishes the breech-loading rifle. It enters production as the *Varga rifle* and your gunsmith cities start stocking it.
+3. Rifles are cheapest in a gunsmith town, so you buy two units of Regular Infantry there with the new rifle and put General Karl's subordinates in command. The price ticks up with each purchase.
 4. You sell a depot full of captured muskets at the port for cash.
-5. At the front, your stack of infantry, artillery and cavalry faces an entrenched enemy across a river. The preview predicts a costly assault, so you bombard first and attack second.
+5. At the front, your stack of infantry, artillery and cavalry faces an enemy dug in behind a river. The preview gives your guns the best chance, so they attack first and the infantry follows.
 6. You end the turn. The rivals move, and one of them offers peace.
 
 ### 3.2 The map
@@ -156,17 +179,17 @@ Then you act in any order (move and attack, shop in cities, manage the cabinet, 
 |---|---|---|---|
 | Grassland | 1 | none | Best city income. Cavalry and armor at full effect. |
 | Forest | 2 | +25% | Hides units. Slow for wheeled vehicles. |
-| Jungle | 3 | +25% | Hides units. Impassable to wheeled vehicles. Wears down ordinary troops. |
+| Jungle | 3 | +25% | Hides units. Impassable to wheeled vehicles. |
 | Hills | 2 | +50% | +1 sight. |
-| Mountain | 3 | +100% | +2 sight. Foot troops only; mountain troops cross faster. |
-| Desert | 1 | none | No reinforcement outside supply range. |
+| Mountain | 3 | +100% | +2 sight. Foot troops only. |
+| Desert | 1 | none | Slow for wheeled vehicles. |
 | Wetland | 3 | +10% | Impassable to wheeled vehicles, slow for everything else. |
 | Tundra | 1 | none | Poor city income. |
-| Snow and ice | 2 | none | Wears units down. |
+| Snow and ice | 2 | none | Slow for wheeled vehicles. |
 | Coast (shallow water) | ships only | none | All ships. Landing zone for attacks from the sea. |
 | Ocean | ships only | none | Ocean-going ships only. |
 
-**Map features:** rivers (crossing costs extra movement; attacking across one is penalized), roads (cheap movement), railroads (fast long-distance movement between connected friendly cities once the military railway is invented), bridges (where a road or railroad crosses a river: no extra cost to cross, and the natural place for a fort), land improvements, trenches and forts (built by units), and cities.
+**Map features:** rivers (crossing costs extra movement; a defender behind one gets a bonus), roads (cheap movement), railroads (fast long-distance movement between connected friendly cities once the military railway is invented), bridges (where a road or railroad crosses a river: no extra cost to cross, and the natural place for a fort), land improvements, forts (raised by Settlers), and cities.
 
 **The settled world (built in milestone 2)**
 
@@ -174,7 +197,7 @@ A second pass over the finished land, the settlement planner, decides what peopl
 
 1. **Cities.** The best sites are taken one at a time: good land all around, a river, a coast. There is about one city for every 40 hexes of land people can live on, never closer than four hexes to the next, and every island with room for a town gets one. A Standard world has about 46.
 2. **Capitals and regions.** About one city in six becomes a capital (eight on a Standard world), chosen to be good sites far from each other. Every city belongs to the region of its nearest capital, and the cities of a region share a style of invented name.
-3. **Industry and people.** Each city takes the industry its surroundings suit (section 3.6): about a quarter of the cities each for farming, gunsmiths, foundries and shipyards, and only a port builds ships. A city starts in 1800 with 3,000 to 25,000 people (capitals have more) and grows about sevenfold by 2000, ports and river cities a little faster.
+3. **Industry and people.** Each city takes the industry its surroundings suit (section 3.6): about a quarter of the cities each for farming, gunsmiths, foundries and shipyards, and only a port builds ships. A city starts in 1800 with 3,000 to 25,000 people (capitals have more) and grows about sevenfold by 2000, ports and river cities a little faster. (The planner counts people. Play counts citizens, section 3.6, and the cities milestone turns one into the other.)
 4. **Roads.** Every city is joined to the others on its landmass by the cheapest route over the land, so roads go round mountains and wetland and bridge a river only where they must. Neighboring cities get direct roads as well, which gives the network its loops. Short roads exist in 1800 and nearly all the rest are finished by 1900.
 5. **Railroads.** From 1835 the better half of the cities, and every capital, get a station, and main lines join the stations along the roads, most important first. A line may run through a lesser town without stopping. Branch lines between the largest cities follow until 1940. About six in ten road hexes end up with track.
 6. **Forts** stand out in the country along the roads, at passes, bridges and heights: about one for every three or four cities.
@@ -197,173 +220,309 @@ An average Standard world (`npm run map:stats`):
 | Route | From | Moving along it | Notes |
 |---|---|---|---|
 | Road | 1800 | Half the usual cost, a third for wheeled vehicles, whatever the land | Bridges rivers. Lets wheeled vehicles through jungle and wetland. |
-| Railroad | 1830 | A tenth of the usual cost between stations you hold | Also serves as a road. Stretches supply lines. Needs the military railway. |
+| Railroad | 1830 | A tenth of the usual cost between stations you hold | Also serves as a road. Needs the military railway. |
 
 A route runs from the middle of one hex to the middle of the next. Laying one is harder over rough land (a road over a mountain is seven times the work of one over grassland, a railroad twelve times) and a bridge costs extra, which is why both follow the valleys.
 
-**Routes join up by themselves (decision 29).** A hex either has a road or it has not, and two neighboring hexes that both have one are connected without anyone ordering it, exactly as in Civilization. Railroads work the same way, and a railroad hex beside a road hex is joined to it by road. Nothing keeps neighbors apart: where a river runs between them the link is a bridge, and a city always has a road, so a road that passes beside a town runs into it. Because everything side by side joins, the planner lays new routes clear of the old ones except where they meet, so the map shows a network and not a web. (In play, a road or bridge that has been wrecked stays down until engineers mend it.) The rule lives in one function (`joinRoutes` in `src/engine/map/development.ts`) that play will call whenever a road or railroad is built.
+**Routes join up by themselves (decision 29).** A hex either has a road or it has not, and two neighboring hexes that both have one are connected without anyone ordering it, exactly as in Civilization. Railroads work the same way, and a railroad hex beside a road hex is joined to it by road. Nothing keeps neighbors apart: where a river runs between them the link is a bridge, and a city always has a road, so a road that passes beside a town runs into it. Because everything side by side joins, the planner lays new routes clear of the old ones except where they meet, so the map shows a network and not a web. (In play, a road or bridge that has been wrecked stays down until Settlers mend it.) The rule lives in one function (`joinRoutes` in `src/engine/map/development.ts`) that play will call whenever a road or railroad is built.
 
 **Land improvements (starting values, in `src/data/improvements.ts`)**
 
 | Improvement | Goes on | Needs | Gives | Built by |
 |---|---|---|---|---|
-| Farmland | Grassland, desert | Water next door | 2 Food to the city that works the hex | That city |
-| Mine | Hills, mountain | | 2 Materials | That city |
-| Lumber camp | Forest | | 1 Materials. The forest still hides units. | That city |
-| Fort | Any land except mountain and wetland | | +50% defense, on top of the terrain's | Engineers |
+| Farmland | Grassland, desert | Water next door | 3 Food to the city whose citizen works the hex | Settlers, 4 turns |
+| Mine | Hills, mountain | | 3 Materials | Settlers, 6 turns |
+| Lumber camp | Forest | | 3 Materials. The forest still hides units. | Settlers, 4 turns |
+| Fort | Any land except mountain and wetland | | +50% defense, on top of the terrain's | Settlers, 6 turns |
 
 - **Water next door** means a river along one side of the hex, a lake or the sea beside it, a city beside it, or a neighboring field that already has water. So farmland spreads out from rivers and coasts one hex at a time, the way irrigation does in Civilization, and dry plains far from any river stay empty.
 - **Food** grows a city and its pool of recruits. **Materials** refill its weapon stocks faster. Neither is money. Improvements make a city a better place to raise an army, which is what cities are for in this game.
 - A hex holds one improvement. A road or railroad can share the hex with it. A city's own hex holds none.
-- **Who builds what.** A city improves its own land as it grows, with no orders from you, which keeps you a commander-in-chief and not a mayor. Engineers in the field lay roads and railroads and raise forts. Any unit standing on an improvement, road or railroad can wreck it, and wrecked land goes back to work only after the city repairs it. Wrecking arrives with units (milestone 3), cities improving and repairing their land with cities and money (milestone 4), and engineers with the full timeline on land (milestone 8).
+- **Who builds what (decision 40).** Settlers build every improvement, road and railroad, by your order or on auto for a city (section 3.6). Any unit standing on an improvement, road or railroad can wreck it, and it stays wrecked until Settlers mend it. Wrecking arrives with units (milestone 3) and Settlers with cities and money (milestone 4). The data file still holds the first yields (2, 2 and 1); they become 3 with the cities milestone.
 - The hex inspector already shows all of this: what stands on a hex, who works it, what it gives, and what bare land could take.
 
 ### 3.3 Units: soldiers × weapon × commander
 
-Every unit has three parts, and all three are visible on its counter.
+Every unit has three parts, and all three are visible on its counter. Together they give the unit three numbers, the same three as Civilization: **Attack** (used only when it starts a fight), **Defense** (used only when it is attacked) and **Movement** (the points it can spend on moving each turn).
 
 ```
-3rd Rifle Division
-├─ Soldiers:   Line infantry · Veteran
-├─ Weapon:     Varga M1866 breech-loading rifle  (quirk: Precise)
-└─ Commander:  General Karl's subordinate
-Standing tactic: Field entrenchment
+3rd Rifles
+├─ Soldiers:   Guards · Veteran
+├─ Weapon:     Varga breech-loading rifle  (quirk: Precise)
+└─ Commander:  General Karl's subordinate  (Defender, level 3)
+Attack 7.9 · Defense 16.6 · Movement 2
 ```
+
+**How the three numbers are made (decision 31)**
+
+1. **The weapon sets the base.** Every weapon has an Attack, a Defense and a Movement, and decides how the unit travels: on foot, on horseback, on wheels, on tracks, by sea or by air.
+2. **The soldier type shifts them.** Each type has one obvious job.
+3. **Any soldier type can use any weapon (decision 32).** A type gets the full numbers with the kinds of weapon it is trained on. Untrained, its Attack and Defense are cut by 50% with simple gear (hand weapons, horses, artillery) and by 90% with machines (vehicles, ships, aircraft). Movement is not cut.
+4. **Training and the general add a percentage on top.** Everything multiplies: soldier type, the untrained cut, training, then the general.
+
+There are no separate numbers for different targets. Where a weapon is unusually good or bad against something, it carries a short rule in words ("Defense ×3 against aircraft").
+
+All the numbers below are starting values, to be tuned once battles are playable.
 
 **Part 1: soldiers (type + training)**
 
-| Soldier type | Role | Moves as | Available |
-|---|---|---|---|
-| Militia | Cheap city garrison | Foot | From the start |
-| Line infantry | Backbone of the army | Foot | From the start |
-| Light infantry | Scouts and skirmishers, good in rough terrain | Foot | From the start |
-| Guards | Expensive assault troops | Foot | From the start |
-| Cavalry | Scouting, pursuit, charges | Mounted | From the start |
-| Gunners | Artillery crews | Set by the weapon: horse-drawn, towed or self-propelled | From the start |
-| Engineers | Bridges, forts, roads and rail, sieges | Foot | From the start |
-| Guerrillas | Irregulars for rough terrain and occupied land | Foot | Tactic: guerrilla warfare |
-| Mountain troops | Fast and strong in hills and mountains | Foot | Tactic: mountain warfare |
-| Marines | Attack from the sea without penalty | Foot | Tactic: amphibious assault |
-| Motorized infantry | Keeps up with vehicles on roads | Wheeled | Invention: motor truck |
-| Mechanized infantry | Keeps up with tanks anywhere | Tracked | Invention: half-track |
-| Tank crews | Armored breakthrough | Tracked | Invention: landship |
-| Paratroopers | Dropped behind enemy lines | Foot | Tactic: airborne operations (needs the transport plane) |
-| Special forces | Raids, sabotage, scouting | Foot | Tactic: special operations |
-| Sailors | Crew every ship | Ship | From the start |
-| Aircrew | Crew balloons, airships and every aircraft | Aircraft | Invention: observation balloon |
+Eleven types. Prices are multiples of Infantry (40).
 
-| Training level | Fighting strength | How you get it |
+*Fighting soldiers, trained on hand weapons:*
+
+| Type | Good at | Attack | Defense | Movement | Price |
+|---|---|---|---|---|---|
+| Militia | Being cheap | −25% | −25% | | ½ |
+| Infantry | Nothing special; the baseline | | | | 1 |
+| Assault troops | Attacking | +50% | | | 2 |
+| Guards | Defending | | +50% | | 2 |
+| Scouts | Moving | | | +1 on foot | 1½ |
+| Raiders | Ambush. Needs the Ambush tactic (section 3.10) | ×2 when attacking out of forest, jungle, hills or mountain | | | 1½ |
+
+*Specialists, with no bonus of their own; they are the ones who can work the equipment:*
+
+| Type | Trained on | Also | Price |
+|---|---|---|---|
+| Cavalry | Horses, and later vehicles such as tanks | The riders of the early game become the tank crews of the late game | 2 |
+| Gunners | Artillery | | 1½ |
+| Sailors | Ships | | 1½ |
+| Aircrew | Aircraft | Available once the first aircraft is invented | 3 |
+| Settlers | Nothing: they carry no weapon. Attack 0, Defense 1, Movement 2 on foot | Improve land, lay roads and railroads, raise forts and found cities (section 3.6) | 1½, and one citizen |
+
+A type's own bonus still applies to a weapon it is not trained on, so Assault troops in a tank get −90% and then +50%.
+
+| Training level | Attack and Defense | How you get it |
 |---|---|---|
 | Conscript | ×0.8 | Any city. Cheapest. |
 | Regular | ×1.0 | A city with a Barracks. |
-| Veteran | ×1.2 | Battle experience, an Academy, or hired mercenaries. |
-| Elite | ×1.4 | Battle experience only. |
+| Veteran | ×1.2 | Fights won, an Academy, or hired mercenaries. |
+| Elite | ×1.4 | Fights won only. |
 
-Units earn experience in battle and are promoted. Refilling a battered veteran unit with fresh recruits waters its experience down.
+Units earn experience from the fights they win and are promoted.
 
 **Part 2: weapon (a specific design)**
 
-A weapon is a *design*: an invention plus the quirks of the inventor who created it. Your breech-loading rifle might be the *Varga M1866* (Precise: +10% attack) while a rival's version is cheaper but weaker. That difference is what makes foreign designs worth buying. Each soldier type can use certain weapon families: line infantry carry small arms, gunners serve artillery, tank crews drive tanks, sailors crew ships, aircrew fly aircraft. A unit can re-equip with a newer design in any city.
+A weapon is a *design*: an invention plus the quirks of the inventor who created it. Your breech-loading rifle might be the *Varga rifle* (Precise: +10% Attack) while a rival's version is cheaper but weaker. That difference is what makes foreign designs worth buying. The tables give the numbers of the plain invention, before quirks.
 
-**Part 3: commander**
+47 weapons in six kinds. Weapons marked * are yours from the start. Weapons carry no dates (decision 47): each list is in order, and an inventor must finish one weapon before starting the next one down. Prices are on a scale where Infantry soldiers cost 40.
+
+*Hand weapons.* Trained: the six fighting types. On foot. No supply.
+
+| Weapon | Attack | Defense | Movement | Price | Special |
+|---|---|---|---|---|---|
+| Musket* | 4 | 4 | 2 | 30 | |
+| Rifled musket | 5 | 6 | 2 | 50 | |
+| Breech-loading rifle | 6 | 8 | 2 | 75 | |
+| Magazine rifle | 8 | 10 | 2 | 95 | |
+| Machine gun | 4 | 16 | 1 | 140 | |
+| Semi-automatic rifle | 11 | 13 | 2 | 140 | |
+| Anti-tank launcher | 8 | 10 | 2 | 150 | Attack and Defense ×2 against vehicles |
+| Assault rifle | 14 | 16 | 2 | 160 | |
+| Modern infantry kit | 18 | 22 | 2 | 260 | |
+
+*Horses.* Trained: Cavalry. On horseback. No supply.
+
+| Weapon | Attack | Defense | Movement | Price |
+|---|---|---|---|---|
+| Sabre and lance* | 6 | 2 | 4 | 25 |
+| Carbine and revolver | 8 | 5 | 4 | 60 |
+
+*Artillery.* Trained: Gunners. On wheels unless noted. No supply unless noted. A gun attacks the next hex like any other unit: it is a high Attack with almost no Defense, so it needs another unit beside it.
+
+| Weapon | Attack | Defense | Movement | Price | Special |
+|---|---|---|---|---|---|
+| Field gun* | 8 | 1 | 2 | 60 | |
+| Rifled cannon | 12 | 2 | 2 | 90 | |
+| Quick-firing gun | 18 | 3 | 2 | 160 | |
+| Heavy howitzer | 24 | 3 | 1 | 220 | The defender gets no bonus from a city or fort |
+| Anti-aircraft gun | 4 | 8 | 3 | 150 | Defense ×3 against aircraft |
+| Anti-tank gun | 6 | 12 | 3 | 150 | Defense ×2 against vehicles |
+| Self-propelled gun | 28 | 10 | 4 | 300 | On tracks. Home every 10 turns |
+| Surface-to-air missile | 2 | 12 | 3 | 320 | Defense ×4 against aircraft |
+| Guided rocket launcher | 44 | 5 | 3 | 420 | |
+
+*Vehicles.* Trained: Cavalry. On tracks unless noted. A vehicle must reach one of your cities every so many turns or it is destroyed (section 3.5).
+
+| Weapon | Attack | Defense | Movement | Home every | Price |
+|---|---|---|---|---|---|
+| Armored car | 8 | 6 | 6 (wheels) | 12 turns | 140 |
+| Landship | 14 | 10 | 2 | 8 turns | 220 |
+| Medium tank | 24 | 16 | 4 | 10 turns | 340 |
+| Heavy tank | 30 | 24 | 3 | 8 turns | 480 |
+| Main battle tank | 36 | 28 | 4 | 10 turns | 560 |
+| Modern tank | 46 | 38 | 4 | 10 turns | 800 |
+
+*Ships.* Trained: Sailors. Water only. A ship has a number of attacks, refilled free in port (section 3.5).
+
+| Ship | Attack | Defense | Movement | Attacks | Price | Special |
+|---|---|---|---|---|---|---|
+| Transport* | 0 | 2 | 4 | none | 80 | Carries 2 land units |
+| Frigate* | 4 | 4 | 6 | 2 | 120 | |
+| Ship of the line* | 8 | 8 | 4 | 3 | 300 | |
+| Ironclad | 12 | 14 | 4 | 3 | 400 | |
+| Destroyer | 10 | 8 | 8 | 2 | 200 | Attack ×2 against submarines |
+| Cruiser | 16 | 14 | 7 | 3 | 420 | |
+| Battleship | 30 | 28 | 6 | 4 | 1000 | |
+| Submarine | 20 | 4 | 5 | 2 | 300 | Attacks ships only. Hidden |
+| Aircraft carrier | 2 | 30 | 7 | 1 | 900 | A base for 3 aircraft |
+| Missile destroyer | 36 | 24 | 8 | 3 | 800 | |
+| Attack submarine | 44 | 14 | 8 | 3 | 1200 | Attacks ships only. Hidden |
+
+*Aircraft.* Trained: Aircrew. Movement is how far the aircraft can fly from its city or carrier and return. An aircraft has a number of attacks per flight, and each one used costs 10% of the aircraft's price to refill on landing (section 3.5).
+
+| Aircraft | Attack | Defense | Movement | Attacks | Price | Special |
+|---|---|---|---|---|---|---|
+| Biplane fighter | 6 | 6 | 6 | 1 | 200 | Fighter |
+| Bomber | 14 | 2 | 8 | 2 | 320 | |
+| Monoplane fighter | 14 | 14 | 8 | 2 | 350 | Fighter |
+| Dive bomber | 20 | 6 | 7 | 2 | 380 | Attack ×2 against ships |
+| Heavy bomber | 30 | 8 | 14 | 3 | 650 | |
+| Jet fighter | 24 | 24 | 10 | 2 | 600 | Fighter |
+| Jet bomber | 40 | 12 | 18 | 3 | 900 | |
+| Attack helicopter | 28 | 14 | 6 | 2 | 600 | Attack ×2 against vehicles |
+| Multirole fighter | 40 | 36 | 12 | 3 | 1300 | Fighter |
+| Stealth bomber | 56 | 20 | 20 | 3 | 2000 | Fighters cannot attack it |
+
+**Part 3: commander (a general's type and level)**
+
+Every general has a type and a level from 1 to 5 (decision 36). No general gives Movement. A general gives nothing to a unit outside the "Leads" column, so an Attacker on a ship adds nothing. Levels come from time in office and from the fights the nation wins, and a general who reaches level 5 develops a tactic for the whole nation (sections 3.8 and 3.10).
+
+| Type | Leads | Bonus |
+|---|---|---|
+| Attacker | Land units | Attack +10% per level |
+| Defender | Land units | Defense +10% per level |
+| All-rounder | Land units | Attack and Defense +5% per level |
+| Besieger | Land units | Attack +15% per level against a city or fort |
+| Raider | Land units | Attack +15% per level when attacking out of forest, jungle, hills or mountain |
+| Admiral | Ships | Attack and Defense +5% per level, and 1 extra attack before returning to port |
+| Air marshal | Aircraft | Attack and Defense +5% per level, and 1 extra attack per flight |
 
 | Commander slot | What the unit gets | Limit |
 |---|---|---|
-| None | No bonus. The unit can still use any tactic your nation knows. | No limit |
-| General in person, e.g. *General Karl* | All of Karl's battle stats, his traits, his full mastery bonus, and a command aura that helps friendly units in the same and adjacent hexes. Karl gains experience from the fighting. | One unit per general. If the unit is destroyed, Karl may be killed or captured. |
-| Subordinate, e.g. *Karl's subordinate* | Roughly 72–90% of Karl's battle stats (higher when Karl has good Leadership) and half his mastery bonus. No traits, no aura. | Unlimited copies |
+| None | No bonus. | No limit |
+| General in person, e.g. *General Karl* | Karl's full bonus. | One unit per general. If the unit is destroyed, Karl escapes half the time and is lost otherwise. |
+| Subordinate, e.g. *Karl's subordinate* | Half of Karl's bonus. Extra attacks are in person only. | Unlimited copies |
 
-Changing a unit's commander or standing tactic takes effect at the start of your next turn, so you cannot swap right before each fight.
+Changing a unit's commander takes effect at the start of your next turn, so you cannot swap right before each fight.
 
-**Derived numbers.** From the three parts the game works out attack (against soft targets, hard targets, ships and aircraft), defense, range, movement, sight and upkeep. Each unit also tracks strength (0–100), morale (0–100) and experience. Stats come from formulas, not hand-written entries, so hundreds of combinations stay balanced without a giant table.
+**A worked unit.** Assault troops with muskets are 6 / 4 / 2. Led in person by a level 3 Attacker (+30% Attack) they are 7.8 / 4 / 2, and under that general's subordinate (+15%) 6.9 / 4 / 2.
 
-**Templates.** Any build can be saved as a template ("Rifle division, 1866 pattern") for one-click buying and for upgrading old units to the new pattern.
+**Movement.** Entering a hex costs Movement points, by the land and by how the unit travels (the table in section 3.2 and `src/data/terrain.ts`). A hex along a road costs half a point (a third on wheels) and a hex along a railroad a tenth, whatever the land. Crossing a river with no bridge costs extra. A unit can always move one hex in a turn onto land it is able to enter, even when the cost is more than its Movement. Ships count their Movement in sea hexes and cannot go on land. With Movement 2 on foot, a unit covers two hexes of grassland, one of forest, four along a road or twenty along a railroad.
+
+**Templates.** Any build can be saved as a template ("Guards with the breech-loading rifle") for one-click buying and for re-arming old units with a new weapon.
 
 ### 3.4 Stacks
 
 - Up to three land units share a hex. Up to three ships share a sea hex. Aircraft are based in cities and on carriers and do not count.
 - A stack can move as a group or split up.
-- **Attacking:** units attack one at a time. A unit attacking out of a mixed stack gets a combined-arms bonus, and "Attack with stack" runs every attack in the best order with one click.
-- **Defending:** the unit best suited to that attacker leads the defense. Stack-mates add support (artillery adds the most) and take a share of the losses.
-- **Area fire:** artillery bombardment, naval guns and bombers hit every unit in the target hex. Stacks are strong against assault but costly under fire, so bunching up is a real choice.
-- If the lead defender is destroyed the others hold the hex. If it retreats, the whole stack falls back together.
-- **Bigger stacks in special cases.** Three is the default, not a fixed number: the limit is a rule the game looks up for each situation. Transport ships carry land units as cargo on top of the three-ship limit (how many depends on the ship design), and carriers carry aircraft. Other exceptions can be added as data when the need appears.
+- **Attacking:** units attack one at a time, and "Attack with stack" runs every attack in the best order with one click.
+- **Defending:** the unit with the best Defense against that attacker takes the fight. If it is destroyed, the others still hold the hex (assumption 20).
+- **Bigger stacks in special cases.** Three is the default, not a fixed number: the limit is a rule the game looks up for each situation. Transport ships carry land units as cargo on top of the three-ship limit, and carriers carry aircraft. Other exceptions can be added as data when the need appears.
 
-### 3.5 Battles (quick resolve)
+### 3.5 Battles and supply
 
-1. Select a unit and target an enemy hex. A **preview** shows expected losses for both sides and the reasons ("hills +50%", "outflanked −10%", "tactic matchup +20%").
+Battles work as in Civilization (decision 30): one fight, and one side is destroyed. Units have no strength or morale to wear down, and nobody takes partial losses or retreats.
+
+1. Select a unit and target a neighboring enemy hex. A **preview** shows your chance to win and the reasons ("hills +50%", "Guards +50%", "untrained −50%").
 2. Confirm. The fight resolves in a second or two with a short animation.
-3. A **report** shows losses, morale, retreats, captured weapons and experience gained.
+3. A **report** shows who was destroyed, the weapons captured and the experience gained.
 
-**What goes into the odds**
+**The odds.** The attacker's chance to win is Attack ÷ (Attack + Defense). Attack 8 against Defense 4 wins two times in three. The loser is destroyed.
 
-| Factor | Effect |
+| What changes the numbers | Effect |
 |---|---|
-| Weapon vs target | Each weapon has separate attack values against soft targets (men, horses, guns), hard targets (armor, forts), ships and aircraft. |
-| Soldiers | Training multiplier, current strength and morale. |
-| Commander | Offense when attacking, Defense when defending, Maneuver for flanking and retreats, Logistics for supply. |
-| Standing tactic | Each stance has its own modifiers and matchups against other stances. |
-| Terrain | The defender's terrain bonus. Attacking across a river or from the sea is penalized. |
-| Digging in | Entrenchment grows each turn a unit stays put, up to a cap set by your tactics. Cities add fortress levels. |
-| Support | Artillery in the same or an adjacent hex adds support fire. Mixed stacks get a combined-arms bonus. |
-| Flanking | Each extra friendly-occupied hex next to the defender adds a bonus. |
-| Supply | Units cut off from supply fight worse and cannot reinforce. |
-| Luck | A small random swing of about ±15%. |
+| The unit itself | Weapon, soldier type, the untrained cut, training and general, as in section 3.3, with any special rule the weapon carries. |
+| Terrain | The defender's bonus for the land it stands on: forest and jungle +25%, hills +50%, mountain +100%, wetland +10%. |
+| Fort or city | A fort adds +50% on top of the terrain. A city's Fortress adds +25% per level. |
+| Dug in | A unit that did not move last turn defends at +50% (assumption 19). |
+| River or landing | A defender attacked across a river, or out of a ship, gets +50% (assumption 19). |
 
-**Typical results (illustrative, to be tuned)**
+**No-risk attacks (decision 33).** A ship attacking units on the shore, and an aircraft attacking ground units or ships, cannot lose. The same roll is made. If the attacker wins, the target is destroyed. If it loses, nothing happens and both live. Ship against ship and aircraft against aircraft are normal fights.
 
-| Attack power : defense power | What usually happens |
-|---|---|
-| 1 : 2 | The attack is thrown back with heavy attacker losses. |
-| 1 : 1 | Both sides lose about a third. The defender usually holds. |
-| 2 : 1 | The defender loses about half and often retreats. |
-| 3 : 1 or better | The defender routs or is destroyed. |
+**Supply (decision 34).** Most units need none. What a weapon needs is written on it:
+
+| Kind of unit | Limit | When it runs out | Resupply |
+|---|---|---|---|
+| Most land units | None | Never | None needed |
+| Engine-driven vehicles (tanks, armored cars, self-propelled guns) | Turns away from home, 8 to 12 by weapon | Destroyed at once | Free: entering any city you own resets the count |
+| Ships | A number of attacks | Can only move, and is destroyed if attacked | Free, in one of your ports |
+| Aircraft | A number of attacks per flight | Can only move, and is destroyed if attacked | 10% of the aircraft's price for each attack used, on landing |
+
+Every attack a ship or aircraft makes uses one of its attacks, whatever the target. Being attacked uses none.
+
+**Aircraft in a fight.** Only fighters can attack aircraft. They do it at the enemy's city or carrier, and it is a normal fight. Otherwise an aircraft is lost only when its city or carrier is. Anti-aircraft weapons work through Defense: an aircraft's attack on them is still no-risk, but it usually does nothing. An aircraft can also bomb a city to take a citizen from it (section 3.12).
 
 **Other battle rules**
 
-- **Morale and retreat.** A unit whose morale breaks falls back one hex. If it has nowhere to go, it surrenders.
-- **Zone of control.** Moving next to an enemy land unit ends your movement, so lines hold. Cavalry, scouts and guerrillas are partly exempt.
-- **Bombardment.** Artillery, ships and bombers attack from range without being hit back, unless the target can reply.
-- **Loot.** The winner captures part of the loser's lost weapons. They go to the nearest depot to be issued or sold.
-- **Generals at risk.** When a unit led by a general in person is destroyed, the general is killed, captured or escapes wounded.
-- **Supply.** A unit is in supply if it can trace a short path to a friendly city, or to a road or railroad connected to one, without crossing enemy zones of control.
+- **Zone of control.** Moving next to an enemy land unit ends your movement, so lines hold.
+- **Loot.** The winner captures part of the loser's weapons. They go to the nearest depot to be issued or sold.
+- **Generals at risk.** When a unit led by a general in person is destroyed, the general escapes half the time and is lost otherwise.
+- **Tactics.** A tactic your nation has developed changes one of these rules for all your units (section 3.10). There is nothing to set per unit.
 
 ### 3.6 Cities and funding
 
-Cities are placed when the map is generated: your home cities, rival cities and neutral **free cities**. Nobody founds new ones. You grow by capturing them. Each nation starts with a capital and two towns.
+Cities are placed when the map is generated: your home cities, rival cities and neutral **free cities**. You grow by capturing cities and by founding new ones with Settlers (decision 39). Each nation starts with a capital and two towns.
 
 The generator already makes the cities (section 3.2): about 46 on a Standard world, eight of them capitals with a region of five or six cities around each. A capital is where a nation will start. How many of its region's cities a nation holds on the first turn (the plan above says two towns, the rest being free cities) is settled in the cities milestone.
 
-Each city has:
+Everything a city gets is bought with money: units, buildings and Settlers. There are no build queues.
 
-- **Population**, which grows slowly in peace and drops when the city is besieged or captured. A **Town** has under 30,000 people, a **City** 30,000 or more and a **Great city** 180,000 or more. The map draws each at its size, in the building style of its region.
-- **Land**: the hexes within two of the city, shared with any neighbor by distance. Its farmland gives Food, which is what makes the population and the pool of recruits grow, and its mines and lumber camps give Materials, which refill weapon stocks. Wrecking a city's land is a way to weaken it without storming it.
-- **A harbor**, if it stands on the open sea. Only ports can be shipyards.
-- **One or two industries**, which decide what its market makes cheaply.
-- **Upgrades**, a short military list.
-- **A market** (section 3.7) and your **depot** of stored weapons.
-- **Unrest** for some turns after capture, which cuts its funding.
+**Citizens (decision 41)**
 
-**Funding each turn** = the sum over your cities of population × tax × prosperity, plus advocate bonuses and market sales, minus unit upkeep, official salaries, purchases and upgrades. If the treasury runs dry, unpaid units lose morale and begin to desert, and officials may resign.
+- A city's size is its number of **citizens**. Each citizen works one hex within two of the city. The city's own hex is worked for free.
+- A **Town** has 1 to 5 citizens, a **City** 6 to 11 and a **Great city** 12 or more. The map draws each at its size, in the building style of its region.
+- A worked hex gives **Food** or **Materials** by its land: 1 if it is bare, 3 if it is improved (Farmland for Food, a Mine or Lumber camp for Materials). The city's own hex gives 2 Food.
+- Every citizen eats 1 Food a turn. What is left over is stored, and when the store reaches 20 Food for each citizen the city gains a citizen. A city short of Food empties its store and then loses a citizen.
+- **Food** therefore grows the city and its pool of recruits. **Materials** refill the weapon stocks in its market.
+- A citizen with no free hex left works nothing but still pays tax.
+- **Auto.** Every city starts on auto, which picks the hexes for you. Switch it off to choose them yourself.
+- The land within two hexes is shared with any neighboring city by distance. Wrecking a city's land is a way to weaken it without storming it.
+
+**Settlers (decision 40)**
+
+- Bought in any city of 2 citizens or more for 60. They take one citizen with them. Attack 0, Defense 1, Movement 2 on foot.
+- **Orders:** Road (2 turns), Farmland (4), Lumber camp (4), Railroad (4, once the military railway is invented), Mine (6), Fort (6). They also mend what has been wrecked.
+- **Auto:** assign Settlers to a city and they improve that city's land by themselves.
+- **Founding a city:** at least four hexes from any other city. The Settlers are used up and a town of 1 citizen appears.
+
+**Taxes and unrest**
+
+- **One tax rate for the nation**, in five steps from 10% to 50%. It starts at 30%. Every citizen pays.
+- A city is **Calm**, **Restless** (half its tax) or in **Revolt** (no tax, no market, no recruits).
+- **Unrest points (decision 44):** +1 for every 4 citizens, so a bigger city is harder to keep calm; +1 for each tax step above 30%; +2 for 20 turns after capture.
+- **What appeases it:** −1 for each unit stationed in the city (up to 2), −2 for a Courthouse, −2 for a Theater and −3 for a Stadium.
+- 2 points makes a city Restless. 3 or more puts it in Revolt.
+
+**Funding each turn** = the tax from every citizen of your cities, plus advocate bonuses and market sales, minus unit upkeep, official salaries and purchases. If the treasury runs dry, unpaid units begin to desert, and officials may resign.
+
+**Each city also has** a harbor if it stands on the open sea (only ports can be shipyards), one or two industries, which decide what its market makes cheaply, a market (section 3.7) and your depot of stored weapons.
 
 | Industry | Found near | Makes cheap and plentiful |
 |---|---|---|
 | Farming | Grassland, rivers | Recruits (a large manpower pool) and horses for cavalry and gun teams |
-| Gunsmiths | Forest, hills | Small arms |
+| Gunsmiths | Forest, hills | Hand weapons |
 | Foundry | Hills, mountains | Artillery, later armor plate for tanks and ships |
-| Shipyard | Ports only | Ships, sailors and marines |
-| Motor works | Large cities after about 1900 | Trucks, armored vehicles, tanks |
-| Aircraft works | Large cities after about 1910 | Aircraft |
+| Shipyard | Ports only | Ships and Sailors |
+| Motor works | Large cities, once the armored car is invented | Armored cars and tanks |
+| Aircraft works | Large cities, once the biplane fighter is invented | Aircraft |
 
-| Upgrade | Effect |
-|---|---|
-| Barracks, then Academy | Regular recruits and faster reinforcement. The Academy adds Veteran recruits and better general candidates. |
-| Arsenal, then Factory | Bigger weapon stocks that refill faster. The Factory adds a second industry. |
-| Fortress (3 levels) | City defense bonus and protection from bombardment. |
-| Exchange | A deeper market: prices move less when you trade, and the sell-back penalty shrinks. |
-| Port, then Naval base | Coastal cities only. Ships, overseas arms orders, repairs. |
-| Rail hub | After the military railway is invented: rail movement and longer supply lines. |
-| Airfield | After aircraft are invented: a base for air units. |
+**Buildings.** One purchase per city per turn.
+
+| Building | Price | Effect |
+|---|---|---|
+| Granary | 120 | +50% Food |
+| Sawmill and forge | 120 | +50% Materials |
+| Market hall | 160 | +50% tax from this city |
+| Courthouse | 140 | −2 unrest |
+| Theater | 180 | −2 unrest |
+| Stadium | 300 | −3 unrest |
+| Waterworks | 200 | Lets a city grow past 10 citizens (decision 43) |
+| Barracks, then Academy | 100, 300 | Regular recruits, then Veteran recruits and better general candidates |
+| Arsenal, then Factory | 150, 400 | Bigger weapon stocks, then a second industry |
+| Fortress (3 levels) | 150 each | +25% Defense per level for units in the city |
+| Port, then Naval base | 150, 400 | Coastal cities only. Ships, overseas arms orders, and where your ships refill their attacks |
+| Rail hub | 200 | After the military railway is invented: rail movement through the city |
+| Exchange | 300 | A deeper market: prices move less when you trade, and the sell-back penalty shrinks |
 
 ### 3.7 The marketplace (full trading economy)
 
@@ -412,7 +571,7 @@ Ten seats, any mix of three kinds of official. Seats are the scarcest resource i
 | Official | Job | Stats |
 |---|---|---|
 | Inventor | Works on one invention at a time. A finished invention becomes a weapon design carrying the inventor's name and quirks. | Ingenuity, a specialty field, one or two quirks |
-| General | Always developing a new tactic or improving a known one to its next level. May also command one unit in person. Lends subordinates to any number of units. | Battle stats: Offense, Defense, Maneuver, Logistics. Staff stats: Insight, Leadership. A domain (land, sea or air) and traits. |
+| General | Gains levels, and at level 5 develops the one tactic they came with. May also command one unit in person. Lends subordinates to any number of units. | A type, one of seven, a level from 1 to 5 (section 3.3), and the tactic they will develop (section 3.10). |
 | Advocate | Holds one portfolio and gives a nation-wide bonus that scales with skill. | Skill, portfolio |
 
 **Hiring and careers**
@@ -424,21 +583,21 @@ Ten seats, any mix of three kinds of official. Seats are the scarcest resource i
 
 **Inventors**
 
-- Fields: small arms, artillery and missiles, vehicles and engineering, ships, aircraft, signals and sensors. Working inside their own field is faster.
+- Inventors create everything new for the army except tactics (decision 38). Fields: hand weapons and horse gear, artillery, vehicles and engineering, ships, aircraft. Working inside their own field is faster.
 - Two inventors can share a project. The second adds about 60% of their output.
-- Quirks stamp onto every design an inventor creates. Examples: Precise (+10% attack), Frugal (−15% price), Rugged (−20% upkeep).
-- **Pacing.** Every invention has a historical year. Researching it earlier costs more the further ahead you are, and researching it late gets cheaper. A well-run cabinet can be a decade or two ahead in a field it cares about, but nobody builds tanks in 1850.
+- Quirks stamp onto every design an inventor creates. Examples: Precise (+10% Attack), Frugal (−15% price), Rugged (−20% upkeep).
+- **Order, not dates.** Inventions carry no dates (decision 47). As in Civ 1, each one needs the one before it (section 3.9), so nobody builds a tank before an armored car. A cabinet that cares about a field gets further down its list than its rivals.
 
 **Generals**
 
-- **Every general always has a tactic project.** It is either a new tactic, or the next level of one the nation already knows (for example Blitz Lv 1 to Blitz Lv 2).
-- **Progress is slow in peace and fast in war.** Insight adds a small amount every turn. Each battle won adds much more: most when the general's own unit wins, less when a unit led by one of the general's subordinates wins, with a bonus when the winning unit was using the tactic being improved.
-- **Levels.** Tactics run from Lv 1 to Lv 5. Each level strengthens the tactic's benefits by roughly 15%, and the whole army uses the nation's current level.
-- **Mastery.** The general who developed a tactic, or who last improved it, is its master. Units the master leads in person use it one level higher than the nation's level, and the master's subordinates get half of that extra.
-- **Subordinates.** Any unit can be commanded by "*[Name]*'s subordinate", with no limit and no cost. Subordinate strength is set by the general's Leadership.
-- **When a general leaves.** The tactics stay with the nation. The general's subordinates keep a fading bonus for a few turns, and the game prompts you to reassign those units.
-- **Promotion (later milestone).** Fill an empty seat by promoting the subordinate from your most experienced unit. The new general inherits part of the mentor's stats and mastery.
-- **Why hire more than one general.** Different stat profiles, domains and traits suit different jobs (a defensive general's subordinates for garrisons, an aggressive one's for assault troops, an admiral for the fleet), and each general develops a separate tactic. If one great general still dominates, an optional "span of command" penalty for very large numbers of subordinates is available as a tuning knob. It starts switched off.
+- **Bonuses, never Movement (decision 36).** A general gives the Attack and Defense bonus of their type to the unit they lead in person, and half of it through subordinates.
+- **Levels.** A general gains a little experience every turn in office and much more for each fight the nation wins, so generals rise slowly in peace and fast in war. Levels run from 1 to 5.
+- **One tactic each.** Every candidate shows the one tactic they will develop, so you hire a general for it. They develop it on reaching level 5, and many generals will retire or die before they get there.
+- **A developed tactic belongs to the whole nation, for good.** It stays when the general leaves.
+- **Subordinates.** Any unit can be commanded by "*[Name]*'s subordinate", with no limit and no cost. A subordinate gives half the general's bonus (section 3.3).
+- **When a general leaves.** The general's subordinates keep a fading bonus for a few turns, and the game prompts you to reassign those units.
+- **Promotion (later milestone).** Fill an empty seat by promoting the subordinate from your most experienced unit. The new general inherits the mentor's type and part of the mentor's level.
+- **Why hire more than one general.** Each type helps one kind of fight (a Defender's subordinates for garrisons, an Attacker's for assault troops, an Admiral for the fleet), and each general brings a different tactic. If one great general still dominates, an optional "span of command" penalty for very large numbers of subordinates is available as a tuning knob. It starts switched off.
 
 **Advocates**
 
@@ -446,56 +605,59 @@ Ten seats, any mix of three kinds of official. Seats are the scarcest resource i
 |---|---|
 | Treasury | More funding from every city |
 | Recruiting | Bigger manpower pools and cheaper recruits |
-| Supply | Lower upkeep, longer supply range, faster reinforcement |
+| Supply | Lower upkeep and cheaper refills for aircraft |
 | Trade | Smaller sell-back penalty, better dealer prices, bigger stocks |
 | Diplomacy | Rivals more willing to accept peace and alliances; warning before a rival declares war |
-| Morale | Faster morale recovery and less unrest in captured cities |
+| Morale | Less unrest in captured cities and fewer desertions when pay is short |
 | Intelligence | See enemy unit builds and cabinets; more of the map revealed near your borders |
 
 A second advocate with the same portfolio adds only half as much.
 
 ### 3.9 Weapons tree (what inventors create)
 
-Six eras, six branches, about 100 inventions. No nation is expected to research all of them, which is what makes foreign designs matter. Items marked * are available in 1800. Exact prerequisites and historical years are filled in during milestone 8.
+Six eras and six kinds of weapon: the 47 weapons of section 3.3, which gives their numbers. No nation is expected to research all of them, which is what makes foreign designs matter. Items marked * are yours from the start. Weapons carry no dates (decision 47); the eras are only names for the stages of the order.
 
-| Era | Small arms | Artillery and missiles | Vehicles and engineering | Ships | Aircraft | Signals and sensors |
+**The order.** Each weapon needs the one before it in its own column, reading down the table and left to right inside a cell. Two weapons start a column that is empty at the start, so they need a weapon from another column: the armored car needs the machine gun, and the biplane fighter needs the armored car (assumption 32).
+
+| Era | Hand weapons | Horses | Artillery | Vehicles | Ships | Aircraft |
 |---|---|---|---|---|---|---|
-| **I. Muskets** 1800–1830 | Flintlock musket*; sabre and lance*; flintlock rifle | Smoothbore field gun*; shrapnel shell; war rocket | none | Sail frigate*; ship of the line* | Observation balloon | Signal towers |
-| **II. Steam** 1830–1870 | Percussion musket; rifled musket; breech-loading rifle; revolver and carbine | Rifled cannon; breech-loading steel gun; hand-cranked machine gun | Military railway; armored train | Steam frigate; ironclad; naval mine | none | Electric telegraph |
-| **III. Steel** 1870–1914 | Magazine rifle; automatic machine gun | Quick-firing field gun; heavy howitzer | Barbed wire; motor truck; armored car | Torpedo boat and destroyer; cruiser; steel battleship; all-big-gun battleship; submarine | Airship; scout airplane | Field telephone; wireless telegraph |
-| **IV. Engines** 1914–1945 | Light machine gun; submachine gun; semi-automatic rifle; anti-tank rocket launcher; gas mask | Trench mortar; gas shells; anti-aircraft gun; anti-tank gun; rocket artillery; self-propelled gun | Landship (first tank); light tank; medium tank; heavy tank; half-track | Aircraft carrier; fleet submarine; escort ship with sonar; landing craft | Fighter biplane; bomber; monoplane fighter; dive bomber; heavy bomber; transport plane | Tactical radio; radar |
-| **V. Jets** 1945–1975 | Assault rifle; shoulder-fired anti-air missile; protective suit | Anti-tank guided missile; surface-to-air missile; tactical ballistic missile; nerve-agent shells | Main battle tank; armored personnel carrier; infantry fighting vehicle; transport helicopter; attack helicopter | Guided-missile destroyer; anti-ship missile; supercarrier; long-range attack submarine | Jet fighter; jet bomber; supersonic missile fighter | Fire-control computer; reconnaissance satellite |
-| **VI. Precision** 1975–2000 | Modern infantry kit (optics, body armor, night vision) | Multiple rocket launcher; guided shell; cruise missile | Composite-armor tank | Air-defense cruiser | Multirole fighter; precision-guided bomb; reconnaissance drone; stealth aircraft | Satellite navigation; battlefield data network |
+| **I. Muskets** | Musket* | Sabre and lance* | Field gun* | none | Transport*; frigate*; ship of the line* | none |
+| **II. Steam** | Rifled musket; breech-loading rifle | Carbine and revolver | Rifled cannon | none | Ironclad | none |
+| **III. Steel** | Magazine rifle; machine gun | none | Quick-firing gun; heavy howitzer | Armored car | Destroyer; cruiser; battleship; submarine | none |
+| **IV. Engines** | Semi-automatic rifle; anti-tank launcher | none | Anti-aircraft gun; anti-tank gun; self-propelled gun | Landship; medium tank; heavy tank | Aircraft carrier | Biplane fighter; bomber; monoplane fighter; dive bomber; heavy bomber |
+| **V. Jets** | Assault rifle | none | Surface-to-air missile | Main battle tank | Missile destroyer; attack submarine | Jet fighter; jet bomber; attack helicopter |
+| **VI. Precision** | Modern infantry kit | none | Guided rocket launcher | Modern tank | none | Multirole fighter; stealth bomber |
 
-Not every invention is a weapon to issue. Engineering inventions (military railway, barbed wire) change what can be built on the map, and signals and sensors widen command auras, extend sight, and improve artillery and air support.
+**Inventions that are not weapons (decision 38).** Three, and no more:
 
-**Chemical weapons.** Gas shells are a special artillery ammunition. They hit every unit in the target hex, damage morale heavily and mostly ignore entrenchment, which makes them a trench-breaker. Gas masks, and later protective suits, cut the effect sharply, and vehicles and ships are barely affected. Using gas worsens every nation's opinion of you (assumed, see section 7). Biological and nuclear weapons are not in the game.
-
-### 3.10 Tactics tree (what generals create)
-
-About 45 tactics of three kinds: **stances** you set per unit, **doctrines** that are always on once known, and **unlocks** that add a soldier type or ability. Every tactic has levels 1 to 5 (section 3.8). Items marked * are known in 1800.
-
-| Era | Stances (set per unit) | Doctrines (always on) | Unlocks |
-|---|---|---|---|
-| **I. Muskets** | Line and volley*; column assault; skirmish order; infantry square; guerrilla warfare | Corps system (better mixed stacks); grand battery (massed guns); mass conscription (bigger manpower pools) | Guerrillas (come with guerrilla warfare) |
-| **II. Steam** | Open order; field entrenchment | Rail mobilization; general staff (faster tactic work); mission command (stronger subordinates); naval blockade | Mountain troops (mountain warfare) |
-| **III. Steel** | Fire and movement; fortress defense | Indirect fire (artillery supports from farther away); commerce raiding; mobilization planning (cheaper, faster reinforcement) | none |
-| **IV. Engines** | Trench warfare; infiltration tactics; blitz; defense in depth | Creeping barrage; combined arms; deep battle; close air support; strategic bombing; carrier strike; wolf-pack tactics; convoy escort | Marines (amphibious assault); paratroopers (airborne operations) |
-| **V. Jets** | Counter-insurgency; people's war; airmobile assault | Mechanized warfare; integrated air defense | Special forces (special operations) |
-| **VI. Precision** | Maneuver warfare | Air-land battle; precision strike; joint operations; network-centric warfare | none |
-
-**Sample stances (illustrative numbers)**
-
-| Stance | Good at | Weak at |
+| Invention | Needs | What it does |
 |---|---|---|
-| Line and volley | Balanced default | Nothing in particular |
-| Column assault | +25% attack | −20% defense against firearms |
-| Infantry square | +50% against cavalry | −40% against artillery |
-| Guerrilla warfare | In forest, jungle, hills, mountain and wetland: strikes first from ambush, may slip away instead of taking losses, ignores zones of control | −40% in open ground |
-| Trench warfare | Digs in twice as fast and much deeper | −1 movement; −20% when attacking |
-| Infiltration tactics | Ignores half the defender's entrenchment | Needs Regular or better troops |
-| Blitz | Armored and motorized units may keep moving after winning a fight | −20% defense if counterattacked; no benefit out of supply |
-| Counter-insurgency | Cancels guerrilla ambush and slip-away; lowers unrest | −10% against regular armies |
+| Military railway | Nothing | Lets Settlers lay railroads |
+| Gas shells | Heavy howitzer | Your artillery attacks at ×1.5. Using gas worsens every nation's opinion of you (assumption 4). |
+| Gas mask | Gas shells | Cancels the gas bonus against your units |
+
+Barbed wire, the motor truck and the signals and sensors branch of the earlier tree are dropped. Biological and nuclear weapons are not in the game.
+
+### 3.10 Tactics (what generals develop)
+
+A tactic is one new ability for the whole nation (decisions 36 and 37). Each general comes with one, develops it on reaching level 5, and it stays for good. There is nothing to set on a unit.
+
+| Tactic | What the nation gains |
+|---|---|
+| Ambush | The Raiders soldier type (Attack ×2 when attacking out of forest, jungle, hills or mountain) |
+| Woods cover | Units defending in forest or jungle get +50% instead of +25% |
+| Mountain tracks | Tracked vehicles can enter mountains |
+| Route bombing | An aircraft can spend an attack to wreck the road or railroad in a hex |
+| Suicide attack | An aircraft may attack at ×2 Attack. It is destroyed whatever the result. |
+| River crossing | The defender gets no bonus for being attacked across a river |
+| Landing | The defender gets no bonus for being attacked out of a ship |
+| Deep trenches | A dug-in unit defends at +100% instead of +50% |
+| Breakthrough | A vehicle that wins a fight may move and attack once more that turn |
+| Wolf pack | Submarines get 1 extra attack before returning to port |
+| Long-range flight | Aircraft get +2 Movement |
+| Home guard | Militia defend at ×2 inside your own cities |
+
+The first five are yours; the other seven were added in the same spirit. More can be added as rows of data.
 
 ### 3.11 Rival nations and diplomacy
 
@@ -507,33 +669,41 @@ About 45 tactics of three kinds: **stances** you set per unit, **doctrines** tha
 **AI layers**
 
 1. **Cabinet:** who to hire and what to research, weighted by personality.
-2. **Economy:** what to buy and where it is cheapest, when to upgrade cities, when to sell surplus.
+2. **Economy:** what to buy and where it is cheapest, which buildings and Settlers to buy, what tax to set, when to sell surplus.
 3. **Strategy:** who to fight, when to make peace, which fronts get which forces.
 4. **Operations:** moving mixed stacks toward objectives along roads and rail, defending threatened cities.
-5. **Tactics:** scoring each unit's possible moves, attacks and stances with the same odds preview the player sees.
+5. **Tactics:** scoring each unit's possible moves and attacks with the same odds preview the player sees.
 
 AI turns run in a background worker so the screen never freezes.
 
 ### 3.12 Sea and air
 
-Ships and aircraft use the same three-part recipe: sailors × ship design × admiral, and aircrew × aircraft design × air commander.
+Ships and aircraft use the same three-part recipe: Sailors × ship × Admiral, and Aircrew × aircraft × Air marshal. Their numbers are in section 3.3 and their battle and supply rules in section 3.5.
 
 **Navies (milestone 9)**
 
-- Squadrons of up to three ships, ship-to-ship combat, coastal bombardment.
-- Transports and landings from the sea. Marines and landing craft remove the landing penalty.
+- Up to three ships share a sea hex. Ship against ship is a normal fight: the loser is destroyed.
+- A ship attacking units on the shore cannot lose (decision 33).
+- A ship has a number of attacks, refilled free in one of your ports. Out of attacks it can only move, and it is destroyed if attacked.
+- Transports carry two land units. A land unit attacking out of a ship gives the defender +50% (assumption 19).
 - **Blockade:** a warship next to an enemy port cuts its overseas orders and part of its income.
-- Submarines are hidden and raid trade. Carriers are floating airfields.
+- Submarines attack ships only and are **hidden** (decision 45): the enemy sees a submarine only while one of their units is one hex away from it.
+- Carriers are a base for three aircraft.
 
 **Air power (milestone 10)**
 
-- Aircraft are based at an airfield or carrier and fly one mission per turn within range: reconnaissance, air superiority, ground attack (hits every unit in a hex), strategic bombing (damages a city's stock and industry), transport and paratroop drops.
-- Anti-aircraft guns, fighters and later missiles contest every mission.
+- Aircraft are based in any city you own or on a carrier (decision 45). Each turn an aircraft flies out as far as its Movement allows and returns.
+- An aircraft attacking ground units or ships cannot lose (decision 33).
+- Only fighters can attack aircraft. They do it at the enemy's city or carrier, and it is a normal fight.
+- **Bombing a city (decision 42).** An aircraft can spend an attack on a city itself. The same no-risk roll is made against the city's best defender, and an undefended city is always hit. A success takes one citizen from the city, and with it one worked hex, and leaves the defenders alone. A city bombed below 1 citizen disappears from the map.
+- Anti-aircraft guns and missiles protect a hex through their Defense.
+- An aircraft has a number of attacks per flight. Each one used costs 10% of the aircraft's price to refill on landing.
+- An aircraft is lost when a fighter beats it, when it is attacked with no attacks left, or when its city or carrier is lost.
 
 ### 3.13 Winning
 
 - **Dominant Superpower:** control 80% of all cities on the map.
-- **Score:** have the highest score when the calendar reaches the year 2000, after 800 turns. Score counts cities, population, army strength, inventions, tactics and battles won.
+- **Score:** have the highest score when the calendar reaches the year 2000, after 800 turns. Score counts cities, citizens, the size of the army, inventions, tactics and battles won.
 - You lose when you hold no cities, or when a rival becomes the Dominant Superpower.
 
 ### 3.14 Screens and controls
@@ -541,7 +711,7 @@ Ships and aircraft use the same three-part recipe: sailors × ship design × adm
 | Screen | Purpose |
 |---|---|
 | Map | The main view: date, treasury, income, minimap, End Turn, and a panel for the selected stack with one card per unit showing its three parts |
-| City | Overview, market, depot, upgrades, garrison |
+| City | Overview, citizens and the land they work, buildings, market, depot, garrison |
 | Unit builder | The three slots, the price ladder, templates |
 | War Cabinet | Ten seats, candidates, assignments, retirement warnings |
 | Arsenal and Doctrine | The weapons tree and the tactics tree |
@@ -595,7 +765,7 @@ Node 24, npm 11, git and the GitHub CLI are already installed on this Mac, so no
 Four rules hold this together:
 
 1. **The engine is self-contained and repeatable.** It never touches the page, the clock or `Math.random`. All luck comes from a seeded random-number generator stored in the save, so the same save plus the same actions always gives the same result. That makes bugs reproducible and replays possible.
-2. **Everything is an action.** `MoveUnit`, `Attack`, `BuyUnit`, `SellWeapons`, `HireOfficial`, `SetStance`, `EndTurn` and so on. The player's clicks and the AI's decisions go through the same checked actions. This is also what makes hot-seat or online play addable later: the same actions would simply travel somewhere else.
+2. **Everything is an action.** `MoveUnit`, `Attack`, `BuyUnit`, `SellWeapons`, `HireOfficial`, `SetTaxRate`, `EndTurn` and so on. The player's clicks and the AI's decisions go through the same checked actions. This is also what makes hot-seat or online play addable later: the same actions would simply travel somewhere else.
 3. **The engine reports events.** `UnitMoved`, `BattleResolved`, `CityCaptured`, `InventionCompleted`. The map animates them and the log lists them.
 4. **Content is data.** Adding a weapon, tactic, terrain or nation means adding a row to a table, not writing new code. You can tune numbers yourself without touching the rules.
 
@@ -614,14 +784,14 @@ battle-sim/
 │  │  ├─ hex/                       coordinates, neighbors, distance, paths
 │  │  ├─ map/                       terrain, generator, fog of war
 │  │  ├─ units/                     three-part builds, derived stats, movement, stacks
-│  │  ├─ combat/                    odds preview, resolution, stance matchups
-│  │  ├─ cities/                    funding, upgrades, markets, depots
+│  │  ├─ combat/                    odds preview, resolution
+│  │  ├─ cities/                    citizens, taxes, buildings, markets, depots
 │  │  ├─ cabinet/                   officials, candidates, research, subordinates
 │  │  ├─ diplomacy/
 │  │  ├─ ai/                        cabinet, economy, strategy, operations, tactics
 │  │  └─ core/                      state, actions, events, turn sequence, random numbers, saves
-│  ├─ data/                         terrain, soldiers, inventions, tactics, industries, nations, names
-│  ├─ render/                       terrain art, map drawing, camera, mouse and touch on the map, animations
+│  ├─ data/                         terrain, soldiers, weapons, tactics, industries, nations, names
+│  ├─ render/                       terrain art, unit art, map drawing, camera, mouse and touch on the map, animations
 │  ├─ ui/                           React screens and panels, keyboard shortcuts
 │  ├─ worker/                       background worker that runs AI turns
 │  └─ main.tsx
@@ -639,15 +809,14 @@ type Unit = {
   owner: NationId
   hex: Hex
   soldiers: { type: SoldierTypeId; training: 0 | 1 | 2 | 3; experience: number }
-  weapon: DesignId                                  // a specific design, e.g. the Varga M1866 rifle
+  weapon: DesignId                                  // a specific design, e.g. the Varga rifle
   commander:
     | { kind: 'none' }
     | { kind: 'general'; official: OfficialId }     // General Karl in person
     | { kind: 'subordinate'; of: OfficialId }       // one of Karl's subordinates
-  stance: TacticId                                  // standing tactic
-  strength: number                                  // 0 to 100
-  morale: number                                    // 0 to 100
-  entrenchment: number
+  dugIn: boolean                                    // did not move last turn
+  attacksLeft?: number                              // ships and aircraft
+  turnsFromHome?: number                            // engine-driven vehicles
   movesLeft: number
 }
 
@@ -667,9 +836,9 @@ type Official = {
   salary: number
   role:
     | { kind: 'inventor'; ingenuity: number; field: FieldId; quirks: QuirkId[]; project?: InventionId }
-    | { kind: 'general'; offense: number; defense: number; maneuver: number; logistics: number
-        insight: number; leadership: number; domain: 'land' | 'sea' | 'air'
-        mastered: TacticId[]; project?: TacticId; leading?: UnitId }
+    | { kind: 'general'; type: GeneralTypeId; level: 1 | 2 | 3 | 4 | 5; experience: number
+        tactic: TacticId                            // developed for the nation at level 5
+        leading?: UnitId }
     | { kind: 'advocate'; portfolio: PortfolioId; skill: number }
 }
 
@@ -678,9 +847,12 @@ type City = {
   name: string
   hex: Hex
   owner: NationId | 'free'
-  population: number
+  citizens: number                                  // the city's size
+  worked: Hex[]                                     // one hex per citizen, within two of the city
+  auto: boolean                                     // the city picks its own worked hexes
+  food: number                                      // stored toward the next citizen
   industries: IndustryId[]
-  upgrades: Record<UpgradeId, number>               // level of each upgrade
+  buildings: Record<BuildingId, number>             // level of each building
   manpower: number                                  // recruits available now
   stock: Record<DesignId, number>                   // weapons for sale
   depot: Record<DesignId, number>                   // weapons the owner has stored here
@@ -708,7 +880,7 @@ interface Development {
 - Draw order: terrain, rivers and roads, borders, cities, units (with a stack badge), fog, selection and path overlays, battle effects.
 - **The world picture is painted in layers:** the ground and its blending, shores, rivers, roads and railroads with their bridges and harbors, cities, improvements, and last the trees, rocks and high ground, which leave every built pixel alone. City names are drawn as text over the picture and can be switched off. Painting a whole Standard world takes about a third of a second, which is fine when the year changes but too slow to repeat for every wrecked bridge, so play will repaint only the hexes that changed (milestone 3).
 - Pointer Events cover mouse, touch and pen, and wheel events (which is what a two-finger trackpad swipe sends) move the map. The browser's own pinch-zoom and pull-to-refresh are switched off over the map.
-- **Art.** Terrain is original pixel art with a small retro palette, drawn by code since milestone 1: `src/render/groundArt.ts` holds the grounds, their colors and how they blend, `featureArt.ts` the trees, hills and mountains, and `mapImage.ts` paints the world from them. Since milestone 2, `routeArt.ts` draws rivers, roads, railroads, bridges and harbors, and `settlementArt.ts` draws cities, fields, mines, lumber camps and forts. Cities grow outward from a heart that never moves, in one of six building styles by region, with works and smoking chimneys from the 1850s and tall blocks in great cities from the 1920s. Units and portraits start as simple placeholders and get their final art, along with a polish pass on the rest, in milestone 11. Unit counters are assembled from layered parts (nation color, weapon icon, training chevrons, commander star), so there is no need to draw a picture for every soldier-weapon-commander combination. Any outside art or sound must be original or CC0, and is listed in a credits file.
+- **Art.** Terrain is original pixel art with a small retro palette, drawn by code since milestone 1: `src/render/groundArt.ts` holds the grounds, their colors and how they blend, `featureArt.ts` the trees, hills and mountains, and `mapImage.ts` paints the world from them. Since milestone 2, `routeArt.ts` draws rivers, roads, railroads, bridges and harbors, and `settlementArt.ts` draws cities, fields, mines, lumber camps and forts. Cities grow outward from a heart that never moves, in one of six building styles by region, with works and smoking chimneys from the 1850s and tall blocks in great cities from the 1920s. Unit pictures are built (`src/render/unitArt.ts`, decision 46): each sits on a hexagon of the nation's color, the size and shape of a map hex (28×32 art pixels), so a unit fills its hex exactly. There is one sprite per weapon (36 machines, 9 hand weapons, 2 horse weapons) and one figure per soldier type, dressed three ways (for early, middle and late weapons), so all 517 pairings are assembled from the two parts and none is drawn by hand. Training chevrons and the commander's star are still to be added on top. Portraits start as simple placeholders and get their final art, along with a polish pass on the rest, in milestone 11. Any outside art or sound must be original or CC0, and is listed in a credits file.
 - **Targets.** Smooth panning on a mid-range laptop and an iPad. AI turns under about three seconds on a Standard map.
 
 ### 4.6 Saving without a backend
@@ -724,7 +896,7 @@ interface Development {
 - **Rule tests** for the engine: hex math, pathfinding, combat, prices, the turn sequence.
 - **Replay test:** a recorded list of actions must always produce the identical end state.
 - **Data checks:** every weapon has a price, every prerequisite exists, nothing in the trees is unreachable.
-- **Headless simulator** (`npm run sim`): the AI plays itself hundreds of times with no screen and prints a balance report covering win rates by nation, personality and cabinet mix; when inventions arrive compared with history; price stability; the greedy-trader check; and game length. This is the main balancing tool and it starts in milestone 3.
+- **Headless simulator** (`npm run sim`): the AI plays itself hundreds of times with no screen and prints a balance report covering win rates by nation, personality and cabinet mix; how far down the order of inventions each nation gets; price stability; the greedy-trader check; and game length. This is the main balancing tool and it starts in milestone 3.
 - **Browser smoke test** (later): start a game and play ten turns at desktop and phone sizes.
 - **Your playtest** at the end of every milestone.
 
@@ -749,14 +921,14 @@ Nothing in this plan needs one. Supabase would only be worth adding for cloud sa
 | M0 | Foundations | Repository; Vite + TypeScript + React project; tests; automatic publishing to GitHub Pages; hex math library; seeded random numbers | The live URL shows a hex grid you can move around on a laptop and a phone | S |
 | M1 | The map | Terrain data, map generator, canvas drawing with camera and minimap, hex inspector, placeholder art | The 84×60 world generates from a seed and scrolls smoothly on a laptop and an iPad | M |
 | M2 | The settled world | Settlement planner (cities, capitals, industries, roads, railroads, forts, improved land, each with its year); rules and data for improvements and routes; rivers as streams; pixel art for cities, routes, bridges, harbors and improvements; Year control, city names, a fuller hex inspector | A generated world shows cities joined by roads and railroads and ringed by worked land, and steps from 1800 to 2000 | M |
-| M3 | Skirmish | Three-part units, stacks, movement and pathfinding along roads and across rivers, zones of control, quick-resolve combat with preview and report, morale and retreat, digging in, bombardment, wrecking roads, bridges and improvements, fog of war, a simple AI, the first headless simulator | You can win or lose a two-sided skirmish against the AI with mouse or touch. **Fun check: combat gets adjusted here before anything is built on it.** | L |
-| M4 | Cities and money | Who owns the cities already on the map (yours, rival, free), capture, funding and upkeep, Food and Materials from worked land, cities improving and repairing their land as they grow, city screen, fixed-price unit builder and templates, first upgrades, reinforcement, Dominant Superpower victory, saving and loading | The full loop works: earn, buy, fight, capture, earn more. A game survives closing the browser. | M |
-| M5 | The War Cabinet | Ten seats, candidates, hiring, salaries, aging; inventors and designs with quirks; generals, tactics, stances and mastery; the commander slot with subordinates; advocates; content for eras I and II | Over a 60-turn game your cabinet choices visibly change your army, and officials come and go | L |
+| M3 | Skirmish | Three-part units, stacks, movement and pathfinding along roads and across rivers, zones of control, win-or-die combat with an odds preview and a report, digging in, the turns-away-from-home count for vehicles, wrecking roads, bridges and improvements, fog of war, a simple AI, the first headless simulator | You can win or lose a two-sided skirmish against the AI with mouse or touch. **Fun check: combat gets adjusted here before anything is built on it.** | L |
+| M4 | Cities and money | Who owns the cities already on the map (yours, rival, free), capture, funding and upkeep, citizens working the land for Food and Materials with an auto mode, Settlers (improving land by order or on auto, founding cities), one tax rate and unrest, buildings, city screen, fixed-price unit builder and templates, Dominant Superpower victory, saving and loading | The full loop works: earn, buy, fight, capture, earn more. A game survives closing the browser. | M |
+| M5 | The War Cabinet | Ten seats, candidates, hiring, salaries, aging; inventors and designs with quirks; generals with their types and levels and the tactic each develops at level 5; the commander slot with subordinates; advocates; content for eras I and II | Over a 60-turn game your cabinet choices visibly change your army, and officials come and go | L |
 | M6 | Trading economy | Stocks and manpower pools, moving prices, industries, selling, depots, battle loot, free-city arms dealers, foreign designs, reverse engineering, mercenaries, the Exchange upgrade | Prices respond to buying, selling and war, and the greedy-trader test passes | L |
 | M7 | Rival nations | Full AI (cabinet, economy, strategy, operations, tactics), personalities, difficulty levels, diplomacy, the roster of nations and custom nation, new-game setup, AI in a background worker | The AI gives an active player a real fight on Normal, and 100 simulated AI-vs-AI games finish cleanly | XL |
-| M8 | The full timeline on land | Eras III to VI on land: every soldier type, weapon and tactic; engineers who lay roads, railroads and forts; rail movement and supply; research pacing; tactic levels; standing orders and other tools that keep an 800-turn game moving; score victory; news ticker; Field Manual; tutorial | A complete 1800–2000 land campaign plays from start to finish, with inventions arriving near their historical dates in simulation | XL |
-| M9 | Navies | Ships, admirals, naval combat, transports and landings, blockades, submarines, overseas orders, naval tactics, AI naval play, island maps | Sea power matters: blockades hurt and invasions by sea work, for you and for the AI | L |
-| M10 | Air power | Airfields, mission-based aircraft, anti-air, carriers, air tactics, AI air play | Air power matters from about 1915 on, and stacks fear bombers | L |
+| M8 | The full timeline on land | Eras III to VI on land: every weapon and tactic; railroads laid by Settlers once the military railway is invented; rail movement; the full order of inventions; standing orders and other tools that keep an 800-turn game moving; score victory; news ticker; Field Manual; tutorial | A complete 1800–2000 land campaign plays from start to finish, with inventions arriving near their historical dates in simulation | XL |
+| M9 | Navies | Ships with their attack counts, admirals, naval combat, no-risk attacks on the shore, transports and landings, blockades, hidden submarines, overseas orders, naval tactics, AI naval play, island maps | Sea power matters: blockades hurt and invasions by sea work, for you and for the AI | L |
+| M10 | Air power | Aircraft that fly out from a city or carrier and back with a paid refill, no-risk attacks on the ground, bombing cities, fighters, anti-air, carriers, air tactics, AI air play | Air power matters from about 1915 on, and stacks fear bombers | L |
 | M11 | Polish and 1.0 | Final pixel art and portraits, animation, sound and music, phone layouts, accessibility, performance, offline install, balance pass, credits | Version 1.0 is live | L |
 
 Sizes are relative to each other, not time estimates. The first playable build arrives at M3, and M8 is a complete game on land.
@@ -778,9 +950,9 @@ Sizes are relative to each other, not time estimates. The first playable build a
 |---|---|---|
 | Scope | 200 years × land, sea and air × three-part units is a lot of game. | Strict milestone order, land finished before ships, every milestone playable, content as data. |
 | AI quality | With AI-only play, the AI is the game. | AI from milestone 3, taught every new system as it arrives, same actions as the player, the simulator, personalities, difficulty through handicaps. |
-| Balance | Soldier types × weapons × commanders × stances multiply fast. | Stats derived by formula, generated matchup tables, the simulator. |
+| Balance | Soldier types × weapons × generals multiply fast, and a win-or-die fight makes every number matter. | Three numbers per unit worked out by one formula, the simulator, and the fun check in milestone 3. |
 | Market exploits | A moving-price economy invites money loops and runaway prices. | Spread, price impact, price floors and ceilings, the greedy-trader test. |
-| One general does everything | Unlimited subordinates could make a second general pointless. | Leadership-scaled subordinates, stat profiles, domains, mastery, auras, and the optional span-of-command knob. |
+| One general does everything | Unlimited subordinates could make a second general pointless. | Subordinates give only half the bonus, each of the seven general types helps one kind of fight and brings a different tactic, and the optional span-of-command knob. |
 | Dense screens on phones | Markets and trees are a lot for a small screen. | Touch rules from day one, bottom sheets, phone layouts checked every milestone. Desktop and tablet stay the main targets. |
 | Lost saves | Browsers, especially Safari on iPhone and iPad, can clear stored data. | Export and import, persistent-storage request, home-screen install. |
 | Late-game drag | 800 turns is a long game, and large armies make turns slow. | Standing orders so quiet units stay quiet, templates and bulk actions, "attack with stack", fast AI turns, and the Dominant Superpower victory to end decided games early. |
@@ -798,20 +970,46 @@ Settled on 3 December 2026 and moved to section 2: game length, win conditions, 
 
 | # | Assumption | Alternative |
 |---|---|---|
-| 1 | Subordinates get roughly 72–90% of their general's battle stats, depending on Leadership | A flat figure such as 80% |
-| 2 | Tactics have five levels, each about 15% stronger | More or fewer levels, bigger or smaller steps |
+| 1 | A subordinate gives half the general's bonus | A different share |
+| 2 | A general develops their tactic on reaching level 5, the top level | An earlier level, so more generals get there |
 | 3 | Dominant Superpower triggers the moment a nation holds 80% of all cities | Require holding them for several turns |
 | 4 | Using chemical weapons worsens every nation's opinion of you | No diplomatic cost |
 | 5 | Stack exceptions start with transport ships and carriers | Also larger garrisons in fortress cities |
-| 6 | The four turns of a year are only a calendar, with no seasonal weather | Winter and mud affecting movement and supply |
+| 6 | The four turns of a year are only a calendar, with no seasonal weather | Winter and mud affecting movement |
 | 7 | You pick from about eight preset fictional nations or customize your own | Presets only |
 | 8 | "Battle Sim" is only a working title | Your choice of name |
+
+Added with the unit and battle rules on 3 December 2026. You set the rules (decisions 30 to 35); these are the gaps I filled while writing them down. Assumption 21 no longer bears on a general's level, which now comes from time in office and the nation's wins.
+
+| # | Assumption | Alternative |
+|---|---|---|
+| 19 | Terrain, forts and cities raise Defense as before. A unit that did not move last turn is dug in (+50%). A defender attacked across a river or out of a ship gets +50%. | No dug-in or river bonus, or other figures |
+| 20 | When the defender of a stack is destroyed, the other units still hold the hex | Civilization's rule: the whole stack is lost unless it stands in a city or fort |
+| 21 | A general whose unit is destroyed escapes half the time | Always lost, or always escapes |
+| 22 | Only fighters can attack aircraft, and they do it at the enemy's city or carrier | Fighters meet attacking planes over the target |
+| 23 | Artillery attacks the next hex like any other unit, with no range | Guns that fire from two hexes away |
+| 24 | Refilling an aircraft costs 10% of its price for each attack used | A different figure |
+| 25 | A unit can always move one hex in a turn onto land it is able to enter | It must have the full cost in Movement |
+| 26 | Zones of control have no exemptions | Cavalry and Scouts may slip past, as the earlier plan had it |
+
+Added with city management on 3 December 2026 (decisions 39 to 41). You approved the Settlers, tax, unrest and building figures as drafted; the citizen figures are mine.
+
+| # | Assumption | Alternative |
+|---|---|---|
+| 27 | Citizens: the city's own hex gives 2 Food for free; a bare hex gives 1 and an improved one 3; a citizen eats 1 Food a turn; a new citizen costs 20 stored Food for each citizen the city has | Civilization's own figures, or others |
+| 28 | A Town has 1 to 5 citizens, a City 6 to 11 and a Great city 12 or more | Other sizes |
+| 30 | Unrest: +1 for every 4 citizens; the Theater (−2) and Stadium (−3) join the Courthouse (−2) as the buildings that appease it | Other figures, other buildings |
+| 31 | Bombing a city uses the same roll as an attack on its best defender, and always hits an undefended city | A flat chance |
+| 32 | The order of inventions (decision 47): each weapon needs the one before it in its own list. The armored car needs the machine gun, the biplane fighter needs the armored car, gas shells need the heavy howitzer, the gas mask needs gas shells, and the military railway needs nothing | Other links between the lists |
+| 29 | A world's cities start in 1800 at 1 to 5 citizens, in step with the 3,000 to 25,000 people the planner gives them | Larger or smaller starts |
+
+**Left out for good (decision 45):** bombing a city's industry, paratroop drops, naval mines and landing craft. Reconnaissance flights and transport planes went with them. Hidden submarines are back.
 
 Added with the settled world (milestone 2). You asked for land improvements like Civilization's and for cities, roads, railroads and rivers; these are the choices I made to get there.
 
 | # | Assumption | Alternative |
 |---|---|---|
-| 9 | Cities improve their own land as they grow, with no orders from you. Engineers lay roads and railroads and raise forts. Any unit can wreck what it stands on. | You buy each improvement from the city screen, or Civilization-style worker units that you move and put to work |
+| 9 | Any unit can wreck what it stands on, and only Settlers mend it. (Who improves the land is settled: decision 40.) | A city repairs its own land in time |
 | 10 | Four improvements: Farmland, Mine, Lumber camp and Fort | More kinds, such as oil wells after 1900, fishing harbors or plantations in the jungle |
 | 11 | Improvements give Food (growth and recruits) and Materials (weapon stocks), not money | They add straight to a city's funding |
 | 12 | Farmland needs water next door and spreads from rivers and coasts one hex at a time | Farmland anywhere on grassland |

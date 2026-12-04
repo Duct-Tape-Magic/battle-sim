@@ -15,6 +15,7 @@ interface Props {
   onToggleGrid: () => void
   onRandomWorld: () => void
   onOpenWorldDialog: () => void
+  onOpenUnits: () => void
 }
 
 export function TopBar(props: Props) {
@@ -74,6 +75,15 @@ export function TopBar(props: Props) {
 
       <div className="spacer" />
       <span className="hover-readout">{props.hoverLabel}</span>
+
+      <button
+        type="button"
+        className="button"
+        onClick={props.onOpenUnits}
+        title="See every soldier type and weapon (U)"
+      >
+        Units
+      </button>
 
       <button
         type="button"

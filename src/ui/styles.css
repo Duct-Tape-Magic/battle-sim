@@ -425,6 +425,159 @@ select {
   margin-top: 4px;
 }
 
+/* ---------- Units ---------- */
+
+.gallery {
+  position: absolute;
+  inset: 12px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.gallery-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-bottom: 2px solid var(--line);
+}
+
+.gallery-head .close {
+  margin: 0;
+}
+
+.gallery-lead {
+  flex: 1;
+  min-width: 0;
+}
+
+.gallery-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 12px 16px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.gallery-note {
+  margin-bottom: 8px;
+}
+
+.swatches {
+  flex: none;
+  display: flex;
+  gap: 4px;
+}
+
+.swatch {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 2px solid var(--line-dark);
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.swatch.is-on {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.unit-picture {
+  flex: none;
+  display: block;
+  image-rendering: pixelated;
+}
+
+.pairing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.pairing-side {
+  flex: 1;
+  min-width: 240px;
+  max-width: 560px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pairing-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.pairing-fields .field {
+  flex: 1;
+  min-width: 160px;
+}
+
+.numbers {
+  display: flex;
+  gap: 8px;
+}
+
+.number {
+  flex: 1;
+  padding: 6px 8px;
+  background: var(--field);
+  border: 2px solid var(--line);
+}
+
+.number dt {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.number dd {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(214px, 1fr));
+  gap: 8px;
+}
+
+/* Soldier cards hold three pictures side by side. */
+.cards.wide {
+  grid-template-columns: repeat(auto-fill, minmax(284px, 1fr));
+}
+
+.card {
+  padding: 8px;
+  background: var(--field);
+  border: 2px solid var(--line);
+}
+
+.card-pictures {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.card-name {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.card-line {
+  margin-top: 2px;
+}
+
 /* ---------- Touch screens: bigger targets, no zoom-on-focus ---------- */
 
 @media (pointer: coarse) {
@@ -505,6 +658,16 @@ select {
     bottom: auto;
     right: calc(10px + env(safe-area-inset-right));
     width: 136px;
+  }
+
+  .gallery {
+    inset: 0;
+    border-width: 0;
+  }
+
+  .gallery-lead {
+    visibility: hidden;
+    height: 0;
   }
 }
 
