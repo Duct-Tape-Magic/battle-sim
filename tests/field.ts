@@ -81,8 +81,8 @@ export function game(...units: Unit[]): GameState {
   const known = new Uint8Array(SIZE * SIZE).fill(1)
   return {
     nations: [
-      { name: 'A', color: 0x2e6fd6 },
-      { name: 'B', color: 0xc0392b },
+      { name: 'A', color: 0x2e6fd6, leader: '', personality: 2 },
+      { name: 'B', color: 0xc0392b, leader: '', personality: 2 },
     ],
     player: 0,
     units,
@@ -101,6 +101,17 @@ export function game(...units: Unit[]): GameState {
     cabinets: [NO_CABINET, NO_CABINET],
     nextOfficial: 0,
     offers: [],
+    // The two have met and are at war: a test of talks and treaties sets its own.
+    relations: [
+      [1, 1],
+      [1, 1],
+    ],
+    spoke: [
+      [0, 0],
+      [0, 0],
+    ],
+    talks: [],
+    difficulty: 2,
   }
 }
 

@@ -12,6 +12,7 @@
 import { terrainDef } from '../../data/terrain.ts'
 import { gridDistance } from '../hex/grid.ts'
 import type { Unit } from '../units/unit.ts'
+import { atWar } from './game.ts'
 import type { GameState, Ground } from './game.ts'
 
 /** How far a unit sees from open ground, in hexes. */
@@ -100,12 +101,22 @@ export function explore(ground: Ground, explored: Uint8Array, hexes: readonly nu
   return next
 }
 
-/** The player unit nearest a hex among those a side can see, or null. */
-export function nearestSeen(ground: Ground, game: GameState, sight: Sight, from: number): Unit | null {
+/**
+ * The enemy unit nearest a hex among those a side can see, or null. An
+ * enemy is a unit of a nation the side is at war with, or, with `foe`, of
+ * the nations that says so.
+ */
+export function nearestSeen(
+  ground: Ground,
+  game: GameState,
+  sight: Sight,
+  from: number,
+  foe: (owner: number) => boolean = (owner) => atWar(game, sight.nation, owner),
+): Unit | null {
   let best: Unit | null = null
   let bestDistance = Infinity
   for (const unit of game.units) {
-    if (unit.owner === sight.nation || !seesHex(ground, sight, unit.hex)) continue
+    if (unit.owner === sight.nation || !foe(unit.owner) || !seesHex(ground, sight, unit.hex)) continue
     const distance = gridDistance(ground.map, from, unit.hex)
     if (distance < bestDistance) {
       bestDistance = distance
@@ -115,11 +126,17 @@ export function nearestSeen(ground: Ground, game: GameState, sight: Sight, from:
   return best
 }
 
-/** Would a unit of this nation, standing on this hex, see a unit of any other side? */
-export function wouldSeeEnemy(ground: Ground, game: GameState, nation: number, hex: number): boolean {
+/** Would a unit of this nation, standing on this hex, see an enemy unit? (An enemy as for `nearestSeen`.) */
+export function wouldSeeEnemy(
+  ground: Ground,
+  game: GameState,
+  nation: number,
+  hex: number,
+  foe: (owner: number) => boolean = (owner) => atWar(game, nation, owner),
+): boolean {
   const range = sightFrom(ground, hex)
   for (const unit of game.units) {
-    if (unit.owner === nation) continue
+    if (unit.owner === nation || !foe(unit.owner)) continue
     const distance = gridDistance(ground.map, hex, unit.hex)
     if (distance <= 1 || (distance <= range && !terrainDef(ground.map.terrain[unit.hex]).hidesUnits)) return true
   }

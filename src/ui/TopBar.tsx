@@ -22,6 +22,9 @@ interface Props {
   onOpenWorldDialog: () => void
   onOpenUnits: () => void
   onOpenCabinet: () => void
+  onOpenNations: () => void
+  /** The player is at war with a nation it has met. */
+  atWar: boolean
   /** Something in the cabinet wants the player's attention: an inventor with nothing to do. */
   cabinetAlert: boolean
   /** Turns played so far: 0 during the first turn. */
@@ -30,7 +33,7 @@ interface Props {
   cities: number
   allCities: number
   onEndTurn: () => void
-  /** The enemy is moving: the turn cannot be ended again until it is done. */
+  /** The rivals are moving: the turn cannot be ended again until it is done. */
   enemyMoving: boolean
   /** The skirmish has been won or lost. */
   over: boolean
@@ -44,14 +47,14 @@ export function TopBar(props: Props) {
           <path d="M14 1 27 8.5v15L14 31 1 23.5v-15z" />
         </svg>
         <span className="brand-name">Battle Sim</span>
-        <span className="brand-tag">Trading economy</span>
+        <span className="brand-tag">Rival nations</span>
       </div>
 
       <button
         type="button"
         className="button world-button"
         onClick={props.onOpenWorldDialog}
-        title="Choose a world by its seed"
+        title="Start a new game: choose your nation, your rivals, how hard, and the world"
       >
         <span className="world-label">World</span>
         <span className="world-seed">{props.world.seed}</span>
@@ -118,9 +121,9 @@ export function TopBar(props: Props) {
         className="button end-turn second-row"
         onClick={props.onEndTurn}
         disabled={props.enemyMoving || props.over}
-        title="End the turn: the enemy moves, then your cities pay their tax and your units get their Movement back (Enter)"
+        title="End the turn: your rivals move, then your cities pay their tax and your units get their Movement back (Enter)"
       >
-        {props.enemyMoving ? 'Enemy turn' : 'End turn'}
+        {props.enemyMoving ? 'Rivals move' : 'End turn'}
       </button>
 
       <button
@@ -134,6 +137,15 @@ export function TopBar(props: Props) {
         }
       >
         Cabinet
+      </button>
+
+      <button
+        type="button"
+        className="button second-row"
+        onClick={props.onOpenNations}
+        title={props.atWar ? 'The nations you have met: you are at war (R)' : 'The nations you have met, and war and peace with them (R)'}
+      >
+        Nations
       </button>
 
       <button type="button" className="button second-row" onClick={props.onOpenSaves} title="Save or load a game">

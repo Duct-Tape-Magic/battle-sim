@@ -1,18 +1,21 @@
 /**
- * The skirmish simulator: the computer's army plays itself on many worlds
+ * The simulator: the computer's nations play one another on many worlds
  * with no screen, and a balance report is printed (PLAN.md, section 4.7).
  *
  * Run with:  npm run sim
- *            npm run sim -- 500 standard     (how many games, and the size of the worlds)
- *            npm run sim -- 200 small even   (and another rule for when a hunter attacks: even, linear or always)
+ *            npm run sim -- 500 standard        (how many games, and the size of the worlds)
+ *            npm run sim -- 200 small even      (and another rule for when a hunter attacks: even, linear or always)
+ *            npm run sim -- 200 small game 6    (and how many nations: 2 to 8, four if not said)
  *
- * Each game is a skirmish as the game starts one, on its own world. Both
- * sides are played by the computer player, and both know the land. The same
- * command always prints the same report.
+ * Each game is a game as the new-game screen starts one, on its own world,
+ * with no player: every nation is played by the computer, and all know the
+ * land. The nations come from the roster in turn, so that every personality
+ * sits in every seat. The same command always prints the same report.
  */
 
 import { INVENTIONS, TACTICS } from '../src/data/cabinet.ts'
 import { FIRST_YEAR } from '../src/data/cities.ts'
+import { EVEN_DIFFICULTY, NATIONS, PERSONALITIES } from '../src/data/nations.ts'
 import { SOLDIERS, Training } from '../src/data/soldiers.ts'
 import { attackWill, FAIR_CHANCE, HOME_GUARDS, playSide } from '../src/engine/ai/skirmishAi.ts'
 import type { Will } from '../src/engine/ai/skirmishAi.ts'
@@ -20,9 +23,9 @@ import { cabinetOf, quirkFor, salariesOf, weaponsOf } from '../src/engine/cabine
 import { startSide } from '../src/engine/city/turn.ts'
 import { incomeOf, townsOf, upkeepOf } from '../src/engine/city/city.ts'
 import { buyArms, ladderPercent, offerTo, sellArms } from '../src/engine/city/market.ts'
-import { countIn, groundOf, restSide, winnerOf, wonAsSuperpower } from '../src/engine/game/game.ts'
+import { countIn, groundOf, inPlay, Relation, relationOf, restSide, winnerOf, wonAsSuperpower } from '../src/engine/game/game.ts'
 import type { GameState, Ground } from '../src/engine/game/game.ts'
-import { startSkirmish } from '../src/engine/game/skirmish.ts'
+import { startGame } from '../src/engine/game/skirmish.ts'
 import { gridDistance } from '../src/engine/hex/grid.ts'
 import { developmentAt, planDevelopment } from '../src/engine/map/developmentPlan.ts'
 import { generateMap, mapSettings, WORLD_SIZES } from '../src/engine/map/generator.ts'
@@ -36,9 +39,9 @@ import type { Unit } from '../src/engine/units/unit.ts'
 declare const process: { readonly argv: readonly string[]; exit(code: number): never }
 
 /** A game with no winner by this turn is called off. */
-const MOST_TURNS = 150
+const MOST_TURNS = 200
 
-const games = Math.max(1, Math.floor(Number(process.argv[2] ?? 200)) || 200)
+const games = Math.max(1, Math.floor(Number(process.argv[2] ?? 100)) || 100)
 const sizeArg = process.argv[3] ?? 'small'
 if (!(sizeArg in WORLD_SIZES)) {
   console.error(`Unknown world size "${sizeArg}". Use one of: ${Object.keys(WORLD_SIZES).join(', ')}.`)
@@ -58,6 +61,7 @@ if (!(willArg in WILLS)) {
   process.exit(1)
 }
 const { will, words: willWords } = WILLS[willArg]
+const nationCount = Math.min(NATIONS.length, Math.max(2, Math.floor(Number(process.argv[5] ?? 4)) || 4))
 
 /** One row of the tables by unit: what a kind of unit did over all the games. */
 interface Tally {
@@ -84,7 +88,25 @@ function tallyOf(unit: Unit): Tally {
 
 let played = 0
 let skipped = 0
-const wins = [0, 0]
+const wins = NATIONS.map(() => 0)
+/** By personality: the nations that played, and the games they won. */
+const seats = PERSONALITIES.map(() => 0)
+const personalityWins = PERSONALITIES.map(() => 0)
+/** Over all games: nations in them, and nations whose last city fell. */
+let nationsPlayed = 0
+let destroyed = 0
+/** Pairs of nations that met, went from peace to war, and made peace. */
+let meetings = 0
+let warsDeclared = 0
+let peaceMade = 0
+/** Turns of nations in play, and those spent at war with a nation they had met. */
+let nationTurns = 0
+let warTurns = 0
+let firstWarTurn = 0
+let gamesWithWar = 0
+/** Cities taken by walking in: free ones, and ones another nation held. */
+let takenFree = 0
+let takenFromNation = 0
 let undecided = 0
 let decidedTurns = 0
 let shortest = Infinity
@@ -101,7 +123,7 @@ let lostInStacks = 0
 let winnerLeft = 0
 /** Decided games that ended with the loser's last city taken; the rest ended with its army destroyed. */
 let byCity = 0
-/** Cities at the end of all games: held by the first side, by the second, and free. */
+/** Cities at the end of all games: held by a nation still in play, on average; by the winner; and free. */
 const citiesHeld = [0, 0, 0]
 let cityCount = 0
 /** Decided games won by holding four cities in five. */
@@ -154,11 +176,12 @@ let endIncome = 0
 let endUpkeep = 0
 let endTreasury = 0
 let turnsPlayed = 0
-const undecidedLeft = [0, 0]
-/** Games with no winner in which both sides were down to their guards, which never attack. */
+/** In games with no winner: the nations still in play, the units they had, and how many of them were at peace with everyone. */
+let undecidedNations = 0
+let undecidedUnits = 0
+let undecidedAtPeace = 0
+/** Games with no winner in which every nation was down to its guards, which never attack. */
 let guardsOnly = 0
-/** Games with no winner by who had more units left: the first side, the second, neither. */
-const ahead = [0, 0, 0]
 /** How often each thing helped the defender, by its label. */
 const helped = new Map<string, number>()
 let noHelp = 0
@@ -239,14 +262,22 @@ for (let g = 0; g < games; g++) {
   const map = generateMap(mapSettings(`sim-${g}`, size))
   let ground = groundOf(map, developmentAt(planDevelopment(map), FIRST_YEAR))
   const citiesAtStart = ground.development.cities.length
-  let game: GameState = startSkirmish(ground)
+  // Every nation is the computer, which knows the land from the start. The roster starts one further on each game.
+  const roster = Array.from({ length: nationCount }, (_, seat) => NATIONS[(g + seat) % NATIONS.length])
+  let game: GameState = startGame(ground, {
+    nations: roster.map((nation) => ({ name: nation.name, color: nation.color, leader: nation.leader, personality: nation.personality })),
+    player: -1,
+    difficulty: EVEN_DIFFICULTY,
+  })
   if (game.units.length === 0) {
     skipped++
     continue
   }
-  // Both sides are the computer, which knows the land from the start.
-  game = { ...game, explored: game.explored.map((known) => new Uint8Array(known.length).fill(1)) }
   played++
+  const sides = game.nations.length
+  nationsPlayed += sides
+  for (const nation of game.nations) seats[nation.personality]++
+  let firstWar = -1
   if (traderWorlds < 20) {
     const loss = greedyTrader(ground, game)
     traderWorlds++
@@ -263,6 +294,9 @@ for (let g = 0; g < games; g++) {
   for (; turn < MOST_TURNS && winnerOf(game) === null; turn++) {
     game = { ...game, turn }
     for (let nation = 0; nation < game.nations.length && winnerOf(game) === null; nation++) {
+      if (!inPlay(game, nation)) continue
+      nationTurns++
+      if (game.nations.some((_, other) => other !== nation && inPlay(game, other) && relationOf(game, nation, other) === Relation.War)) warTurns++
       const before = performance.now()
       // The side that moves first has had its first turn's start already: it begins with its money in hand.
       if (turn > 0 || nation > 0) {
@@ -303,11 +337,32 @@ for (let g = 0; g < games; g++) {
       const waiting = offerTo(game, nation)
       const seatedBefore = new Set(cabinetOf(game, nation).officials.map((one) => one.id))
       const side = playSide(ground, game, nation, will)
+      for (let a = 0; a < sides; a++) {
+        for (let b = a + 1; b < sides; b++) {
+          const was = relationOf(game, a, b)
+          const now = relationOf(side.game, a, b)
+          if (was === now) continue
+          if (was === Relation.Unmet) meetings++
+          if (now === Relation.Peace) peaceMade++
+          else if (was === Relation.Peace) {
+            warsDeclared++
+            if (firstWar < 0) firstWar = turn
+          }
+        }
+      }
       if (waiting && !side.game.offers.includes(waiting)) hiredMen++
       hired += cabinetOf(side.game, nation).officials.filter((one) => !seatedBefore.has(one.id)).length
       ground = side.ground
       slowestTurn = Math.max(slowestTurn, performance.now() - before)
+      let holders = game
       for (const step of side.steps) {
+        if (step.kind === 'move') {
+          for (const hex of step.captured) {
+            if (holders.cities.some((held) => held.includes(hex))) takenFromNation++
+            else takenFree++
+          }
+        }
+        holders = step.game
         if (step.kind === 'wreck') {
           wrecked++
           wreckedHere++
@@ -322,6 +377,11 @@ for (let g = 0; g < games; g++) {
   }
 
   if (wreckedHere > 0) gamesWithWrecks++
+  if (firstWar >= 0) {
+    gamesWithWar++
+    firstWarTurn += firstWar + 1
+  }
+  destroyed += game.nations.filter((_, nation) => !inPlay(game, nation)).length
   if (firstFight >= 0) {
     gamesWithFights++
     firstFightTurn += firstFight + 1
@@ -330,34 +390,41 @@ for (let g = 0; g < games; g++) {
   if (winner === null) {
     undecided++
     quietTurns += turn - 1 - lastFight
-    const left = [0, 0]
+    const alive = game.nations.map((_, nation) => nation).filter((nation) => inPlay(game, nation))
+    const left = game.nations.map(() => 0)
     for (const unit of game.units) left[unit.owner]++
-    undecidedLeft[0] += left[0]
-    undecidedLeft[1] += left[1]
-    if (left[0] <= HOME_GUARDS && left[1] <= HOME_GUARDS) guardsOnly++
-    ahead[left[0] > left[1] ? 0 : left[1] > left[0] ? 1 : 2]++
+    undecidedNations += alive.length
+    undecidedUnits += game.units.length
+    undecidedAtPeace += alive.filter((nation) => alive.every((other) => relationOf(game, nation, other) === Relation.Peace)).length
+    if (alive.every((nation) => left[nation] <= HOME_GUARDS)) guardsOnly++
   } else {
     wins[winner]++
+    personalityWins[game.nations[winner].personality]++
     decidedTurns += turn
     shortest = Math.min(shortest, turn)
     longest = Math.max(longest, turn)
     winnerLeft += game.units.length
     if (wonAsSuperpower(game)) bySuperpower++
-    else if (game.cities[1 - winner].length === 0) byCity++
+    else byCity++
   }
   founded += ground.development.cities.length - citiesAtStart
   turnsPlayed += turn
-  endUnits += game.units.length / 2
-  endCitizens += game.towns.filter((town) => game.cities.some((held) => held.includes(town.hex))).reduce((sum, town) => sum + town.citizens, 0) / 2
-  endIncome += (incomeOf(game, 0) + incomeOf(game, 1)) / 2
-  endUpkeep += (upkeepOf(game, 0) + upkeepOf(game, 1)) / 2
-  endTreasury += (game.treasury[0] + game.treasury[1]) / 2
-  endOfficials += (cabinetOf(game, 0).officials.length + cabinetOf(game, 1).officials.length) / 2
-  endSalaries += (salariesOf(game, 0) + salariesOf(game, 1)) / 2
-  for (const town of game.towns) endDepot += town.depot.reduce((sum, lot) => sum + lot.count, 0) / 2
-  citiesHeld[0] += game.cities[0].length
-  citiesHeld[1] += game.cities[1].length
-  citiesHeld[2] += ground.development.cities.length - game.cities[0].length - game.cities[1].length
+  const alive = game.nations.map((_, nation) => nation).filter((nation) => inPlay(game, nation))
+  const each = Math.max(1, alive.length)
+  endUnits += game.units.length / each
+  endCitizens += game.towns.filter((town) => game.cities.some((held) => held.includes(town.hex))).reduce((sum, town) => sum + town.citizens, 0) / each
+  for (const nation of alive) {
+    endIncome += incomeOf(game, nation) / each
+    endUpkeep += upkeepOf(game, nation) / each
+    endTreasury += game.treasury[nation] / each
+    endOfficials += cabinetOf(game, nation).officials.length / each
+    endSalaries += salariesOf(game, nation) / each
+  }
+  for (const town of game.towns) endDepot += town.depot.reduce((sum, lot) => sum + lot.count, 0) / each
+  const held = game.cities.reduce((sum, list) => sum + list.length, 0)
+  citiesHeld[0] += held / each
+  citiesHeld[1] += winner === null ? 0 : game.cities[winner].length
+  citiesHeld[2] += ground.development.cities.length - held
   cityCount += citiesAtStart
 }
 
@@ -371,38 +438,56 @@ function average(total: number, count: number, places = 1): string {
   return count === 0 ? '-' : (total / count).toFixed(places)
 }
 
-const decided = wins[0] + wins[1]
+const decided = wins.reduce((sum, count) => sum + count, 0)
 const out: string[] = []
-out.push(`Skirmish simulator: ${played} games on ${size} worlds, the computer against itself.`)
+out.push(`Simulator: ${played} games of ${nationCount} nations on ${size} worlds, the computer against itself.`)
 if (skipped > 0) out.push(`(${skipped} worlds had no two cities joined by land and were left out.)`)
+if (nationsPlayed < played * nationCount) {
+  out.push(`(Some worlds had too few capitals: a game had ${average(nationsPlayed, played)} nations on average.)`)
+}
 if (willWords !== '') out.push(`Trying out another rule than the game's: ${willWords}.`)
-out.push(`The armies start ${average(apart, played)} hexes apart on average. A game with no winner after ${MOST_TURNS} turns is called off.`)
+out.push(`The first two nations start ${average(apart, played)} hexes apart on average. A game with no winner after ${MOST_TURNS} turns is called off.`)
 out.push('')
 out.push('HOW THE GAMES ENDED')
-out.push(`  The side that moves first won    ${String(wins[0]).padStart(5)}  ${percent(wins[0], played)}`)
-out.push(`  The side that moves second won   ${String(wins[1]).padStart(5)}  ${percent(wins[1], played)}`)
+out.push(`  A nation won                     ${String(decided).padStart(5)}  ${percent(decided, played)}`)
 out.push(`  No winner                        ${String(undecided).padStart(5)}  ${percent(undecided, played)}`)
 if (decided > 0) {
   out.push(`  A decided game lasted ${average(decidedTurns, decided)} turns on average (shortest ${shortest}, longest ${longest}).`)
   out.push(`  The winner had ${average(winnerLeft, decided)} units at the end.`)
-  out.push(`  ${bySuperpower} were won by holding four cities in five, and ${byCity} by taking the loser's last city.`)
+  out.push(`  ${bySuperpower} were won by holding four cities in five, and ${byCity} by being the last nation left.`)
 }
 if (undecided > 0) {
   out.push(
-    `  With no winner, the sides had ${average(undecidedLeft[0], undecided)} and ${average(undecidedLeft[1], undecided)} units left, ` +
+    `  With no winner, ${average(undecidedNations, undecided)} nations were left with ${average(undecidedUnits, undecidedNations)} units each, ` +
       `and the last ${average(quietTurns, undecided, 0)} turns passed without a fight.`,
   )
-  out.push(
-    `  In ${guardsOnly} of those games both sides were down to their guards, which never attack. ` +
-      `In the other ${undecided - guardsOnly}, hunters were still out.`,
-  )
-  out.push(`  On units left, the first side was ahead in ${ahead[0]}, the second in ${ahead[1]}, and they were level in ${ahead[2]}.`)
+  out.push(`  ${percent(undecidedAtPeace, undecidedNations).trim()} of those nations were at peace with every other nation left.`)
+  out.push(`  In ${guardsOnly} of those games every nation was down to its guards, which never attack.`)
 }
 out.push('')
-out.push('CITIES')
-out.push(`  A world starts with ${average(cityCount, played)} cities on average, and each side with one of them.`)
+out.push('  By the seat a nation moves in   games    won')
+for (let seat = 0; seat < nationCount; seat++) {
+  out.push(`    ${`Seat ${seat + 1}`.padEnd(28)} ${String(played).padStart(6)}  ${percent(wins[seat], played)}`)
+}
+out.push('')
+out.push('  By personality                 nations   won')
+PERSONALITIES.forEach((personality, id) => {
+  out.push(`    ${personality.name.padEnd(28)} ${String(seats[id]).padStart(6)}  ${percent(personalityWins[id], seats[id])}`)
+})
+out.push('')
+out.push('WAR AND PEACE')
+out.push(`  ${average(meetings, played)} pairs of nations met a game. Peace was made ${average(peaceMade, played)} times a game, and war declared ${average(warsDeclared, played)} times.`)
 out.push(
-  `  At the end the first side held ${average(citiesHeld[0], played)}, the second ${average(citiesHeld[1], played)}, ` +
+  `  War was declared in ${gamesWithWar} of the ${played} games, the first time on turn ${average(firstWarTurn, gamesWithWar)} on average.`,
+)
+out.push(`  A nation spent ${percent(warTurns, nationTurns).trim()} of its turns at war with a nation it had met.`)
+out.push(`  ${average(destroyed, played)} nations a game lost their last city, of ${average(nationsPlayed, played)}.`)
+out.push(`  ${average(takenFree, played)} free cities were taken a game, and ${average(takenFromNation, played)} cities were taken from another nation.`)
+out.push('')
+out.push('CITIES')
+out.push(`  A world starts with ${average(cityCount, played)} cities on average, and each nation with one of them.`)
+out.push(
+  `  At the end a nation still in play held ${average(citiesHeld[0], played)} on average, a winner ${average(citiesHeld[1], decided)}, ` +
     `and ${average(citiesHeld[2], played)} were still free.`,
 )
 out.push(`  ${average(founded, played)} cities were founded a game.`)
@@ -413,27 +498,27 @@ out.push(`  ${average(mustered, played)} units were bought a game, and ${average
 out.push(`  Settlers finished ${average(works, played)} improvements and roads a game.`)
 out.push(`  The armies wrecked ${average(wrecked, played)} improvements a game: some in ${gamesWithWrecks} of the ${played} games.`)
 out.push(
-  `  At the end a side had ${average(endUnits, played)} units and ${average(endCitizens, played)} citizens, ` +
+  `  At the end a nation still in play had ${average(endUnits, played)} units and ${average(endCitizens, played)} citizens, ` +
     `took ${average(endIncome, played)} in tax a turn, paid ${average(endUpkeep, played)} in upkeep, and had ${average(endTreasury, played, 0)} in hand.`,
 )
 out.push('')
 out.push('CABINETS')
 out.push(
-  `  A side hired ${average(hired, played * 2)} officials a game on top of its first three. ` +
-    `${average(retired, played * 2, 2)} retired and ${average(resigned, played * 2, 2)} resigned for want of pay.`,
+  `  A nation hired ${average(hired, nationsPlayed)} officials a game on top of its first three. ` +
+    `${average(retired, nationsPlayed, 2)} retired and ${average(resigned, nationsPlayed, 2)} resigned for want of pay.`,
 )
-out.push(`  At the end a side had ${average(endOfficials, played)} officials and paid them ${average(endSalaries, played)} a turn.`)
+out.push(`  At the end a nation still in play had ${average(endOfficials, played)} officials and paid them ${average(endSalaries, played)} a turn.`)
 out.push('  Invented                       sides   share   on turn')
 for (const invention of INVENTIONS) {
   const count = inventedBy.get(invention.key) ?? { sides: 0, turns: 0 }
   out.push(
-    `    ${invention.name.padEnd(28)} ${String(count.sides).padStart(6)}  ${percent(count.sides, played * 2)}   ${average(count.turns, count.sides, 0).padStart(6)}`,
+    `    ${invention.name.padEnd(28)} ${String(count.sides).padStart(6)}  ${percent(count.sides, nationsPlayed)}   ${average(count.turns, count.sides, 0).padStart(6)}`,
   )
 }
 out.push('  Tactics developed              sides   share   on turn')
 for (const [tactic, count] of [...developedBy].sort((a, b) => a[0] - b[0])) {
   out.push(
-    `    ${TACTICS[tactic].name.padEnd(28)} ${String(count.sides).padStart(6)}  ${percent(count.sides, played * 2)}   ${average(count.turns, count.sides, 0).padStart(6)}`,
+    `    ${TACTICS[tactic].name.padEnd(28)} ${String(count.sides).padStart(6)}  ${percent(count.sides, nationsPlayed)}   ${average(count.turns, count.sides, 0).padStart(6)}`,
   )
 }
 if (developedBy.size === 0) out.push('    None.')
@@ -444,15 +529,15 @@ out.push(
 out.push('')
 out.push('MARKETS')
 out.push(
-  `  As a side's turn began, a weapon it makes cost ${average(priceLevel, pricedSamples, 0)}% of its price on average in a city that had one, ` +
+  `  As a nation's turn began, a weapon it makes cost ${average(priceLevel, pricedSamples, 0)}% of its price on average in a city that had one, ` +
     `and ${percent(soldOut, stockSamples).trim()} of the time the city had none.`,
 )
 out.push(`  ${percent(noRecruits, townSamples).trim()} of the time a city had no recruit left.`)
 out.push(
   `  The winner of a fight took the loser's weapons ${average(looted, played)} times a game. ` +
-    `At the end a side had ${average(endDepot, played)} weapons lying in its depots.`,
+    `At the end a nation still in play had ${average(endDepot, played)} weapons lying in its depots.`,
 )
-out.push(`  Mercenaries offered themselves ${average(offered, played * 2, 2)} times a side a game, and were hired ${percent(hiredMen, offered).trim()} of the time.`)
+out.push(`  Mercenaries offered themselves ${average(offered, nationsPlayed, 2)} times a nation a game, and were hired ${percent(hiredMen, offered).trim()} of the time.`)
 out.push(
   `  The greedy trader, who buys every weapon going at its price for 40 turns and then sells them all back, lost ${average(traderLoss, traderWorlds, 0)} by it ` +
     `on average over ${traderWorlds} worlds. Its best result was ${traderBest <= 0 ? `a loss of ${Math.round(-traderBest)}` : `a gain of ${Math.round(traderBest)}`}.`,
@@ -489,5 +574,5 @@ for (const [name, t] of rows) {
   )
 }
 out.push('')
-out.push(`Took ${seconds.toFixed(1)} seconds. The slowest turn of one side took ${slowestTurn.toFixed(0)} ms.`)
+out.push(`Took ${seconds.toFixed(1)} seconds. The slowest turn of one nation took ${slowestTurn.toFixed(0)} ms.`)
 console.log(out.join('\n'))

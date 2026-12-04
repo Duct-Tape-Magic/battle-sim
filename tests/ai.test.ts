@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FIRST_YEAR } from '../src/data/cities.ts'
+import { Personality } from '../src/data/nations.ts'
 import { Soldier } from '../src/data/soldiers.ts'
 import { Terrain } from '../src/data/terrain.ts'
 import { attackWill, endPlayerTurn, FAIR_CHANCE, guardsOf, HOME_GUARDS, playSide } from '../src/engine/ai/skirmishAi.ts'
@@ -278,8 +279,11 @@ describe('a city the computer has just taken', () => {
     const free = at(3, 4)
     const ground = settle(field(), free, at(8, 4))
     const cavalry = unit(0, 1, at(1, 4), Soldier.Cavalry, 'sabre-and-lance')
+    const plain = homes(game(cavalry, unit(1, 0, at(8, 0))), at(8, 4), -1)
     const state: GameState = {
-      ...homes(game(cavalry, unit(1, 0, at(8, 0))), at(8, 4), -1),
+      ...plain,
+      // An Aggressor keeps nobody in its cities, so only the city's unrest holds the unit there.
+      nations: plain.nations.map((nation, id) => (id === 1 ? { ...nation, personality: Personality.Aggressor } : nation)),
       towns: [town(free), town(at(8, 4))],
     }
     const turn = playSide(ground, state, 1)

@@ -19,16 +19,18 @@ interface Props {
   shelterOf: (report: BattleReport) => string
   /** The name of the city a fight's captured weapons went to, or '' if none were taken. */
   depotOf: (report: BattleReport) => string
+  /** The names of the nations, by their numbers. */
+  nations: readonly string[]
   onClose: () => void
 }
 
 /**
- * What happened in the last fight, or in every fight of the enemy's turn:
+ * What happened in the last fight, or in every fight of the rivals' turn:
  * who attacked whom, the numbers, and who was destroyed.
  */
-export function BattleReportCard({ news, reports, player, shelterOf, depotOf, onClose }: Props) {
+export function BattleReportCard({ news, reports, player, shelterOf, depotOf, nations, onClose }: Props) {
   if (reports.length === 0 && news.length === 0) return null
-  const texts = reports.map((report) => battleText(report, player, shelterOf(report), depotOf(report)))
+  const texts = reports.map((report) => battleText(report, player, shelterOf(report), depotOf(report), nations))
   const good = [...news.map((item) => item.good), ...texts.map((text) => text.playerWon)]
   const tone = good.every((one) => one) ? 'is-won' : good.every((one) => !one) ? 'is-lost' : ''
   return (
@@ -57,7 +59,7 @@ export function BattleReportCard({ news, reports, player, shelterOf, depotOf, on
               <p className="battle-line battle-outcome">{text.outcome}</p>
             </article>
           ))
-        : // Several fights, as after the enemy's turn: each in short.
+        : // Several fights, as after the rivals' turn: each in short.
           texts.map((text, index) => (
             <article key={index} className={text.playerWon ? 'battle is-short is-won' : 'battle is-short is-lost'}>
               {index === 0 && <h2 className="battle-title battle-count">{texts.length} fights</h2>}

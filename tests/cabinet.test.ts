@@ -42,6 +42,7 @@ import {
 } from '../src/engine/cabinet/cabinet.ts'
 import type { Cabinet, Official } from '../src/engine/cabinet/cabinet.ts'
 import { costsOf, incomeOf, taxOf, unrestOf, upkeepOf } from '../src/engine/city/city.ts'
+import { strengthBeside } from '../src/engine/diplomacy/diplomacy.ts'
 import { buyUnit, priceFor, rearm, rearmBar, unitBar, weaponsForSale } from '../src/engine/city/market.ts'
 import { startSide } from '../src/engine/city/turn.ts'
 import { seedFromString } from '../src/engine/core/rng.ts'
@@ -603,6 +604,15 @@ describe('advocates', () => {
     expect(upkeepOf(seated(plain, [advocate(0, Portfolio.Supply, 5)]), 0)).toBe(24)
     // Nobody else gains by it.
     expect(upkeepOf(seated(plain, [advocate(0, Portfolio.Supply, 5)]), 1)).toBe(0)
+  })
+
+  it('of Diplomacy make every rival reckon itself 4% weaker for each point of Skill', () => {
+    const even = game(unit(0, 0, HOME), unit(1, 1, at(0, 0)))
+    expect(strengthBeside(even, 1, 0)).toBe(100)
+    const spoken = seated(even, [advocate(0, Portfolio.Diplomacy, 5)])
+    expect(strengthBeside(spoken, 1, 0)).toBe(80)
+    // The nation that has the advocate reckons as before.
+    expect(strengthBeside(spoken, 0, 1)).toBe(100)
   })
 
   it('count a second advocate of the same portfolio at half', () => {

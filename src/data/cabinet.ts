@@ -287,13 +287,13 @@ export const PORTFOLIOS: readonly PortfolioDef[] = [
   { id: Portfolio.Supply, name: 'Supply', text: 'Units cost #% less upkeep', ready: true },
   { id: Portfolio.Morale, name: 'Morale', text: 'A city you take settles # turns sooner', ready: true },
   { id: Portfolio.Trade, name: 'Trade', text: 'Weapons cost #% less', ready: true },
-  { id: Portfolio.Diplomacy, name: 'Diplomacy', text: 'Rivals more willing to make peace', ready: false },
+  { id: Portfolio.Diplomacy, name: 'Diplomacy', text: 'Rivals reckon themselves #% weaker beside you', ready: true },
   { id: Portfolio.Intelligence, name: 'Intelligence', text: 'See enemy units and cabinets', ready: false },
 ]
 
 export const PORTFOLIOS_NOW: readonly number[] = PORTFOLIOS.filter((one) => one.ready).map((one) => one.id)
 
-/** What each point of an advocate's Skill is worth: percent for Treasury, Recruiting, Supply and Trade, turns for Morale. */
+/** What each point of an advocate's Skill is worth: percent for Treasury, Recruiting, Supply, Trade and Diplomacy, turns for Morale. */
 export const ADVOCATE_PERCENT_PER_POINT = 4
 export const MORALE_TURNS_PER_POINT = 3
 /** A second advocate with the same portfolio adds this share of their Skill, in percent. */

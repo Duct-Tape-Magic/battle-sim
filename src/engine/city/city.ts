@@ -27,6 +27,7 @@ import {
   WATERWORKS_LIMIT,
 } from '../../data/economy.ts'
 import { improvementDef } from '../../data/improvements.ts'
+import { difficultyDef } from '../../data/nations.ts'
 import { advocateBonus, salariesOf } from '../cabinet/cabinet.ts'
 import { freshlyTaken, holderOf, settlingLeft } from '../game/game.ts'
 import type { GameState, Ground, Town } from '../game/game.ts'
@@ -184,6 +185,8 @@ export function taxOf(game: GameState, town: Town): number {
   if (levelOf(town, Building.MarketHall) > 0) tax = (tax * (100 + MARKET_HALL_PERCENT)) / 100
   tax = (tax * (100 + advocateBonus(game, holder, Portfolio.Treasury))) / 100
   if (mood === 'restless') tax /= 2
+  // The difficulty level: a nation the computer plays gets more or less out of its cities than the player would.
+  if (holder !== game.player) tax = (tax * difficultyDef(game.difficulty).incomePercent) / 100
   return Math.floor(tax)
 }
 

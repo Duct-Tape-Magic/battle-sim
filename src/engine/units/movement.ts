@@ -5,16 +5,19 @@
  * that kind of unit (src/data/terrain.ts); following a road costs the road's
  * price whatever the land; crossing a river with no bridge costs extra.
  *
- * Four rules shape a move:
+ * Five rules shape a move:
  * - A unit with any Movement left can always make one more step, even one
  *   that costs more than it has. The step uses up whatever was left.
  * - Up to three units of one nation share a hex. A unit may march through a
  *   full hex of its own side but not stop on it.
- * - A unit cannot enter a hex held by another nation. It attacks it instead
- *   (see battle.ts).
+ * - A unit cannot enter a hex held by a nation it is at war with. It attacks
+ *   it instead (see battle.ts).
  * - Zones of control, as in Civilization: a unit may not step straight from
  *   one hex beside an enemy unit to another hex beside an enemy unit, unless
  *   its own side already stands on the hex it steps to.
+ * - Peace (see diplomacy.ts): the cities of a nation at peace with its own
+ *   are closed to a unit. That nation's units hold no zone of control, and
+ *   it may march through the hexes they stand on, but not stop on one.
  *
  * And fog of war shapes it too (see sight.ts). A unit is sent only over
  * land its side has seen, and the way is planned round the enemy units its
@@ -27,7 +30,7 @@ import { RIVER_CROSSING_COST, terrainDef } from '../../data/terrain.ts'
 import type { MobilityClass } from '../../data/terrain.ts'
 import { MinHeap } from '../core/heap.ts'
 import { HexPathfinder } from '../hex/path.ts'
-import { ownsCity, STACK_LIMIT, takeCity, unitById } from '../game/game.ts'
+import { atWar, ownsCity, peacefulCities, STACK_LIMIT, takeCity, unitById } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
 import { routeAt } from '../map/development.ts'
 import { explore, seesUnit, sightOf } from '../game/sight.ts'
@@ -92,6 +95,8 @@ export function reachOf(ground: Ground, game: GameState, unit: Unit, known?: Kno
 
   // Who stands where: enemies close a hex, and three friends fill it.
   const friends = new Uint8Array(n)
+  /** 1 where units of a nation at peace stand: the unit may pass, and may not stop. */
+  const guests = new Uint8Array(n)
   const closed = new Uint8Array(n)
   /** 1 where an enemy unit stands on a neighboring hex: its zone of control. */
   const zone = new Uint8Array(n)
@@ -100,6 +105,9 @@ export function reachOf(ground: Ground, game: GameState, unit: Unit, known?: Kno
     if (known && !seesUnit(ground, known.sight, other)) continue
     if (other.owner === unit.owner) {
       friends[other.hex]++
+    } else if (!atWar(game, unit.owner, other.owner)) {
+      // A unit of a nation at peace holds no ground: it may be marched past, though not stopped beside on its hex.
+      guests[other.hex] = 1
     } else if (closed[other.hex] === 0) {
       closed[other.hex] = 1
       for (let d = 0; d < 6; d++) {
@@ -108,6 +116,8 @@ export function reachOf(ground: Ground, game: GameState, unit: Unit, known?: Kno
       }
     }
   }
+  // The cities of a nation at peace are closed to it.
+  for (const hex of peacefulCities(game, unit.owner)) closed[hex] = 1
 
   // Cheapest first: the hex reached with the most Movement left is settled next.
   const done = new Uint8Array(n)
@@ -129,8 +139,8 @@ export function reachOf(ground: Ground, game: GameState, unit: Unit, known?: Kno
       const cost = stepCost(ground, mobility, here, next, d)
       if (cost === Infinity) continue
       const remaining = Math.max(0, have - cost)
-      const full = friends[next] >= STACK_LIMIT
-      // Arriving spent on a full hex would mean stopping there.
+      const full = friends[next] >= STACK_LIMIT || guests[next] === 1
+      // Arriving spent on a full hex, or one another nation's units stand on, would mean stopping there.
       if (full && remaining < SPENT) continue
       if (remaining > left[next]) {
         left[next] = remaining
@@ -140,7 +150,7 @@ export function reachOf(ground: Ground, game: GameState, unit: Unit, known?: Kno
     }
   }
   for (let hex = 0; hex < n; hex++) {
-    if (hex !== unit.hex && left[hex] >= 0 && friends[hex] < STACK_LIMIT) canStop[hex] = 1
+    if (hex !== unit.hex && left[hex] >= 0 && friends[hex] < STACK_LIMIT && guests[hex] === 0) canStop[hex] = 1
   }
   return { unit, left, from, canStop }
 }
@@ -196,12 +206,17 @@ export function moveUnit(ground: Ground, game: GameState, unitId: number, hex: n
   // Walk it against what is really there.
   const { neighbors } = ground
   const friends = new Uint8Array(n)
+  /** 1 where units of a nation at peace stand: the unit may pass, and may not stop. */
+  const guests = new Uint8Array(n)
   const closed = new Uint8Array(n)
   const zone = new Uint8Array(n)
   for (const other of game.units) {
     if (other.id === unit.id) continue
     if (other.owner === unit.owner) {
       friends[other.hex]++
+    } else if (!atWar(game, unit.owner, other.owner)) {
+      // A unit of a nation at peace holds no ground: it may be marched past, though not stopped beside on its hex.
+      guests[other.hex] = 1
     } else if (closed[other.hex] === 0) {
       closed[other.hex] = 1
       for (let d = 0; d < 6; d++) {
@@ -210,6 +225,8 @@ export function moveUnit(ground: Ground, game: GameState, unitId: number, hex: n
       }
     }
   }
+  // The cities of a nation at peace are closed to it.
+  for (const hex of peacefulCities(game, unit.owner)) closed[hex] = 1
   let reached = 0
   for (let k = 1; k < planned.length; k++) {
     const here = planned[k - 1]
@@ -218,8 +235,8 @@ export function moveUnit(ground: Ground, game: GameState, unitId: number, hex: n
     if (zone[here] === 1 && zone[next] === 1 && friends[next] === 0 && !ownsCity(game, unit.owner, next)) break
     reached = k
   }
-  // Stopped short on a hex its own side has filled: back to the last one with room.
-  while (reached > 0 && friends[planned[reached]] >= STACK_LIMIT) reached--
+  // Stopped short on a hex its own side has filled, or another nation's units stand on: back to the last one with room.
+  while (reached > 0 && (friends[planned[reached]] >= STACK_LIMIT || guests[planned[reached]] === 1)) reached--
   const path = planned.slice(0, reached + 1)
   const stoppedShort = reached < planned.length - 1
   if (reached === 0) return { game, path, stoppedShort, captured: [] }

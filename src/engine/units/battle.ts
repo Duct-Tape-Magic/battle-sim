@@ -41,7 +41,7 @@ import { DUG_IN_PERCENT, RIVER_DEFENSE_PERCENT, Terrain, terrainDef } from '../.
 import { nextUint32 } from '../core/rng.ts'
 import { commandIn, creditWin, generalOf, hasTactic, leave } from '../cabinet/cabinet.ts'
 import type { Official } from '../cabinet/cabinet.ts'
-import { ownsCity, townAt, unitById, unitsAt, withLots, withTown } from '../game/game.ts'
+import { atWar, ownsCity, townAt, unitById, unitsAt, withLots, withTown } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
 import { gridDistance } from '../hex/grid.ts'
 import { routeAt } from '../map/development.ts'
@@ -168,11 +168,11 @@ export function oddsBetween(ground: Ground, attacker: Unit, defender: Unit, game
   return { attacker, defender, baseAttack, attackBonuses, attack, baseDefense, bonuses, defense, chance }
 }
 
-/** May this unit attack that hex now? */
+/** May this unit attack that hex now? Only a unit of a nation its own is at war with. */
 export function canAttack(ground: Ground, game: GameState, unit: Unit, hex: number): boolean {
   if (unit.movesLeft < SPENT || numbersOf(unit).attack <= 0) return false
   if (directionTo(ground, unit.hex, hex) < 0) return false
-  return game.units.some((other) => other.hex === hex && other.owner !== unit.owner)
+  return game.units.some((other) => other.hex === hex && other.owner !== unit.owner && atWar(game, unit.owner, other.owner))
 }
 
 /** The neighboring hexes this unit may attack now. */

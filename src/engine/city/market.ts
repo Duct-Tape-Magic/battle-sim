@@ -46,6 +46,7 @@ import {
   SETTLERS_MIN_CITIZENS,
   TAX_RATES,
 } from '../../data/economy.ts'
+import { difficultyDef } from '../../data/nations.ts'
 import { INFANTRY_PRICE, Soldier, soldierDef, Training, trainingDef } from '../../data/soldiers.ts'
 import type { SoldierId } from '../../data/soldiers.ts'
 import { startingWeapons, weaponDef } from '../../data/weapons.ts'
@@ -202,20 +203,31 @@ export function weaponPrice(weapon: number, quirk = 0, percent = PLENTY_PERCENT,
   return Math.round((weaponDef(weapon).price * (100 + quirkDef(quirk).pricePercent) * percent * (100 - less)) / 1_000_000)
 }
 
+/**
+ * What a price comes to for a nation. The player pays it as it stands; a
+ * nation the computer plays pays more or less by the difficulty level.
+ */
+export function priceTo(game: GameState, nation: number, price: number): number {
+  if (nation === game.player) return price
+  return Math.round((price * difficultyDef(game.difficulty).pricePercent) / 100)
+}
+
 /** What a city's market asks its holder for one of a weapon now, or null with none left. */
 export function marketPrice(game: GameState, town: Town, weapon: number, quirk: number): number | null {
   const count = countIn(town.stock, weapon, quirk)
   if (count <= 0) return null
-  const less = advocateBonus(game, holderOf(game, town.hex), Portfolio.Trade)
-  return weaponPrice(weapon, quirk, ladderPercent(count), less)
+  const holder = holderOf(game, town.hex)
+  const less = advocateBonus(game, holder, Portfolio.Trade)
+  return priceTo(game, holder, weaponPrice(weapon, quirk, ladderPercent(count), less))
 }
 
 /** The prices of the next weapons of a design in a market, one after another, as far as its stock goes. */
 export function priceLadder(game: GameState, town: Town, weapon: number, quirk: number, most = 4): number[] {
-  const less = advocateBonus(game, holderOf(game, town.hex), Portfolio.Trade)
+  const holder = holderOf(game, town.hex)
+  const less = advocateBonus(game, holder, Portfolio.Trade)
   const prices: number[] = []
   for (let count = countIn(town.stock, weapon, quirk); count > 0 && prices.length < most; count--) {
-    prices.push(weaponPrice(weapon, quirk, ladderPercent(count), less))
+    prices.push(priceTo(game, holder, weaponPrice(weapon, quirk, ladderPercent(count), less)))
   }
   return prices
 }
@@ -226,8 +238,9 @@ export function priceLadder(game: GameState, town: Town, weapon: number, quirk: 
  * one cheaper, and buying a weapon back always costs more than it fetched.
  */
 export function sellPrice(game: GameState, town: Town, weapon: number, quirk: number): number {
-  const less = advocateBonus(game, holderOf(game, town.hex), Portfolio.Trade)
-  const then = weaponPrice(weapon, quirk, ladderPercent(countIn(town.stock, weapon, quirk) + 1), less)
+  const holder = holderOf(game, town.hex)
+  const less = advocateBonus(game, holder, Portfolio.Trade)
+  const then = priceTo(game, holder, weaponPrice(weapon, quirk, ladderPercent(countIn(town.stock, weapon, quirk) + 1), less))
   const share = levelOf(town, Building.Exchange) > 0 ? EXCHANGE_SELL_PERCENT : SELL_PERCENT
   return Math.floor((then * share) / 100)
 }
@@ -294,11 +307,15 @@ export function priceFor(
   quirk?: number,
 ): number {
   const less = advocateBonus(game, nation, Portfolio.Recruiting)
-  if (weapon === null) return soldiersPrice(soldier, null, less)
+  if (weapon === null) return priceTo(game, nation, soldiersPrice(soldier, null, less))
   const town = townAt(game, hex)
   const arms = town ? armsPrice(game, town, weapon, quirk) : null
-  const fallback = weaponPrice(weapon, quirk ?? quirkFor(game, nation, weapon), PLENTY_PERCENT, advocateBonus(game, nation, Portfolio.Trade))
-  return soldiersPrice(soldier, training, less) + (arms ?? fallback)
+  const fallback = priceTo(
+    game,
+    nation,
+    weaponPrice(weapon, quirk ?? quirkFor(game, nation, weapon), PLENTY_PERCENT, advocateBonus(game, nation, Portfolio.Trade)),
+  )
+  return priceTo(game, nation, soldiersPrice(soldier, training, less)) + (arms ?? fallback)
 }
 
 /** Units standing in a city or due to muster there. */
@@ -489,6 +506,11 @@ export function hireMercenaries(game: GameState, nation: number): GameState | nu
   }
 }
 
+/** What a building, or its next level, costs a nation. */
+export function buildingPrice(game: GameState, nation: number, building: number): number {
+  return priceTo(game, nation, buildingDef(building).price)
+}
+
 /** Why a nation cannot buy this building, or its next level, in this city, or '' if it can. */
 export function buildingBar(game: GameState, nation: number, hex: number, building: number): string {
   const town = townAt(game, hex)
@@ -498,7 +520,7 @@ export function buildingBar(game: GameState, nation: number, hex: number, buildi
   if (levelOf(town, building) >= def.levels) return 'already built'
   if (def.needs !== null && levelOf(town, def.needs) === 0) return `needs a ${buildingDef(def.needs).name}`
   if (town.bought === game.turn) return 'one building a turn'
-  if ((game.treasury[nation] ?? 0) < def.price) return 'not enough money'
+  if ((game.treasury[nation] ?? 0) < buildingPrice(game, nation, building)) return 'not enough money'
   return ''
 }
 
@@ -510,7 +532,7 @@ export function buyBuilding(game: GameState, nation: number, hex: number, buildi
   return withTown(
     {
       ...game,
-      treasury: game.treasury.map((money, owner) => (owner === nation ? money - buildingDef(building).price : money)),
+      treasury: game.treasury.map((money, owner) => (owner === nation ? money - buildingPrice(game, nation, building) : money)),
     },
     { ...town, buildings, bought: game.turn },
   )

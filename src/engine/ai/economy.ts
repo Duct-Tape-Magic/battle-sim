@@ -6,31 +6,42 @@
  *   that costs upkeep it checks that its tax would still cover its units.
  * - A city that is not calm gets a Courthouse, then a Theater, then a
  *   Stadium, as it can afford them.
- * - Its capital gets a Barracks, so that the units it buys there are Regulars.
+ * - Its capital gets a Barracks, so that the units it buys there are Regulars,
+ *   and after it the buildings its personality likes, one at a time.
  * - It keeps one unit of Settlers at work. They found a city if a good site
  *   is near; otherwise they improve the land of its cities.
  * - Its cabinet: every inventor with nothing to do is put on an invention,
  *   one in their own field if there is one. It hires one candidate a turn,
- *   of the kind it has fewest of, while its salaries stay within a quarter
- *   of its tax. It dismisses nobody.
+ *   of the kind it has fewest of (its personality's favorite kind first),
+ *   while its salaries stay within a quarter of its tax, or four tenths for
+ *   a Technologist. It dismisses nobody.
  * - A unit standing in one of its cities is given the newest weapon of its
  *   line that the city has, when there is money for it. The old weapon goes
  *   into the depot.
  * - It sells from its depots every weapon older than the newest it makes of
  *   that line, and keeps the rest to issue.
  * - It hires the mercenaries who offer themselves, when it can pay for them.
- * - What is left goes on units, bought in turn: Infantry, Cavalry, Infantry,
- *   Gunners, each with the newest weapon of its line that one of its cities
- *   has, in the city where that weapon costs least: a depot's first. A city
+ * - With money to spare it buys one building a turn that makes a city pay,
+ *   grow, arm or hold better: a Market hall, a Granary, a Sawmill and forge,
+ *   a Barracks, an Arsenal, a Fortress, in its biggest city first.
+ * - It keeps no more armed units than seven, and for each of its cities two
+ *   and the ones its personality keeps in each, so that its armies do not
+ *   choke its own roads.
+ * - What is left goes on units, bought in the turn its personality sets
+ *   (Infantry, Cavalry, Infantry, Gunners for most), each with the newest
+ *   weapon of its line that one of its cities has. It buys first in a city
+ *   that has fewer units than its personality keeps in each, and otherwise
+ *   in the city where that weapon costs least: a depot's first. A city
  *   with no recruits or no weapons sells none, so it buys where it can.
  *   Every unit gets a subordinate of the general who would add the most to
  *   it; its generals lead nobody in person, and so are never lost in a fight.
  */
 
-import { Building, buildingDef } from '../../data/buildings.ts'
+import { Building } from '../../data/buildings.ts'
 import { SITE_NEAR, SITE_ON } from '../../data/cities.ts'
 import { UNIT_UPKEEP } from '../../data/economy.ts'
 import { GENERAL_TYPES, OFFICIAL_KINDS, OfficialKind, SEATS } from '../../data/cabinet.ts'
+import { personalityDef } from '../../data/nations.ts'
 import { Soldier } from '../../data/soldiers.ts'
 import { weaponByKey, WEAPONS } from '../../data/weapons.ts'
 import type { WeaponDef } from '../../data/weapons.ts'
@@ -54,6 +65,7 @@ import { incomeOf, landOf, levelOf, moodOf, townsOf, upkeepOf } from '../city/ci
 import {
   armsPrice,
   buildingBar,
+  buildingPrice,
   buyBuilding,
   buyUnit,
   disband,
@@ -68,7 +80,7 @@ import {
   unitBar,
 } from '../city/market.ts'
 import { unitById } from '../game/game.ts'
-import type { GameState, Ground } from '../game/game.ts'
+import type { GameState, Ground, Town } from '../game/game.ts'
 import { gridDistance } from '../hex/grid.ts'
 import { HexPathfinder } from '../hex/path.ts'
 import { forEachWithin } from '../hex/regions.ts'
@@ -77,15 +89,22 @@ import { marchToward, SPENT, stepCost } from '../units/movement.ts'
 import { isSettlers } from '../units/unit.ts'
 import type { Unit } from '../units/unit.ts'
 
-/** The units it buys, in turn. */
-const SHOPPING: readonly (readonly [number, string])[] = [
-  [Soldier.Infantry, 'musket'],
-  [Soldier.Cavalry, 'sabre-and-lance'],
-  [Soldier.Infantry, 'musket'],
-  [Soldier.Gunners, 'field-gun'],
-]
 /** It buys no more than this many units in one turn. */
 const MOST_BOUGHT = 3
+/** It keeps no more armed units than this for each of its cities, over those its personality keeps in each, and this many besides. */
+const UNITS_PER_CITY = 2
+const UNITS_BESIDES = 7
+/** What it builds in any city with money to spare, in order: more tax, more food, more weapons, better units, walls. */
+const GROWTH: readonly number[] = [
+  Building.MarketHall,
+  Building.Granary,
+  Building.Sawmill,
+  Building.Barracks,
+  Building.Arsenal,
+  Building.Fortress,
+]
+/** It keeps this much back when it buys a building a city could do without. */
+const BUILDING_RESERVE = 150
 /** The buildings that calm a city, cheapest first. */
 const CALMING: readonly number[] = [Building.Courthouse, Building.Theater, Building.Stadium]
 /** Settlers look for a place to found a city no further off than this. */
@@ -93,10 +112,16 @@ const SITE_REACH = 8
 /** A site must be at least this good: the sum of the land on it and around it. */
 const SITE_WORTH = 6
 
-/** Its salaries may take up this share of its tax, in percent. */
-const SALARY_SHARE = 25
 /** It keeps this much back when it hires or re-arms, for the units it means to buy. */
 const RESERVE = 60
+
+/** The armed units a nation has in a city, with those it has bought there and that have not mustered yet. */
+function heldBy(game: GameState, nation: number, hex: number): number {
+  return (
+    game.units.filter((unit) => unit.owner === nation && unit.hex === hex && unit.weapon !== null).length +
+    game.orders.filter((order) => order.nation === nation && order.hex === hex && order.weapon !== null).length
+  )
+}
 
 /** What the nation would have left each turn if it kept one more unit. */
 function spare(game: GameState, nation: number): number {
@@ -140,14 +165,17 @@ export function runCabinetAi(start: GameState, nation: number): GameState {
     if (choice) game = setProject(game, nation, inventor.id, choice.key)
   }
 
-  // One candidate: of the kind it has fewest of, and the ablest of those.
+  // One candidate: of the kind it has fewest of, and the ablest of those. It counts one fewer than
+  // it has of the kind its personality likes best, so it hires those first and keeps one more of them.
+  const personality = personalityDef(game.nations[nation]?.personality ?? -1)
   const cabinet = cabinetOf(game, nation)
   if (cabinet.officials.length < SEATS) {
-    const count = (kind: number): number => cabinet.officials.filter((one) => one.kind === kind).length
+    const count = (kind: number): number =>
+      cabinet.officials.filter((one) => one.kind === kind).length - (kind === personality.hires ? 1 : 0)
     const fewest = Math.min(...OFFICIAL_KINDS.map((kind) => count(kind.id)))
     const wanted = cabinet.candidates
       .filter((one) => count(one.kind) === fewest)
-      .filter((one) => (salariesOf(game, nation) + salaryOf(one)) * 100 <= incomeOf(game, nation) * SALARY_SHARE)
+      .filter((one) => (salariesOf(game, nation) + salaryOf(one)) * 100 <= incomeOf(game, nation) * personality.salaryShare)
       .filter((one) => (game.treasury[nation] ?? 0) >= feeOf(one) + RESERVE && hireBar(game, nation, one.id) === '')
       .sort((a, b) => b.ability - a.ability || a.id - b.id)[0]
     if (wanted && spare(game, nation) - salaryOf(wanted) >= 0) game = hire(game, nation, wanted.id) ?? game
@@ -280,7 +308,7 @@ export function runEconomy(ground: Ground, start: GameState, nation: number): Ga
     capital &&
     levelOf(capital, Building.Barracks) === 0 &&
     spare(game, nation) >= 0 &&
-    afford(buildingDef(Building.Barracks).price + 70)
+    afford(buildingPrice(game, nation, Building.Barracks) + 70)
   ) {
     game = buyBuilding(game, nation, home, Building.Barracks) ?? game
   }
@@ -298,16 +326,23 @@ export function runEconomy(ground: Ground, start: GameState, nation: number): Ga
     }
   }
 
-  // An Arsenal for the capital, so that its market keeps more weapons, once there is money to spare for it.
+  // What its personality builds in the capital after the Barracks, one at a time, once there is money to spare.
+  const personality = personalityDef(game.nations[nation]?.personality ?? -1)
   const seat = townsOf(game, nation).find((town) => town.hex === home)
-  if (
-    seat &&
-    levelOf(seat, Building.Barracks) > 0 &&
-    levelOf(seat, Building.Arsenal) === 0 &&
-    spare(game, nation) >= 0 &&
-    afford(buildingDef(Building.Arsenal).price + 150)
-  ) {
-    game = buyBuilding(game, nation, home, Building.Arsenal) ?? game
+  if (seat && levelOf(seat, Building.Barracks) > 0 && spare(game, nation) >= 0) {
+    const wanted = personality.builds.find((building) => levelOf(seat, building) === 0)
+    if (wanted !== undefined && afford(buildingPrice(game, nation, wanted) + 150)) {
+      game = buyBuilding(game, nation, home, wanted) ?? game
+    }
+  }
+
+  // With money to spare, one building a turn that makes a city pay, grow or arm more: the biggest city first.
+  if (spare(game, nation) >= 0) {
+    const grown = townsOf(game, nation)
+      .sort((a, b) => b.citizens - a.citizens || a.hex - b.hex)
+      .flatMap((town) => GROWTH.filter((building) => buildingBar(game, nation, town.hex, building) === '').map((building) => ({ town, building })))
+      .find((one) => afford(buildingPrice(game, nation, one.building) + BUILDING_RESERVE))
+    if (grown) game = buyBuilding(game, nation, grown.town.hex, grown.building) ?? game
   }
 
   // The cabinet, new weapons for the units at home, and old ones sold.
@@ -321,21 +356,27 @@ export function runEconomy(ground: Ground, start: GameState, nation: number): Ga
     game = hireMercenaries(game, nation) ?? game
   }
 
-  // Units, while they can be paid for and kept.
+  // Units, while they can be paid for and kept, and it has not as many as it keeps.
   const general = bestGeneral(game, nation)
+  const most = UNITS_BESIDES + (UNITS_PER_CITY + personality.garrison) * (game.cities[nation]?.length ?? 0)
   for (let bought = 0; bought < MOST_BOUGHT && spare(game, nation) >= 0; bought++) {
     const count =
       game.units.filter((unit) => unit.owner === nation && !isSettlers(unit)).length +
       game.orders.filter((order) => order.nation === nation && order.weapon !== null).length
-    const [soldier, weaponKey] = SHOPPING[count % SHOPPING.length]
-    // The newest weapon of the line that a city of its own can arm a unit with, where it costs least;
+    if (count >= most) break
+    const [soldier, weaponKey] = personality.shopping[count % personality.shopping.length]
+    // The newest weapon of the line that a city of its own can arm a unit with: first in a city that
+    // has fewer units than its personality keeps in each, then where the weapon costs least;
     // between equals the capital, for its Barracks, then the biggest city.
+    const here = game
+    const short = (town: Town): number => (town.hex !== home && heldBy(here, nation, town.hex) < personality.garrison ? 1 : 0)
     let next: GameState | null = null
     for (const weapon of lineFrom(weaponKey).reverse()) {
       const where = townsOf(game, nation)
         .filter((town) => unitBar(game, nation, town.hex, soldier, weapon.id) === '')
         .sort(
           (a, b) =>
+            short(b) - short(a) ||
             (armsPrice(game, a, weapon.id) ?? 0) - (armsPrice(game, b, weapon.id) ?? 0) ||
             Number(b.hex === home) - Number(a.hex === home) ||
             b.citizens - a.citizens ||

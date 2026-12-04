@@ -24,6 +24,31 @@ export interface Nation {
   readonly name: string
   /** 0xRRGGBB: the color behind its units. */
   readonly color: number
+  /** Its ruler, by title and name, or '' for a nation with none. */
+  readonly leader: string
+  /** How the computer plays it (see src/data/nations.ts). */
+  readonly personality: number
+}
+
+/** How two nations stand with one another. */
+export const Relation = {
+  /** They have never met. They are at war, though neither knows where the other is. */
+  Unmet: 0,
+  War: 1,
+  Peace: 2,
+} as const
+
+/**
+ * What a rival's ruler has said to the player and waits to have answered:
+ * an offer of peace, peace for a price (or, between nations at peace, the
+ * price of keeping it), or word that it is war.
+ */
+export interface Talk {
+  /** The nation that speaks. */
+  readonly from: number
+  readonly kind: 'peace' | 'tribute' | 'war'
+  /** What it asks, for a tribute. */
+  readonly money: number
 }
 
 /** Weapons of one design, each enough to arm one unit: the weapon, the quirk of its design, and how many. */
@@ -155,6 +180,44 @@ export interface GameState {
   readonly nextOfficial: number
   /** Mercenaries for hire: at most one company for each nation. */
   readonly offers: readonly Offer[]
+  /** How each nation stands with each other: `relations[a][b]`, the same both ways (see `Relation`). */
+  readonly relations: readonly (readonly number[])[]
+  /** The turn each pair of nations last made war or peace, or talked of it. */
+  readonly spoke: readonly (readonly number[])[]
+  /** What rivals have said to the player, not yet answered. */
+  readonly talks: readonly Talk[]
+  /** The difficulty level (see DIFFICULTIES in src/data/nations.ts). */
+  readonly difficulty: number
+}
+
+/** Every pair of this many nations standing the same way with one another. */
+export function allRelations(count: number, relation: number): number[][] {
+  return Array.from({ length: count }, () => Array.from({ length: count }, () => relation))
+}
+
+/** How two nations stand. A nation is at peace with itself. */
+export function relationOf(game: GameState, a: number, b: number): number {
+  if (a === b) return Relation.Peace
+  return game.relations[a]?.[b] ?? Relation.War
+}
+
+/** Are two nations at war? They are until they have made peace. */
+export function atWar(game: GameState, a: number, b: number): boolean {
+  return relationOf(game, a, b) !== Relation.Peace
+}
+
+/** The hexes of the cities held by the nations a nation is at peace with: it may not walk into them. */
+export function peacefulCities(game: GameState, nation: number): number[] {
+  const hexes: number[] = []
+  game.cities.forEach((held, other) => {
+    if (other !== nation && !atWar(game, nation, other)) hexes.push(...held)
+  })
+  return hexes
+}
+
+/** Have two nations met? */
+export function hasMet(game: GameState, a: number, b: number): boolean {
+  return relationOf(game, a, b) !== Relation.Unmet
 }
 
 /** The land a game is played on, and what is built on it. */
@@ -234,6 +297,8 @@ export function takeCity(game: GameState, nation: number, hex: number): GameStat
     orders: game.orders.filter((order) => order.hex !== hex && !(finished && order.nation === loser)),
     // Mercenaries who were waiting there go their way.
     offers: game.offers.filter((offer) => offer.hex !== hex),
+    // A nation that is finished has nothing more to say.
+    talks: finished ? game.talks.filter((talk) => talk.from !== loser) : game.talks,
     units: finished ? game.units.filter((unit) => unit.owner !== loser) : game.units,
   }
 }

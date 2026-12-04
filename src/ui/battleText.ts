@@ -40,13 +40,22 @@ function bonusText(bonus: Bonus): string {
 /**
  * `shelter` is what the defender's hex is, if it kept the rest of a stack
  * alive: "city" or "fort". `depot` is the name of the city the loser's
- * weapons went to, if the winner took them.
+ * weapons went to, if the winner took them. `nations` are the names of the
+ * nations, by their numbers: with them a rival's unit goes by its nation's
+ * name, and without them it is "the enemy's".
  */
-export function battleText(report: BattleReport, player: number, shelter: string, depot = ''): BattleText {
+export function battleText(
+  report: BattleReport,
+  player: number,
+  shelter: string,
+  depot = '',
+  nations: readonly string[] = [],
+): BattleText {
   const { attacker, defender, won } = report
   const mine = (unit: Unit): boolean => unit.owner === player
+  const rival = (unit: Unit): string | undefined => nations[unit.owner]
   const named = (unit: Unit, start: boolean): string =>
-    `${mine(unit) ? (start ? 'Your' : 'your') : start ? 'Enemy' : 'enemy'} ${unitName(unit)}`
+    `${mine(unit) ? (start ? 'Your' : 'your') : (rival(unit) ?? (start ? 'Enemy' : 'enemy'))} ${unitName(unit)}`
   const playerWon = mine(attacker) === won
 
   const parts = [trim(report.baseDefense), ...report.bonuses.map(bonusText)]
@@ -72,7 +81,8 @@ export function battleText(report: BattleReport, player: number, shelter: string
   }
 
   if (report.promoted) {
-    outcome += ` ${mine(report.promoted) ? 'Your' : 'The enemy'} unit is promoted to ${trainingDef(report.promoted.training).name}.`
+    const whose = mine(report.promoted) ? 'Your' : rival(report.promoted) ? `The ${rival(report.promoted)}` : 'The enemy'
+    outcome += ` ${whose} unit is promoted to ${trainingDef(report.promoted.training).name}.`
   }
 
   // A general who led a destroyed unit in person got away, or did not.
@@ -87,7 +97,7 @@ export function battleText(report: BattleReport, player: number, shelter: string
     const arms = weaponDef(report.loot.weapon).name.toLowerCase()
     outcome += playerWon
       ? ` You took its weapons: a ${arms} for one unit lies in your depot${depot === '' ? '' : ` at ${depot}`}.`
-      : ` The enemy took its weapons.`
+      : ` ${rival(won ? attacker : defender) ?? 'The enemy'} took its weapons.`
   }
 
   return {

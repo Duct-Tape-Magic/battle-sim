@@ -4,8 +4,9 @@ import { dateOf } from '../data/economy.ts'
 import { Training, trainingDef } from '../data/soldiers.ts'
 import { Improvement, improvementDef } from '../data/improvements.ts'
 import { terrainDef } from '../data/terrain.ts'
-import { endPlayerTurn } from '../engine/ai/skirmishAi.ts'
+import { askPeace, settleMeetings } from '../engine/ai/diplomacyAi.ts'
 import type { TurnStep } from '../engine/ai/skirmishAi.ts'
+import { answerTalk, declareWar } from '../engine/diplomacy/diplomacy.ts'
 import { cabinetOf, dismiss, hire, openInventions, setCommander, setProject } from '../engine/cabinet/cabinet.ts'
 import { OfficialKind } from '../data/cabinet.ts'
 import { costsOf, incomeOf, MOOD_NAMES } from '../engine/city/city.ts'
@@ -23,10 +24,22 @@ import {
   toggleWork,
 } from '../engine/city/market.ts'
 import type { TurnEvent } from '../engine/city/turn.ts'
-import { holderOf, townAt, unitById, unitsAt, winnerOf, wonAsSuperpower } from '../engine/game/game.ts'
+import {
+  hasMet,
+  holderOf,
+  inPlay,
+  Relation,
+  relationOf,
+  restSide,
+  townAt,
+  unitById,
+  unitsAt,
+  winnerOf,
+  wonAsSuperpower,
+} from '../engine/game/game.ts'
 import type { GameState, Ground } from '../engine/game/game.ts'
 import { seesHex, seesUnit, sightOf } from '../engine/game/sight.ts'
-import { startSkirmish } from '../engine/game/skirmish.ts'
+import { startGame } from '../engine/game/skirmish.ts'
 import { crowdingCity, landAfter } from '../engine/map/development.ts'
 import type { Development, LandChange } from '../engine/map/development.ts'
 import { developmentAt, planDevelopment } from '../engine/map/developmentPlan.ts'
@@ -63,10 +76,15 @@ import { GameOverCard } from './GameOverCard.tsx'
 import { Inspector } from './Inspector.tsx'
 import { MapCanvas } from './MapCanvas.tsx'
 import { Minimap } from './Minimap.tsx'
-import { NewWorldDialog } from './NewWorldDialog.tsx'
+import { NationsDialog } from './NationsDialog.tsx'
+import { NewGameDialog } from './NewGameDialog.tsx'
 import { SaveDialog } from './SaveDialog.tsx'
+import { readSetup, setupFor, writeSetup } from './setup.ts'
+import type { SetupChoice } from './setup.ts'
+import { TalkDialog } from './TalkDialog.tsx'
 import { autosave, forgetAutosaves, latestAutosave, resume, worldOf } from './saves.ts'
 import { TopBar } from './TopBar.tsx'
+import { runTurn } from './turnWorker.ts'
 import { UnitCards } from './UnitCards.tsx'
 import { UnitGallery } from './UnitGallery.tsx'
 import { randomSeed, readWorldFromUrl, writeWorldToUrl } from './world.ts'
@@ -96,6 +114,12 @@ export function App() {
   const [savesOpen, setSavesOpen] = useState(false)
   const [cabinetOpen, setCabinetOpen] = useState(false)
   const closeCabinet = useCallback(() => setCabinetOpen(false), [])
+  const [nationsOpen, setNationsOpen] = useState(false)
+  const closeNations = useCallback(() => setNationsOpen(false), [])
+  /** What the player chose for a new game: the nation, the rivals, how hard. */
+  const [setup, setSetup] = useState<SetupChoice>(readSetup)
+  /** Counts the new games asked for, so that asking again for the same game on the same world starts it afresh. */
+  const [gameNo, setGameNo] = useState(0)
   /** A saved game the player asked for: it opens in place of a new game on its world. */
   const [loaded, setLoaded] = useState<{ world: WorldChoice; game: GameState } | null>(null)
   /** The unit the player bought last, offered again in every city. */
@@ -106,8 +130,12 @@ export function App() {
   const plan = useMemo(() => planDevelopment(map), [map])
   const planned = useMemo(() => developmentAt(plan, FIRST_YEAR), [plan])
   const neighbors = useMemo(() => buildNeighborTable(map), [map])
-  // A new game: two nations on this world.
-  const fresh = useMemo(() => startSkirmish({ map, development: planned, neighbors }), [map, planned, neighbors])
+  // A new game: the player's nation and its rivals on this world.
+  const fresh = useMemo(() => {
+    const start: Ground = { map, development: planned, neighbors }
+    return startGame(start, setupFor(setup, start))
+    // `gameNo` is here so that asking for a new game makes one, even the same game on the same world.
+  }, [map, planned, neighbors, setup, gameNo])
   // The game to open with: the saved game the player asked for, or the game last played on this world, or a new one.
   const opening = useMemo(() => {
     const hexes = map.width * map.height
@@ -177,7 +205,10 @@ export function App() {
   const [enemyMoving, setEnemyMoving] = useState(false)
   /** A fight or the enemy's turn is playing out on the map: nothing may be ordered until it is over. */
   const fighting = useRef(false)
+  /** Counts the games shown: a rivals' turn worked out for a game that has since been replaced is dropped. */
+  const gameShown = useRef(0)
   if (gameOpening !== opening) {
+    gameShown.current++
     setGameOpening(opening)
     setGame(opening)
     setUnitId(-1)
@@ -187,6 +218,11 @@ export function App() {
     fighting.current = false
   }
   const winner = winnerOf(game)
+  /** The game is over for the player: somebody has won, or the player's last city has fallen. */
+  const over = winner !== null || !inPlay(game, game.player)
+  /** What a rival has said and waits to have answered. Nothing else can be done until it is. */
+  const talk = over ? null : (game.talks[0] ?? null)
+  const nationNames = useMemo(() => game.nations.map((nation) => nation.name), [game.nations])
 
   // Fog of war: the land the player has seen, and what the player's units see now.
   const explored = game.explored[game.player]
@@ -208,18 +244,18 @@ export function App() {
   /** "You took Elmbury." and the like, for every city taken on a move. */
   const cityNews = useCallback(
     (taken: readonly number[], by: number, before: GameState): News[] =>
-      // The enemy taking a city the player has never seen is no news: the player does not know the place.
+      // A rival taking a city the player has never seen is no news: the player does not know the place.
       taken
         .filter((hex) => by === game.player || before.explored[game.player][hex] === 1)
         .map((hex) => {
           const name = development.cities[development.cityAt[hex]]?.name ?? 'a city'
           const from = holderOf(before, hex)
-          if (by === game.player) return { text: from < 0 ? `You took ${name}, a free city.` : `You took ${name} from the enemy.`, good: true }
-          return from === game.player
-            ? { text: `The enemy took ${name} from you.`, good: false }
-            : { text: `The enemy took ${name}, a free city.`, good: false }
+          const who = (nation: number): string => game.nations[nation]?.name ?? 'A rival'
+          if (by === game.player) return { text: from < 0 ? `You took ${name}, a free city.` : `You took ${name} from ${who(from)}.`, good: true }
+          if (from === game.player) return { text: `${who(by)} took ${name} from you.`, good: false }
+          return { text: from < 0 ? `${who(by)} took ${name}, a free city.` : `${who(by)} took ${name} from ${who(from)}.`, good: false }
         }),
-    [development, game.player],
+    [development, game.player, game.nations],
   )
   const labels = useMemo<readonly MapLabel[]>(
     () =>
@@ -242,22 +278,22 @@ export function App() {
     return found && found.hex === selected && found.owner === game.player ? found : null
   }, [game, unitId, selected])
   const reach = useMemo(
-    () => (unit && winner === null ? reachOf(ground, game, unit, { explored, sight }) : null),
-    [ground, game, unit, winner, explored, sight],
+    () => (unit && !over ? reachOf(ground, game, unit, { explored, sight }) : null),
+    [ground, game, unit, over, explored, sight],
   )
   const marks = useMemo(() => (reach ? destinations(reach) : NO_HEXES), [reach])
   const targets = useMemo(
-    () => (unit && winner === null ? targetsOf(ground, game, unit) : NO_HEXES),
-    [ground, game, unit, winner],
+    () => (unit && !over ? targetsOf(ground, game, unit) : NO_HEXES),
+    [ground, game, unit, over],
   )
   // What the selected unit would wreck where it stands, in words for its button, or '' for nothing.
   const wreckLabel = useMemo(() => {
-    const what = unit && winner === null ? wreckTarget(ground, unit) : null
+    const what = unit && !over ? wreckTarget(ground, unit, game) : null
     if (!unit || what === null) return ''
     if (what === 'improvement') return `Wreck the ${improvementDef(development.improvements[unit.hex]).name.toLowerCase()}`
     if (what === 'railroad') return 'Wreck the railroad'
     return hasBridge(ground, unit.hex) ? 'Wreck the road and its bridge' : 'Wreck the road'
-  }, [ground, development, unit, winner])
+  }, [ground, development, unit, over])
   // Only the units the player can see are shown, on the map and in the panel.
   const unitsHere = useMemo(
     () => (selected >= 0 ? unitsAt(game, selected).filter((one) => seesUnit(ground, sight, one)) : []),
@@ -291,6 +327,7 @@ export function App() {
     setDialogOpen(false)
     setSavesOpen(false)
     setCabinetOpen(false)
+    setNationsOpen(false)
   }, [])
 
   /** Open a saved game, on whichever world it was played. */
@@ -319,12 +356,13 @@ export function App() {
   /** Send the selected unit to a hex. Says whether it was allowed to go. */
   const march = useCallback(
     (index: number): boolean => {
-      if (!unit || winner !== null || index < 0 || index === unit.hex) return false
+      if (!unit || over || index < 0 || index === unit.hex) return false
       const move = moveUnit(ground, game, unit.id, index)
       if (!move) return false
       // An enemy nobody had seen barred the very first step: the unit stays, and the click is spent.
       if (move.path.length < 2) return true
-      setGame(move.game)
+      // Coming up beside a nation the player had not met, the player meets it: its ruler speaks at once.
+      setGame(settleMeetings(ground, move.game))
       clearReport()
       setNews(cityNews(move.captured, unit.owner, game))
       // It may have stopped short of where it was sent, on meeting an enemy it had not seen.
@@ -338,7 +376,7 @@ export function App() {
       }
       return true
     },
-    [ground, game, unit, view, winner, clearReport, cityNews],
+    [ground, game, unit, view, over, clearReport, cityNews],
   )
 
   /**
@@ -347,7 +385,7 @@ export function App() {
    */
   const fight = useCallback(
     (index: number): boolean => {
-      if (!unit || winner !== null) return false
+      if (!unit || over) return false
       const battle = attackHex(ground, game, unit.id, index)
       if (!battle) return false
       const before = game
@@ -385,25 +423,25 @@ export function App() {
       )
       return true
     },
-    [ground, game, unit, view, winner],
+    [ground, game, unit, view, over],
   )
 
   /** Wreck what the selected unit stands on. */
   const handleWreck = useCallback(() => {
-    if (!unit || winner !== null || fighting.current) return
+    if (!unit || over || fighting.current) return
     const next = wreck(ground, game, unit.id)
     if (!next) return
     setGame(next)
     clearReport()
-  }, [ground, game, unit, winner])
+  }, [ground, game, unit, over])
 
   /** May the player give an order now? Not while a fight or the enemy's turn plays out, nor once the game is over. */
-  const free = (): boolean => !fighting.current && winner === null
+  const free = (): boolean => !fighting.current && !over && talk === null
 
   // What the selected Settlers could build where they stand, and whether they could found a city there.
   const works = useMemo(
-    () => (unit && winner === null && isSettlers(unit) && unit.movesLeft > 0 ? worksFor(ground, unit) : NO_WORKS),
-    [ground, unit, winner],
+    () => (unit && !over && isSettlers(unit) && unit.movesLeft > 0 ? worksFor(ground, unit) : NO_WORKS),
+    [ground, unit, over],
   )
   const cityBar = useMemo(() => {
     if (!unit || !isSettlers(unit)) return null
@@ -427,7 +465,7 @@ export function App() {
       if (next) setGame(next)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ground, game, unit, winner],
+    [ground, game, unit, over],
   )
 
   const handleFound = useCallback(() => {
@@ -440,7 +478,7 @@ export function App() {
     const name = founded.ground.development.cities[founded.ground.development.cityAt[unit.hex]]?.name ?? 'a city'
     setNews([{ text: `You founded ${name}.`, good: true }])
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ground, game, unit, winner, clearReport])
+  }, [ground, game, unit, over, clearReport])
 
   const handleAutoSettlers = useCallback(
     (auto: boolean) => {
@@ -453,7 +491,7 @@ export function App() {
       if (now && now.hex !== unit.hex) setSelected(now.hex)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ground, game, unit, winner],
+    [ground, game, unit, over],
   )
 
   const handleDisband = useCallback(() => {
@@ -461,7 +499,7 @@ export function App() {
     setGame(disband(game, game.player, unit.id))
     setUnitId(-1)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game, unit, winner])
+  }, [game, unit, over])
 
   // Orders for the city on the selected hex.
   const handleBuyUnit = useCallback(
@@ -474,7 +512,7 @@ export function App() {
       setLastBought(design)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [game, selected, winner],
+    [game, selected, over],
   )
   const handleBuyBuilding = useCallback(
     (building: number) => {
@@ -483,7 +521,7 @@ export function App() {
       if (next) setGame(next)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [game, selected, winner],
+    [game, selected, over],
   )
   const handleBuyArms = useCallback(
     (weapon: number, quirk: number) => {
@@ -492,7 +530,7 @@ export function App() {
       if (next) setGame(next)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [game, selected, winner],
+    [game, selected, over],
   )
   const handleSellArms = useCallback(
     (weapon: number, quirk: number) => {
@@ -501,34 +539,34 @@ export function App() {
       if (next) setGame(next)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [game, selected, winner],
+    [game, selected, over],
   )
   const handleHireMercenaries = useCallback(() => {
     if (!free()) return
     const next = hireMercenaries(game, game.player)
     if (next) setGame(next)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game, winner])
+  }, [game, over])
   const handleCityAuto = useCallback(
     (auto: boolean) => {
       if (free()) setGame(setAuto(ground, game, game.player, selected, auto))
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ground, game, selected, winner],
+    [ground, game, selected, over],
   )
   const handleToggleWork = useCallback(
     (hex: number) => {
       if (free()) setGame(toggleWork(ground, game, game.player, selected, hex))
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ground, game, selected, winner],
+    [ground, game, selected, over],
   )
   const handleTax = useCallback(
     (percent: number) => {
       if (free()) setGame(setTax(game, game.player, percent))
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [game, winner],
+    [game, over],
   )
 
   // Orders for the cabinet, and for the selected unit's commander and weapon.
@@ -539,28 +577,28 @@ export function App() {
       if (next) setGame(next)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [game, winner],
+    [game, over],
   )
   const handleDismiss = useCallback(
     (id: number) => {
       if (free()) setGame(dismiss(game, game.player, id))
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [game, winner],
+    [game, over],
   )
   const handleProject = useCallback(
     (id: number, key: string | null) => {
       if (free()) setGame(setProject(game, game.player, id, key))
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [game, winner],
+    [game, over],
   )
   const handleCommand = useCallback(
     (general: number, inPerson: boolean) => {
       if (unit && free()) setGame(setCommander(game, unit.id, general, inPerson))
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [game, unit, winner],
+    [game, unit, over],
   )
   const handleRearm = useCallback(
     (weapon: number, quirk: number) => {
@@ -569,7 +607,7 @@ export function App() {
       if (next) setGame(next)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [game, unit, winner],
+    [game, unit, over],
   )
   // An inventor with nothing to do, while there is something to invent, is worth a mark on the Cabinet button.
   const cabinetAlert = useMemo(
@@ -648,110 +686,184 @@ export function App() {
   )
 
   /**
-   * End the turn. The enemy's turn is worked out at once and then played back on the map, a move or a
-   * fight at a time, showing only what the player's units can see.
+   * End the turn. The rivals' turn is worked out by the background worker and then played back on the
+   * map, a move or a fight at a time, showing only what the player's units can see.
    */
   const handleEndTurn = useCallback(() => {
-    if (fighting.current || winner !== null) return
-    const end = endPlayerTurn(ground, game)
+    if (fighting.current || over || talk !== null) return
     const player = game.player
+    const before = game
     clearReport()
-    /** The player's next turn has begun: say what happened as it did, and save the game. */
-    const begin = (): void => {
-      const told = turnNews(end.events, end.ground.development, end.game.turn)
-      if (told.length > 0) setNews((list) => [...list, ...told])
-      if (winnerOf(end.game) === null) autosave(world, end.game)
-    }
-    if (!view || end.steps.length === 0) {
-      setGame(end.game)
-      begin()
-      return
-    }
-    const picture = (one: Unit, count = 1): HTMLCanvasElement =>
-      unitSprite(one.soldier, one.weapon, game.nations[one.owner].color, count)
-    /** Show a state of this turn, unless the game has been replaced meanwhile (a new world). */
-    let shown = end.rested
+    fighting.current = true
+    setEnemyMoving(true)
+    // The player's units rest at once; the rivals' moves follow when they have been worked out.
+    let shown = restSide(game, player)
+    setGame(shown)
+    /** Show a state of this turn, unless the game has been replaced meanwhile (a new game, a loaded one). */
     const show = (next: GameState): void => {
       const from = shown
       shown = next
       setGame((current) => (current === from ? next : current))
     }
-    const play = (index: number): void => {
-      const step: TurnStep | undefined = end.steps[index]
-      if (!step) {
+    const picture = (one: Unit, count = 1): HTMLCanvasElement =>
+      unitSprite(one.soldier, one.weapon, game.nations[one.owner].color, count)
+    const who = (nation: number): string => game.nations[nation]?.name ?? 'A rival'
+    const mine = gameShown.current
+    void runTurn(ground, before).then((end) => {
+      if (gameShown.current !== mine) return
+      /** The player's next turn has begun: say what happened as it did, and save the game. */
+      const begin = (): void => {
+        const told = turnNews(end.events, end.ground.development, end.game.turn)
+        // A nation the player knew that is no more.
+        for (let nation = 0; nation < before.nations.length; nation++) {
+          if (nation === player || !inPlay(before, nation) || inPlay(end.game, nation)) continue
+          if (hasMet(end.game, player, nation)) told.push({ text: `${who(nation)} is no more: its last city has fallen.`, good: true })
+        }
+        if (told.length > 0) setNews((list) => [...list, ...told])
+        if (winnerOf(end.game) === null && inPlay(end.game, player)) autosave(world, end.game)
+      }
+      const finish = (): void => {
+        if (gameShown.current !== mine) return
         show(end.game)
         setMarching(-1)
         setEnemyMoving(false)
         fighting.current = false
         begin()
+      }
+      if (!view || end.steps.length === 0) {
+        finish()
         return
       }
-      if (step.kind === 'move') {
-        // The stretch of its way the player's units can see: the longest, and the last of equals.
-        const eyes = sightOf(ground, shown, player)
-        let stretch: number[] = []
-        let run: number[] = []
-        for (const hex of step.path) {
-          if (seesHex(ground, eyes, hex)) {
-            run.push(hex)
-            if (run.length >= stretch.length) stretch = run
-          } else {
-            run = []
-          }
+      const play = (index: number): void => {
+        const step: TurnStep | undefined = end.steps[index]
+        if (!step) {
+          finish()
+          return
         }
-        const taken = cityNews(step.captured, step.unit.owner, shown)
-        show(step.game)
-        if (taken.length > 0) setNews((list) => [...list, ...taken])
-        if (stretch.length < 2) {
+        if (step.kind === 'move') {
+          // The stretch of its way the player's units can see: the longest, and the last of equals.
+          const eyes = sightOf(ground, shown, player)
+          let stretch: number[] = []
+          let run: number[] = []
+          for (const hex of step.path) {
+            if (seesHex(ground, eyes, hex)) {
+              run.push(hex)
+              if (run.length >= stretch.length) stretch = run
+            } else {
+              run = []
+            }
+          }
+          const taken = cityNews(step.captured, step.unit.owner, shown)
+          show(step.game)
+          if (taken.length > 0) setNews((list) => [...list, ...taken])
+          if (stretch.length < 2) {
+            play(index + 1)
+            return
+          }
+          setMarching(step.unit.id)
+          view.playMarch(picture(step.unit), stretch, () => {
+            setMarching(-1)
+            play(index + 1)
+          })
+          return
+        }
+        if (step.kind === 'wreck') {
+          show(step.game)
+          // Only the player's own land is news: what a rival does to others, the player does not know.
+          if (holderOf(step.game, step.city) === player) {
+            const what = improvementDef(step.improvement).name.toLowerCase()
+            const name = development.cities[development.cityAt[step.city]]?.name ?? 'your city'
+            setNews((list) => [...list, { text: `${who(step.unit.owner)} wrecked a ${what} of ${name}.`, good: false }])
+          }
           play(index + 1)
           return
         }
-        setMarching(step.unit.id)
-        view.playMarch(picture(step.unit), stretch, () => {
-          setMarching(-1)
-          play(index + 1)
-        })
-        return
-      }
-      if (step.kind === 'wreck') {
-        show(step.game)
-        // Only the player's own land is news: what the enemy does to others, the player does not know.
-        if (holderOf(step.game, step.city) === player) {
-          const what = improvementDef(step.improvement).name.toLowerCase()
-          const name = development.cities[development.cityAt[step.city]]?.name ?? 'your city'
-          setNews((list) => [...list, { text: `The enemy wrecked a ${what} of ${name}.`, good: false }])
-        }
-        play(index + 1)
-        return
-      }
-      const { report: result } = step
-      const hex = result.defender.hex
-      const left = unitsAt(step.game, hex)
-      setMarching(result.attacker.id)
-      view.playClash(
-        picture(result.attacker),
-        picture(result.stack[0], result.stack.length),
-        left.length > 0 ? picture(left[0], left.length) : null,
-        result.attacker.hex,
-        hex,
-        result.won,
-        () => {
+        const { report: result } = step
+        // A fight between two rivals is theirs: the player sees what is left of it, and gets no report.
+        if (result.attacker.owner !== player && result.defender.owner !== player) {
           show(step.game)
-          setMarching(-1)
-          setReports((list) => [...list, result])
           play(index + 1)
-        },
-      )
-    }
-    fighting.current = true
-    setEnemyMoving(true)
-    setGame(end.rested)
-    play(0)
-  }, [ground, game, development, view, winner, world, turnNews, cityNews, clearReport])
+          return
+        }
+        const hex = result.defender.hex
+        const left = unitsAt(step.game, hex)
+        setMarching(result.attacker.id)
+        view.playClash(
+          picture(result.attacker),
+          picture(result.stack[0], result.stack.length),
+          left.length > 0 ? picture(left[0], left.length) : null,
+          result.attacker.hex,
+          hex,
+          result.won,
+          () => {
+            show(step.game)
+            setMarching(-1)
+            setReports((list) => [...list, result])
+            play(index + 1)
+          },
+        )
+      }
+      play(0)
+    })
+  }, [ground, game, development, view, over, talk, world, turnNews, cityNews, clearReport])
+
+  /** Answer what a rival's ruler has said. */
+  const handleAnswer = useCallback(
+    (from: number, yes: boolean) => {
+      if (fighting.current) return
+      const next = answerTalk(game, from, yes)
+      if (next === game) return
+      setGame(next)
+      const name = game.nations[from]?.name ?? 'The rival'
+      const now = relationOf(next, game.player, from)
+      const was = relationOf(game, game.player, from)
+      if (now === Relation.Peace && was !== Relation.Peace) setNews((list) => [...list, { text: `You are at peace with ${name}.`, good: true }])
+      else if (now === Relation.War && was === Relation.Peace) setNews((list) => [...list, { text: `You are at war with ${name}.`, good: false }])
+    },
+    [game],
+  )
+
+  const handleDeclareWar = useCallback(
+    (nation: number) => {
+      if (fighting.current || over || talk !== null) return
+      const next = declareWar(game, game.player, nation)
+      if (!next) return
+      setGame(next)
+      setNews((list) => [...list, { text: `You declared war on ${game.nations[nation]?.name ?? 'a rival'}.`, good: false }])
+    },
+    [game, over, talk],
+  )
+
+  /** Ask a nation for peace. Its ruler answers at once: the answer comes up as something it has said. */
+  const handleAskPeace = useCallback(
+    (nation: number) => {
+      if (fighting.current || over || talk !== null) return
+      const next = askPeace(ground, game, nation)
+      if (!next) return
+      setGame(next)
+      setNationsOpen(false)
+    },
+    [ground, game, over, talk],
+  )
+
+  /** Start a new game: on the world named, with the nation, rivals and difficulty chosen. */
+  const newGame = useCallback(
+    (where: WorldChoice, choice: SetupChoice) => {
+      fighting.current = false
+      forgetAutosaves(where)
+      writeSetup(choice)
+      setSetup(choice)
+      setGameNo((count) => count + 1)
+      setLoaded(null)
+      changeWorld(where)
+    },
+    [changeWorld],
+  )
 
   /** Start a new game on this world. */
   const playAgain = useCallback(() => {
     fighting.current = false
+    gameShown.current++
     forgetAutosaves(world)
     setGame(fresh)
     setSelected(-1)
@@ -794,7 +906,7 @@ export function App() {
   // Enter ends the turn.
   // While the units or the saved games are open the map's keys rest; those screens close themselves on Escape.
   useEffect(() => {
-    if (!view || unitsOpen || savesOpen || cabinetOpen) return
+    if (!view || unitsOpen || savesOpen || cabinetOpen || nationsOpen || talk !== null) return
     const onKey = (e: KeyboardEvent): void => {
       if (e.metaKey || e.ctrlKey || e.altKey) return
       const target = e.target
@@ -841,6 +953,10 @@ export function App() {
         case 'C':
           setCabinetOpen(true)
           break
+        case 'r':
+        case 'R':
+          setNationsOpen(true)
+          break
         case 'Enter':
           handleEndTurn()
           break
@@ -857,7 +973,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [view, unitsOpen, savesOpen, cabinetOpen, handleEndTurn, clearReport])
+  }, [view, unitsOpen, savesOpen, cabinetOpen, nationsOpen, talk, handleEndTurn, clearReport])
 
   // The city on the selected hex as the game knows it, if the player has seen it.
   const selectedTown =
@@ -896,13 +1012,17 @@ export function App() {
         onOpenWorldDialog={() => setDialogOpen(true)}
         onOpenUnits={() => setUnitsOpen(true)}
         onOpenCabinet={() => setCabinetOpen(true)}
+        onOpenNations={() => setNationsOpen(true)}
+        atWar={game.nations.some(
+          (_, nation) => nation !== game.player && inPlay(game, nation) && relationOf(game, game.player, nation) === Relation.War,
+        )}
         cabinetAlert={cabinetAlert}
         turn={game.turn}
         cities={game.cities[game.player].length}
         allCities={development.cities.length}
         onEndTurn={handleEndTurn}
         enemyMoving={enemyMoving}
-        over={winner !== null}
+        over={over || talk !== null}
       />
       <main className="stage" ref={stageRef}>
         <MapCanvas
@@ -931,13 +1051,15 @@ export function App() {
             development.improvements[report.defender.hex] === Improvement.Fort ? 'fort' : 'city'
           }
           depotOf={(report) => (report.loot ? (development.cities[development.cityAt[report.loot.hex]]?.name ?? '') : '')}
+          nations={nationNames}
           onClose={() => clearReport()}
         />
-        {winner !== null && !enemyMoving && (
+        {over && !enemyMoving && (
           <GameOverCard
             won={winner === game.player}
+            winner={winner === null ? '' : (game.nations[winner]?.name ?? '')}
             how={
-              wonAsSuperpower(game)
+              winner !== null && wonAsSuperpower(game) && inPlay(game, game.player)
                 ? 'superpower'
                 : game.cities.some((held, nation) => nation !== winner && held.length === 0 && game.home[nation] >= 0)
                   ? 'city'
@@ -967,10 +1089,10 @@ export function App() {
                     ? 'Nobody: a free city'
                     : holders.get(selected)?.nation === game.player
                       ? 'You'
-                      : 'The enemy'
+                      : (game.nations[holders.get(selected)?.nation ?? -1]?.name ?? 'A rival')
                 }
                 mine={holders.get(selected)?.nation === game.player}
-                locked={enemyMoving || winner !== null}
+                locked={enemyMoving || over}
                 last={lastBought}
                 onBuyUnit={handleBuyUnit}
                 onBuyArms={handleBuyArms}
@@ -993,14 +1115,14 @@ export function App() {
                 onWreck={handleWreck}
                 works={works}
                 onWork={handleWork}
-                foundBar={winner === null ? cityBar : null}
+                foundBar={!over ? cityBar : null}
                 onFound={handleFound}
                 autoCity={autoCityName}
                 onAuto={handleAutoSettlers}
                 onDisband={handleDisband}
                 onCommand={handleCommand}
                 onRearm={handleRearm}
-                locked={enemyMoving || winner !== null}
+                locked={enemyMoving || over}
               />
             )
           }
@@ -1010,19 +1132,29 @@ export function App() {
           }}
         />
         {dialogOpen && (
-          <NewWorldDialog world={world} onCreate={changeWorld} onClose={() => setDialogOpen(false)} />
+          <NewGameDialog world={world} setup={setup} onCreate={newGame} onClose={() => setDialogOpen(false)} />
         )}
         {unitsOpen && <UnitGallery onClose={closeUnits} />}
         {cabinetOpen && (
           <CabinetDialog
             game={game}
-            locked={enemyMoving || winner !== null}
+            locked={enemyMoving || over}
             onHire={handleHire}
             onDismiss={handleDismiss}
             onProject={handleProject}
             onClose={closeCabinet}
           />
         )}
+        {nationsOpen && (
+          <NationsDialog
+            game={game}
+            locked={enemyMoving || over || talk !== null}
+            onDeclareWar={handleDeclareWar}
+            onAskPeace={handleAskPeace}
+            onClose={closeNations}
+          />
+        )}
+        {talk && !enemyMoving && <TalkDialog game={game} talk={talk} onAnswer={handleAnswer} />}
         {savesOpen && (
           <SaveDialog
             world={world}

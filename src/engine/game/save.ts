@@ -10,18 +10,20 @@
  */
 
 import { NORMAL_STOCK } from '../../data/economy.ts'
+import { EVEN_DIFFICULTY, Personality } from '../../data/nations.ts'
 import { startingWeapons } from '../../data/weapons.ts'
 import { EMPTY_CABINET } from '../cabinet/cabinet.ts'
 import { FRESH } from '../units/unit.ts'
-import { EMPTY_MARKET } from './game.ts'
+import { allRelations, EMPTY_MARKET, Relation } from './game.ts'
 import type { GameState } from './game.ts'
 
 /**
  * The version of the save format. Raise it whenever the shape of a game
- * changes. Version 2 added the War Cabinet and version 3 the markets; an
- * older save is brought up to date as it is read (see `loadGame`).
+ * changes. Version 2 added the War Cabinet, version 3 the markets and
+ * version 4 rival nations and their war and peace; an older save is brought
+ * up to date as it is read (see `loadGame`).
  */
-export const SAVE_VERSION = 3
+export const SAVE_VERSION = 4
 
 /** A game as it is written down: everything in it is plain JSON. */
 export interface SavedGame {
@@ -103,6 +105,27 @@ function fromVersion2(old: SavedGame['game']): SavedGame['game'] {
   }
 }
 
+/**
+ * A game saved before there were rival nations, as a game of today: its two
+ * nations have met and are at war, as they always were, and the computer
+ * has neither help nor handicap.
+ */
+function fromVersion3(old: SavedGame['game']): SavedGame['game'] {
+  const nations = (Array.isArray(old.nations) ? old.nations : []).map((nation) => ({
+    leader: '',
+    personality: Personality.Trader,
+    ...nation,
+  }))
+  return {
+    ...old,
+    nations,
+    relations: allRelations(nations.length, Relation.War),
+    spoke: allRelations(nations.length, 0),
+    talks: [],
+    difficulty: EVEN_DIFFICULTY,
+  }
+}
+
 /** A game as it is written down. */
 export function saveGame(game: GameState, seed: string, size: string): SavedGame {
   return { app: 'battle-sim', version: SAVE_VERSION, seed, size, game: { ...game, explored: game.explored.map(pack) } }
@@ -117,10 +140,11 @@ export function loadGame(saved: unknown, hexes?: number): GameState | null {
   if (typeof saved !== 'object' || saved === null) return null
   const file = saved as Partial<SavedGame>
   if (file.app !== 'battle-sim' || typeof file.game !== 'object' || file.game === null) return null
-  if (file.version !== SAVE_VERSION && file.version !== 2 && file.version !== 1) return null
+  if (file.version !== SAVE_VERSION && file.version !== 3 && file.version !== 2 && file.version !== 1) return null
   let game = file.game
   if (file.version === 1) game = fromVersion1(game)
-  if (file.version < SAVE_VERSION) game = fromVersion2(game)
+  if (file.version <= 2) game = fromVersion2(game)
+  if (file.version <= 3) game = fromVersion3(game)
   const lists: unknown[] = [
     game.nations,
     game.units,
@@ -134,6 +158,9 @@ export function loadGame(saved: unknown, hexes?: number): GameState | null {
     game.changes,
     game.cabinets,
     game.offers,
+    game.relations,
+    game.spoke,
+    game.talks,
   ]
   if (!lists.every(Array.isArray) || typeof game.turn !== 'number' || typeof game.rng !== 'object') return null
   const explored = game.explored.map((runs) => unpack(runs))
