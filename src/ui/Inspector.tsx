@@ -7,7 +7,7 @@ import { Route, routeDef } from '../data/routes.ts'
 import {
   MOBILITY_CLASSES,
   MOBILITY_LABELS,
-  RIVER_ATTACK_PENALTY_PERCENT,
+  RIVER_DEFENSE_PERCENT,
   RIVER_CROSSING_COST,
   TERRAIN,
   terrainDef,
@@ -152,7 +152,7 @@ export function Inspector({ map, image, development, index, world, units, onClos
                 <dt>River</dt>
                 <dd>
                   On the {joinWords(riverSides)} side{riverSides.length > 1 ? 's' : ''}. Crossing costs +
-                  {RIVER_CROSSING_COST} movement; attacks across it are {RIVER_ATTACK_PENALTY_PERCENT}% weaker.
+                  {RIVER_CROSSING_COST} movement, and a defender attacked across it gets +{RIVER_DEFENSE_PERCENT}%.
                 </dd>
               </>
             )}
@@ -280,12 +280,13 @@ function WorldSummary({
       </div>
       <p className="hint">
         <span className="mouse-only">
-          Click one of your units (blue) to select it, then click a marked hex to move it there. End the turn
-          at the top to move again. Swipe with two fingers, or scroll, to move the map.
+          Click one of your units (blue) to select it. Then click a hex with a green dot to move it there, or
+          an enemy (red) beside it to attack. End the turn at the top to move again. Swipe with two fingers, or
+          scroll, to move the map.
         </span>
         <span className="touch-only">
-          Tap one of your units (blue) to select it, then tap a marked hex to move it there. End the turn at
-          the top to move again. Drag to move the map.
+          Tap one of your units (blue) to select it. Then tap a hex with a green dot to move it there, or an
+          enemy (red) beside it to attack. End the turn at the top to move again. Drag to move the map.
         </span>
       </p>
     </aside>

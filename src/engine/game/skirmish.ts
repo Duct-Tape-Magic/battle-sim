@@ -10,6 +10,7 @@ import { Soldier } from '../../data/soldiers.ts'
 import type { SoldierId } from '../../data/soldiers.ts'
 import { terrainDef } from '../../data/terrain.ts'
 import { weaponByKey } from '../../data/weapons.ts'
+import { seedFromString } from '../core/rng.ts'
 import { HexPathfinder } from '../hex/path.ts'
 import { stepCost } from '../units/movement.ts'
 import { mobilityOf, numbersOf } from '../units/unit.ts'
@@ -72,7 +73,7 @@ export function startSkirmish(ground: Ground): GameState {
       for (const unit of placeArmy(ground, base, owner, units)) units.push(unit)
     })
   }
-  return { nations: SKIRMISH_NATIONS, player: 0, units, turn: 0 }
+  return { nations: SKIRMISH_NATIONS, player: 0, units, turn: 0, rng: seedFromString(`${ground.map.seed}/skirmish`) }
 }
 
 function placeArmy(ground: Ground, base: number, owner: number, placed: readonly Unit[]): Unit[] {
@@ -101,6 +102,7 @@ function placeArmy(ground: Ground, base: number, owner: number, placed: readonly
       soldier,
       weapon: weaponByKey(weaponKey).id,
       movesLeft: 0,
+      dugIn: false,
     }
     const mobility = mobilityOf(unit)
     const fits = (hex: number): boolean =>

@@ -11,7 +11,7 @@
 | M0 Foundations | Done. Project, tests, automatic publishing, hex math, seeded random numbers. |
 | M1 The map | Built and live: world generator, pixel-art terrain, a fixed-size map view moved with a two-finger swipe, minimap, hex inspector. Reworked twice after your reviews (decisions 20 to 26). Checked at laptop and phone sizes in a desktop browser. **Still needs your try on a real iPad and phone.** |
 | M2 The settled world | Built and live: cities and capitals, roads, railroads, bridges, harbors, farmland, mines, lumber camps and forts, placed by the generator and drawn in pixel art, with a Year control that steps a world from 1800 to 2000. Rivers are redrawn as winding streams. Added ahead of units at your request (decisions 27 and 28). The rules behind it are my proposals: assumptions 9 to 18 in section 7 are waiting for your yes or no. |
-| M3 Skirmish | Under way, in four steps (decision 48). **Step 1, Move, is built:** two armies of seven units stand at the two capitals the shortest march apart; a click selects a unit, a green ring turns round its hex, and a click on a hex it may reach sends it there; stacks of three; End Turn. Still to come: step 2 Fight, step 3 Opponent (the computer player, fog of war, winning and losing), step 4 the rest (the vehicle home count, wrecking, the simulator). The unit art, with a picture for every soldier type and all 47 weapons, is under **Units** in the top bar (decision 46). |
+| M3 Skirmish | Under way, in four steps (decision 48). **Step 1, Move, is built:** two armies of seven units stand at the two capitals the shortest march apart; a click selects a unit, a green ring turns round its hex, and a click on a hex it may reach sends it there; stacks of three; End Turn. **Step 2, Fight, is built** (decisions 49 to 51): a click on an enemy beside the selected unit attacks at once; one roll, and the loser is destroyed; the land, a fort, a river and digging in help the defender; a stack caught in the open falls with its defender; zones of control; a short animation and a battle report. The enemy army does not move or attack yet. Still to come: step 3 Opponent (the computer player, fog of war, winning and losing), step 4 the rest (the vehicle home count, wrecking, the simulator). The unit art, with a picture for every soldier type and all 47 weapons, is under **Units** in the top bar (decision 46). |
 
 Play the current build at <https://duct-tape-magic.github.io/battle-sim/>. What the first three milestones settled along the way:
 
@@ -128,6 +128,14 @@ From the unit and battle design on 3 December 2026:
 | 47 | No dates on weapons | Weapons and other inventions have no year. They come in a fixed order, each needing the one before it, as in Civ 1. | The Year column is gone from every weapon table, and a design's name carries no year. Research no longer costs more ahead of a date. The game's own calendar (1800 to 2000) is unchanged. |
 | 48 | Selecting and moving | One click does both. A click on a hex with your unit selects it, and a bright green ring turns round the edge of its hex. A click on another hex sends the unit there if it is allowed to go. | A click on your own units always selects them; to move in with them, right-click (press and hold on a touch screen). Hexes the unit may reach carry a small green dot. Clicking the selected hex again picks the next unit of the stack. The skirmish milestone is built in four published steps: Move, Fight, Opponent, the rest. *(Replaces "right-click to move" in section 3.14.)* |
 
+From building the fight on 3 December 2026:
+
+| # | Topic | Your choice | What it means for the game |
+|---|---|---|---|
+| 49 | Attacking | A click on an enemy beside the selected unit attacks at once, with no odds shown first | Exactly Civ 1: no preview and nothing to confirm. The report after the fight gives the Attack, the Defense and what raised it, the attacker's chance, and who was destroyed. *(Replaces the preview and the confirm step of section 3.5.)* |
+| 50 | Zones of control | Civ 1's rule | A unit may not step straight from one hex beside an enemy unit to another hex beside an enemy unit. Otherwise it moves and attacks freely, so it can come up to the enemy and attack in the same turn. As in Civ 1, the rule does not stop a unit joining its own side on a hex. *(Replaces "moving next to an enemy ends your movement" and assumption 26.)* |
+| 51 | Losing a stack | All destroyed, as in Civ 1 | When the defender of a stack is destroyed, every unit on its hex is destroyed with it, unless the hex is a city or a fort, where only the defender is lost. Stacking in the open is a risk. *(Replaces assumption 20.)* |
+
 **Deliberately not in the game:** wonders, a science slider, nuclear and biological weapons, online multiplayer.
 
 ---
@@ -156,7 +164,7 @@ Then you act in any order (move and attack, shop in cities, manage the cabinet, 
 2. Your inventor Otto Varga finishes the breech-loading rifle. It enters production as the *Varga rifle* and your gunsmith cities start stocking it.
 3. Rifles are cheapest in a gunsmith town, so you buy two units of Regular Infantry there with the new rifle and put General Karl's subordinates in command. The price ticks up with each purchase.
 4. You sell a depot full of captured muskets at the port for cash.
-5. At the front, your stack of infantry, artillery and cavalry faces an enemy dug in behind a river. The preview gives your guns the best chance, so they attack first and the infantry follows.
+5. At the front, your stack of infantry, artillery and cavalry faces an enemy dug in behind a river. Your guns have the best Attack, so they attack first and the infantry follows.
 6. You end the turn. The rivals move, and one of them offers peace.
 
 ### 3.2 The map
@@ -417,26 +425,28 @@ Changing a unit's commander takes effect at the start of your next turn, so you 
 - Up to three land units share a hex. Up to three ships share a sea hex. Aircraft are based in cities and on carriers and do not count.
 - A stack can move as a group or split up.
 - **Attacking:** units attack one at a time, and "Attack with stack" runs every attack in the best order with one click.
-- **Defending:** the unit with the best Defense against that attacker takes the fight. If it is destroyed, the others still hold the hex (assumption 20).
+- **Defending:** the unit with the best Defense against that attacker takes the fight. If it is destroyed, every other unit on the hex is destroyed with it, as in Civilization, unless the hex is a city or a fort, where only the defender is lost (decision 51).
 - **Bigger stacks in special cases.** Three is the default, not a fixed number: the limit is a rule the game looks up for each situation. Transport ships carry land units as cargo on top of the three-ship limit, and carriers carry aircraft. Other exceptions can be added as data when the need appears.
 
 ### 3.5 Battles and supply
 
 Battles work as in Civilization (decision 30): one fight, and one side is destroyed. Units have no strength or morale to wear down, and nobody takes partial losses or retreats.
 
-1. Select a unit and target a neighboring enemy hex. A **preview** shows your chance to win and the reasons ("hills +50%", "Guards +50%", "untrained −50%").
-2. Confirm. The fight resolves in a second or two with a short animation.
-3. A **report** shows who was destroyed, the weapons captured and the experience gained.
+1. Select a unit and click a neighboring hex held by the enemy. Enemies it may attack carry a glowing red ring. There is no preview and nothing to confirm (decision 49).
+2. The fight plays out in under a second: the attacker runs at the hex, and the loser goes up in a burst.
+3. A **report** shows the Attack, the Defense and what raised it ("hills +50%", "dug in +50%"), the attacker's chance, and who was destroyed. Weapons captured and experience gained join it later.
 
-**The odds.** The attacker's chance to win is Attack ÷ (Attack + Defense). Attack 8 against Defense 4 wins two times in three. The loser is destroyed.
+An attack costs one point of Movement, and a unit with any Movement left can make one, so a fast unit can attack more than once in a turn. Win or lose, the attacker stays on its own hex. Any unit can attack the hex beside it, even land it could not enter: a gun can fire up a mountain.
+
+**The odds.** The attacker's chance to win is Attack ÷ (Attack + Defense). Attack 8 against Defense 4 wins two times in three. The loser is destroyed. What helps the defender is added together and then applied to its Defense: Guards (Defense 6) dug in on hills get +100%, for 12.
 
 | What changes the numbers | Effect |
 |---|---|
 | The unit itself | Weapon, soldier type, the untrained cut, training and general, as in section 3.3, with any special rule the weapon carries. |
 | Terrain | The defender's bonus for the land it stands on: forest and jungle +25%, hills +50%, mountain +100%, wetland +10%. |
 | Fort or city | A fort adds +50% on top of the terrain. A city's Fortress adds +25% per level. |
-| Dug in | A unit that did not move last turn defends at +50% (assumption 19). |
-| River or landing | A defender attacked across a river, or out of a ship, gets +50% (assumption 19). |
+| Dug in | A unit that neither moved nor attacked last turn defends at +50% until it does (assumption 19). |
+| River or landing | A defender attacked across a river with no bridge, or out of a ship, gets +50% (assumption 19). |
 
 **No-risk attacks (decision 33).** A ship attacking units on the shore, and an aircraft attacking ground units or ships, cannot lose. The same roll is made. If the attacker wins, the target is destroyed. If it loses, nothing happens and both live. Ship against ship and aircraft against aircraft are normal fights.
 
@@ -455,7 +465,7 @@ Every attack a ship or aircraft makes uses one of its attacks, whatever the targ
 
 **Other battle rules**
 
-- **Zone of control.** Moving next to an enemy land unit ends your movement, so lines hold.
+- **Zone of control (decision 50).** As in Civilization: a unit may not step straight from one hex beside an enemy land unit to another hex beside an enemy land unit, so a line of units cannot be slipped through. It may still step there to join its own side.
 - **Loot.** The winner captures part of the loser's weapons. They go to the nearest depot to be issued or sold.
 - **Generals at risk.** When a unit led by a general in person is destroyed, the general escapes half the time and is lost otherwise.
 - **Tactics.** A tactic your nation has developed changes one of these rules for all your units (section 3.10). There is nothing to set per unit.
@@ -673,7 +683,7 @@ The first five are yours; the other seven were added in the same spirit. More ca
 2. **Economy:** what to buy and where it is cheapest, which buildings and Settlers to buy, what tax to set, when to sell surplus.
 3. **Strategy:** who to fight, when to make peace, which fronts get which forces.
 4. **Operations:** moving mixed stacks toward objectives along roads and rail, defending threatened cities.
-5. **Tactics:** scoring each unit's possible moves and attacks with the same odds preview the player sees.
+5. **Tactics:** scoring each unit's possible moves and attacks with the same odds the fights are rolled on.
 
 AI turns run in a background worker so the screen never freezes.
 
@@ -718,7 +728,7 @@ Ships and aircraft use the same three-part recipe: Sailors × ship × Admiral, a
 | Arsenal and Doctrine | The weapons tree and the tactics tree |
 | Army list | Every unit, sortable, with bulk commander and template changes |
 | World | Diplomacy, world market, ledger of income and spending |
-| Battle preview and report | Odds before, results after |
+| Battle report | The numbers and the result, after each fight (decision 49: no preview) |
 | Field Manual | An in-game encyclopedia generated from the game's data tables |
 | Menus | New game, load and save, settings |
 
@@ -785,8 +795,7 @@ battle-sim/
 │  │  ├─ hex/                       coordinates, neighbors, distance, paths
 │  │  ├─ map/                       terrain, generator, fog of war
 │  │  ├─ game/                      the state of a game, turns, setting up a skirmish
-│  │  ├─ units/                     three-part builds, derived stats, movement, stacks
-│  │  ├─ combat/                    odds preview, resolution
+│  │  ├─ units/                     three-part builds, derived stats, movement, stacks, fights
 │  │  ├─ cities/                    citizens, taxes, buildings, markets, depots
 │  │  ├─ cabinet/                   officials, candidates, research, subordinates
 │  │  ├─ diplomacy/
@@ -923,12 +932,12 @@ Nothing in this plan needs one. Supabase would only be worth adding for cloud sa
 | M0 | Foundations | Repository; Vite + TypeScript + React project; tests; automatic publishing to GitHub Pages; hex math library; seeded random numbers | The live URL shows a hex grid you can move around on a laptop and a phone | S |
 | M1 | The map | Terrain data, map generator, canvas drawing with camera and minimap, hex inspector, placeholder art | The 84×60 world generates from a seed and scrolls smoothly on a laptop and an iPad | M |
 | M2 | The settled world | Settlement planner (cities, capitals, industries, roads, railroads, forts, improved land, each with its year); rules and data for improvements and routes; rivers as streams; pixel art for cities, routes, bridges, harbors and improvements; Year control, city names, a fuller hex inspector | A generated world shows cities joined by roads and railroads and ringed by worked land, and steps from 1800 to 2000 | M |
-| M3 | Skirmish | Three-part units, stacks, movement and pathfinding along roads and across rivers, zones of control, win-or-die combat with an odds preview and a report, digging in, the turns-away-from-home count for vehicles, wrecking roads, bridges and improvements, fog of war, a simple AI, the first headless simulator | You can win or lose a two-sided skirmish against the AI with mouse or touch. **Fun check: combat gets adjusted here before anything is built on it.** | L |
+| M3 | Skirmish | Three-part units, stacks, movement and pathfinding along roads and across rivers, zones of control, win-or-die combat with a report, digging in, the turns-away-from-home count for vehicles, wrecking roads, bridges and improvements, fog of war, a simple AI, the first headless simulator | You can win or lose a two-sided skirmish against the AI with mouse or touch. **Fun check: combat gets adjusted here before anything is built on it.** | L |
 | M4 | Cities and money | Who owns the cities already on the map (yours, rival, free), capture, funding and upkeep, citizens working the land for Food and Materials with an auto mode, Settlers (improving land by order or on auto, founding cities), one tax rate and unrest, buildings, city screen, fixed-price unit builder and templates, Dominant Superpower victory, saving and loading | The full loop works: earn, buy, fight, capture, earn more. A game survives closing the browser. | M |
 | M5 | The War Cabinet | Ten seats, candidates, hiring, salaries, aging; inventors and designs with quirks; generals with their types and levels and the tactic each develops at level 5; the commander slot with subordinates; advocates; content for eras I and II | Over a 60-turn game your cabinet choices visibly change your army, and officials come and go | L |
 | M6 | Trading economy | Stocks and manpower pools, moving prices, industries, selling, depots, battle loot, free-city arms dealers, foreign designs, reverse engineering, mercenaries, the Exchange upgrade | Prices respond to buying, selling and war, and the greedy-trader test passes | L |
 | M7 | Rival nations | Full AI (cabinet, economy, strategy, operations, tactics), personalities, difficulty levels, diplomacy, the roster of nations and custom nation, new-game setup, AI in a background worker | The AI gives an active player a real fight on Normal, and 100 simulated AI-vs-AI games finish cleanly | XL |
-| M8 | The full timeline on land | Eras III to VI on land: every weapon and tactic; railroads laid by Settlers once the military railway is invented; rail movement; the full order of inventions; standing orders and other tools that keep an 800-turn game moving; score victory; news ticker; Field Manual; tutorial | A complete 1800–2000 land campaign plays from start to finish, with inventions arriving near their historical dates in simulation | XL |
+| M8 | The full timeline on land | Eras III to VI on land: every weapon and tactic; railroads laid by Settlers once the military railway is invented; rail movement; the full order of inventions; standing orders and other tools that keep an 800-turn game moving; score victory; news ticker; Field Manual; tutorial | A complete 1800–2000 land campaign plays from start to finish, with inventions arriving in their order in simulation | XL |
 | M9 | Navies | Ships with their attack counts, admirals, naval combat, no-risk attacks on the shore, transports and landings, blockades, hidden submarines, overseas orders, naval tactics, AI naval play, island maps | Sea power matters: blockades hurt and invasions by sea work, for you and for the AI | L |
 | M10 | Air power | Aircraft that fly out from a city or carrier and back with a paid refill, no-risk attacks on the ground, bombing cities, fighters, anti-air, carriers, air tactics, AI air play | Air power matters from about 1915 on, and stacks fear bombers | L |
 | M11 | Polish and 1.0 | Final pixel art and portraits, animation, sound and music, phone layouts, accessibility, performance, offline install, balance pass, credits | Version 1.0 is live | L |
@@ -968,7 +977,7 @@ Sizes are relative to each other, not time estimates. The first playable build a
 
 Choices made without asking. Each is easy to change now and harder later.
 
-Settled on 3 December 2026 and moved to section 2: game length, win conditions, how generals develop tactics, the look, chemical weapons, stack exceptions and world size.
+Settled on 3 December 2026 and moved to section 2: game length, win conditions, how generals develop tactics, the look, chemical weapons, stack exceptions and world size. Assumptions 20 (what happens to a stack when its defender falls) and 26 (zones of control) were settled by decisions 51 and 50.
 
 | # | Assumption | Alternative |
 |---|---|---|
@@ -985,14 +994,12 @@ Added with the unit and battle rules on 3 December 2026. You set the rules (deci
 
 | # | Assumption | Alternative |
 |---|---|---|
-| 19 | Terrain, forts and cities raise Defense as before. A unit that did not move last turn is dug in (+50%). A defender attacked across a river or out of a ship gets +50%. | No dug-in or river bonus, or other figures |
-| 20 | When the defender of a stack is destroyed, the other units still hold the hex | Civilization's rule: the whole stack is lost unless it stands in a city or fort |
+| 19 | Terrain, forts and cities raise Defense as before. A unit that neither moved nor attacked last turn is dug in (+50%). A defender attacked across a river or out of a ship gets +50%; a road across the river is a bridge, and takes the river out of it. | No dug-in or river bonus, or other figures |
 | 21 | A general whose unit is destroyed escapes half the time | Always lost, or always escapes |
 | 22 | Only fighters can attack aircraft, and they do it at the enemy's city or carrier | Fighters meet attacking planes over the target |
 | 23 | Artillery attacks the next hex like any other unit, with no range | Guns that fire from two hexes away |
 | 24 | Refilling an aircraft costs 10% of its price for each attack used | A different figure |
 | 25 | A unit can always move one hex in a turn onto land it is able to enter | It must have the full cost in Movement |
-| 26 | Zones of control have no exemptions | Cavalry and Scouts may slip past, as the earlier plan had it |
 
 Added with city management on 3 December 2026 (decisions 39 to 41). You approved the Settlers, tax, unrest and building figures as drafted; the citizen figures are mine.
 
@@ -1006,6 +1013,10 @@ Added with city management on 3 December 2026 (decisions 39 to 41). You approved
 | 33 | Movement: a unit with any Movement left can always make one more step, even one that costs more than it has left; the step uses up the rest. A road costs half a point (a third for wheels) whatever the land, and a railroad is only a road until the military railway is invented | Civilization 1's rule, where a step that costs too much only sometimes succeeds |
 | 34 | Stacks: a unit may march through a full hex of its own side, but not stop on it. Units standing on a city are drawn over it | No marching through; draw the city and show its garrison another way |
 | 35 | A skirmish gives each side 2 Infantry, Guards, Scouts and Gunners with a field gun, and 2 Cavalry, at the two capitals the shortest march apart | Other armies; other starting places |
+| 36 | An attack costs one point of Movement, and a unit with any Movement left can attack, as it can always make one more step. The attacker stays on its own hex, win or lose | An attack ends the unit's turn; the winner moves onto an emptied hex |
+| 37 | What helps the defender is added together: hills (+50%) and dug in (+50%) make +100% | Multiplying them, as Civilization does, which makes strong positions stronger still |
+| 38 | Any unit can attack the hex beside it, even land it could not enter | Only land the unit could move onto |
+| 39 | Zones of control do not stop a unit stepping onto a hex its own side already holds. (Civilization also lets a unit into its own city; that comes when cities have owners, in milestone 4.) | No exception |
 | 29 | A world's cities start in 1800 at 1 to 5 citizens, in step with the 3,000 to 25,000 people the planner gives them | Larger or smaller starts |
 
 **Left out for good (decision 45):** bombing a city's industry, paratroop drops, naval mines and landing craft. Reconnaissance flights and transport planes went with them. Hidden submarines are back.

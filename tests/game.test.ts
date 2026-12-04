@@ -1,59 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { FIRST_YEAR } from '../src/data/cities.ts'
 import { Soldier } from '../src/data/soldiers.ts'
-import type { SoldierId } from '../src/data/soldiers.ts'
 import { Terrain, terrainDef } from '../src/data/terrain.ts'
 import { weaponByKey } from '../src/data/weapons.ts'
 import { endTurn, groundOf, STACK_LIMIT, unitsAt } from '../src/engine/game/game.ts'
-import type { GameState, Ground } from '../src/engine/game/game.ts'
 import { SKIRMISH_ARMY, skirmishBases, startSkirmish } from '../src/engine/game/skirmish.ts'
 import { gridDistance } from '../src/engine/hex/grid.ts'
-import { emptyDevelopment } from '../src/engine/map/development.ts'
 import { developmentAt, planDevelopment } from '../src/engine/map/developmentPlan.ts'
 import { generateMap, mapSettings } from '../src/engine/map/generator.ts'
-import type { GameMap } from '../src/engine/map/types.ts'
 import { destinations, moveUnit, pathTo, reachOf, stepCost } from '../src/engine/units/movement.ts'
 import { mobilityOf, numbersOf, unitName } from '../src/engine/units/unit.ts'
 import type { Unit } from '../src/engine/units/unit.ts'
 import { inHex } from '../src/render/pixelHex.ts'
 import { paintUnit, UNIT_H, UNIT_W } from '../src/render/unitArt.ts'
 import { stackPixels } from '../src/render/unitSprites.ts'
-
-const SIZE = 9
-const at = (col: number, row: number): number => row * SIZE + col
-const MIDDLE = at(4, 4)
-
-/** A small flat world of grassland with nothing built on it. `change` can reshape it. */
-function field(change?: (map: { terrain: Uint8Array; rivers: Uint8Array }) => void): Ground {
-  const n = SIZE * SIZE
-  const map: GameMap = {
-    width: SIZE,
-    height: SIZE,
-    wrap: false,
-    seed: 'test',
-    terrain: new Uint8Array(n).fill(Terrain.Grassland),
-    rivers: new Uint8Array(n),
-    elevation: new Float32Array(n),
-    temperature: new Float32Array(n),
-    moisture: new Float32Array(n),
-  }
-  change?.(map)
-  return groundOf(map, emptyDevelopment(map))
-}
-
-function unit(id: number, owner: number, hex: number, soldier: SoldierId = Soldier.Infantry, weapon = 'musket'): Unit {
-  const made: Unit = { id, owner, hex, soldier, weapon: weaponByKey(weapon).id, movesLeft: 0 }
-  return { ...made, movesLeft: numbersOf(made).movement }
-}
-
-function game(...units: Unit[]): GameState {
-  return { nations: [{ name: 'A', color: 0x2e6fd6 }, { name: 'B', color: 0xc0392b }], player: 0, units, turn: 0 }
-}
-
-/** The neighbor of a hex in a direction. */
-function toward(ground: Ground, hex: number, direction: number): number {
-  return ground.neighbors[hex * 6 + direction]
-}
+import { at, field, game, MIDDLE, SIZE, toward, unit } from './field.ts'
 
 describe('what a step costs', () => {
   it('is the cost of the land entered', () => {
@@ -226,7 +187,7 @@ describe('a unit', () => {
     expect(mobilityOf(unit(0, 0, 0, Soldier.Cavalry, 'sabre-and-lance'))).toBe('mounted')
     expect(mobilityOf(unit(0, 0, 0, Soldier.Gunners, 'field-gun'))).toBe('wheeled')
     expect(mobilityOf(unit(0, 0, 0, Soldier.Sailors, 'frigate'))).toBeNull()
-    const settlers: Unit = { id: 0, owner: 0, hex: 0, soldier: Soldier.Settlers, weapon: null, movesLeft: 2 }
+    const settlers: Unit = { id: 0, owner: 0, hex: 0, soldier: Soldier.Settlers, weapon: null, movesLeft: 2, dugIn: false }
     expect(unitName(settlers)).toBe('Settlers')
     expect(mobilityOf(settlers)).toBe('foot')
   })

@@ -18,6 +18,8 @@ interface Props {
   units: readonly MapUnit[]
   /** Hexes the selected unit may go to. */
   marks: readonly number[]
+  /** Hexes the selected unit may attack. */
+  targets: readonly number[]
   /** The hex a new world opens on, or -1 for the middle of its largest land. */
   focus: number
   onTap: (index: number) => void
@@ -38,6 +40,7 @@ export function MapCanvas({
   selectionStyle,
   units,
   marks,
+  targets,
   focus,
   onTap,
   onAltTap,
@@ -103,6 +106,10 @@ export function MapCanvas({
   useEffect(() => {
     viewRef.current?.setMarks(marks)
   }, [marks])
+
+  useEffect(() => {
+    viewRef.current?.setTargets(targets)
+  }, [targets])
 
   return <canvas ref={canvasRef} className="map-canvas" aria-label="World map" />
 }

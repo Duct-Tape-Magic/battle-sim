@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { FIRST_YEAR } from '../data/cities.ts'
-import { improvementDef } from '../data/improvements.ts'
+import { Improvement, improvementDef } from '../data/improvements.ts'
 import { terrainDef } from '../data/terrain.ts'
 import { endTurn, groundOf, unitById, unitsAt } from '../engine/game/game.ts'
 import { startSkirmish } from '../engine/game/skirmish.ts'
 import { developmentAt, planDevelopment } from '../engine/map/developmentPlan.ts'
 import { generateMap, mapSettings } from '../engine/map/generator.ts'
+import { attackHex, targetsOf } from '../engine/units/battle.ts'
+import type { BattleReport } from '../engine/units/battle.ts'
 import { destinations, moveUnit, reachOf } from '../engine/units/movement.ts'
 import type { Unit } from '../engine/units/unit.ts'
 import { buildMapImage } from '../render/mapImage.ts'
 import type { MapLabel, MapUnit, MapView } from '../render/mapView.ts'
 import { unitSprite } from '../render/unitSprites.ts'
+import { BattleReportCard } from './BattleReportCard.tsx'
 import { Inspector } from './Inspector.tsx'
 import { MapCanvas } from './MapCanvas.tsx'
 import { Minimap } from './Minimap.tsx'
@@ -69,13 +72,18 @@ export function App() {
   const [gameOpening, setGameOpening] = useState(opening)
   /** The selected unit, or -1. It always stands on the selected hex. */
   const [unitId, setUnitId] = useState(-1)
-  /** The unit now sliding along its path, which the map draws by itself until it arrives. */
+  /** The unit now marching or fighting, which the map draws by itself until it is done. */
   const [marching, setMarching] = useState(-1)
+  /** The last fight, until it is closed or something else happens. */
+  const [report, setReport] = useState<BattleReport | null>(null)
+  /** A fight is playing out on the map: nothing else may be ordered until it is over. */
+  const fighting = useRef(false)
   if (gameOpening !== opening) {
     setGameOpening(opening)
     setGame(opening)
     setUnitId(-1)
     setMarching(-1)
+    setReport(null)
   }
   const home = useMemo(() => opening.units.find((unit) => unit.owner === opening.player)?.hex ?? -1, [opening])
 
@@ -85,6 +93,7 @@ export function App() {
   }, [game, unitId, selected])
   const reach = useMemo(() => (unit ? reachOf(ground, game, unit) : null), [ground, game, unit])
   const marks = useMemo(() => (reach ? destinations(reach) : NO_HEXES), [reach])
+  const targets = useMemo(() => (unit ? targetsOf(ground, game, unit) : NO_HEXES), [ground, game, unit])
   const unitsHere = useMemo(() => (selected >= 0 ? unitsAt(game, selected) : []), [game, selected])
 
   // One picture per occupied hex: the selected unit if it stands there, or else the first to arrive.
@@ -138,6 +147,7 @@ export function App() {
       const move = moveUnit(ground, game, unit.id, index)
       if (!move) return false
       setGame(move.game)
+      setReport(null)
       setSelected(index)
       if (view) {
         const id = unit.id
@@ -151,12 +161,61 @@ export function App() {
     [ground, game, unit, view],
   )
 
-  // A click selects, and with a unit selected a click on a hex it may go to sends it there.
+  /**
+   * Attack a hex with the selected unit. Says whether it was allowed to. The fight is decided at once,
+   * played out on the map, and only then shown in the units and the report.
+   */
+  const fight = useCallback(
+    (index: number): boolean => {
+      if (!unit) return false
+      const battle = attackHex(ground, game, unit.id, index)
+      if (!battle) return false
+      const before = game
+      const { report: result } = battle
+      const finish = (): void => {
+        fighting.current = false
+        setGame((current) => (current === before ? battle.game : current))
+        setMarching((current) => (current === unit.id ? -1 : current))
+        setReport(result)
+        if (result.won) return
+        // The selected unit is gone: the next of its stack takes over, or nothing is selected.
+        const rest = unitsAt(battle.game, unit.hex)
+        const next = rest.find((one) => one.movesLeft > 0) ?? rest[0]
+        setUnitId(next ? next.id : -1)
+        if (!next) setSelected(-1)
+      }
+      setReport(null)
+      if (!view) {
+        finish()
+        return true
+      }
+      const picture = (one: Unit, count = 1): HTMLCanvasElement =>
+        unitSprite(one.soldier, one.weapon, game.nations[one.owner].color, count)
+      const left = unitsAt(battle.game, index)
+      fighting.current = true
+      setMarching(unit.id)
+      view.playClash(
+        picture(unit),
+        picture(result.stack[0], result.stack.length),
+        left.length > 0 ? picture(left[0], left.length) : null,
+        unit.hex,
+        index,
+        result.won,
+        finish,
+      )
+      return true
+    },
+    [ground, game, unit, view],
+  )
+
+  // A click selects. With a unit selected, a click on an enemy beside it attacks, and a click on a hex
+  // it may go to sends it there.
   // A click on your own units always selects them: moving in with them is the right-click.
   const handleTap = useCallback(
     (index: number) => {
+      if (fighting.current) return
       const mine = index >= 0 ? unitsAt(game, index).filter((one) => one.owner === game.player) : []
-      if (mine.length === 0 && march(index)) return
+      if (mine.length === 0 && (fight(index) || march(index))) return
       if (index === selected) {
         // The same hex again: the next unit of the stack, and after the last one, let go.
         const next = unit ? mine[mine.findIndex((one) => one.id === unit.id) + 1] : undefined
@@ -171,17 +230,21 @@ export function App() {
       setSelected(index)
       setUnitId((mine.find((one) => one.movesLeft > 0) ?? mine[0])?.id ?? -1)
     },
-    [game, march, selected, unit],
+    [game, fight, march, selected, unit],
   )
 
   const handleAltTap = useCallback(
     (index: number) => {
-      march(index)
+      if (!fighting.current) march(index)
     },
     [march],
   )
 
-  const handleEndTurn = useCallback(() => setGame((current) => endTurn(current)), [])
+  const handleEndTurn = useCallback(() => {
+    if (fighting.current) return
+    setGame((current) => endTurn(current))
+    setReport(null)
+  }, [])
 
   // Tell the map which part of it the info panel covers, and keep the
   // selected hex from hiding behind that panel.
@@ -264,12 +327,13 @@ export function App() {
           setYear((current) => cleanYear(current + YEAR_STEP))
           break
         case 'Enter':
-          setGame((current) => endTurn(current))
+          handleEndTurn()
           break
         case 'Escape':
           setSelected(-1)
           setUnitId(-1)
           setDialogOpen(false)
+          setReport(null)
           break
         default:
           return
@@ -278,7 +342,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [view, unitsOpen])
+  }, [view, unitsOpen, handleEndTurn])
 
   let hoverLabel = ''
   if (hover >= 0 && hover < map.terrain.length) {
@@ -317,6 +381,7 @@ export function App() {
           selectionStyle={unit ? 'unit' : 'hex'}
           units={mapUnits}
           marks={marks}
+          targets={targets}
           focus={home}
           onTap={handleTap}
           onAltTap={handleAltTap}
@@ -324,6 +389,14 @@ export function App() {
           onReady={setView}
         />
         {view && <Minimap view={view} map={map} image={image} development={development} />}
+        {report && (
+          <BattleReportCard
+            report={report}
+            player={game.player}
+            shelter={development.improvements[report.defender.hex] === Improvement.Fort ? 'fort' : 'city'}
+            onClose={() => setReport(null)}
+          />
+        )}
         <Inspector
           map={map}
           image={image}

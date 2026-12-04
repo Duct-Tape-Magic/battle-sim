@@ -2,7 +2,7 @@
  * A unit on the map: these soldiers, with this weapon, on this hex.
  *
  * Units are plain values that are never changed in place; a move makes a new
- * one. Training, commanders and digging in join them in later steps.
+ * one. Training and commanders join them in later steps.
  */
 
 import { soldierDef } from '../../data/soldiers.ts'
@@ -23,6 +23,8 @@ export interface Unit {
   readonly weapon: number | null
   /** Movement it can still spend this turn. */
   readonly movesLeft: number
+  /** It neither moved nor attacked last turn, and defends better until it does. */
+  readonly dugIn: boolean
 }
 
 export function unitWeapon(unit: Unit): WeaponDef | null {

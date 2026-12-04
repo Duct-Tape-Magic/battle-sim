@@ -1,8 +1,10 @@
 import { useMemo } from 'react'
+import { DUG_IN_PERCENT } from '../data/terrain.ts'
 import type { GameState } from '../engine/game/game.ts'
 import { numbersOf, unitName, unitWeapon } from '../engine/units/unit.ts'
 import type { Unit } from '../engine/units/unit.ts'
 import { paintUnit } from '../render/unitArt.ts'
+import { trim } from './battleText.ts'
 import { Picture } from './UnitGallery.tsx'
 
 interface Props {
@@ -36,9 +38,13 @@ export function UnitCards({ game, units, selectedId, onSelect }: Props) {
       {mine && (
         <p className="muted unit-help">
           <span className="mouse-only">
-            Click a marked hex to move there. Right-click to move in with your own units.
+            Click a hex with a green dot to move there, or an enemy ringed in red to attack it. Right-click to move in
+            with your own units.
           </span>
-          <span className="touch-only">Tap a marked hex to move there. Press and hold to move in with your own units.</span>
+          <span className="touch-only">
+            Tap a hex with a green dot to move there, or an enemy ringed in red to attack it. Press and hold to move in
+            with your own units.
+          </span>
         </p>
       )}
     </section>
@@ -67,8 +73,9 @@ function UnitCard({
           Attack {trim(numbers.attack)} · Defense {trim(numbers.defense)}
         </span>
         <span className={unit.movesLeft > 0 ? 'unit-card-line' : 'unit-card-line muted'}>
-          {unit.movesLeft > 0 ? `Movement ${trim(unit.movesLeft)} of ${numbers.movement} left` : 'Has moved this turn'}
+          {unit.movesLeft > 0 ? `Movement ${trim(unit.movesLeft)} of ${numbers.movement} left` : 'No Movement left'}
         </span>
+        {unit.dugIn && <span className="unit-card-line dug-in">Dug in: Defense +{DUG_IN_PERCENT}%</span>}
       </span>
     </>
   )
@@ -83,9 +90,4 @@ function UnitCard({
       {body}
     </button>
   )
-}
-
-/** A number with at most one decimal place, and none when it is whole. */
-function trim(value: number): string {
-  return String(Math.round(value * 10) / 10)
 }

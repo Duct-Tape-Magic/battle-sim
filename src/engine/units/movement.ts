@@ -5,13 +5,16 @@
  * that kind of unit (src/data/terrain.ts); following a road costs the road's
  * price whatever the land; crossing a river with no bridge costs extra.
  *
- * Three rules shape a move:
+ * Four rules shape a move:
  * - A unit with any Movement left can always make one more step, even one
  *   that costs more than it has. The step uses up whatever was left.
  * - Up to three units of one nation share a hex. A unit may march through a
  *   full hex of its own side but not stop on it.
- * - A unit cannot enter a hex held by another nation. (Attacking it is the
- *   next step of the build.)
+ * - A unit cannot enter a hex held by another nation. It attacks it instead
+ *   (see battle.ts).
+ * - Zones of control, as in Civilization: a unit may not step straight from
+ *   one hex beside an enemy unit to another hex beside an enemy unit, unless
+ *   its own side already stands on the hex it steps to.
  */
 
 import { Route, routeDef } from '../../data/routes.ts'
@@ -26,7 +29,7 @@ import { mobilityOf } from './unit.ts'
 import type { Unit } from './unit.ts'
 
 /** Movement smaller than this counts as none: road costs do not add up to round numbers. */
-const SPENT = 0.01
+export const SPENT = 0.01
 
 /**
  * What it costs a kind of unit to step from a hex to its neighbor in a
@@ -66,10 +69,19 @@ export function reachOf(ground: Ground, game: GameState, unit: Unit): Reach {
   // Who stands where: enemies close a hex, and three friends fill it.
   const friends = new Uint8Array(n)
   const closed = new Uint8Array(n)
+  /** 1 where an enemy unit stands on a neighboring hex: its zone of control. */
+  const zone = new Uint8Array(n)
   for (const other of game.units) {
     if (other.id === unit.id) continue
-    if (other.owner === unit.owner) friends[other.hex]++
-    else closed[other.hex] = 1
+    if (other.owner === unit.owner) {
+      friends[other.hex]++
+    } else if (closed[other.hex] === 0) {
+      closed[other.hex] = 1
+      for (let d = 0; d < 6; d++) {
+        const beside = neighbors[other.hex * 6 + d]
+        if (beside >= 0) zone[beside] = 1
+      }
+    }
   }
 
   // Cheapest first: the hex reached with the most Movement left is settled next.
@@ -86,6 +98,8 @@ export function reachOf(ground: Ground, game: GameState, unit: Unit): Reach {
     for (let d = 0; d < 6; d++) {
       const next = neighbors[here * 6 + d]
       if (next < 0 || done[next] === 1 || closed[next] === 1) continue
+      // Out of one enemy zone straight into another: only to join its own side.
+      if (zone[here] === 1 && zone[next] === 1 && friends[next] === 0) continue
       const cost = stepCost(ground, mobility, here, next, d)
       if (cost === Infinity) continue
       const remaining = Math.max(0, have - cost)
@@ -133,7 +147,7 @@ export function moveUnit(ground: Ground, game: GameState, unitId: number, hex: n
   const reach = reachOf(ground, game, unit)
   if (reach.canStop[hex] !== 1) return null
   const remaining = reach.left[hex]
-  const moved: Unit = { ...unit, hex, movesLeft: remaining < SPENT ? 0 : remaining }
+  const moved: Unit = { ...unit, hex, movesLeft: remaining < SPENT ? 0 : remaining, dugIn: false }
   return {
     game: { ...game, units: game.units.map((other) => (other.id === unitId ? moved : other)) },
     path: pathTo(reach, hex),

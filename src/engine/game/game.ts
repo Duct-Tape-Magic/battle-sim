@@ -6,6 +6,7 @@
  * save, replay and hand to the computer player.
  */
 
+import type { RngState } from '../core/rng.ts'
 import { buildNeighborTable } from '../hex/grid.ts'
 import type { Development } from '../map/development.ts'
 import type { GameMap } from '../map/types.ts'
@@ -28,6 +29,8 @@ export interface GameState {
   readonly units: readonly Unit[]
   /** Turns played so far: 0 during the first turn. */
   readonly turn: number
+  /** Where the game's luck comes from. Every fight moves it on. */
+  readonly rng: RngState
 }
 
 /** The land a game is played on, and what is built on it. */
@@ -52,14 +55,18 @@ export function unitsAt(game: GameState, hex: number): Unit[] {
 }
 
 /**
- * End the turn: every unit gets its Movement back and the count of turns
- * goes up by one. (The other side does not act yet: the computer player
- * arrives in a later step.)
+ * End the turn: a unit that spent no Movement, so neither moved nor
+ * attacked, is dug in; every unit gets its Movement back; and the count of
+ * turns goes up by one. (The other side does not act yet: the computer
+ * player arrives in a later step.)
  */
 export function endTurn(game: GameState): GameState {
   return {
     ...game,
     turn: game.turn + 1,
-    units: game.units.map((unit) => ({ ...unit, movesLeft: numbersOf(unit).movement })),
+    units: game.units.map((unit) => {
+      const movement = numbersOf(unit).movement
+      return { ...unit, movesLeft: movement, dugIn: unit.movesLeft >= movement }
+    }),
   }
 }

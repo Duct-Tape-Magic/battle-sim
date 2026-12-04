@@ -96,6 +96,21 @@ const SPIN_INNER = shades(0x0f8a36, 0xb8ffc8, SPIN_LEVELS)
 /** How long a marching unit takes over each hex, in milliseconds. */
 const MARCH_PER_HEX = 95
 
+/** The red ring round an enemy the selected unit may attack: one beat of its glow, in milliseconds. */
+const TARGET_PERIOD = 900
+/** Its outer row, from deep red to white-hot. A dark inner row keeps it clear of a red unit. */
+const TARGET_OUTER = [0xc81e12, 0xdc2e1e, 0xee4630, 0xff6248, 0xff846a, 0xffa890, 0xffcbb8, 0xffe9df]
+const TARGET_INNER = 0x2a0505
+
+/** A fight, in milliseconds: the attacker runs at the other hex, the loser goes up in a burst, the winner steps back. */
+const CLASH_LUNGE = 170
+const CLASH_BURST = 380
+const CLASH_RETURN = 150
+/** How far toward the other hex the attacker runs, as a share of the way. */
+const CLASH_REACH = 0.42
+/** How long each picture of the burst shows, in milliseconds. */
+const BURST_FRAME = 70
+
 export class MapView {
   private readonly canvas: HTMLCanvasElement
   private readonly ctx: CanvasRenderingContext2D
@@ -129,6 +144,23 @@ export class MapView {
     /** It has reached the end and `done` has been called; it waits there for the next setUnits. */
     arrived: boolean
   } | null = null
+  /** Hexes marked as ones the selected unit may attack. */
+  private targets: readonly number[] = []
+  /** A fight being played out. */
+  private clash: {
+    attacker: HTMLCanvasElement
+    /** The defender's hex as it was drawn before the fight. */
+    defender: HTMLCanvasElement
+    /** The defender's hex after the fight, or null if nobody is left on it. */
+    after: HTMLCanvasElement | null
+    from: number
+    to: number
+    won: boolean
+    start: number
+    done: () => void
+    /** It has played out and `done` has been called; both hexes wait for the next setUnits. */
+    over: boolean
+  } | null = null
   /** Something other than the turning ring changed since the last redraw. */
   private changed = true
   private hover = -1
@@ -159,6 +191,9 @@ export class MapView {
   private readonly hoverRing: HTMLCanvasElement
   private readonly selectRing: HTMLCanvasElement
   private readonly markSprite: HTMLCanvasElement
+  /** The ring round a unit that may be attacked, from its dimmest to its brightest. */
+  private readonly targetRings: readonly HTMLCanvasElement[]
+  private readonly bursts: readonly HTMLCanvasElement[]
   private readonly spinRings: readonly PixelList[]
 
   constructor(canvas: HTMLCanvasElement, events: MapViewEvents = {}) {
@@ -170,6 +205,8 @@ export class MapView {
     this.hoverRing = ringSprite(rgba(0xffffff, 170), rgba(0x0b1220, 70))
     this.selectRing = ringSprite(rgba(0xffffff, 255), rgba(0x0b1220, 200))
     this.markSprite = markSprite()
+    this.targetRings = TARGET_OUTER.map((color) => ringSprite(rgba(color, 255), rgba(TARGET_INNER, 235)))
+    this.bursts = [burstSprite(0), burstSprite(1)]
     this.spinRings = hexOutline().map(aroundTheHex)
 
     canvas.addEventListener('pointerdown', this.onPointerDown)
@@ -274,8 +311,9 @@ export class MapView {
   /** The units to draw: one entry for each hex that holds any. */
   setUnits(units: readonly MapUnit[]): void {
     this.units = units
-    // The unit that was marching is now among them.
+    // The unit that was marching, or that fought, is now among them.
     if (this.march?.arrived) this.march = null
+    if (this.clash?.over) this.clash = null
     this.invalidate()
   }
 
@@ -286,6 +324,50 @@ export class MapView {
     this.invalidate()
   }
 
+  /** Mark the hexes the selected unit may attack. An empty list marks none. */
+  setTargets(hexes: readonly number[]): void {
+    if (this.targets.length === 0 && hexes.length === 0) return
+    this.targets = hexes
+    this.invalidate()
+  }
+
+  /**
+   * Play out a fight that has already been decided, then call `done`. The
+   * attacker runs at the defender's hex; the loser goes up in a burst; an
+   * attacker that won steps back. `attacker` is the picture of the attacking
+   * unit, `defender` the picture of the other hex before the fight and
+   * `after` its picture once the fight is over (null if nobody is left).
+   *
+   * The caller keeps showing the units as they stood before the fight, with
+   * the attacker left out, and hands over the new ones from `done`. Until
+   * then the view draws the attacker and the defender's hex by itself.
+   */
+  playClash(
+    attacker: HTMLCanvasElement,
+    defender: HTMLCanvasElement,
+    after: HTMLCanvasElement | null,
+    from: number,
+    to: number,
+    won: boolean,
+    done: () => void,
+  ): void {
+    this.endMarch()
+    this.endClash()
+    if (!this.sized) {
+      done()
+      return
+    }
+    this.clash = { attacker, defender, after, from, to, won, start: performance.now(), done, over: false }
+    this.invalidate()
+  }
+
+  private endClash(): void {
+    const clash = this.clash
+    if (!clash) return
+    this.clash = null
+    if (!clash.over) clash.done()
+  }
+
   /**
    * Slide a unit's picture along a path of hexes, then call `done`. The
    * caller leaves the unit out of setUnits until then. A march still under
@@ -293,6 +375,7 @@ export class MapView {
    */
   playMarch(picture: HTMLCanvasElement, path: readonly number[], done: () => void): void {
     this.endMarch()
+    this.endClash()
     if (path.length < 2 || !this.sized) {
       done()
       return
@@ -504,7 +587,12 @@ export class MapView {
 
   /** Is something on the map moving by itself? */
   private animating(): boolean {
-    return (this.march !== null && !this.march.arrived) || (this.selected >= 0 && this.selectedStyle === 'unit')
+    return (
+      (this.march !== null && !this.march.arrived) ||
+      (this.clash !== null && !this.clash.over) ||
+      this.targets.length > 0 ||
+      (this.selected >= 0 && this.selectedStyle === 'unit')
+    )
   }
 
   private draw(): void {
@@ -563,8 +651,19 @@ export class MapView {
       }
 
       for (const hex of this.marks) this.drawOnHex(this.markSprite, hex, copies, oy, s)
-      for (const unit of this.units) this.drawOnHex(unit.picture, unit.hex, copies, oy, s)
+      // While a fight plays, the hex attacked is drawn by the fight.
+      const fought = this.clash ? this.clash.to : -1
+      for (const unit of this.units) {
+        if (unit.hex !== fought) this.drawOnHex(unit.picture, unit.hex, copies, oy, s)
+      }
       if (this.march) this.drawMarch(copies, oy, s, mapW)
+      if (this.clash) this.drawClash(copies, oy, s, mapW)
+      if (this.targets.length > 0) {
+        // The rings glow and dim together.
+        const glow = 0.5 - 0.5 * Math.cos(((performance.now() % TARGET_PERIOD) / TARGET_PERIOD) * 2 * Math.PI)
+        const ring = this.targetRings[Math.round(glow * (this.targetRings.length - 1))]
+        for (const hex of this.targets) this.drawOnHex(ring, hex, copies, oy, s)
+      }
 
       if (this.labels.length > 0) this.drawLabels(copies, oy, s, mapW)
 
@@ -663,9 +762,67 @@ export class MapView {
       return
     }
     const k = Math.floor(at)
-    const part = at - k
-    const from = march.path[k]
-    const to = march.path[k + 1]
+    this.drawBetween(march.picture, march.path[k], march.path[k + 1], at - k, copies, oy, s, mapW)
+  }
+
+  /** A fight: the run at the other hex, the burst where the loser stood, and the winner's step back. */
+  private drawClash(copies: readonly number[], oy: number, s: number, mapW: number): void {
+    const clash = this.clash
+    if (!clash) return
+    const { attacker, defender, after, from, to, won } = clash
+    /** The hex attacked once the fight is decided. */
+    const settled = won ? after : defender
+    const t = performance.now() - clash.start
+    if (t < CLASH_LUNGE) {
+      const part = t / CLASH_LUNGE
+      this.drawOnHex(defender, to, copies, oy, s)
+      this.drawBetween(attacker, from, to, CLASH_REACH * part * (2 - part), copies, oy, s, mapW)
+      return
+    }
+    if (t < CLASH_LUNGE + CLASH_BURST) {
+      const burst = this.bursts[Math.floor((t - CLASH_LUNGE) / BURST_FRAME) % this.bursts.length]
+      // The loser shows for a moment under the first of the burst, then is gone.
+      const early = t < CLASH_LUNGE + BURST_FRAME * 2
+      if (won) {
+        if (early) this.drawOnHex(defender, to, copies, oy, s)
+        else if (after) this.drawOnHex(after, to, copies, oy, s)
+        this.drawBetween(attacker, from, to, CLASH_REACH, copies, oy, s, mapW)
+        this.drawOnHex(burst, to, copies, oy, s)
+      } else {
+        this.drawOnHex(defender, to, copies, oy, s)
+        if (early) this.drawBetween(attacker, from, to, CLASH_REACH, copies, oy, s, mapW)
+        this.drawBetween(burst, from, to, CLASH_REACH, copies, oy, s, mapW)
+      }
+      return
+    }
+    if (settled) this.drawOnHex(settled, to, copies, oy, s)
+    const back = (t - CLASH_LUNGE - CLASH_BURST) / CLASH_RETURN
+    if (won && back < 1) {
+      this.drawBetween(attacker, from, to, CLASH_REACH * (1 - back), copies, oy, s, mapW)
+      return
+    }
+    // Played out: a winner stands on its own hex again until it is drawn there with the rest.
+    if (won) this.drawOnHex(attacker, from, copies, oy, s)
+    if (!clash.over) {
+      clash.over = true
+      clash.done()
+    }
+  }
+
+  /** Draw a hex-sized picture part of the way from one hex to a neighbor. */
+  private drawBetween(
+    picture: HTMLCanvasElement,
+    from: number,
+    to: number,
+    part: number,
+    copies: readonly number[],
+    oy: number,
+    s: number,
+    mapW: number,
+  ): void {
+    const map = this.map
+    const image = this.image
+    if (!map || !image) return
     const fromCol = from % map.width
     const fromRow = (from - fromCol) / map.width
     const toCol = to % map.width
@@ -680,7 +837,7 @@ export class MapView {
     for (const start of starts) {
       const x = start + artX * s
       if (x + HEX_W * s < 0 || x > this.canvas.width) continue
-      this.ctx.drawImage(march.picture, x, oy + artY * s, HEX_W * s, HEX_H * s)
+      this.ctx.drawImage(picture, x, oy + artY * s, HEX_W * s, HEX_H * s)
     }
   }
 
@@ -973,6 +1130,35 @@ function markSprite(): HTMLCanvasElement {
       if (ink !== undefined) pixels[(top + y) * HEX_W + left + x] = ink
     }
   })
+  return pixelsToCanvas(pixels, HEX_W, HEX_H)
+}
+
+/**
+ * A burst of fire and smoke over the middle of a hex: where a unit is
+ * destroyed. Two pictures, shown in turn, make it flicker.
+ */
+function burstSprite(frame: number): HTMLCanvasElement {
+  const pixels = new Uint32Array(HEX_PIXELS)
+  const cx = (HEX_W - 1) / 2
+  const cy = (HEX_H - 1) / 2
+  const points = frame === 0 ? 4 : 5
+  const turn = frame === 0 ? 0 : 0.6
+  const reach = frame === 0 ? 11.5 : 9.5
+  for (let y = 0; y < HEX_H; y++) {
+    for (let x = 0; x < HEX_W; x++) {
+      const dx = x - cx
+      const dy = y - cy
+      const far = Math.hypot(dx, dy)
+      // A star: the edge runs in and out as it goes round.
+      const edge = reach * (0.45 + 0.55 * Math.abs(Math.cos((points / 2) * (Math.atan2(dy, dx) + turn))))
+      if (far > edge + 1) continue
+      let ink = 0x1a1410
+      if (far <= edge * 0.38) ink = 0xfff6c8
+      else if (far <= edge * 0.68) ink = 0xffc531
+      else if (far <= edge) ink = 0xe8541c
+      pixels[y * HEX_W + x] = rgba(ink, 255)
+    }
+  }
   return pixelsToCanvas(pixels, HEX_W, HEX_H)
 }
 

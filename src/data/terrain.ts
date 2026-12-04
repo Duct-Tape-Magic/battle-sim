@@ -187,5 +187,8 @@ export function terrainDef(id: number): TerrainDef {
 /** Extra movement to cross a river along a hex edge (no bridge or road). */
 export const RIVER_CROSSING_COST = 1
 
-/** Penalty, in percent, for attacking across a river. */
-export const RIVER_ATTACK_PENALTY_PERCENT = 25
+/** Bonus, in percent, to a defender attacked across a river with no bridge. */
+export const RIVER_DEFENSE_PERCENT = 50
+
+/** Bonus, in percent, to a defender that neither moved nor attacked last turn. */
+export const DUG_IN_PERCENT = 50

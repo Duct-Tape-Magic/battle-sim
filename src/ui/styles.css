@@ -278,6 +278,81 @@ button.unit-card {
   font-size: 12px;
 }
 
+.unit-card-line.dug-in {
+  color: #8df7a6;
+}
+
+/* The report of the last fight, over the top of the map. */
+.battle-report {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  z-index: 1;
+  width: min(380px, calc(100% - 24px));
+  padding: 10px 12px;
+  transform: translateX(-50%);
+}
+
+.battle-report.is-won {
+  border-color: #1bc24c;
+}
+
+.battle-report.is-lost {
+  border-color: #d2463a;
+}
+
+.battle-head .close {
+  margin: 0;
+}
+
+.battle-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.battle-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.is-won .battle-title {
+  color: #8df7a6;
+}
+
+.is-lost .battle-title {
+  color: #ff8f85;
+}
+
+.battle-line {
+  margin: 6px 0 0;
+  font-size: 13px;
+}
+
+.battle-outcome {
+  font-weight: 700;
+}
+
+.battle-numbers {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 12px;
+  margin: 8px 0 0;
+  font-size: 13px;
+}
+
+.battle-numbers dt {
+  color: var(--muted);
+}
+
+.battle-numbers dd {
+  margin: 0;
+}
+
 .world-label {
   color: var(--muted);
 }
@@ -720,6 +795,20 @@ select {
     bottom: auto;
     right: calc(10px + env(safe-area-inset-right));
     width: 136px;
+  }
+
+  /* Beside the minimap, which sits in the top right corner on a phone. */
+  .battle-report {
+    top: 10px;
+    left: calc(10px + env(safe-area-inset-left));
+    width: calc(100% - 166px - env(safe-area-inset-left) - env(safe-area-inset-right));
+    padding: 8px 10px;
+    transform: none;
+  }
+
+  .battle-line,
+  .battle-numbers {
+    font-size: 12px;
   }
 
   .gallery {
