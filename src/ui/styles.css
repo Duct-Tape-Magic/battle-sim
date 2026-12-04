@@ -824,6 +824,191 @@ select {
   }
 }
 
+/* ---------- Money, cities and saved games ---------- */
+
+.turn-value.money.is-losing .money-net {
+  color: #ff8f7a;
+}
+
+.money-net {
+  font-weight: 400;
+  color: #8df7a6;
+}
+
+.facts dd.is-bad {
+  color: #ff8f7a;
+}
+
+.city-unrest {
+  display: block;
+}
+
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 8px;
+  cursor: pointer;
+}
+
+.check input {
+  flex: none;
+  margin: 3px 0 0;
+  accent-color: var(--accent);
+}
+
+/* The land a city works: the map's own hexes, with a ring on each one a citizen works. */
+.land-map {
+  position: relative;
+  margin-top: 8px;
+  line-height: 0;
+}
+
+.land-map canvas {
+  display: block;
+  width: 100%;
+  image-rendering: pixelated;
+}
+
+.land-map svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.land-hex {
+  cursor: pointer;
+}
+
+.land-hex path {
+  fill: transparent;
+  stroke: rgba(5, 8, 15, 0.45);
+  stroke-width: 0.6;
+}
+
+.land-hex:hover path {
+  fill: rgba(255, 255, 255, 0.12);
+}
+
+.land-hex.is-worked path {
+  stroke: var(--accent);
+  stroke-width: 1.6;
+}
+
+.land-hex text {
+  font: 700 9px var(--font);
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: rgba(5, 8, 15, 0.85);
+  stroke-width: 2.4px;
+  pointer-events: none;
+}
+
+.land-hex text.is-food {
+  fill: #9df58a;
+}
+
+.land-hex text.is-materials {
+  fill: #f0b27a;
+}
+
+.land-hex:not(.is-worked) text {
+  opacity: 0.75;
+}
+
+.buy-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.buy-row select {
+  flex: 1;
+  min-width: 0;
+}
+
+.buy-numbers {
+  margin-top: 8px;
+}
+
+.building-list,
+.save-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.building-list li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0 8px;
+}
+
+.building-name {
+  font-weight: 700;
+}
+
+.building-list li.is-built .building-name {
+  color: #8df7a6;
+}
+
+.building-effect {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.building-list .button {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  min-width: 52px;
+  justify-content: center;
+}
+
+.order-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.button.is-quiet {
+  color: var(--muted);
+}
+
+.save-dialog {
+  width: min(520px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+.dialog-actions.is-left {
+  justify-content: flex-start;
+}
+
+.save-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.save-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 700;
+}
+
+.save-name .muted {
+  display: block;
+  font-weight: 400;
+  font-size: 11px;
+}
+
 /* ---------- Phones ---------- */
 
 @media (max-width: 680px) {
@@ -832,7 +1017,7 @@ select {
   .hover-readout,
   .world-label,
   .year-label,
-  .turn-value,
+  .spacer,
   .names-button,
   .new-button {
     display: none;
@@ -842,14 +1027,35 @@ select {
     min-width: 40px;
   }
 
+  /* Money stays, without its label; the count of cities gives way. */
+  .turn-value,
+  .turn-value.money .turn-label {
+    display: none;
+  }
+
+  .turn-value.money {
+    display: inline;
+    margin-left: auto;
+  }
+
   .world-button {
-    flex: 0 1 132px;
+    flex: 0 1 72px;
     min-width: 52px;
     justify-content: flex-start;
   }
 
+  /* Two rows on a phone: there is too much to show in one. */
   .topbar {
     gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .second-row {
+    order: 2;
+  }
+
+  .second-row.end-turn {
+    flex: 1;
   }
 
   .brand {

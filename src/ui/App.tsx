@@ -1,51 +1,72 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { FIRST_YEAR } from '../data/cities.ts'
+import { dateOf } from '../data/economy.ts'
 import { Improvement, improvementDef } from '../data/improvements.ts'
 import { terrainDef } from '../data/terrain.ts'
 import { endPlayerTurn } from '../engine/ai/skirmishAi.ts'
 import type { TurnStep } from '../engine/ai/skirmishAi.ts'
-import { groundOf, unitById, unitsAt, winnerOf } from '../engine/game/game.ts'
+import { incomeOf, MOOD_NAMES, upkeepOf } from '../engine/city/city.ts'
+import { buyBuilding, buyUnit, disband, setAuto, setTax, toggleWork } from '../engine/city/market.ts'
+import type { TurnEvent } from '../engine/city/turn.ts'
+import { holderOf, townAt, unitById, unitsAt, winnerOf, wonAsSuperpower } from '../engine/game/game.ts'
 import type { GameState, Ground } from '../engine/game/game.ts'
 import { seesHex, seesUnit, sightOf } from '../engine/game/sight.ts'
 import { startSkirmish } from '../engine/game/skirmish.ts'
-import { wreckedDevelopment } from '../engine/map/development.ts'
+import { crowdingCity, landAfter } from '../engine/map/development.ts'
+import type { Development, LandChange } from '../engine/map/development.ts'
 import { developmentAt, planDevelopment } from '../engine/map/developmentPlan.ts'
 import { buildNeighborTable } from '../engine/hex/grid.ts'
 import { generateMap, mapSettings } from '../engine/map/generator.ts'
 import { attackHex, targetsOf } from '../engine/units/battle.ts'
 import type { BattleReport } from '../engine/units/battle.ts'
 import { destinations, moveUnit, reachOf } from '../engine/units/movement.ts'
-import type { Unit } from '../engine/units/unit.ts'
+import {
+  autoCityFor,
+  autoSettle,
+  foundBar,
+  foundCity,
+  orderWork,
+  setAutoSettlers,
+  workName,
+  worksFor,
+} from '../engine/units/settlers.ts'
+import type { Work } from '../engine/units/settlers.ts'
+import { isSettlers, unitName } from '../engine/units/unit.ts'
+import type { Build, Unit } from '../engine/units/unit.ts'
 import { hasBridge, wreck, wreckTarget } from '../engine/units/wreck.ts'
 import { buildMapImage } from '../render/mapImage.ts'
 import type { MapLabel, MapUnit, MapView } from '../render/mapView.ts'
 import { unitSprite } from '../render/unitSprites.ts'
 import { BattleReportCard } from './BattleReportCard.tsx'
+import type { News } from './BattleReportCard.tsx'
+import { CityPanel, sizeOf } from './CityPanel.tsx'
+import type { Design } from './CityPanel.tsx'
 import { GameOverCard } from './GameOverCard.tsx'
 import { Inspector } from './Inspector.tsx'
 import { MapCanvas } from './MapCanvas.tsx'
 import { Minimap } from './Minimap.tsx'
 import { NewWorldDialog } from './NewWorldDialog.tsx'
+import { SaveDialog } from './SaveDialog.tsx'
+import { autosave, forgetAutosaves, latestAutosave, resume, worldOf } from './saves.ts'
 import { TopBar } from './TopBar.tsx'
 import { UnitCards } from './UnitCards.tsx'
 import { UnitGallery } from './UnitGallery.tsx'
-import {
-  cleanYear,
-  randomSeed,
-  readWorldFromUrl,
-  readYearFromUrl,
-  writeWorldToUrl,
-  YEAR_STEP,
-} from './world.ts'
+import { randomSeed, readWorldFromUrl, writeWorldToUrl } from './world.ts'
 import type { WorldChoice } from './world.ts'
 
 const NO_HEXES: readonly number[] = []
+const NO_WORKS: readonly Work[] = []
+
+/** The world to open with: the one in the page address, or the one of the last game played here, or a new one. */
+function firstWorld(): WorldChoice {
+  const named = readWorldFromUrl()
+  if (named) return named
+  const last = latestAutosave()
+  return (last && worldOf(last.saved)) ?? { seed: randomSeed(), size: 'standard' }
+}
 
 export function App() {
-  const [world, setWorld] = useState<WorldChoice>(
-    () => readWorldFromUrl() ?? { seed: randomSeed(), size: 'standard' },
-  )
-  const [year, setYear] = useState(readYearFromUrl)
+  const [world, setWorld] = useState<WorldChoice>(firstWorld)
   const [grid, setGrid] = useState(true)
   const [names, setNames] = useState(true)
   const [selected, setSelected] = useState(-1)
@@ -54,19 +75,59 @@ export function App() {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [unitsOpen, setUnitsOpen] = useState(false)
   const closeUnits = useCallback(() => setUnitsOpen(false), [])
+  const [savesOpen, setSavesOpen] = useState(false)
+  /** A saved game the player asked for: it opens in place of a new game on its world. */
+  const [loaded, setLoaded] = useState<{ world: WorldChoice; game: GameState } | null>(null)
+  /** The unit the player bought last, offered again in every city. */
+  const [lastBought, setLastBought] = useState<Design | null>(null)
 
-  // The world is rebuilt only when the seed or size changes. Its history of
-  // building is planned once, and the picture is repainted for each year.
+  // The world is rebuilt only when the seed or size changes. Every game starts on its 1800 picture.
   const map = useMemo(() => generateMap(mapSettings(world.seed, world.size)), [world])
   const plan = useMemo(() => planDevelopment(map), [map])
-  const planned = useMemo(() => developmentAt(plan, year), [plan, year])
+  const planned = useMemo(() => developmentAt(plan, FIRST_YEAR), [plan])
   const neighbors = useMemo(() => buildNeighborTable(map), [map])
-  // The game: two armies on this world. It starts again whenever the world changes.
-  const opening = useMemo(() => startSkirmish(groundOf(map, developmentAt(plan, FIRST_YEAR))), [map, plan])
+  // A new game: two nations on this world.
+  const fresh = useMemo(() => startSkirmish({ map, development: planned, neighbors }), [map, planned, neighbors])
+  // The game to open with: the saved game the player asked for, or the game last played on this world, or a new one.
+  const opening = useMemo(() => {
+    const hexes = map.width * map.height
+    if (loaded && loaded.world.seed === world.seed && loaded.world.size === world.size) {
+      if (loaded.game.explored.every((seen) => seen.length === hexes)) return loaded.game
+    }
+    return resume(world, hexes) ?? fresh
+  }, [map, world, fresh, loaded])
   const [game, setGame] = useState(opening)
-  // What stands on the land now: what was built, less what the game's units have wrecked.
-  const wrecks = game.wrecks
-  const development = useMemo(() => wreckedDevelopment(planned, neighbors, wrecks), [planned, neighbors, wrecks])
+  // What stands on the land now: the world as the game found it, with everything the game has done to it. Each
+  // new change is carried out on the land as it stood, so a long game does not start over from 1800 every time.
+  const changes = game.changes
+  const landCache = useRef<{ base: Development; changes: readonly LandChange[]; land: Development } | null>(null)
+  const land = useMemo(() => {
+    const cached = landCache.current
+    const grown =
+      cached !== null &&
+      cached.base === planned &&
+      cached.changes.length <= changes.length &&
+      cached.changes.every((change, k) => change === changes[k])
+    const result = grown
+      ? landAfter(map, cached.land, neighbors, changes.slice(cached.changes.length))
+      : landAfter(map, planned, neighbors, changes)
+    landCache.current = { base: planned, changes, land: result }
+    return result
+  }, [map, planned, neighbors, changes])
+  // Each city is drawn at the size its citizens make it.
+  const sizes = game.towns.map((town) => town.citizens).join(' ')
+  const development = useMemo<Development>(() => {
+    const citizens = new Map(game.towns.map((town) => [town.hex, town.citizens]))
+    return {
+      ...land,
+      cities: land.cities.map((city) => {
+        const count = citizens.get(city.hex) ?? 1
+        return { ...city, population: count * 5, size: sizeOf(count) as typeof city.size }
+      }),
+    }
+    // The towns are read through `sizes`: the picture changes only when a city's size does.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [land, sizes])
   const image = useMemo(() => buildMapImage(map, development), [map, development])
   const ground = useMemo<Ground>(() => ({ map, development, neighbors }), [map, development, neighbors])
   const [gameOpening, setGameOpening] = useState(opening)
@@ -76,6 +137,12 @@ export function App() {
   const [marching, setMarching] = useState(-1)
   /** The last fight, or every fight of the enemy's last turn, until closed or something else happens. */
   const [reports, setReports] = useState<readonly BattleReport[]>([])
+  /** Cities that changed hands since the report was last cleared. */
+  const [news, setNews] = useState<readonly News[]>([])
+  const clearReport = useCallback(() => {
+    setReports([])
+    setNews([])
+  }, [])
   /** The enemy's turn is playing out on the map. */
   const [enemyMoving, setEnemyMoving] = useState(false)
   /** A fight or the enemy's turn is playing out on the map: nothing may be ordered until it is over. */
@@ -85,7 +152,7 @@ export function App() {
     setGame(opening)
     setUnitId(-1)
     setMarching(-1)
-    setReports([])
+    clearReport()
     setEnemyMoving(false)
     fighting.current = false
   }
@@ -94,6 +161,36 @@ export function App() {
   // Fog of war: the land the player has seen, and what the player's units see now.
   const explored = game.explored[game.player]
   const sight = useMemo(() => sightOf(ground, game, game.player), [ground, game])
+  // Who holds each city, by its hex. A city that is not in here is a free city.
+  const cities = game.cities
+  const holders = useMemo(() => {
+    const byHex = new Map<number, { nation: number; color: number }>()
+    cities.forEach((held, nation) => {
+      for (const hex of held) byHex.set(hex, { nation, color: game.nations[nation].color })
+    })
+    return byHex
+  }, [cities, game.nations])
+  const holderColors = useMemo(() => {
+    const byHex = new Map<number, string>()
+    for (const [hex, holder] of holders) byHex.set(hex, `#${holder.color.toString(16).padStart(6, '0')}`)
+    return byHex
+  }, [holders])
+  /** "You took Elmbury." and the like, for every city taken on a move. */
+  const cityNews = useCallback(
+    (taken: readonly number[], by: number, before: GameState): News[] =>
+      // The enemy taking a city the player has never seen is no news: the player does not know the place.
+      taken
+        .filter((hex) => by === game.player || before.explored[game.player][hex] === 1)
+        .map((hex) => {
+          const name = development.cities[development.cityAt[hex]]?.name ?? 'a city'
+          const from = holderOf(before, hex)
+          if (by === game.player) return { text: from < 0 ? `You took ${name}, a free city.` : `You took ${name} from the enemy.`, good: true }
+          return from === game.player
+            ? { text: `The enemy took ${name} from you.`, good: false }
+            : { text: `The enemy took ${name}, a free city.`, good: false }
+        }),
+    [development, game.player],
+  )
   const labels = useMemo<readonly MapLabel[]>(
     () =>
       names
@@ -103,9 +200,10 @@ export function App() {
               hex: city.hex,
               text: city.capital ? `★ ${city.name}` : city.name,
               major: city.capital,
+              flag: holders.get(city.hex)?.color,
             }))
         : [],
-    [development, names, explored],
+    [development, names, explored, holders],
   )
   const home = useMemo(() => opening.units.find((unit) => unit.owner === opening.player)?.hex ?? -1, [opening])
 
@@ -161,20 +259,27 @@ export function App() {
     setUnitId(-1)
     setHover(-1)
     setDialogOpen(false)
+    setSavesOpen(false)
   }, [])
 
-  const changeYear = useCallback((next: number) => setYear(cleanYear(next)), [])
+  /** Open a saved game, on whichever world it was played. */
+  const openSave = useCallback(
+    (where: WorldChoice, saved: GameState) => {
+      setLoaded({ world: where, game: saved })
+      changeWorld(where)
+    },
+    [changeWorld],
+  )
 
   // Keep the page address in step with the world, in both directions.
   useEffect(() => {
-    writeWorldToUrl(world, year)
-  }, [world, year])
+    writeWorldToUrl(world)
+  }, [world])
 
   useEffect(() => {
     const onHashChange = (): void => {
       const next = readWorldFromUrl()
       if (next) changeWorld(next)
-      setYear(readYearFromUrl())
     }
     window.addEventListener('hashchange', onHashChange)
     return () => window.removeEventListener('hashchange', onHashChange)
@@ -189,7 +294,8 @@ export function App() {
       // An enemy nobody had seen barred the very first step: the unit stays, and the click is spent.
       if (move.path.length < 2) return true
       setGame(move.game)
-      setReports([])
+      clearReport()
+      setNews(cityNews(move.captured, unit.owner, game))
       // It may have stopped short of where it was sent, on meeting an enemy it had not seen.
       setSelected(move.path[move.path.length - 1])
       if (view) {
@@ -201,7 +307,7 @@ export function App() {
       }
       return true
     },
-    [ground, game, unit, view, winner],
+    [ground, game, unit, view, winner, clearReport, cityNews],
   )
 
   /**
@@ -227,7 +333,7 @@ export function App() {
         setUnitId(next ? next.id : -1)
         if (!next) setSelected(-1)
       }
-      setReports([])
+      clearReport()
       if (!view) {
         finish()
         return true
@@ -257,8 +363,146 @@ export function App() {
     const next = wreck(ground, game, unit.id)
     if (!next) return
     setGame(next)
-    setReports([])
+    clearReport()
   }, [ground, game, unit, winner])
+
+  /** May the player give an order now? Not while a fight or the enemy's turn plays out, nor once the game is over. */
+  const free = (): boolean => !fighting.current && winner === null
+
+  // What the selected Settlers could build where they stand, and whether they could found a city there.
+  const works = useMemo(
+    () => (unit && winner === null && isSettlers(unit) && unit.movesLeft > 0 ? worksFor(ground, unit) : NO_WORKS),
+    [ground, unit, winner],
+  )
+  const cityBar = useMemo(() => {
+    if (!unit || !isSettlers(unit)) return null
+    const bar = foundBar(ground, unit)
+    // A city the player has not found is not named.
+    const near = bar.startsWith('too close') ? crowdingCity(ground.map, ground.development, unit.hex) : null
+    return near && explored[near.hex] !== 1 ? 'too close to another city' : bar
+  }, [ground, unit, explored])
+
+  // The city the selected Settlers work for on auto, or would work for: the nearest one the player holds.
+  const autoCityName = useMemo(() => {
+    if (!unit || !isSettlers(unit)) return ''
+    const city = unit.tends >= 0 ? unit.tends : autoCityFor(ground, game, unit)
+    return city >= 0 ? (ground.development.cities[ground.development.cityAt[city]]?.name ?? '') : ''
+  }, [ground, game, unit])
+
+  const handleWork = useCallback(
+    (build: Build) => {
+      if (!unit || !free()) return
+      const next = orderWork(ground, game, unit.id, build)
+      if (next) setGame(next)
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ground, game, unit, winner],
+  )
+
+  const handleFound = useCallback(() => {
+    if (!unit || !free()) return
+    const founded = foundCity(ground, game, unit.id)
+    if (!founded) return
+    setGame(founded.game)
+    setUnitId(-1)
+    clearReport()
+    const name = founded.ground.development.cities[founded.ground.development.cityAt[unit.hex]]?.name ?? 'a city'
+    setNews([{ text: `You founded ${name}.`, good: true }])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ground, game, unit, winner, clearReport])
+
+  const handleAutoSettlers = useCallback(
+    (auto: boolean) => {
+      if (!unit || !free()) return
+      let next = setAutoSettlers(ground, game, unit.id, auto)
+      // Set to auto, they go about it at once.
+      if (auto) next = autoSettle(ground, next, unit.id)
+      setGame(next)
+      const now = unitById(next, unit.id)
+      if (now && now.hex !== unit.hex) setSelected(now.hex)
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ground, game, unit, winner],
+  )
+
+  const handleDisband = useCallback(() => {
+    if (!unit || !free()) return
+    setGame(disband(game, game.player, unit.id))
+    setUnitId(-1)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [game, unit, winner])
+
+  // Orders for the city on the selected hex.
+  const handleBuyUnit = useCallback(
+    (design: Design) => {
+      if (!free()) return
+      const next = buyUnit(game, game.player, selected, design.soldier, design.weapon)
+      if (!next) return
+      setGame(next)
+      setLastBought(design)
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [game, selected, winner],
+  )
+  const handleBuyBuilding = useCallback(
+    (building: number) => {
+      if (!free()) return
+      const next = buyBuilding(game, game.player, selected, building)
+      if (next) setGame(next)
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [game, selected, winner],
+  )
+  const handleCityAuto = useCallback(
+    (auto: boolean) => {
+      if (free()) setGame(setAuto(ground, game, game.player, selected, auto))
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ground, game, selected, winner],
+  )
+  const handleToggleWork = useCallback(
+    (hex: number) => {
+      if (free()) setGame(toggleWork(ground, game, game.player, selected, hex))
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ground, game, selected, winner],
+  )
+  const handleTax = useCallback(
+    (percent: number) => {
+      if (free()) setGame(setTax(game, game.player, percent))
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [game, winner],
+  )
+
+  /** What happened as the player's turn began, in words. */
+  const turnNews = useCallback(
+    (events: readonly TurnEvent[], built: Development): News[] => {
+      const named = (hex: number): string => built.cities[built.cityAt[hex]]?.name ?? 'A city'
+      return events.map((event): News => {
+        switch (event.kind) {
+          case 'deserted':
+            return { text: `Your ${unitName(event.unit)} deserted: there was no money for upkeep.`, good: false }
+          case 'starved':
+            return { text: `${named(event.hex)} is starving and is down to ${event.citizens} citizens.`, good: false }
+          case 'grew':
+            return { text: `${named(event.hex)} grew to ${event.citizens} citizens.`, good: true }
+          case 'mood':
+            return {
+              text: `${named(event.hex)} is ${MOOD_NAMES[event.mood].toLowerCase()}.`,
+              good: event.mood === 'calm',
+            }
+          case 'mustered':
+            return { text: `${unitName(event.unit)} mustered in ${named(event.unit.hex)}.`, good: true }
+          case 'built':
+            return { text: `Your Settlers finished the ${workName(event.build).toLowerCase()}.`, good: true }
+          case 'idle':
+            return { text: `Your Settlers have nothing left to improve at ${named(event.hex)}. They are off auto.`, good: true }
+        }
+      })
+    },
+    [],
+  )
 
   // A click selects. With a unit selected, a click on an enemy beside it attacks, and a click on a hex
   // it may go to sends it there.
@@ -300,9 +544,16 @@ export function App() {
     if (fighting.current || winner !== null) return
     const end = endPlayerTurn(ground, game)
     const player = game.player
-    setReports([])
+    clearReport()
+    /** The player's next turn has begun: say what happened as it did, and save the game. */
+    const begin = (): void => {
+      const told = turnNews(end.events, end.ground.development)
+      if (told.length > 0) setNews((list) => [...list, ...told])
+      if (winnerOf(end.game) === null) autosave(world, end.game)
+    }
     if (!view || end.steps.length === 0) {
       setGame(end.game)
+      begin()
       return
     }
     const picture = (one: Unit, count = 1): HTMLCanvasElement =>
@@ -321,6 +572,7 @@ export function App() {
         setMarching(-1)
         setEnemyMoving(false)
         fighting.current = false
+        begin()
         return
       }
       if (step.kind === 'move') {
@@ -336,7 +588,9 @@ export function App() {
             run = []
           }
         }
+        const taken = cityNews(step.captured, step.unit.owner, shown)
         show(step.game)
+        if (taken.length > 0) setNews((list) => [...list, ...taken])
         if (stretch.length < 2) {
           play(index + 1)
           return
@@ -371,19 +625,21 @@ export function App() {
     setEnemyMoving(true)
     setGame(end.rested)
     play(0)
-  }, [ground, game, view, winner])
+  }, [ground, game, view, winner, world, turnNews, cityNews, clearReport])
 
-  /** Start the skirmish on this world again. */
+  /** Start a new game on this world. */
   const playAgain = useCallback(() => {
     fighting.current = false
-    setGame(opening)
+    forgetAutosaves(world)
+    setGame(fresh)
     setSelected(-1)
     setUnitId(-1)
     setMarching(-1)
-    setReports([])
+    clearReport()
     setEnemyMoving(false)
+    setSavesOpen(false)
     if (view && home >= 0) view.reveal(home)
-  }, [opening, view, home])
+  }, [fresh, world, view, home, clearReport])
 
   // Tell the map which part of it the info panel covers, and keep the
   // selected hex from hiding behind that panel.
@@ -412,11 +668,11 @@ export function App() {
     return () => window.removeEventListener('resize', measure)
   }, [view, selected, map])
 
-  // Keyboard: arrows or WASD move the map, G toggles the grid, N the names, [ and ] step the year, U opens the units,
+  // Keyboard: arrows or WASD move the map, G toggles the grid, N the names, U opens the units,
   // Enter ends the turn.
-  // While the units are open the map's keys rest; that screen closes itself on Escape.
+  // While the units or the saved games are open the map's keys rest; those screens close themselves on Escape.
   useEffect(() => {
-    if (!view || unitsOpen) return
+    if (!view || unitsOpen || savesOpen) return
     const onKey = (e: KeyboardEvent): void => {
       if (e.metaKey || e.ctrlKey || e.altKey) return
       const target = e.target
@@ -459,12 +715,6 @@ export function App() {
         case 'U':
           setUnitsOpen(true)
           break
-        case '[':
-          setYear((current) => cleanYear(current - YEAR_STEP))
-          break
-        case ']':
-          setYear((current) => cleanYear(current + YEAR_STEP))
-          break
         case 'Enter':
           handleEndTurn()
           break
@@ -472,7 +722,7 @@ export function App() {
           setSelected(-1)
           setUnitId(-1)
           setDialogOpen(false)
-          setReports([])
+          clearReport()
           break
         default:
           return
@@ -481,7 +731,11 @@ export function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [view, unitsOpen, handleEndTurn])
+  }, [view, unitsOpen, savesOpen, handleEndTurn, clearReport])
+
+  // The city on the selected hex as the game knows it, if the player has seen it.
+  const selectedTown =
+    selected >= 0 && explored[selected] === 1 && development.cityAt[selected] >= 0 ? townAt(game, selected) : null
 
   let hoverLabel = ''
   if (hover >= 0 && hover < map.terrain.length) {
@@ -501,8 +755,12 @@ export function App() {
     <div className="app">
       <TopBar
         world={world}
-        year={year}
-        onYear={changeYear}
+        date={dateOf(game.turn)}
+        money={game.treasury[game.player] ?? 0}
+        net={incomeOf(game, game.player) - upkeepOf(game, game.player)}
+        tax={game.tax[game.player] ?? 30}
+        onTax={handleTax}
+        onOpenSaves={() => setSavesOpen(true)}
         names={names}
         onToggleNames={() => setNames((on) => !on)}
         hoverLabel={hoverLabel}
@@ -512,6 +770,8 @@ export function App() {
         onOpenWorldDialog={() => setDialogOpen(true)}
         onOpenUnits={() => setUnitsOpen(true)}
         turn={game.turn}
+        cities={game.cities[game.player].length}
+        allCities={development.cities.length}
         onEndTurn={handleEndTurn}
         enemyMoving={enemyMoving}
         over={winner !== null}
@@ -534,18 +794,27 @@ export function App() {
           onHover={setHover}
           onReady={setView}
         />
-        {view && <Minimap view={view} map={map} image={image} development={development} />}
+        {view && <Minimap view={view} map={map} image={image} development={development} holders={holderColors} />}
         <BattleReportCard
+          news={news}
           reports={reports}
           player={game.player}
           shelterOf={(report) =>
             development.improvements[report.defender.hex] === Improvement.Fort ? 'fort' : 'city'
           }
-          onClose={() => setReports([])}
+          onClose={() => clearReport()}
         />
         {winner !== null && !enemyMoving && (
           <GameOverCard
             won={winner === game.player}
+            how={
+              wonAsSuperpower(game)
+                ? 'superpower'
+                : game.cities.some((held, nation) => nation !== winner && held.length === 0 && game.home[nation] >= 0)
+                  ? 'city'
+                  : 'army'
+            }
+            date={dateOf(game.turn)}
             turns={game.turn + 1}
             onPlayAgain={playAgain}
             onNewWorld={() => changeWorld({ seed: randomSeed(), size: world.size })}
@@ -558,6 +827,30 @@ export function App() {
           index={selected}
           world={world}
           known={selected < 0 || explored[selected] === 1}
+          cityPanel={
+            selectedTown && (
+              <CityPanel
+                ground={ground}
+                game={game}
+                image={image}
+                town={selectedTown}
+                holder={
+                  !holders.has(selected)
+                    ? 'Nobody: a free city'
+                    : holders.get(selected)?.nation === game.player
+                      ? 'You'
+                      : 'The enemy'
+                }
+                mine={holders.get(selected)?.nation === game.player}
+                locked={enemyMoving || winner !== null}
+                last={lastBought}
+                onBuyUnit={handleBuyUnit}
+                onBuyBuilding={handleBuyBuilding}
+                onAuto={handleCityAuto}
+                onToggleWork={handleToggleWork}
+              />
+            )
+          }
           units={
             unitsHere.length > 0 && (
               <UnitCards
@@ -567,6 +860,13 @@ export function App() {
                 onSelect={setUnitId}
                 wreckLabel={wreckLabel}
                 onWreck={handleWreck}
+                works={works}
+                onWork={handleWork}
+                foundBar={winner === null ? cityBar : null}
+                onFound={handleFound}
+                autoCity={autoCityName}
+                onAuto={handleAutoSettlers}
+                onDisband={handleDisband}
               />
             )
           }
@@ -579,6 +879,15 @@ export function App() {
           <NewWorldDialog world={world} onCreate={changeWorld} onClose={() => setDialogOpen(false)} />
         )}
         {unitsOpen && <UnitGallery onClose={closeUnits} />}
+        {savesOpen && (
+          <SaveDialog
+            world={world}
+            game={game}
+            onLoad={openSave}
+            onRestart={playAgain}
+            onClose={() => setSavesOpen(false)}
+          />
+        )}
       </main>
     </div>
   )

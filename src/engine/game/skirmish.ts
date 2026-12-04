@@ -1,11 +1,15 @@
 /**
- * Setting up a skirmish: two small armies on a generated world.
+ * Setting up a game: two nations on a generated world, each with its
+ * capital, a small army and a little money.
  *
- * The two armies start at the two capitals that are the shortest march
- * apart, so they share a landmass and meet quickly. Everything here follows
- * from the world alone: the same world always gives the same start.
+ * The two start at the two capitals that are the shortest march apart, so
+ * they share a landmass and meet quickly. Every other city is free.
+ * Everything here follows from the world alone: the same world always gives
+ * the same start.
  */
 
+import { BUILDINGS } from '../../data/buildings.ts'
+import { START_TAX, START_TREASURY } from '../../data/economy.ts'
 import { Soldier } from '../../data/soldiers.ts'
 import type { SoldierId } from '../../data/soldiers.ts'
 import { terrainDef } from '../../data/terrain.ts'
@@ -13,10 +17,10 @@ import { weaponByKey } from '../../data/weapons.ts'
 import { seedFromString } from '../core/rng.ts'
 import { HexPathfinder } from '../hex/path.ts'
 import { stepCost } from '../units/movement.ts'
-import { mobilityOf, numbersOf } from '../units/unit.ts'
+import { FRESH, mobilityOf, numbersOf } from '../units/unit.ts'
 import type { Unit } from '../units/unit.ts'
-import { STACK_LIMIT } from './game.ts'
-import type { GameState, Ground, Nation } from './game.ts'
+import { LONG_AGO, STACK_LIMIT } from './game.ts'
+import type { GameState, Ground, Nation, Town } from './game.ts'
 import { explore } from './sight.ts'
 
 export const SKIRMISH_NATIONS: readonly Nation[] = [
@@ -65,7 +69,26 @@ export function skirmishBases(ground: Ground): readonly [number, number] | null 
   return closestPair(capitals) ?? closestPair(development.cities.map((city) => city.hex))
 }
 
-/** A new skirmish: both armies in place, the player to move. */
+/** A city's citizens on the first turn: 1 to 5, in step with the 3,000 to 25,000 people the world gave it. */
+export function startingCitizens(population: number): number {
+  return Math.min(5, Math.max(1, Math.ceil(population / 5)))
+}
+
+/** Every city of a world as a game finds it: its first citizens, an empty store, no buildings, on auto. */
+export function startingTowns(ground: Ground): Town[] {
+  return ground.development.cities.map((city) => ({
+    hex: city.hex,
+    citizens: startingCitizens(city.population),
+    food: 0,
+    buildings: BUILDINGS.map(() => 0),
+    auto: true,
+    worked: [],
+    taken: LONG_AGO,
+    bought: LONG_AGO,
+  }))
+}
+
+/** A new game: both nations in place, the player to move. */
 export function startSkirmish(ground: Ground): GameState {
   const units: Unit[] = []
   const bases = skirmishBases(ground)
@@ -94,7 +117,13 @@ export function startSkirmish(ground: Ground): GameState {
     rng: seedFromString(`${ground.map.seed}/skirmish`),
     explored,
     home: SKIRMISH_NATIONS.map((_, nation) => (bases ? bases[nation] : -1)),
-    wrecks: [],
+    cities: SKIRMISH_NATIONS.map((_, nation) => (bases ? [bases[nation]] : [])),
+    towns: startingTowns(ground),
+    treasury: SKIRMISH_NATIONS.map(() => START_TREASURY),
+    tax: SKIRMISH_NATIONS.map(() => START_TAX),
+    orders: [],
+    changes: [],
+    nextId: units.length,
   }
 }
 
@@ -118,14 +147,13 @@ function placeArmy(ground: Ground, base: number, owner: number, placed: readonly
 
   SKIRMISH_ARMY.forEach(([soldier, weaponKey], index) => {
     const unit: Unit = {
+      ...FRESH,
       id: placed.length + army.length,
       owner,
       hex: base,
       soldier,
       weapon: weaponByKey(weaponKey).id,
       movesLeft: 0,
-      dugIn: false,
-      away: 0,
     }
     const mobility = mobilityOf(unit)
     const fits = (hex: number): boolean =>

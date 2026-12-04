@@ -4,14 +4,15 @@
 
 **Contents:** 1. The game · 2. Decisions · 3. How it plays · 4. How it is built · 5. Roadmap · 6. Risks · 7. Assumptions to confirm
 
-**Progress** (updated 3 December 2026)
+**Progress** (updated 4 December 2026)
 
 | Milestone | Status |
 |---|---|
 | M0 Foundations | Done. Project, tests, automatic publishing, hex math, seeded random numbers. |
 | M1 The map | Built and live: world generator, pixel-art terrain, a fixed-size map view moved with a two-finger swipe, minimap, hex inspector. Reworked twice after your reviews (decisions 20 to 26). Checked at laptop and phone sizes in a desktop browser. **Still needs your try on a real iPad and phone.** |
-| M2 The settled world | Built and live: cities and capitals, roads, railroads, bridges, harbors, farmland, mines, lumber camps and forts, placed by the generator and drawn in pixel art, with a Year control that steps a world from 1800 to 2000. Rivers are redrawn as winding streams. Added ahead of units at your request (decisions 27 and 28). The rules behind it are my proposals: assumptions 9 to 18 in section 7 are waiting for your yes or no. |
+| M2 The settled world | Built and live: cities and capitals, roads, railroads, bridges, harbors, farmland, mines, lumber camps and forts, placed by the generator and drawn in pixel art, with a Year control that stepped a world from 1800 to 2000 (replaced by the game's date in milestone 4: decision 67). Rivers are redrawn as winding streams. Added ahead of units at your request (decisions 27 and 28). The rules behind it are my proposals: assumptions 9 to 18 in section 7 are waiting for your yes or no. |
 | M3 Skirmish | Under way, in four steps (decision 48). **Step 1, Move, is built:** two armies of seven units stand at the two capitals the shortest march apart; a click selects a unit, a green ring turns round its hex, and a click on a hex it may reach sends it there; stacks of three; End Turn. **Step 2, Fight, is built** (decisions 49 to 51): a click on an enemy beside the selected unit attacks at once; one roll, and the loser is destroyed; the land, a fort, a river and digging in help the defender; a stack caught in the open falls with its defender; zones of control; a short animation and a battle report. **Step 3, Opponent, is built** (decisions 52 to 55): the map starts black and your units uncover it; enemy units show only while one of yours can see them; after End Turn the enemy army moves and attacks, hunting yours while two units guard its capital; the side that loses its last unit loses, and a card says who won and offers the same world again. **Step 4, the rest, is built** (decisions 56 to 59): a selected unit standing on an improvement, a railroad or a road gets a Wreck button, which wrecks one thing and uses up its Movement for the turn; vehicles count their turns away from home, though no vehicle is in the skirmish yet; and `npm run sim` plays the computer against itself and prints a balance report. **The fun check has begun** (decisions 60 and 61): the first report showed the computer never finishing a game against itself, so every weapon's Attack was raised by half and the enemy now attacks on a sliding chance. Two games in three now reach a winner (section 4.7). The unit art, with a picture for every soldier type and all 47 weapons, is under **Units** in the top bar (decision 46). |
+| M4 Cities and money | **Built**, in five steps (decisions 62 and 66). **1, owning and capturing cities** (decisions 63 to 65): you and one rival each start with only your capital, every other city is free, and a unit that walks into a city with no enemy in it takes it. **2, money and buying units** (decisions 68 and 69): your cities pay tax each turn and every unit costs 6; you buy units in a city, with money, and they muster there at the start of your next turn; units come in four training levels and are promoted by winning fights. **3, citizens, land, unrest and buildings:** each citizen works a hex of the city's land for Food, a full store makes a new citizen, a city can be Calm, Restless or in Revolt, and nine buildings can be bought. **4, Settlers:** they build roads, farmland, mines, lumber camps and forts by order or on auto, and found new cities. **5, saving and the 80% victory:** the game saves itself every turn in your browser and carries on when you come back, saves can be named and written to a file, and the nation that holds four cities in five wins as the Dominant Superpower. The Year control is gone: the top bar shows the date, which moves on three months a turn (decision 67). The enemy plays by all of it (decision 70). What I decided without asking is in assumptions 57 to 78. **Not built from the roadmap's line for this milestone:** saved purchase templates (there is an "Again" button that repeats your last purchase), vehicles for sale, and a commander slot, which waits for generals (milestone 5). |
 
 Play the current build at <https://duct-tape-magic.github.io/battle-sim/>. What the first three milestones settled along the way:
 
@@ -23,7 +24,7 @@ Play the current build at <https://duct-tape-magic.github.io/battle-sim/>. What 
 - **Rivers are streams, not stripes.** A river still follows hex sides, which is what makes it a line to defend, but it is drawn as one winding stream: a trickle at its spring, wider as other streams join it, opening out where it meets the sea.
 - **What people built is kept apart from the land.** The land (`GameMap`) never changes. Cities, roads, railroads and improved land are a separate layer (`Development`): a picture of one year, cut from a plan that holds the world's whole history of building. In play that layer becomes part of the game state, where armies can change it.
 - **Nothing natural is ever drawn over anything built.** Trees, rocks and hill shading step aside for rivers, roads, fields and buildings, so a road never vanishes into a forest.
-- **A world is named by its seed**, which is kept in the page address along with the year, so a link always opens the same world.
+- **A world is named by its seed**, which is kept in the page address with its size, so a link always opens the same world. (The year was part of the address until the date replaced the Year control: decision 67.)
 
 ---
 
@@ -137,14 +138,33 @@ From building the fight on 3 December 2026:
 | 51 | Losing a stack | All destroyed, as in Civ 1 | When the defender of a stack is destroyed, every unit on its hex is destroyed with it, unless the hex is a city or a fort, where only the defender is lost. Stacking in the open is a risk. *(Replaces assumption 20.)* |
 | 52 | Fog of war | A black map, as in Civ 1 | The world starts black. Your units uncover the land they see, and land once seen stays on the map for good; it is not dimmed afterwards. Enemy units are drawn only while one of your units can see them. *(Replaces the "remembered" state of section 3.2.)* |
 | 53 | Sight | 1 hex, as in Civ 1 | A unit sees the hexes beside it. From hills it sees 2 hexes, from a mountain 3. Units in forest or jungle are seen only from the hex beside them. |
-| 54 | Winning a skirmish | Destroy the enemy army | The side that loses its last unit loses. (The full game's ways to win are in section 3.13.) |
-| 55 | The enemy in a skirmish | Hunts you, keeps a guard at home | Two units stay dug in at its capital. The rest march toward your army and your capital, and attack when their chance is fair. |
-| 56 | Vehicles in the skirmish | The rule only, no vehicle yet | The count of turns away from home is built and tested, but the skirmish armies stay as they are. Vehicles come when you can build your own units (milestone 4). |
+| 54 | Winning a skirmish | Destroy the enemy army | The side that loses its last unit loses. (The full game's ways to win are in section 3.13.) *(Since cities have owners, a nation is out when it loses its last city, and a nation with a city and no units plays on: assumptions 51 and 52.)* |
+| 55 | The enemy in a skirmish | Hunts you, keeps a guard at home | Two units stay dug in at its capital. The rest march toward your army and your capital, and attack when their chance is fair. *(Since cities have owners, the hunters also take cities: assumption 54. Since money, it buys more of them: decision 70.)* |
+| 56 | Vehicles in the skirmish | The rule only, no vehicle yet | The count of turns away from home is built and tested, but the skirmish armies stay as they are. Vehicles come when you can build your own units (milestone 4). *(Units can now be bought, but only with the weapons a nation starts with; the first vehicles need inventors, milestone 5.)* |
 | 57 | Wrecking | One thing, the whole turn, as Civ 1 | One Wreck order wrecks one thing and uses up the unit's Movement for the turn. The improvement or fort goes first; then a railroad, which leaves its road; then the road. |
 | 58 | What wrecking leaves | Nothing, as Civ 1 | What is wrecked is simply gone. Settlers build it again in the usual number of turns. *(Replaces "it stays wrecked until Settlers mend it".)* |
-| 59 | The enemy and wrecking | Only you wrecked in the skirmish | The enemy army only marches and fights. It can learn to wreck in milestone 4, when wrecked land costs a city its income. |
+| 59 | The enemy and wrecking | Only you wrecked in the skirmish | The enemy army only marches and fights. It can learn to wreck in milestone 4, when wrecked land costs a city its income. *(Not done in milestone 4: the enemy still does not wreck.)* |
 | 60 | Attack numbers | Raised: they were too low | Every weapon's Attack is up by half, rounded (musket 4 to 6, sabre and lance 6 to 9, field gun 8 to 12). Defense is unchanged. Infantry against infantry in the open is now 60%, against dug-in infantry 50%, and against infantry dug in on hills 43%. *(You asked for the rise; the size of it is mine, picked with the simulator: assumption 48.)* |
 | 61 | When the enemy attacks | A sliding chance | The better a hunter's chance to win, the likelier it is to attack. It need not be a straight line. *(The curve is mine: assumption 49. Replaces "attack when their chance is fair" in decision 55.)* |
+
+From starting cities and money on 4 December 2026:
+
+| # | Topic | Your choice | What it means for the game |
+|---|---|---|---|
+| 62 | Building milestone 4 | Five published steps | 1 Owning and capturing cities. 2 Money and buying units. 3 Citizens, land, unrest and buildings. 4 Settlers. 5 Saving the game and the 80% victory. Each is published and tried before the next begins. *(Changed by decision 66.)* |
+| 63 | Nations for now | Two: you and one rival | The other nations, and diplomacy with them, come with milestone 7. |
+| 64 | Cities at the start | The capital only, as Civ 1 | Each nation begins with its capital. Every other city on the map is a free city. *(Replaces "a capital and two towns" in section 3.6.)* |
+| 65 | Free cities | Undefended | A free city has no garrison. The first unit to walk in takes it, yours or the enemy's. |
+
+From finishing cities and money on 4 December 2026:
+
+| # | Topic | Your choice | What it means for the game |
+|---|---|---|---|
+| 66 | The rest of milestone 4 | Build steps 2 to 5 at once, then publish | The four steps were built together and are published as one, without a try of each in between. |
+| 67 | The Year control | The date replaces it | Every game starts on the 1800 picture of its world. The top bar shows the date ("Spring 1803"), which moves on three months with every turn. The land changes only through play: Settlers, wrecking and new cities. The planner's later years (railroads, bigger cities) are no longer shown. *(Settles assumption 14.)* |
+| 68 | Training | All four levels, with promotion | Conscript (80% of a Regular's Attack and Defense), Regular, Veteran (120%) and Elite (140%). A unit is promoted by winning fights. |
+| 69 | Money | 6 from a citizen, 6 for a unit | A citizen pays 2 for every 10% of tax, so 6 a turn at the 30% the game starts on. Every unit costs 6 a turn in upkeep. *(The starting treasury of 150 is mine: assumption 57.)* |
+| 70 | The enemy and the new rules | Everything, Settlers included | The enemy earns tax and pays upkeep, buys units and buildings, buys Settlers, improves its land with them and founds cities. *(How it chooses is mine: assumption 72.)* |
 
 **Deliberately not in the game:** wonders, a science slider, nuclear and biological weapons, online multiplayer.
 
@@ -163,6 +183,8 @@ You move, then each rival nation moves. At the start of your turn the game runs 
 5. **Army.** Movement resets; units that stayed put are dug in; ships in port and aircraft at their base refill their attacks; each vehicle away from your cities counts one more turn.
 
 Then you act in any order (move and attack, shop in cities, manage the cabinet, pick research, talk to other nations) and press **End Turn**.
+
+**Built so far (milestone 4).** Each nation's turn starts with: the tax comes in and the upkeep goes out; its cities bring in Food, eat, and grow or starve; its Settlers carry on with their work; the units it bought last turn muster; and its Settlers on auto set off. The enemy has its start, moves and rests; then the date moves on and yours begins. The game saves itself at that point. Steps 3 and 4 wait for the War Cabinet.
 
 **Time scale:** one turn is three months, so a year is four turns and the full game is 800 turns. The first turn is January to March 1800 and the last is October to December 1999. Scores are compared when the calendar reaches the year 2000.
 
@@ -469,7 +491,7 @@ An attack costs one point of Movement, and a unit with any Movement left can mak
 | Ships | A number of attacks | Can only move, and is destroyed if attacked | Free, in one of your ports |
 | Aircraft | A number of attacks per flight | Can only move, and is destroyed if attacked | 10% of the aircraft's price for each attack used, on landing |
 
-**How a vehicle's turns are counted.** The count goes up by one each time your turn ends with the vehicle outside your cities. Entering one of your cities, even on the way through, sets it back to nothing. A vehicle with a limit of 10 is destroyed at the end of its tenth turn away. Its card says how many turns it has left, in red for the last three. Until cities have owners (milestone 4), your only city is the one your army started from.
+**How a vehicle's turns are counted.** The count goes up by one each time your turn ends with the vehicle outside your cities. Entering one of your cities, even on the way through, sets it back to nothing. A vehicle with a limit of 10 is destroyed at the end of its tenth turn away. Its card says how many turns it has left, in red for the last three. Any city you hold counts, a captured one as much as your capital.
 
 Every attack a ship or aircraft makes uses one of its attacks, whatever the target. Being attacked uses none.
 
@@ -484,11 +506,23 @@ Every attack a ship or aircraft makes uses one of its attacks, whatever the targ
 
 ### 3.6 Cities and funding
 
-Cities are placed when the map is generated: your home cities, rival cities and neutral **free cities**. You grow by capturing cities and by founding new ones with Settlers (decision 39). Each nation starts with a capital and two towns.
+Cities are placed when the map is generated. Each nation starts with its capital and nothing else, as in Civ 1 (decision 64); every other city is a neutral **free city**. You grow by capturing cities and by founding new ones with Settlers (decision 39).
 
-The generator already makes the cities (section 3.2): about 46 on a Standard world, eight of them capitals with a region of five or six cities around each. A capital is where a nation will start. How many of its region's cities a nation holds on the first turn (the plan above says two towns, the rest being free cities) is settled in the cities milestone.
+The generator already makes the cities (section 3.2): about 46 on a Standard world, eight of them capitals with a region of five or six cities around each. A capital is where a nation starts. Until the rival nations of milestone 7 there are two nations, you and one rival (decision 63), so the other capitals are free cities too.
+
+**Holding and taking cities (built, milestone 4 step 1).**
+
+- A city is yours, the enemy's or free. A small flag in the holder's color stands beside its name, a free city has none, and the minimap shows its dot in the same color (white for a free city). The hex inspector says who holds it, and the top bar counts the cities you hold out of all the cities in the world.
+- A unit that walks into a city that is not its own takes it, the moment it enters, even if it is only passing through. Any unit with an Attack above 0 can do this; Settlers cannot.
+- A city with an enemy unit in it cannot be walked into. Its defenders have to be destroyed first, one at a time (decision 51).
+- Free cities have no garrison (decision 65), so the first unit to arrive takes one.
+- A nation that loses its last city is out of the game, and whatever units it still has disband.
+- Zones of control never keep a unit out of its own city.
+- A city that changes hands keeps its citizens and its buildings, loses any units on order there, and is unsettled for 20 turns (+2 unrest).
 
 Everything a city gets is bought with money: units, buildings and Settlers. There are no build queues.
+
+**The city panel (built).** Select a city you hold and the panel on the left shows its citizens, its mood with every point of unrest accounted for, its tax, its Food and when it will grow, a small map of its land with the worked hexes ringed, the units for sale and the buildings. Everything is bought there.
 
 **Citizens (decision 41)**
 
@@ -496,27 +530,30 @@ Everything a city gets is bought with money: units, buildings and Settlers. Ther
 - A **Town** has 1 to 5 citizens, a **City** 6 to 11 and a **Great city** 12 or more. The map draws each at its size, in the building style of its region.
 - A worked hex gives **Food** or **Materials** by its land: 1 if it is bare, 3 if it is improved (Farmland for Food, a Mine or Lumber camp for Materials). The city's own hex gives 2 Food.
 - Every citizen eats 1 Food a turn. What is left over is stored, and when the store reaches 20 Food for each citizen the city gains a citizen. A city short of Food empties its store and then loses a citizen.
-- **Food** therefore grows the city and its pool of recruits. **Materials** refill the weapon stocks in its market.
+- **Food** therefore grows the city and its pool of recruits. **Materials** refill the weapon stocks in its market. *(Materials are counted and shown but do nothing until the trading economy of milestone 6.)*
 - A citizen with no free hex left works nothing but still pays tax.
-- **Auto.** Every city starts on auto, which picks the hexes for you. Switch it off to choose them yourself.
+- **Auto.** Every city starts on auto, which picks the hexes for you: the most Food first. Switch it off, or click a hex on the city's land map, to choose them yourself.
+- A world's cities start with 1 to 5 citizens. Free cities stand still: they neither grow nor starve until somebody holds them.
 - The land within two hexes is shared with any neighboring city by distance. Wrecking a city's land is a way to weaken it without storming it.
 
 **Settlers (decision 40)**
 
-- Bought in any city of 2 citizens or more for 60. They take one citizen with them. Attack 0, Defense 1, Movement 2 on foot.
-- **Orders:** Road (2 turns), Farmland (4), Lumber camp (4), Railroad (4, once the military railway is invented), Mine (6), Fort (6). What has been wrecked they build again, in the same number of turns (decision 58).
-- **Auto:** assign Settlers to a city and they improve that city's land by themselves.
-- **Founding a city:** at least four hexes from any other city. The Settlers are used up and a town of 1 citizen appears.
+- Bought in any city of 2 citizens or more for 60. They take one citizen with them. Attack 0, Defense 1, Movement 2 on foot. They cost upkeep like any unit, cannot take a city, and calm nobody.
+- **Orders:** Road (2 turns), Farmland (4), Lumber camp (4), Railroad (4, once the military railway is invented), Mine (6), Fort (6). What has been wrecked they build again, in the same number of turns (decision 58). An order uses up the Settlers' Movement for the turn, and marching off abandons the work. A road has to start beside a road or a city (decision 29: a road is its links). An improvement goes only on land that takes it and has none yet.
+- **Auto:** assign Settlers to a city and they improve that city's land by themselves. *(Built: tick Auto on a unit of Settlers and they work for the nearest city you hold, which the tick box names. They walk to the nearest hex of its land that could give more and build farmland, else a mine, else a lumber camp. When nothing is left to improve there, or the city is lost, they come off auto, and you are told.)*
+- **Founding a city:** at least four hexes from any other city, on land a city can stand on, with Movement left. The Settlers are used up and a town of 1 citizen appears, named in the style of its part of the world.
 
 **Taxes and unrest**
 
-- **One tax rate for the nation**, in five steps from 10% to 50%. It starts at 30%. Every citizen pays.
-- A city is **Calm**, **Restless** (half its tax) or in **Revolt** (no tax, no market, no recruits).
+- **One tax rate for the nation**, in five steps from 10% to 50%, set in the top bar. It starts at 30%. Every citizen pays 2 for every 10% (decision 69): 6 a turn at 30%, 10 at 50%.
+- A city is **Calm**, **Restless** (half its tax) or in **Revolt** (no tax, no market, no recruits). Buildings can still be bought in a city in revolt, since they are how you calm it.
 - **Unrest points (decision 44):** +1 for every 4 citizens, so a bigger city is harder to keep calm; +1 for each tax step above 30%; +2 for 20 turns after capture.
-- **What appeases it:** −1 for each unit stationed in the city (up to 2), −2 for a Courthouse, −2 for a Theater and −3 for a Stadium.
+- **What appeases it:** −1 for each fighting unit stationed in the city (up to 2), −2 for a Courthouse, −2 for a Theater and −3 for a Stadium.
 - 2 points makes a city Restless. 3 or more puts it in Revolt.
 
 **Funding each turn** = the tax from every citizen of your cities, plus advocate bonuses and market sales, minus unit upkeep, official salaries and purchases. If the treasury runs dry, unpaid units begin to desert, and officials may resign.
+
+**Built so far:** tax less upkeep. A nation starts with 150 and every unit costs 6 a turn (decision 69), Settlers included. A nation that cannot pay is left with nothing, and its newest unit deserts: one unit each turn it cannot pay. The top bar shows the treasury and what it gains or loses a turn. **The start is tight on purpose of those figures:** the seven units you begin with cost 42 a turn and a capital of 5 citizens pays 30, so you lose 12 a turn until you take a second city, disband a unit or raise the tax.
 
 **Each city also has** a harbor if it stands on the open sea (only ports can be shipyards), one or two industries, which decide what its market makes cheaply, a market (section 3.7) and your depot of stored weapons.
 
@@ -529,7 +566,7 @@ Everything a city gets is bought with money: units, buildings and Settlers. Ther
 | Motor works | Large cities, once the armored car is invented | Armored cars and tanks |
 | Aircraft works | Large cities, once the biplane fighter is invented | Aircraft |
 
-**Buildings.** One purchase per city per turn.
+**Buildings.** One purchase per city per turn. A building stands the moment it is paid for. **Built so far:** the Granary, Market hall, Courthouse, Theater, Stadium, Waterworks, Barracks, Academy (recruits only) and Fortress. The Sawmill and forge, Arsenal, Factory and Exchange wait for the trading economy, the Port and Naval base for navies, and the Rail hub for the military railway.
 
 | Building | Price | Effect |
 |---|---|---|
@@ -586,6 +623,17 @@ price = base price
 **Keeping it fair.** The spread and the price impact limit buy-low-sell-high loops. The automated tests include a "greedy trader" bot to prove that trading alone cannot out-earn taxes.
 
 **Built in two steps.** Milestone 4 ships a simple fixed-price version of the three-slot builder so the rest of the game can be played. Milestone 6 swaps in the full moving-price economy.
+
+**The fixed-price version (built).**
+
+- Two slots for now, soldiers and weapon. The commander slot comes with generals (milestone 5).
+- **Soldiers for sale:** Militia, Infantry, Assault troops, Guards, Scouts, Cavalry, Gunners and Settlers. Raiders wait for their tactic, Sailors and Aircrew for ships and aircraft.
+- **Weapons for sale:** the land weapons every nation has from the start: the musket, the sabre and lance, and the field gun. Later weapons come with inventors (milestone 5).
+- **Price** = 40 × the soldier type's price factor × the training level (80%, 100% or 120%), plus the weapon's price. Infantry with muskets: 62 as Conscripts, 70 as Regulars, 78 as Veterans.
+- **Training** is the city's: Conscripts, Regulars from a city with a Barracks, Veterans from one with an Academy. A unit that wins two fights goes up a level, as far as Elite (decision 68). The armies a game starts with are Regulars.
+- A hex holds three units, and a city sells no more than it has room for: the units standing in it and those on order count together.
+- The unit is paid for at once and musters at the start of your next turn. If the city is full then, it waits a turn; if the city has been taken, it is lost.
+- After a purchase an **Again** button repeats it. Any unit can be **disbanded**, which ends its upkeep.
 
 ### 3.8 The War Cabinet (your ten officials)
 
@@ -728,6 +776,7 @@ Ships and aircraft use the same three-part recipe: Sailors × ship × Admiral, a
 - **Dominant Superpower:** control 80% of all cities on the map.
 - **Score:** have the highest score when the calendar reaches the year 2000, after 800 turns. Score counts cities, citizens, the size of the army, inventions, tactics and battles won.
 - You lose when you hold no cities, or when a rival becomes the Dominant Superpower.
+- **Built so far:** both of those. The Dominant Superpower rule counts every city in the world, the ones founded since the start included, and takes effect the moment a nation holds four in five (assumption 3). A nation with a city and no units is still in the game: it can buy more. The score victory comes with milestone 8.
 
 ### 3.14 Screens and controls
 
@@ -901,17 +950,18 @@ interface Development {
 
 - Canvas 2D, sharp on high-density screens. Terrain is painted once into a single cached picture of the whole world, so moving the map only copies a window of it. The view has one fixed scale per screen (`src/render/viewScale.ts`). The map redraws when something changes instead of running a constant loop, which saves phone batteries.
 - Draw order: terrain, rivers and roads, borders, cities, units (with a stack badge), fog, selection and path overlays, battle effects.
-- **The world picture is painted in layers:** the ground and its blending, shores, rivers, roads and railroads with their bridges and harbors, cities, improvements, and last the trees, rocks and high ground, which leave every built pixel alone. City names are drawn as text over the picture and can be switched off. Painting a whole Standard world takes about a third of a second, which is fine when the year changes but too slow to repeat for every wrecked bridge, so play will repaint only the hexes that changed (milestone 3).
+- **The world picture is painted in layers:** the ground and its blending, shores, rivers, roads and railroads with their bridges and harbors, cities, improvements, and last the trees, rocks and high ground, which leave every built pixel alone. City names are drawn as text over the picture and can be switched off. Painting a whole Standard world takes about a third of a second, which is too slow to repeat for every wrecked bridge, so play is meant to repaint only the hexes that changed. **Not done yet:** for now a wrecked road, a finished improvement, a new city or a city that grows a size repaints the whole picture.
 - Pointer Events cover mouse, touch and pen, and wheel events (which is what a two-finger trackpad swipe sends) move the map. The browser's own pinch-zoom and pull-to-refresh are switched off over the map.
 - **Art.** Terrain is original pixel art with a small retro palette, drawn by code since milestone 1: `src/render/groundArt.ts` holds the grounds, their colors and how they blend, `featureArt.ts` the trees, hills and mountains, and `mapImage.ts` paints the world from them. Since milestone 2, `routeArt.ts` draws rivers, roads, railroads, bridges and harbors, and `settlementArt.ts` draws cities, fields, mines, lumber camps and forts. Cities grow outward from a heart that never moves, in one of six building styles by region, with works and smoking chimneys from the 1850s and tall blocks in great cities from the 1920s. Unit pictures are built (`src/render/unitArt.ts`, decision 46): each sits on a hexagon of the nation's color, the size and shape of a map hex (28×32 art pixels), so a unit fills its hex exactly. There is one sprite per weapon (36 machines, 9 hand weapons, 2 horse weapons) and one figure per soldier type, dressed three ways (for early, middle and late weapons), so all 517 pairings are assembled from the two parts and none is drawn by hand. Training chevrons and the commander's star are still to be added on top. Portraits start as simple placeholders and get their final art, along with a polish pass on the rest, in milestone 11. Any outside art or sound must be original or CC0, and is listed in a credits file.
 - **Targets.** Smooth panning on a mid-range laptop and an iPad. AI turns under about three seconds on a Standard map.
 
 ### 4.6 Saving without a backend
 
-- **Autosave** at the start of every turn, keeping the last few, plus named manual saves. Stored in the browser's IndexedDB.
+- **Autosave** at the start of every turn, keeping the last three, plus named manual saves. **Built (milestone 4):** under **Game** in the top bar. Saves are kept in the browser's local storage, which is simpler than IndexedDB and has room for hundreds of games: a save is a few thousand characters, because the land is not saved. The same seed always makes the same world, and what the game has done to it is a short list of changes.
+- **Carrying on.** Opening the page carries on from the last autosave of the world in its address, or of the last world you played if the address names none. "Start this world again" in the Game dialog begins afresh.
 - **Export and import** a save as a file. This is the real safety net and also the way to move a game between devices.
-- Every save carries a version number, and old saves are upgraded when rules change.
-- The game asks the browser for persistent storage (`navigator.storage.persist()`).
+- Every save carries a version number, and old saves are upgraded when rules change. *(So far there is only version 1, so nothing upgrades yet: a save of another version is turned away.)*
+- The game asks the browser for persistent storage (`navigator.storage.persist()`). *(Not built yet.)*
 - **A known browser limit:** Safari can delete a site's stored data when the site has not been visited for seven days of browser use. Web apps added to the home screen appear to be exempt, but Apple does not guarantee it ([WebKit storage policy](https://webkit.org/?p=14403), [web.dev storage guide](https://web.dev/articles/storage-for-the-web)). The game will remind iPhone and iPad players to add it to the home screen and to export saves they care about. Milestone 11 makes the game installable and playable offline.
 
 ### 4.7 Testing and balance
@@ -920,9 +970,11 @@ interface Development {
 - **Replay test:** a recorded list of actions must always produce the identical end state.
 - **Data checks:** every weapon has a price, every prerequisite exists, nothing in the trees is unreachable.
 - **Headless simulator** (`npm run sim`): the AI plays itself hundreds of times with no screen and prints a balance report covering win rates by nation, personality and cabinet mix; how far down the order of inventions each nation gets; price stability; the greedy-trader check; and game length. This is the main balancing tool and it starts in milestone 3.
-  - **What exists now:** `npm run sim` plays 200 skirmishes on Small worlds, the computer against itself, in about 3 seconds. `npm run sim -- 500 standard` changes how many games and the size of the worlds, and a third word (`npm run sim -- 200 small even`) tries out another rule for when a hunter attacks: `even`, `linear` or `always`. The report gives how the games ended, how long they took, how the fights went against the chances given, what helped the defender, and a table by kind of unit. The same command always prints the same report.
+  - **What exists now:** `npm run sim` plays 200 games on Small worlds, the computer against itself, in about 50 seconds now that each side runs cities, buys units and plays up to 150 turns (it took 3 seconds when a game was only two armies). `npm run sim -- 500 standard` changes how many games and the size of the worlds, and a third word (`npm run sim -- 200 small even`) tries out another rule for when a hunter attacks: `even`, `linear` or `always`. The report gives how the games ended, how long they took, how the fights went against the chances given, what helped the defender, and a table by kind of unit. The same command always prints the same report.
   - **First report (3 December 2026).** No winner in 198 of 200 games. Each side loses about half its army in six fights over the first few turns, and then the hunters that are left will not attack dug-in units at less than an even chance, for the remaining 140 turns. Lowering the chance they want to 40% decides a third of the games; even with no bar at all, half the games end with both sides down to their two guards, which never attack. Moving first gives no advantage. Cavalry are spent fastest (88% lost; they hold only 29% of the time when attacked), and the field gun wins 67% of its attacks but holds only 22% of the time.
   - **Second report, after decisions 60 and 61.** A winner in 126 of 200 games (63%), in 11 turns on average, with 4 of the winner's 7 units left. Moving first won 67 and moving second 59. The attacker won 65% of 1,790 fights, exactly its average chance. Of the 74 games with no winner, 53 ended with both sides down to their two guards, which never attack, and in the other 21 the units still out were field guns and cavalry that had no way through to the enemy: wheels cannot cross forest, hills or jungle without a road. Cavalry are still spent fastest (95% lost, holding 20% of the time when attacked) and the field gun wins 72% of its attacks but holds only 15% of the time.
+  - **Fourth report, with money, cities that grow, Settlers and the 80% rule (4 December 2026).** A winner in 155 of 200 games (78%), in 62 turns on average: 63 as the Dominant Superpower and 92 by taking the loser's last city. Moving first won 74 and moving second 81. None of the 45 games with no winner was a standoff: both sides still had about 38 units and were fighting when the 150 turns ran out. A side bought about 130 units a game and no unit ever deserted, so the computer keeps within its means. A world starts with 20 cities and 17 more are founded a game; at the end each side held 15 and 7.6 were still free. At the end a side took 395 in tax a turn against 171 in upkeep and had 2,283 unspent, so **late in a game the computer has more money than it uses**; it buys at most three units a turn. The attacker won 68% of about 160 fights a game, exactly its average chance. Infantry are four in ten of everything fielded; cavalry are still spent fastest (85% lost, holding 24% of the time when attacked) and the field gun wins 76% of its attacks but holds only 13% of the time.
+  - **Third report, with cities to take (4 December 2026).** A winner in 116 of 200 games (58%), in 29 turns on average: 14 by taking the loser's last city and 102 by destroying its army. Moving first won 65 and moving second 51. A world has about 20 cities; at the end one side held 6.8, the other 6.2, and 7.4 were still free. The armies start 21 hexes apart on average and the first fight comes on turn 5.5. Games run longer than in the second report (29 turns against 11), since hunters that see no enemy now go for the nearest city instead of straight for the enemy's capital. Of the 84 games with no winner, 62 ended with both sides down to their two guards.
 - **Browser smoke test** (later): start a game and play ten turns at desktop and phone sizes.
 - **Your playtest** at the end of every milestone.
 
@@ -998,7 +1050,7 @@ Settled on 3 December 2026 and moved to section 2: game length, win conditions, 
 |---|---|---|
 | 1 | A subordinate gives half the general's bonus | A different share |
 | 2 | A general develops their tactic on reaching level 5, the top level | An earlier level, so more generals get there |
-| 3 | Dominant Superpower triggers the moment a nation holds 80% of all cities | Require holding them for several turns |
+| 3 | Dominant Superpower triggers the moment a nation holds 80% of all cities (built this way in milestone 4) | Require holding them for several turns |
 | 4 | Using chemical weapons worsens every nation's opinion of you | No diplomatic cost |
 | 5 | Stack exceptions start with transport ships and carriers | Also larger garrisons in fortress cities |
 | 6 | The four turns of a year are only a calendar, with no seasonal weather | Winter and mud affecting movement |
@@ -1031,18 +1083,52 @@ Added with city management on 3 December 2026 (decisions 39 to 41). You approved
 | 36 | An attack costs one point of Movement, and a unit with any Movement left can attack, as it can always make one more step. The attacker stays on its own hex, win or lose | An attack ends the unit's turn; the winner moves onto an emptied hex |
 | 37 | What helps the defender is added together: hills (+50%) and dug in (+50%) make +100% | Multiplying them, as Civilization does, which makes strong positions stronger still |
 | 38 | Any unit can attack the hex beside it, even land it could not enter | Only land the unit could move onto |
-| 39 | Zones of control do not stop a unit stepping onto a hex its own side already holds. (Civilization also lets a unit into its own city; that comes when cities have owners, in milestone 4.) | No exception |
+| 39 | Zones of control do not stop a unit stepping onto a hex its own side already holds, or into a city its side holds, as in Civilization | No exception |
 | 40 | A unit can be sent only over land you have seen, and its route is planned from what you can see. If an enemy you could not see bars the way, the unit stops there and keeps the Movement it has not spent | Sending a unit into the black; losing the rest of its Movement when stopped |
 | 41 | The computer knows the land and where your capital is from the first turn, but sees your units only by sight | It starts with a black map too and has to explore |
 | 42 | The skirmish enemy: its two best defenders are the guard and never attack. A hunter halts when one of your units comes into sight. (When it attacks: decision 61 and assumption 49.) | Guards that sally out once the hunters are gone |
 | 43 | After End Turn you watch only the stretches of the enemy's marches that your units can see, and every fight. Several fights in one enemy turn are listed in short in one report, at the top right | One report at a time, each to be closed; showing nothing but the results |
 | 44 | A road is its links to the roads beside it. Wrecking a hex's road cuts all of them, and a neighboring stretch left with no link at all loses its road too. A city always keeps its road | A lone stretch of road that stays on the map, leading nowhere |
 | 45 | A vehicle's turns away are counted when your own turn ends, and passing through one of your cities is enough to start the count again | Counting when the round ends; having to end the turn in the city |
-| 46 | Nothing yet tells you on the map that a vehicle was lost for want of supply, and the computer does not yet plan around the count. Both come with the first vehicles (milestone 4) | Building them now, unused |
+| 46 | Nothing yet tells you on the map that a vehicle was lost for want of supply, and the computer does not yet plan around the count. Both come with the first vehicles, which need inventors (milestone 5) | Building them now, unused |
 | 47 | The simulator: both sides are the computer and both know the land; a game with no winner after 150 turns is called off; one game is played on each world | The player's side starting with a black map; more games per world |
 | 48 | Attack is raised by half, the same for every weapon, ships and aircraft included. In the simulator a quarter more decided too few games, and double made the attacker win 71% of fights, which leaves little for the land and digging in to do | A smaller or larger rise; raising only the land weapons |
 | 49 | The enemy's will to attack: certain at an even chance or better; below that it is the square of (chance ÷ 50%), so 64% at a 40% chance, 36% at 30%, 16% at 20% and 4% at 10%. It thinks again every turn, so a standoff ends sooner or later. The decision is rolled from the game's own luck, so the same game still plays the same way | A straight line (as likely to attack as to win), which in the simulator decided fewer games because it often passes up good attacks |
+| 50 | Any unit with an Attack above 0 takes a city by walking in, and takes every city on its way, even one it only passes through. Settlers cannot take a city | Only a unit that ends its move in the city; only soldiers on foot |
+| 51 | A nation that loses its last city is out at once and its remaining units disband, as in Civ 1 | It fights on until its last unit is destroyed |
+| 52 | A side with a city and no units left plays on, now that it can buy more. (In a game with no cities at all, the side that loses its last unit loses, as in the skirmish.) | Losing with the last unit, cities or not |
+| 53 | A city you have explored always shows who holds it now, even with none of your units in sight of it. You are told when the enemy takes a city you have explored, and never about one you have not | The flag as you last saw it; news of every capture |
+| 54 | The enemy's hunters make for the nearest city that is not theirs whenever they see none of your units, and march on, leaving the cities they take empty. It keeps its guard of two only while it holds its capital. Since unrest: a hunter alone in a city its side took within the last 20 turns stays there to keep it calm | A garrison left in every city for good |
+| 55 | You and the rival still start at the two capitals the shortest march apart, with the same seven units each (assumption 35) | Capitals far apart, so each side has room to grow first |
+| 56 | A city gives no sight of its own: you see around your units only | A city sees the hexes beside it |
 | 29 | A world's cities start in 1800 at 1 to 5 citizens, in step with the 3,000 to 25,000 people the planner gives them | Larger or smaller starts |
+
+Added with money, citizens, Settlers and saving (milestone 4, steps 2 to 5). You chose the date, the four training levels, 6 a citizen and 6 a unit, and an enemy that uses everything (decisions 67 to 70). These are the gaps I filled.
+
+| # | Assumption | Alternative |
+|---|---|---|
+| 57 | A nation starts with 150 in its treasury. With decision 69's figures you begin 12 a turn short (seven units cost 42, a capital of five pays 30), so the 150 is about twelve turns in which to take a second city, disband a unit or raise the tax | A larger start; cheaper upkeep for the first army; a bigger capital |
+| 58 | A unit goes up one level of training with every second fight it wins, attacking or defending, as far as Elite. Training multiplies Attack and Defense and nothing else | Promotion by chance after each win, as in Civ; a different count |
+| 59 | The soldiers' price goes up and down with their training (80%, 100%, 120%). A city turns out its own level and no other: you cannot ask a city with a Barracks for cheaper Conscripts | Choosing the level at the counter |
+| 60 | A bare hex gives 1 Materials on forest, hills and mountain, and 1 Food on any other land | 1 Food everywhere; nothing from bare mountain |
+| 61 | Free cities stand still: no growth, no starving, no tax, no unrest, until a nation holds them | Free cities that grow by themselves |
+| 62 | A nation that cannot pay is left with an empty treasury, with no debt carried over, and loses its newest unit: one each turn it cannot pay | Every unpaid unit deserts; the weakest goes first; a debt |
+| 63 | A unit on order waits a turn if its city is full when it should muster, and is lost, with no money back, if the city has been taken. Units on order count against the three a city's hex can hold | Mustering beside the city; a refund |
+| 64 | A city in revolt sells no units but still sells buildings. Only units that can fight calm a city: Settlers do not | No purchases at all in a revolt |
+| 65 | Settlers put on auto are assigned to the nearest city you hold; to assign them to another, walk them there first. On auto they build only farmland, mines and lumber camps: no roads, no forts, and they never found a city by themselves. With nothing left to improve at their city they come off auto and wait | Picking the city from a list; auto road-building; moving on to the next city by themselves |
+| 66 | A road can only be started on a hex beside a road or a city, and an improvement only on a hex that has none: to change one, wreck it first | Roads anywhere; building over an improvement |
+| 67 | Founding a city needs Movement left, so Settlers that arrive with none found it next turn. The new town is a Farming town, has a harbor if it stands beside water, takes the land that lies nearer to it than to an older city, and clears any improvement under it | Founding on arrival; choosing the industry |
+| 68 | You are not told the name of a city you have not found. If one is too near for Settlers to found a city, the refusal says only "too close to another city" | Saying nothing until the city is found |
+| 69 | The Academy, for now, only makes recruits Veterans; "better general candidates" waits for generals. The Sawmill and forge, Arsenal, Factory, Exchange, Port, Naval base and Rail hub are not for sale until what they serve is built | Selling them now with no effect |
+| 70 | A Fortress adds to the other Defense bonuses (assumption 37) and shows as "Fortress" in the battle report | Multiplying |
+| 71 | The 80% rule counts every city in the world, the ones founded during the game included | Only the cities the world began with |
+| 72 | How the enemy spends: it buys nothing it could not keep (its tax must cover the upkeep, the new unit's included); it buys a Courthouse, then a Theater, then a Stadium for a city that is not calm; a Barracks for its capital once it has 170 and income to spare; one unit of Settlers at a time, from a city of three citizens or more; and up to three units a turn in the order Infantry, Cavalry, Infantry, Gunners, at its capital first. It never changes its tax, buys no Granary, Market hall, Academy or Fortress, never disbands a fighting unit, and does not wreck | A smarter or a thriftier enemy; difficulty levels (milestone 7) |
+| 73 | The enemy's Settlers found a city on the best site within 8 hexes (the land it stands on and the land around it must be worth 6 by the planner's own scores), improve its land when there is no site (the land of all its cities, nearest work first, not one city each), and disband when there is nothing left to do | More or fewer new cities |
+| 74 | You do not see the enemy's Settlers at work, and are not told when it founds a city: the count of cities in the top bar simply goes up | News of every city founded |
+| 75 | Saves live in the browser's local storage. The game keeps its last three autosaves and carries on from the newest when the page opens. A world started again forgets its autosaves; named saves stay until you delete them | IndexedDB; more autosaves; asking before carrying on |
+| 76 | The four turns of a year are called Winter, Spring, Summer and Autumn, starting with Winter 1800 | Quarters ("Q1 1800") or months |
+| 77 | Any unit can be disbanded from its card, with nothing paid back | A part of its price returned; selling its weapon (milestone 6) |
+| 78 | On a phone the top bar takes two rows and leaves out the count of cities | A menu |
 
 **Left out for good (decision 45):** bombing a city's industry, paratroop drops, naval mines and landing craft. Reconnaissance flights and transport planes went with them. Hidden submarines are back.
 
@@ -1055,7 +1141,7 @@ Added with the settled world (milestone 2). You asked for land improvements like
 | 11 | Improvements give Food (growth and recruits) and Materials (weapon stocks), not money | They add straight to a city's funding |
 | 12 | Farmland needs water next door and spreads from rivers and coasts one hex at a time | Farmland anywhere on grassland |
 | 13 | A fort adds 50% to defense on top of the terrain, and stands on a hex with no other improvement | Forts stack with farmland or mines; a different bonus |
-| 14 | A game starts with the 1800 picture: small towns, the short roads, no railroads. The Year control is only a preview of peaceful growth. | Start later or more built up; drop the Year control once play begins |
+| 14 | A game starts with the 1800 picture: small towns, the short roads, no railroads. *(The Year control is gone: decision 67.)* | Start later or more built up |
 | 15 | About 46 cities on a Standard world, eight of them capitals, at least four hexes apart | More and smaller, or fewer and larger |
 | 16 | A city works the land within two hexes | One hex (tighter, more bare country) or three |
 | 17 | Railroads are main lines: stations for the better half of the cities and every capital, about six in ten road hexes | Rail to every town by 1950 |

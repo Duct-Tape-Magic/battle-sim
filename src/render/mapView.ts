@@ -55,6 +55,8 @@ export interface MapLabel {
   readonly text: string
   /** Larger, and in gold: a capital. */
   readonly major: boolean
+  /** 0xRRGGBB: a small flag in this color flies beside the name, for a city a nation holds. */
+  readonly flag?: number
 }
 
 /** A unit, or the top of a stack, to draw on a hex. */
@@ -928,11 +930,26 @@ export class MapView {
       if (y < -large * 2 || y > canvas.height) continue
       ctx.font = `${label.major ? 700 : 600} ${label.major ? large : small}px ${LABEL_FONT}`
       ctx.fillStyle = label.major ? '#ffd76a' : '#ffffff'
+      const size = label.major ? large : small
+      // The flag sits left of the name, and the two are centered together.
+      const flagW = label.flag === undefined ? 0 : Math.round(size * 0.8)
+      const flagH = Math.round(size * 0.6)
+      const gap = label.flag === undefined ? 0 : Math.round(size * 0.3)
+      const textColor = ctx.fillStyle
       for (const start of starts) {
-        const x = start + (hexOriginX(col, row) + HEX_W / 2) * s
+        const x = start + (hexOriginX(col, row) + HEX_W / 2) * s + (flagW + gap) / 2
         if (x < -canvas.width * 0.25 || x > canvas.width * 1.25) continue
         ctx.strokeText(label.text, x, y)
         ctx.fillText(label.text, x, y)
+        if (label.flag === undefined) continue
+        const edge = Math.max(1, Math.round(this.dpr))
+        const left = Math.round(x - ctx.measureText(label.text).width / 2 - gap - flagW)
+        const top = Math.round(y + (size - flagH) / 2 - edge)
+        ctx.fillStyle = LABEL_EDGE
+        ctx.fillRect(left - edge, top - edge, flagW + edge * 2, flagH + edge * 2)
+        ctx.fillStyle = `#${label.flag.toString(16).padStart(6, '0')}`
+        ctx.fillRect(left, top, flagW, flagH)
+        ctx.fillStyle = textColor
       }
     }
     ctx.restore()

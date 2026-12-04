@@ -26,13 +26,14 @@ import { Route, routeDef } from '../../data/routes.ts'
 import { RIVER_CROSSING_COST, terrainDef } from '../../data/terrain.ts'
 import type { MobilityClass } from '../../data/terrain.ts'
 import { MinHeap } from '../core/heap.ts'
-import { ownsCity, STACK_LIMIT, unitById } from '../game/game.ts'
+import { HexPathfinder } from '../hex/path.ts'
+import { ownsCity, STACK_LIMIT, takeCity, unitById } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
 import { routeAt } from '../map/development.ts'
 import { explore, seesUnit, sightOf } from '../game/sight.ts'
 import type { Sight } from '../game/sight.ts'
 import { hasRiver } from '../map/types.ts'
-import { mobilityOf } from './unit.ts'
+import { mobilityOf, numbersOf } from './unit.ts'
 import type { Unit } from './unit.ts'
 
 /** Movement smaller than this counts as none: road costs do not add up to round numbers. */
@@ -123,8 +124,8 @@ export function reachOf(ground: Ground, game: GameState, unit: Unit, known?: Kno
       const next = neighbors[here * 6 + d]
       if (next < 0 || done[next] === 1 || closed[next] === 1) continue
       if (known && known.explored[next] !== 1) continue
-      // Out of one enemy zone straight into another: only to join its own side.
-      if (zone[here] === 1 && zone[next] === 1 && friends[next] === 0) continue
+      // Out of one enemy zone straight into another: only to join its own side, or into a city of its own.
+      if (zone[here] === 1 && zone[next] === 1 && friends[next] === 0 && !ownsCity(game, unit.owner, next)) continue
       const cost = stepCost(ground, mobility, here, next, d)
       if (cost === Infinity) continue
       const remaining = Math.max(0, have - cost)
@@ -168,6 +169,16 @@ export interface Move {
   readonly path: readonly number[]
   /** It stopped before the hex it was sent to: an enemy its side could not see was in the way. */
   readonly stoppedShort: boolean
+  /** The hexes of the cities it took on the way, in order. */
+  readonly captured: readonly number[]
+}
+
+/**
+ * Can this unit take a city by walking into it? Any unit that can fight
+ * can: soldiers with no Attack, such as Settlers, cannot.
+ */
+export function canCapture(unit: Unit): boolean {
+  return numbersOf(unit).attack > 0
 }
 
 /**
@@ -204,14 +215,26 @@ export function moveUnit(ground: Ground, game: GameState, unitId: number, hex: n
     const here = planned[k - 1]
     const next = planned[k]
     if (closed[next] === 1) break
-    if (zone[here] === 1 && zone[next] === 1 && friends[next] === 0) break
+    if (zone[here] === 1 && zone[next] === 1 && friends[next] === 0 && !ownsCity(game, unit.owner, next)) break
     reached = k
   }
   // Stopped short on a hex its own side has filled: back to the last one with room.
   while (reached > 0 && friends[planned[reached]] >= STACK_LIMIT) reached--
   const path = planned.slice(0, reached + 1)
   const stoppedShort = reached < planned.length - 1
-  if (reached === 0) return { game, path, stoppedShort }
+  if (reached === 0) return { game, path, stoppedShort, captured: [] }
+
+  // Walking into a city that is not its own takes it, as in Civilization. No enemy unit can be
+  // inside, since a hex with one is closed to it.
+  let after = game
+  const captured: number[] = []
+  if (canCapture(unit)) {
+    for (let k = 1; k < path.length; k++) {
+      if (ground.development.cityAt[path[k]] < 0 || ownsCity(after, unit.owner, path[k])) continue
+      after = takeCity(after, unit.owner, path[k])
+      captured.push(path[k])
+    }
+  }
 
   const remaining = plan.left[planned[reached]]
   const moved: Unit = {
@@ -219,14 +242,16 @@ export function moveUnit(ground: Ground, game: GameState, unitId: number, hex: n
     hex: planned[reached],
     movesLeft: remaining < SPENT ? 0 : remaining,
     dugIn: false,
+    // Settlers that march off leave their work unfinished.
+    job: null,
     // Entering a city of its own, even on the way through, starts a vehicle's count again.
-    away: path.some((step) => ownsCity(game, unit.owner, step)) ? 0 : unit.away,
+    away: path.some((step) => ownsCity(after, unit.owner, step)) ? 0 : unit.away,
   }
   const seen = explore(ground, game.explored[unit.owner], path)
   return {
     game: {
-      ...game,
-      units: game.units.map((other) => (other.id === unitId ? moved : other)),
+      ...after,
+      units: after.units.map((other) => (other.id === unitId ? moved : other)),
       explored:
         seen === game.explored[unit.owner]
           ? game.explored
@@ -234,5 +259,37 @@ export function moveUnit(ground: Ground, game: GameState, unitId: number, hex: n
     },
     path,
     stoppedShort,
+    captured,
   }
+}
+
+/**
+ * Send a unit as near a hex as it can get this turn, by the way that is
+ * cheapest for its kind. Returns null, and changes nothing, if it cannot get
+ * any nearer. `costTo` is what it costs to reach the hex from everywhere
+ * else, if the caller has already worked it out.
+ */
+export function marchToward(
+  ground: Ground,
+  game: GameState,
+  unit: Unit,
+  target: number,
+  costTo?: Float64Array,
+): Move | null {
+  const mobility = mobilityOf(unit)
+  if (mobility === null || unit.movesLeft < SPENT || unit.hex === target) return null
+  const cost =
+    costTo ??
+    new HexPathfinder(ground.map, ground.neighbors).spread(target, (from, to, direction) =>
+      stepCost(ground, mobility, from, to, direction),
+    )
+  const reach = reachOf(ground, game, unit, knowledgeOf(ground, game, unit.owner))
+  let best = -1
+  for (let hex = 0; hex < reach.canStop.length; hex++) {
+    if (reach.canStop[hex] !== 1 || !(cost[hex] < cost[unit.hex])) continue
+    if (best < 0 || cost[hex] < cost[best] || (cost[hex] === cost[best] && reach.left[hex] > reach.left[best])) best = hex
+  }
+  if (best < 0) return null
+  const move = moveUnit(ground, game, unit.id, best)
+  return move && move.path.length >= 2 ? move : null
 }

@@ -5,8 +5,8 @@
  * One order wrecks one thing and uses up the unit's Movement for the turn,
  * as pillaging does in Civilization. What goes first is settled by
  * `wreckableAt`. The game records the order; the land as it stands is worked
- * out from the orders (see `wreckedDevelopment`), so the caller builds the
- * new ground before anything else is done on it.
+ * out from the game's list of changes (see `landAfter`), so the caller builds
+ * the new ground before anything else is done on it.
  */
 
 import { unitById } from '../game/game.ts'
@@ -38,7 +38,7 @@ export function wreck(ground: Ground, game: GameState, unitId: number): GameStat
   if (!unit || wreckTarget(ground, unit) === null) return null
   return {
     ...game,
-    units: game.units.map((other) => (other.id === unitId ? { ...other, movesLeft: 0, dugIn: false } : other)),
-    wrecks: [...game.wrecks, unit.hex],
+    units: game.units.map((other) => (other.id === unitId ? { ...other, movesLeft: 0, dugIn: false, job: null } : other)),
+    changes: [...game.changes, { kind: 'wreck', hex: unit.hex }],
   }
 }

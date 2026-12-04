@@ -1,0 +1,86 @@
+/**
+ * Saving a game: turning its state into plain text and back (PLAN.md,
+ * section 4.6).
+ *
+ * A save holds the state of the game and the name of its world. The land is
+ * not saved: the same seed and size always make the same world, and what
+ * the game has done to it is in the state's list of changes. Every save
+ * carries a version number, so that old saves can be told apart when the
+ * rules change.
+ */
+
+import type { GameState } from './game.ts'
+
+/** The version of the save format. Raise it whenever the shape of a game changes. */
+export const SAVE_VERSION = 1
+
+/** A game as it is written down: everything in it is plain JSON. */
+export interface SavedGame {
+  readonly app: 'battle-sim'
+  readonly version: number
+  /** The world it is played on. */
+  readonly seed: string
+  readonly size: string
+  /** The game, with each nation's seen land packed into runs (see `pack`). */
+  readonly game: Omit<GameState, 'explored'> & { readonly explored: readonly (readonly number[])[] }
+}
+
+/**
+ * Pack a list of 0s and 1s into the lengths of its runs, starting with a
+ * run of 0s (which may be empty): 0 0 0 1 1 0 becomes 3, 2, 1.
+ */
+export function pack(bits: Uint8Array): number[] {
+  const runs: number[] = []
+  let value = 0
+  let run = 0
+  for (const bit of bits) {
+    if ((bit === 0 ? 0 : 1) === value) {
+      run++
+    } else {
+      runs.push(run)
+      value = 1 - value
+      run = 1
+    }
+  }
+  runs.push(run)
+  return runs
+}
+
+/** The list of 0s and 1s that `pack` made these runs from. */
+export function unpack(runs: readonly number[]): Uint8Array {
+  let length = 0
+  for (const run of runs) length += run
+  const bits = new Uint8Array(length)
+  let at = 0
+  let value = 0
+  for (const run of runs) {
+    if (value === 1) bits.fill(1, at, at + run)
+    at += run
+    value = 1 - value
+  }
+  return bits
+}
+
+/** A game as it is written down. */
+export function saveGame(game: GameState, seed: string, size: string): SavedGame {
+  return { app: 'battle-sim', version: SAVE_VERSION, seed, size, game: { ...game, explored: game.explored.map(pack) } }
+}
+
+/**
+ * The game a save holds, or null if this is not a save this version of the
+ * game can read. `hexes` is the number of hexes in the save's world, if it
+ * is known: a save whose seen land does not fit it is turned away.
+ */
+export function loadGame(saved: unknown, hexes?: number): GameState | null {
+  if (typeof saved !== 'object' || saved === null) return null
+  const file = saved as Partial<SavedGame>
+  if (file.app !== 'battle-sim' || file.version !== SAVE_VERSION || typeof file.game !== 'object' || file.game === null) {
+    return null
+  }
+  const game = file.game
+  const lists: unknown[] = [game.nations, game.units, game.explored, game.home, game.cities, game.towns, game.treasury, game.tax, game.orders, game.changes]
+  if (!lists.every(Array.isArray) || typeof game.turn !== 'number' || typeof game.rng !== 'object') return null
+  const explored = game.explored.map((runs) => unpack(runs))
+  if (hexes !== undefined && explored.some((seen) => seen.length !== hexes)) return null
+  return { ...game, explored }
+}

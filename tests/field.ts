@@ -5,11 +5,13 @@ import type { SoldierId } from '../src/data/soldiers.ts'
 import { Terrain } from '../src/data/terrain.ts'
 import { weaponByKey } from '../src/data/weapons.ts'
 import { seedFromString } from '../src/engine/core/rng.ts'
-import { groundOf } from '../src/engine/game/game.ts'
-import type { GameState, Ground } from '../src/engine/game/game.ts'
+import { BUILDINGS } from '../src/data/buildings.ts'
+import { groundOf, LONG_AGO } from '../src/engine/game/game.ts'
+import type { GameState, Ground, Town } from '../src/engine/game/game.ts'
 import { emptyDevelopment } from '../src/engine/map/development.ts'
+import type { City } from '../src/engine/map/development.ts'
 import type { GameMap } from '../src/engine/map/types.ts'
-import { numbersOf } from '../src/engine/units/unit.ts'
+import { FRESH, numbersOf } from '../src/engine/units/unit.ts'
 import type { Unit } from '../src/engine/units/unit.ts'
 
 export const SIZE = 9
@@ -34,6 +36,29 @@ export function field(change?: (map: { terrain: Uint8Array; rivers: Uint8Array }
   return groundOf(map, emptyDevelopment(map))
 }
 
+/** The same ground with a town on each of these hexes. */
+export function settle(ground: Ground, ...hexes: number[]): Ground {
+  const cityAt = ground.development.cityAt.slice()
+  const cities: City[] = [...ground.development.cities]
+  for (const hex of hexes) {
+    cityAt[hex] = cities.length
+    cities.push({
+      id: cities.length,
+      name: `Town ${cities.length + 1}`,
+      hex,
+      capital: false,
+      region: 0,
+      population: 5,
+      size: 0,
+      industry: 0,
+      port: false,
+      harbor: -1,
+      river: false,
+    })
+  }
+  return { ...ground, development: { ...ground.development, cities, cityAt } }
+}
+
 /** A unit with all its Movement, not dug in. */
 export function unit(
   id: number,
@@ -42,7 +67,7 @@ export function unit(
   soldier: SoldierId = Soldier.Infantry,
   weapon = 'musket',
 ): Unit {
-  const made: Unit = { id, owner, hex, soldier, weapon: weaponByKey(weapon).id, movesLeft: 0, dugIn: false, away: 0 }
+  const made: Unit = { ...FRESH, id, owner, hex, soldier, weapon: weaponByKey(weapon).id, movesLeft: 0 }
   return { ...made, movesLeft: numbersOf(made).movement }
 }
 
@@ -60,8 +85,24 @@ export function game(...units: Unit[]): GameState {
     rng: seedFromString('test'),
     explored: [known, known],
     home: [-1, -1],
-    wrecks: [],
+    cities: [[], []],
+    towns: [],
+    treasury: [10000, 10000],
+    tax: [30, 30],
+    orders: [],
+    changes: [],
+    nextId: units.reduce((most, one) => Math.max(most, one.id + 1), 0),
   }
+}
+
+/** A city as the game knows it, with this many citizens and nothing else. */
+export function town(hex: number, citizens = 3): Town {
+  return { hex, citizens, food: 0, buildings: BUILDINGS.map(() => 0), auto: true, worked: [], taken: LONG_AGO, bought: LONG_AGO }
+}
+
+/** Settlers with all their Movement. */
+export function settlers(id: number, owner: number, hex: number): Unit {
+  return { ...FRESH, id, owner, hex, soldier: Soldier.Settlers, weapon: null, movesLeft: 2 }
 }
 
 /** The neighbor of a hex in a direction. */

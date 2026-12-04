@@ -3,7 +3,7 @@ import { Improvement } from '../src/data/improvements.ts'
 import { Soldier } from '../src/data/soldiers.ts'
 import { endTurn, restSide, runsOut, strandedOf, turnsFromLoss, unitById } from '../src/engine/game/game.ts'
 import type { GameState, Ground } from '../src/engine/game/game.ts'
-import { joinRoutes, wreckableAt, wreckAt, wreckedDevelopment } from '../src/engine/map/development.ts'
+import { joinRoutes, landAfter, wreckableAt, wreckAt } from '../src/engine/map/development.ts'
 import { oddsBetween } from '../src/engine/units/battle.ts'
 import { moveUnit, stepCost } from '../src/engine/units/movement.ts'
 import { homeLimit } from '../src/engine/units/unit.ts'
@@ -26,7 +26,7 @@ function withRoad(ground: Ground, ...hexes: number[]): void {
 
 /** The ground of a game after its Wreck orders. */
 function after(ground: Ground, state: GameState): Ground {
-  return { ...ground, development: wreckedDevelopment(ground.development, ground.neighbors, state.wrecks) }
+  return { ...ground, development: landAfter(ground.map, ground.development, ground.neighbors, state.changes) }
 }
 
 describe('what can be wrecked', () => {
@@ -119,7 +119,7 @@ describe('a Wreck order', () => {
 
     const next = wreck(ground, start, 0)
     expect(next).not.toBeNull()
-    expect(next!.wrecks).toEqual([MIDDLE])
+    expect(next!.changes).toEqual([{ kind: 'wreck', hex: MIDDLE }])
     expect(unitById(next!, 0)!.movesLeft).toBe(0)
     expect(after(ground, next!).development.improvements[MIDDLE]).toBe(Improvement.None)
     // Nothing more this turn.
@@ -127,9 +127,12 @@ describe('a Wreck order', () => {
     // Next turn, the road.
     const rested = endTurn(next!)
     const again = wreck(after(ground, rested), rested, 0)
-    expect(again!.wrecks).toEqual([MIDDLE, MIDDLE])
+    expect(again!.changes).toEqual([
+      { kind: 'wreck', hex: MIDDLE },
+      { kind: 'wreck', hex: MIDDLE },
+    ])
     expect(after(ground, again!).development.roads[MIDDLE]).toBe(0)
-    expect(start.wrecks).toEqual([])
+    expect(start.changes).toEqual([])
   })
 
   it('cannot be given on bare land or with no Movement left', () => {
@@ -181,7 +184,7 @@ describe('a Wreck order', () => {
 describe('a vehicle away from home', () => {
   const HOME = at(1, 4)
   const car = (hex: number, away = 0) => ({ ...unit(0, 0, hex, Soldier.Cavalry, 'armored-car'), away })
-  const from = (...units: ReturnType<typeof car>[]): GameState => ({ ...game(...units), home: [HOME, -1] })
+  const from = (...units: ReturnType<typeof car>[]): GameState => ({ ...game(...units), home: [HOME, -1], cities: [[HOME], []] })
 
   it('is the only kind of unit with a limit', () => {
     expect(homeLimit(unit(0, 0, MIDDLE))).toBeNull()
@@ -239,7 +242,7 @@ describe('a vehicle away from home', () => {
   })
 
   it('is not held to another nation’s city', () => {
-    const state: GameState = { ...game(car(HOME, 11)), home: [-1, HOME] }
+    const state: GameState = { ...game(car(HOME, 11)), home: [-1, HOME], cities: [[], [HOME]] }
     expect(runsOut(state, unitById(state, 0)!)).toBe(true)
   })
 

@@ -12,10 +12,12 @@
  */
 
 import { FIRST_YEAR } from '../src/data/cities.ts'
-import { SOLDIERS } from '../src/data/soldiers.ts'
+import { SOLDIERS, Training } from '../src/data/soldiers.ts'
 import { attackWill, FAIR_CHANCE, HOME_GUARDS, playSide } from '../src/engine/ai/skirmishAi.ts'
 import type { Will } from '../src/engine/ai/skirmishAi.ts'
-import { groundOf, restSide, winnerOf } from '../src/engine/game/game.ts'
+import { startSide } from '../src/engine/city/turn.ts'
+import { incomeOf, upkeepOf } from '../src/engine/city/city.ts'
+import { groundOf, restSide, winnerOf, wonAsSuperpower } from '../src/engine/game/game.ts'
 import type { GameState } from '../src/engine/game/game.ts'
 import { startSkirmish } from '../src/engine/game/skirmish.ts'
 import { gridDistance } from '../src/engine/hex/grid.ts'
@@ -67,7 +69,8 @@ interface Tally {
 
 const tallies = new Map<string, Tally>()
 function tallyOf(unit: Unit): Tally {
-  const name = unitName(unit)
+  // By soldiers and weapon, whatever the training: a unit is promoted as it fights.
+  const name = unitName({ ...unit, training: Training.Regular })
   let tally = tallies.get(name)
   if (!tally) {
     tally = { fielded: 0, lost: 0, attacks: 0, attacksWon: 0, chanceGiven: 0, defended: 0, held: 0 }
@@ -93,6 +96,25 @@ let gamesWithFights = 0
 let quietTurns = 0
 let lostInStacks = 0
 let winnerLeft = 0
+/** Decided games that ended with the loser's last city taken; the rest ended with its army destroyed. */
+let byCity = 0
+/** Cities at the end of all games: held by the first side, by the second, and free. */
+const citiesHeld = [0, 0, 0]
+let cityCount = 0
+/** Decided games won by holding four cities in five. */
+let bySuperpower = 0
+/** Over all games: units mustered, units that deserted for want of pay, cities founded, Settlers' works finished. */
+let mustered = 0
+let deserted = 0
+let founded = 0
+let works = 0
+/** At the end of all games: each side's units, citizens, income and upkeep, and the turns the games ran. */
+let endUnits = 0
+let endCitizens = 0
+let endIncome = 0
+let endUpkeep = 0
+let endTreasury = 0
+let turnsPlayed = 0
 const undecidedLeft = [0, 0]
 /** Games with no winner in which both sides were down to their guards, which never attack. */
 let guardsOnly = 0
@@ -133,7 +155,8 @@ function record(report: BattleReport, sheltered: boolean): void {
 
 for (let g = 0; g < games; g++) {
   const map = generateMap(mapSettings(`sim-${g}`, size))
-  const ground = groundOf(map, developmentAt(planDevelopment(map), FIRST_YEAR))
+  let ground = groundOf(map, developmentAt(planDevelopment(map), FIRST_YEAR))
+  const citiesAtStart = ground.development.cities.length
   let game: GameState = startSkirmish(ground)
   if (game.units.length === 0) {
     skipped++
@@ -149,9 +172,24 @@ for (let g = 0; g < games; g++) {
   let lastFight = -1
   let turn = 0
   for (; turn < MOST_TURNS && winnerOf(game) === null; turn++) {
+    game = { ...game, turn }
     for (let nation = 0; nation < game.nations.length && winnerOf(game) === null; nation++) {
       const before = performance.now()
+      // The side that moves first has had its first turn's start already: it begins with its money in hand.
+      if (turn > 0 || nation > 0) {
+        const began = startSide(ground, game, nation)
+        game = began.game
+        ground = began.ground
+        for (const event of began.events) {
+          if (event.kind === 'mustered') {
+            mustered++
+            tallyOf(event.unit).fielded++
+          } else if (event.kind === 'deserted') deserted++
+          else if (event.kind === 'built') works++
+        }
+      }
       const side = playSide(ground, game, nation, will)
+      ground = side.ground
       slowestTurn = Math.max(slowestTurn, performance.now() - before)
       for (const step of side.steps) {
         if (step.kind !== 'fight') continue
@@ -183,7 +221,20 @@ for (let g = 0; g < games; g++) {
     shortest = Math.min(shortest, turn)
     longest = Math.max(longest, turn)
     winnerLeft += game.units.length
+    if (wonAsSuperpower(game)) bySuperpower++
+    else if (game.cities[1 - winner].length === 0) byCity++
   }
+  founded += ground.development.cities.length - citiesAtStart
+  turnsPlayed += turn
+  endUnits += game.units.length / 2
+  endCitizens += game.towns.filter((town) => game.cities.some((held) => held.includes(town.hex))).reduce((sum, town) => sum + town.citizens, 0) / 2
+  endIncome += (incomeOf(game, 0) + incomeOf(game, 1)) / 2
+  endUpkeep += (upkeepOf(game, 0) + upkeepOf(game, 1)) / 2
+  endTreasury += (game.treasury[0] + game.treasury[1]) / 2
+  citiesHeld[0] += game.cities[0].length
+  citiesHeld[1] += game.cities[1].length
+  citiesHeld[2] += ground.development.cities.length - game.cities[0].length - game.cities[1].length
+  cityCount += citiesAtStart
 }
 
 const seconds = (performance.now() - started) / 1000
@@ -209,7 +260,8 @@ out.push(`  The side that moves second won   ${String(wins[1]).padStart(5)}  ${p
 out.push(`  No winner                        ${String(undecided).padStart(5)}  ${percent(undecided, played)}`)
 if (decided > 0) {
   out.push(`  A decided game lasted ${average(decidedTurns, decided)} turns on average (shortest ${shortest}, longest ${longest}).`)
-  out.push(`  The winner had ${average(winnerLeft, decided)} of its ${tallyTotal()} units left.`)
+  out.push(`  The winner had ${average(winnerLeft, decided)} units at the end.`)
+  out.push(`  ${bySuperpower} were won by holding four cities in five, and ${byCity} by taking the loser's last city.`)
 }
 if (undecided > 0) {
   out.push(
@@ -222,6 +274,23 @@ if (undecided > 0) {
   )
   out.push(`  On units left, the first side was ahead in ${ahead[0]}, the second in ${ahead[1]}, and they were level in ${ahead[2]}.`)
 }
+out.push('')
+out.push('CITIES')
+out.push(`  A world starts with ${average(cityCount, played)} cities on average, and each side with one of them.`)
+out.push(
+  `  At the end the first side held ${average(citiesHeld[0], played)}, the second ${average(citiesHeld[1], played)}, ` +
+    `and ${average(citiesHeld[2], played)} were still free.`,
+)
+out.push(`  ${average(founded, played)} cities were founded a game.`)
+out.push('')
+out.push('MONEY')
+out.push(`  A game ran ${average(turnsPlayed, played)} turns on average.`)
+out.push(`  ${average(mustered, played)} units were bought a game, and ${average(deserted, played)} deserted for want of pay.`)
+out.push(`  Settlers finished ${average(works, played)} improvements and roads a game.`)
+out.push(
+  `  At the end a side had ${average(endUnits, played)} units and ${average(endCitizens, played)} citizens, ` +
+    `took ${average(endIncome, played)} in tax a turn, paid ${average(endUpkeep, played)} in upkeep, and had ${average(endTreasury, played, 0)} in hand.`,
+)
 out.push('')
 out.push('FIGHTS')
 out.push(`  ${average(fights, played)} fights a game; the first on turn ${average(firstFightTurn, gamesWithFights)} on average.`)
@@ -256,10 +325,3 @@ for (const [name, t] of rows) {
 out.push('')
 out.push(`Took ${seconds.toFixed(1)} seconds. The slowest turn of one side took ${slowestTurn.toFixed(0)} ms.`)
 console.log(out.join('\n'))
-
-/** How many units a side starts with. */
-function tallyTotal(): number {
-  let fielded = 0
-  for (const tally of tallies.values()) fielded += tally.fielded
-  return played === 0 ? 0 : Math.round(fielded / played / 2)
-}

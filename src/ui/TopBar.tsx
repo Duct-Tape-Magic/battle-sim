@@ -1,12 +1,17 @@
-import { FIRST_YEAR, LAST_YEAR } from '../data/cities.ts'
-import { YEAR_STEP } from './world.ts'
+import { TAX_RATES } from '../data/economy.ts'
 import type { WorldChoice } from './world.ts'
 
 interface Props {
   world: WorldChoice
-  /** The year the world is shown in. */
-  year: number
-  onYear: (year: number) => void
+  /** The date in the game: "Spring 1803". */
+  date: string
+  /** The player's treasury, and what it gains or loses each turn as things stand: tax less upkeep. */
+  money: number
+  net: number
+  /** The player's tax rate in percent. */
+  tax: number
+  onTax: (percent: number) => void
+  onOpenSaves: () => void
   names: boolean
   onToggleNames: () => void
   /** What the mouse is over, e.g. "Forest · 12, 30". Empty when it is over nothing. */
@@ -18,6 +23,9 @@ interface Props {
   onOpenUnits: () => void
   /** Turns played so far: 0 during the first turn. */
   turn: number
+  /** How many cities the player holds, and how many there are. */
+  cities: number
+  allCities: number
   onEndTurn: () => void
   /** The enemy is moving: the turn cannot be ended again until it is done. */
   enemyMoving: boolean
@@ -33,7 +41,7 @@ export function TopBar(props: Props) {
           <path d="M14 1 27 8.5v15L14 31 1 23.5v-15z" />
         </svg>
         <span className="brand-name">Battle Sim</span>
-        <span className="brand-tag">World map preview</span>
+        <span className="brand-tag">Cities and money</span>
       </div>
 
       <button
@@ -54,51 +62,71 @@ export function TopBar(props: Props) {
         New world
       </button>
 
-      <div className="year" role="group" aria-label="Year shown">
-        <button
-          type="button"
-          className="button square"
-          disabled={props.year <= FIRST_YEAR}
-          onClick={() => props.onYear(props.year - YEAR_STEP)}
-          title="Earlier: see less of the world built ([)"
-          aria-label="Earlier"
-        >
-          ‹
-        </button>
-        <span className="year-value" title="The year the world is shown in. Roads, railroads, cities and farmland grow with time.">
-          <span className="year-label">Year</span> {props.year}
-        </span>
-        <button
-          type="button"
-          className="button square"
-          disabled={props.year >= LAST_YEAR}
-          onClick={() => props.onYear(props.year + YEAR_STEP)}
-          title="Later: see more of the world built (])"
-          aria-label="Later"
-        >
-          ›
-        </button>
-      </div>
+      <span className="year-value" title={`Turn ${props.turn + 1}. Each turn is three months, and every unit can spend its Movement once.`}>
+        {props.date}
+      </span>
 
       <div className="spacer" />
       <span className="hover-readout">{props.hoverLabel}</span>
 
-      <span className="turn-value" title="Each turn, every unit can spend its Movement once.">
-        <span className="turn-label">Turn</span> {props.turn + 1}
+      <span
+        className={props.net < 0 ? 'turn-value money is-losing' : 'turn-value money'}
+        title="Your treasury, and what it gains or loses each turn: the tax your cities pay, less 6 for every unit."
+      >
+        <span className="turn-label">Money</span> {props.money}{' '}
+        <span className="money-net">
+          ({props.net >= 0 ? '+' : '−'}
+          {Math.abs(props.net)})
+        </span>
+      </span>
+      <div className="year second-row" role="group" aria-label="Tax rate">
+        <button
+          type="button"
+          className="button square"
+          disabled={props.over || props.tax <= TAX_RATES[0]}
+          onClick={() => props.onTax(props.tax - 10)}
+          title="Lower the tax"
+          aria-label="Lower the tax"
+        >
+          ‹
+        </button>
+        <span
+          className="year-value"
+          title="One tax rate for all your cities. Each citizen pays 2 for every 10%. Every step above 30% adds a point of unrest in every city."
+        >
+          <span className="year-label">Tax</span> {props.tax}%
+        </span>
+        <button
+          type="button"
+          className="button square"
+          disabled={props.over || props.tax >= TAX_RATES[TAX_RATES.length - 1]}
+          onClick={() => props.onTax(props.tax + 10)}
+          title="Raise the tax"
+          aria-label="Raise the tax"
+        >
+          ›
+        </button>
+      </div>
+      <span className="turn-value" title="The cities you hold, of all the cities in the world.">
+        <span className="turn-label">Cities</span> {props.cities} of {props.allCities}
       </span>
       <button
         type="button"
-        className="button end-turn"
+        className="button end-turn second-row"
         onClick={props.onEndTurn}
         disabled={props.enemyMoving || props.over}
-        title="End the turn: the enemy moves, then every unit gets its Movement back (Enter)"
+        title="End the turn: the enemy moves, then your cities pay their tax and your units get their Movement back (Enter)"
       >
         {props.enemyMoving ? 'Enemy turn' : 'End turn'}
       </button>
 
+      <button type="button" className="button second-row" onClick={props.onOpenSaves} title="Save or load a game">
+        Game
+      </button>
+
       <button
         type="button"
-        className="button"
+        className="button second-row"
         onClick={props.onOpenUnits}
         title="See every soldier type and weapon (U)"
       >

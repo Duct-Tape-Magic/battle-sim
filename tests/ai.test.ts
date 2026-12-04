@@ -4,17 +4,25 @@ import { Soldier } from '../src/data/soldiers.ts'
 import { Terrain } from '../src/data/terrain.ts'
 import { attackWill, endPlayerTurn, FAIR_CHANCE, guardsOf, HOME_GUARDS, playSide } from '../src/engine/ai/skirmishAi.ts'
 import { seedFromString } from '../src/engine/core/rng.ts'
-import { groundOf, restSide, unitById, winnerOf } from '../src/engine/game/game.ts'
-import type { GameState } from '../src/engine/game/game.ts'
+import { Building } from '../src/data/buildings.ts'
+import { Improvement } from '../src/data/improvements.ts'
+import { runEconomy, runSettlers, siteNear } from '../src/engine/ai/economy.ts'
+import { groundAfter, groundOf, restSide, townAt, unitById, winnerOf } from '../src/engine/game/game.ts'
+import type { GameState, Ground, Town } from '../src/engine/game/game.ts'
+import { cityBar } from '../src/engine/map/development.ts'
 import { startSkirmish } from '../src/engine/game/skirmish.ts'
-import { gridDistance } from '../src/engine/hex/grid.ts'
 import { developmentAt, planDevelopment } from '../src/engine/map/developmentPlan.ts'
 import { generateMap, mapSettings } from '../src/engine/map/generator.ts'
 import { numbersOf } from '../src/engine/units/unit.ts'
-import { at, field, game, MIDDLE, toward, unit } from './field.ts'
+import type { Unit } from '../src/engine/units/unit.ts'
+import { at, field, game, MIDDLE, settle, settlers, SIZE, toward, town, unit } from './field.ts'
 
-/** The same game with the two sides' home cities set. */
-const homes = (state: GameState, mine: number, theirs: number): GameState => ({ ...state, home: [mine, theirs] })
+/** The same game with the two sides' home cities set, each holding its own. */
+const homes = (state: GameState, mine: number, theirs: number): GameState => ({
+  ...state,
+  home: [mine, theirs],
+  cities: [mine >= 0 ? [mine] : [], theirs >= 0 ? [theirs] : []],
+})
 
 describe('who wins', () => {
   it('is the last side with any units', () => {
@@ -131,19 +139,33 @@ describe("the computer's hunters", () => {
     expect(playSide(ground, state, 1, () => 1).steps[0].kind).toBe('fight')
   })
 
-  it('march on the city the player started from when they see nobody', () => {
-    const ground = field()
+  it('march on the nearest city that is not their own when they see nobody', () => {
+    const ground = settle(field(), at(7, 4))
     const infantry = unit(0, 1, at(1, 4))
     const state = homes(game(infantry, unit(1, 0, at(8, 0))), at(7, 4), -1)
     const turn = playSide(ground, state, 1)
     expect(turn.steps).toHaveLength(1)
     expect(unitById(turn.game, 0)).toMatchObject({ hex: at(3, 4), movesLeft: 0 })
     // With no city to make for and nobody in sight, they stay.
-    expect(playSide(ground, game(infantry, unit(1, 0, at(8, 0))), 1).steps).toEqual([])
+    expect(playSide(field(), game(infantry, unit(1, 0, at(8, 0))), 1).steps).toEqual([])
+  })
+
+  it('take a free city by walking in, and go on to the next', () => {
+    const free = at(3, 4)
+    const ground = settle(field(), free, at(8, 4))
+    const cavalry = unit(0, 1, at(1, 4), Soldier.Cavalry, 'sabre-and-lance')
+    const state = homes(game(cavalry, unit(1, 0, at(8, 0))), at(8, 4), -1)
+    const turn = playSide(ground, state, 1)
+    expect(turn.game.cities[1]).toEqual([free])
+    const [first] = turn.steps
+    expect(first.kind === 'move' && first.captured).toEqual([free])
+    // With Movement left it has set off for the next one, the player's.
+    expect(turn.steps.length).toBeGreaterThan(1)
+    expect(unitById(turn.game, 0)!.hex).not.toBe(free)
   })
 
   it('halt on the way when a unit comes into sight, and attack it in the same turn if they can', () => {
-    const ground = field()
+    const ground = settle(field(), at(8, 4))
     const cavalry = unit(0, 1, at(2, 4), Soldier.Cavalry, 'sabre-and-lance')
     // The player's gun stands beside the way to the city, out of sight at first.
     const gun = unit(1, 0, toward(ground, at(5, 4), 1), Soldier.Gunners, 'field-gun')
@@ -165,7 +187,127 @@ describe("the computer's hunters", () => {
   })
 })
 
+describe("the computer's money", () => {
+  const ground = groundAfter(field(), { kind: 'city', hex: MIDDLE, name: 'Home' })
+  /** A game in which the computer holds the city in the middle, as its capital, with this much money. */
+  const realm = (home: Town, money: number, ...units: Unit[]): GameState => ({
+    ...game(...units),
+    home: [-1, MIDDLE],
+    cities: [[], [MIDDLE]],
+    towns: [home],
+    treasury: [0, money],
+  })
+
+  it('buys nothing it could not keep', () => {
+    // Three citizens pay 18, and its three units already cost 18.
+    const state = realm(town(MIDDLE, 3), 1000, unit(0, 1, at(0, 0)), unit(1, 1, at(0, 1)), unit(2, 1, at(0, 2)))
+    expect(runEconomy(ground, state, 1)).toBe(state)
+  })
+
+  it('buys a Barracks for its capital, one unit of Settlers, and units in turn while its tax covers them', () => {
+    const state = realm(town(MIDDLE, 7), 1000, unit(0, 1, at(0, 0)))
+    const next = runEconomy(ground, state, 1)
+    expect(townAt(next, MIDDLE)!.buildings[Building.Barracks]).toBe(1)
+    // The city holds three: the Settlers, then the next two of Infantry, Cavalry, Infantry, Gunners.
+    expect(next.orders.map((order) => order.soldier)).toEqual([Soldier.Settlers, Soldier.Cavalry, Soldier.Infantry])
+    expect(next.orders.slice(1).every((order) => order.training === 1)).toBe(true)
+    expect(townAt(next, MIDDLE)!.citizens).toBe(6)
+    expect(next.treasury[1]).toBeLessThan(1000)
+    // With Settlers already on order or at work it buys no more.
+    const again = runEconomy(ground, { ...next, orders: next.orders.slice(0, 1) }, 1)
+    expect(again.orders.filter((order) => order.weapon === null)).toHaveLength(1)
+  })
+
+  it('calms a city that is not calm, with the cheapest building that would', () => {
+    const state = realm(town(MIDDLE, 8), 150, unit(0, 1, at(0, 0)))
+    const next = runEconomy(ground, state, 1)
+    expect(townAt(next, MIDDLE)!.buildings[Building.Courthouse]).toBe(1)
+    expect(next.treasury[1]).toBe(10)
+  })
+})
+
+describe("the computer's Settlers", () => {
+  const open = groundAfter(field(), { kind: 'city', hex: MIDDLE, name: 'Home' })
+  /** The same country with mountains wherever a second city could have stood. */
+  const sites = [...Array(SIZE * SIZE).keys()].filter((hex) => cityBar(open.map, open.development, hex) === '')
+  const shut: Ground = groundAfter(
+    field((map) => {
+      for (const hex of sites) map.terrain[hex] = Terrain.Mountain
+    }),
+    { kind: 'city', hex: MIDDLE, name: 'Home' },
+  )
+  const realm = (...units: Unit[]): GameState => ({
+    ...game(...units),
+    home: [-1, MIDDLE],
+    cities: [[], [MIDDLE]],
+    towns: [town(MIDDLE)],
+  })
+
+  it('found a city on a good site within reach', () => {
+    const from = toward(open, MIDDLE, 3)
+    expect(siteNear(open, realm(), 1, from)).toBeGreaterThanOrEqual(0)
+    expect(siteNear(shut, realm(), 1, from)).toBe(-1)
+    let state = realm(settlers(0, 1, from))
+    let land = open
+    for (let turn = 0; turn < 6 && state.cities[1].length < 2; turn++) {
+      const went = runSettlers(land, state, 1)
+      land = went.ground
+      state = restSide(went.game, 1)
+    }
+    expect(state.cities[1]).toHaveLength(2)
+    expect(state.units).toEqual([])
+    expect(land.development.cities).toHaveLength(2)
+    expect(state.towns[1]).toMatchObject({ hex: state.cities[1][1], citizens: 1 })
+  })
+
+  it('improve the land of their cities when there is nowhere to found one', () => {
+    const beside = toward(shut, MIDDLE, 3)
+    const went = runSettlers(shut, realm(settlers(0, 1, beside)), 1)
+    expect(went.ground).toBe(shut)
+    expect(unitById(went.game, 0)).toMatchObject({ hex: beside, job: { build: Improvement.Farmland, left: 4 } })
+    // At work already, they are left to it.
+    expect(runSettlers(shut, went.game, 1).game).toBe(went.game)
+  })
+})
+
+describe('a city the computer has just taken', () => {
+  it('keeps the hunter that took it until it has settled', () => {
+    const free = at(3, 4)
+    const ground = settle(field(), free, at(8, 4))
+    const cavalry = unit(0, 1, at(1, 4), Soldier.Cavalry, 'sabre-and-lance')
+    const state: GameState = {
+      ...homes(game(cavalry, unit(1, 0, at(8, 0))), at(8, 4), -1),
+      towns: [town(free), town(at(8, 4))],
+    }
+    const turn = playSide(ground, state, 1)
+    expect(turn.game.cities[1]).toEqual([free])
+    expect(unitById(turn.game, 0)!.hex).toBe(free)
+    // Twenty turns on the city is calm without it, and it marches on.
+    const later = playSide(ground, { ...restSide(turn.game, 1), turn: 20 }, 1)
+    expect(unitById(later.game, 0)!.hex).not.toBe(free)
+  })
+})
+
 describe('ending the turn', () => {
+  it('starts each nation\'s turn with its tax and upkeep, and counts the turn', () => {
+    const ground = groundAfter(field(), { kind: 'city', hex: MIDDLE, name: 'Home' })
+    const state: GameState = {
+      ...game(unit(0, 0, MIDDLE), unit(1, 1, at(0, 0))),
+      home: [MIDDLE, -1],
+      cities: [[MIDDLE], []],
+      // A second city, free, so that holding one is not holding four in five.
+      towns: [town(MIDDLE, 3), town(at(8, 8))],
+      treasury: [100, 100],
+    }
+    const end = endPlayerTurn(ground, state)
+    expect(end.game.turn).toBe(1)
+    expect(end).toMatchObject({ income: 18, upkeep: 6 })
+    // The computer has no city: it only pays for its unit.
+    expect(end.game.treasury).toEqual([112, 94])
+    expect(townAt(end.game, MIDDLE)!.food).toBe(2)
+  })
+
+
   it('digs in the units of the player that stayed put before the computer attacks them', () => {
     const ground = field()
     const mine = unit(0, 0, MIDDLE, Soldier.Guards)
@@ -198,21 +340,23 @@ describe('a skirmish against the computer', () => {
   const map = generateMap(mapSettings('lost-garrison-63', 'small'))
   const ground = groundOf(map, developmentAt(planDevelopment(map), FIRST_YEAR))
 
-  it('brings its hunters to a player who never moves, and keeps its guard at home', () => {
+  it('takes cities from a player who never moves, and keeps its guard at home', () => {
     let state = startSkirmish(ground)
+    expect(state.cities).toEqual([[state.home[0]], [state.home[1]]])
     const guards = guardsOf(state, 1)
-    let fights = 0
-    for (let turn = 0; turn < 30 && winnerOf(state) === null; turn++) {
-      const end = endPlayerTurn(ground, state)
-      fights += end.steps.filter((step) => step.kind === 'fight').length
-      state = end.game
+    for (let turn = 0; turn < 30 && winnerOf(state) === null; turn++) state = endPlayerTurn(ground, state).game
+    // Free cities at first, and in the end the player's own: the game is over.
+    expect(state.cities[1].length).toBeGreaterThan(2)
+    if (winnerOf(state) === null) {
+      for (const id of guards) expect(unitById(state, id)?.hex).toBe(state.home[1])
+    } else {
+      expect(winnerOf(state)).toBe(1)
+      expect(state.cities[0]).toEqual([])
+      expect(state.units.every((one) => one.owner === 1)).toBe(true)
     }
-    expect(fights).toBeGreaterThan(0)
-    for (const id of guards) expect(unitById(state, id)?.hex).toBe(state.home[1])
-    // What is left of the hunters has come most of the way.
-    const apart = gridDistance(map, state.home[0], state.home[1])
-    const hunters = state.units.filter((one) => one.owner === 1 && !guards.includes(one.id))
-    for (const one of hunters) expect(gridDistance(map, one.hex, state.home[0])).toBeLessThan(apart / 2)
+    // Every city is held by one side at most.
+    const held = [...state.cities[0], ...state.cities[1]]
+    expect(new Set(held).size).toBe(held.length)
   })
 
   it('plays the same way every time', () => {

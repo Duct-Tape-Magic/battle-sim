@@ -7,11 +7,12 @@
  * Arrays have one entry per hex, in index order (row * width + col).
  */
 
-import { CITY_WORK_RADIUS } from '../../data/cities.ts'
+import { CITY_WORK_RADIUS, CitySize, Industry, SETTLEMENT, SITE_ON } from '../../data/cities.ts'
 import type { CitySizeId, IndustryId } from '../../data/cities.ts'
 import { Improvement, IMPROVEMENTS, improvementDef } from '../../data/improvements.ts'
 import { Route } from '../../data/routes.ts'
 import { TERRAIN } from '../../data/terrain.ts'
+import { gridDistance } from '../hex/grid.ts'
 import { forEachWithin } from '../hex/regions.ts'
 import type { GameMap } from './types.ts'
 
@@ -168,14 +169,151 @@ export function wreckAt(development: Development, neighbors: Int32Array, hex: nu
   return { ...development, roads: cut(development.roads) }
 }
 
-/** The world with every Wreck order of a game carried out on it, in order. */
-export function wreckedDevelopment(
+/**
+ * One thing a game has done to the land: a unit wrecked what it stood on, or
+ * Settlers finished an improvement or a stretch of road, or founded a city.
+ * A game keeps the list of them in order; the land as it stands is the world
+ * it started on with every change carried out (see `landAfter`).
+ */
+export type LandChange =
+  | { readonly kind: 'wreck'; readonly hex: number }
+  | { readonly kind: 'improve'; readonly hex: number; readonly improvement: number }
+  | { readonly kind: 'road'; readonly hex: number }
+  | { readonly kind: 'city'; readonly hex: number; readonly name: string }
+
+/**
+ * Can a road be laid on a hex? A road is its links to the roads beside it,
+ * so a new stretch has to start from a road or a city next door.
+ */
+export function canTakeRoad(map: GameMap, development: Development, neighbors: Int32Array, hex: number): boolean {
+  if (TERRAIN[map.terrain[hex]].water || development.cityAt[hex] >= 0 || development.roads[hex] !== 0) return false
+  for (let d = 0; d < 6; d++) {
+    const other = neighbors[hex * 6 + d]
+    if (other >= 0 && (development.roads[other] !== 0 || development.cityAt[other] >= 0)) return true
+  }
+  return false
+}
+
+/** The world with a road on a hex, joined to every road and city beside it. */
+export function roadAt(development: Development, neighbors: Int32Array, hex: number): Development {
+  const roads = development.roads.slice()
+  for (let d = 0; d < 6; d++) {
+    const other = neighbors[hex * 6 + d]
+    if (other < 0 || (development.roads[other] === 0 && development.cityAt[other] < 0)) continue
+    roads[hex] |= 1 << d
+    roads[other] |= 1 << ((d + 3) % 6)
+  }
+  return { ...development, roads }
+}
+
+/**
+ * Why a city cannot be founded on a hex, in a few words, or '' if it can:
+ * it needs land a city can stand on, far enough from every other city.
+ */
+export function cityBar(map: GameMap, development: Development, hex: number): string {
+  if (development.cityAt[hex] >= 0) return 'a city stands here'
+  if (!(SITE_ON[map.terrain[hex]] > 0)) return 'no city can stand on this land'
+  const near = crowdingCity(map, development, hex)
+  return near ? `too close to ${near.name}` : ''
+}
+
+/** The city that stands too near a hex for another to be founded there, or null. */
+export function crowdingCity(map: GameMap, development: Development, hex: number): City | null {
+  for (const city of development.cities) {
+    if (gridDistance(map, hex, city.hex) < SETTLEMENT.minGap) return city
+  }
+  return null
+}
+
+/**
+ * The world with a new town on a hex. The town takes the land within reach
+ * that no city works yet or that lies nearer to it than to the city that
+ * does, clears whatever was improved under it, and joins the roads beside it.
+ */
+export function foundAt(
+  map: GameMap,
   development: Development,
   neighbors: Int32Array,
-  wrecks: readonly number[],
+  hex: number,
+  name: string,
+): Development {
+  const id = development.cities.length
+  let region = 0
+  let nearest = Infinity
+  for (const other of development.cities) {
+    const distance = gridDistance(map, hex, other.hex)
+    if (distance < nearest) {
+      nearest = distance
+      region = other.region
+    }
+  }
+  let harbor = -1
+  for (let d = 0; d < 6 && harbor < 0; d++) {
+    const other = neighbors[hex * 6 + d]
+    if (other >= 0 && TERRAIN[map.terrain[other]].water) harbor = d
+  }
+  const city: City = {
+    id,
+    name,
+    hex,
+    capital: false,
+    region,
+    population: 5,
+    size: CitySize.Town,
+    industry: Industry.Farming,
+    port: harbor >= 0,
+    harbor,
+    river: map.rivers[hex] !== 0,
+  }
+  const cities = [...development.cities, city]
+  const where = development.cityAt.slice()
+  where[hex] = id
+  const improvements = development.improvements.slice()
+  improvements[hex] = Improvement.None
+  const workedBy = development.workedBy.slice()
+  forEachWithin(neighbors, hex, CITY_WORK_RADIUS, (j, distance) => {
+    if (TERRAIN[map.terrain[j]].water || (where[j] >= 0 && j !== hex)) return
+    const worker = cities[workedBy[j]]
+    if (!worker || distance < gridDistance(map, j, worker.hex)) workedBy[j] = id
+  })
+  const roads = development.roads.slice()
+  const rails = development.rails.slice()
+  joinRoutes(neighbors, where, roads, rails)
+  return { ...development, cities, cityAt: where, workedBy, roads, rails, improvements }
+}
+
+/** The world after one change. A change that no longer fits the land leaves it as it was. */
+export function changeLand(
+  map: GameMap,
+  development: Development,
+  neighbors: Int32Array,
+  change: LandChange,
+): Development {
+  switch (change.kind) {
+    case 'wreck':
+      return wreckAt(development, neighbors, change.hex)
+    case 'improve': {
+      if (development.cityAt[change.hex] >= 0) return development
+      const improvements = development.improvements.slice()
+      improvements[change.hex] = change.improvement
+      return { ...development, improvements }
+    }
+    case 'road':
+      return canTakeRoad(map, development, neighbors, change.hex) ? roadAt(development, neighbors, change.hex) : development
+    case 'city':
+      return development.cityAt[change.hex] >= 0 ? development : foundAt(map, development, neighbors, change.hex, change.name)
+  }
+}
+
+/** The world with every change of a game carried out on it, in order. */
+export function landAfter(
+  map: GameMap,
+  development: Development,
+  neighbors: Int32Array,
+  changes: readonly LandChange[],
 ): Development {
   let now = development
-  for (const hex of wrecks) now = wreckAt(now, neighbors, hex)
+  for (const change of changes) now = changeLand(map, now, neighbors, change)
   return now
 }
 

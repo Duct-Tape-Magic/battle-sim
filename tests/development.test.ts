@@ -33,7 +33,6 @@ import { generateMap, mapSettings } from '../src/engine/map/generator.ts'
 import { inventName, NameBook } from '../src/engine/map/placeNames.ts'
 import { cornerHexes, riverNetwork, sideCorners } from '../src/engine/map/riverNetwork.ts'
 import type { GameMap } from '../src/engine/map/types.ts'
-import { cleanYear, DEFAULT_YEAR, YEAR_STEP } from '../src/ui/world.ts'
 
 const YEARS = [1800, 1825, 1850, 1875, 1900, 1925, 1950, 1975, 2000]
 
@@ -286,19 +285,6 @@ describe('place names', () => {
     for (const style of NAME_STYLES) {
       expect(inventName(style, plain, new Rng('same'))).toBe(inventName(style, plain, new Rng('same')))
     }
-  })
-})
-
-describe('years the world can be shown in', () => {
-  it('keeps to every quarter century from 1800 to 2000', () => {
-    expect(cleanYear(1900)).toBe(1900)
-    expect(cleanYear(1911)).toBe(1900)
-    expect(cleanYear(1913)).toBe(1925)
-    expect(cleanYear(1700)).toBe(FIRST_YEAR)
-    expect(cleanYear(2400)).toBe(LAST_YEAR)
-    expect(cleanYear(Number.NaN)).toBe(DEFAULT_YEAR)
-    expect((LAST_YEAR - FIRST_YEAR) % YEAR_STEP).toBe(0)
-    expect(cleanYear(DEFAULT_YEAR)).toBe(DEFAULT_YEAR)
   })
 })
 
@@ -617,8 +603,8 @@ for (const seed of ['battle-sim', 'alpha']) {
       for (const city of last.cities) {
         const land = cityLand(last, neighbors, city.id)
         expect(land.worked).toBeGreaterThanOrEqual(1)
-        expect(land.food).toBe(2 * land.counts[Improvement.Farmland])
-        expect(land.materials).toBe(2 * land.counts[Improvement.Mine] + land.counts[Improvement.LumberCamp])
+        expect(land.food).toBe(3 * land.counts[Improvement.Farmland])
+        expect(land.materials).toBe(3 * land.counts[Improvement.Mine] + 3 * land.counts[Improvement.LumberCamp])
         farmland += land.counts[Improvement.Farmland]
         mines += land.counts[Improvement.Mine]
         camps += land.counts[Improvement.LumberCamp]

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
 import type { ReactNode } from 'react'
-import { CITY_SIZES, industryDef } from '../data/cities.ts'
+import { CITY_SIZES } from '../data/cities.ts'
 import { Improvement, IMPROVEMENTS, improvementDef } from '../data/improvements.ts'
 import type { ImprovementDef } from '../data/improvements.ts'
 import { Route, routeDef } from '../data/routes.ts'
@@ -14,8 +14,8 @@ import {
 } from '../data/terrain.ts'
 import { buildNeighborTable } from '../engine/hex/grid.ts'
 import { ALL_DIRECTIONS, DIRECTION_LABELS } from '../engine/hex/hex.ts'
-import { cityLand, improvementBar, possibleImprovements, routeAt } from '../engine/map/development.ts'
-import type { City, Development } from '../engine/map/development.ts'
+import { improvementBar, possibleImprovements, routeAt } from '../engine/map/development.ts'
+import type { Development } from '../engine/map/development.ts'
 import { WORLD_SIZES } from '../engine/map/generator.ts'
 import { hasRiver } from '../engine/map/types.ts'
 import type { GameMap } from '../engine/map/types.ts'
@@ -36,11 +36,13 @@ interface Props {
   units?: ReactNode
   /** Has the player seen the selected hex? If not, nothing about it is told. */
   known?: boolean
+  /** Everything about the city on the selected hex, if there is one. */
+  cityPanel?: ReactNode
   onClose: () => void
 }
 
 /** The panel that explains the selected hex, or the world when nothing is selected. */
-export function Inspector({ map, image, development, index, world, units, known = true, onClose }: Props) {
+export function Inspector({ map, image, development, index, world, units, known = true, cityPanel, onClose }: Props) {
   const neighbors = useMemo(() => buildNeighborTable(map), [map])
   if (index < 0 || index >= map.terrain.length) {
     return <WorldSummary map={map} development={development} world={world} />
@@ -100,7 +102,7 @@ export function Inspector({ map, image, development, index, world, units, known 
 
       {units}
 
-      {city && <CityFacts city={city} development={development} neighbors={neighbors} />}
+      {city && cityPanel}
 
       {improvement.id !== Improvement.None && (
         <>
@@ -110,7 +112,7 @@ export function Inspector({ map, image, development, index, world, units, known 
             <dt>Gives</dt>
             <dd>{yieldText(improvement)}</dd>
             <dt>{improvement.builtBy === 'city' ? 'Worked by' : 'Built by'}</dt>
-            <dd>{improvement.builtBy === 'city' ? (worker ? worker.name : 'No city') : 'Engineers'}</dd>
+            <dd>{improvement.builtBy === 'city' ? (worker ? worker.name : 'No city') : 'Settlers'}</dd>
           </dl>
         </>
       )}
@@ -190,52 +192,6 @@ export function Inspector({ map, image, development, index, world, units, known 
   )
 }
 
-/** What a city is and what it gets from the land around it. */
-function CityFacts({
-  city,
-  development,
-  neighbors,
-}: {
-  city: City
-  development: Development
-  neighbors: Int32Array
-}) {
-  const land = cityLand(development, neighbors, city.id)
-  const industry = industryDef(city.industry)
-  const improved = IMPROVEMENTS.filter(
-    (def) => def.id !== Improvement.None && def.builtBy === 'city' && land.counts[def.id] > 0,
-  ).map((def) => countText(land.counts[def.id], def))
-  return (
-    <>
-      <h3 className="section-title">City in {development.year}</h3>
-      <dl className="facts">
-        <dt>People</dt>
-        <dd>{Math.round(city.population * 1000).toLocaleString('en-US')}</dd>
-        <dt>Industry</dt>
-        <dd>
-          {industry.name}. {industry.makes}.
-        </dd>
-        <dt>Harbor</dt>
-        <dd>{city.port ? `Sea port, facing ${DIRECTION_LABELS[city.harbor]}` : 'None'}</dd>
-        <dt>Land</dt>
-        <dd>
-          Works {land.worked} hexes{improved.length > 0 ? `: ${joinWords(improved)}` : ', none improved yet'}
-        </dd>
-        <dt>Yield</dt>
-        <dd>
-          Food {land.food} · Materials {land.materials}
-        </dd>
-      </dl>
-    </>
-  )
-}
-
-/** "3 mines", "1 lumber camp", "6 farmland". */
-function countText(count: number, def: ImprovementDef): string {
-  const plural = count > 1 && def.id !== Improvement.Farmland ? 's' : ''
-  return `${count} ${def.name.toLowerCase()}${plural}`
-}
-
 /** What an improvement gives, in a few words. */
 function yieldText(def: ImprovementDef): string {
   const parts: string[] = []
@@ -294,23 +250,26 @@ function WorldSummary({
         {map.width} × {map.height} hexes · {landPercent}% land · wraps east to west
       </div>
       <div className="summary-stats summary-built">
-        <span className="muted">In {development.year}:</span> {development.cities.length} cities, {built.capitals}{' '}
+        <span className="muted">Built so far:</span> {development.cities.length} cities, {built.capitals}{' '}
         of them capitals · {built.roads} hexes with a road, {built.rails} with a railroad ·{' '}
         {built.counts[Improvement.Farmland]} farmland, {built.counts[Improvement.Mine]} mines,{' '}
         {built.counts[Improvement.LumberCamp]} lumber camps, {built.counts[Improvement.Fort]} forts
       </div>
       <p className="hint">
+        Hold four cities in five, or take the enemy's last city, before it does the same to you. Walk a unit into a
+        city with no enemy in it to take it. Your cities pay tax each turn and every unit costs 6: select a city of
+        yours to buy units, Settlers and buildings there.
+      </p>
+      <p className="hint">
         <span className="mouse-only">
-          Destroy the enemy army (red) before it destroys yours. Click one of your units (blue) to select it.
-          Then click a hex with a green dot to move it there, or an enemy beside it to attack. The map is dark
-          until your units have seen it. End the turn at the top: the enemy moves, and you move again. Swipe
-          with two fingers, or scroll, to move the map.
+          Click one of your units (blue) to select it. Then click a hex with a green dot to move it there, or an
+          enemy beside it to attack. The map is dark until your units have seen it. End the turn at the top: the
+          enemy moves, and you move again. Swipe with two fingers, or scroll, to move the map.
         </span>
         <span className="touch-only">
-          Destroy the enemy army (red) before it destroys yours. Tap one of your units (blue) to select it. Then
-          tap a hex with a green dot to move it there, or an enemy beside it to attack. The map is dark until
-          your units have seen it. End the turn at the top: the enemy moves, and you move again. Drag to move
-          the map.
+          Tap one of your units (blue) to select it. Then tap a hex with a green dot to move it there, or an enemy
+          beside it to attack. The map is dark until your units have seen it. End the turn at the top: the enemy
+          moves, and you move again. Drag to move the map.
         </span>
       </p>
     </aside>

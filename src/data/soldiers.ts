@@ -49,6 +49,39 @@ export interface SoldierDef {
 /** What a unit of Infantry costs. Every other type is a multiple of it. */
 export const INFANTRY_PRICE = 40
 
+/**
+ * Training: how good the men are at their trade. It multiplies the unit's
+ * Attack and Defense, and the price of its soldiers.
+ */
+export const Training = {
+  Conscript: 0,
+  Regular: 1,
+  Veteran: 2,
+  Elite: 3,
+} as const
+
+export type TrainingId = (typeof Training)[keyof typeof Training]
+
+export interface TrainingDef {
+  readonly id: TrainingId
+  readonly name: string
+  /** Attack, Defense and the soldiers' price, in percent of a Regular's. */
+  readonly percent: number
+}
+
+export const TRAININGS: readonly TrainingDef[] = [
+  { id: Training.Conscript, name: 'Conscript', percent: 80 },
+  { id: Training.Regular, name: 'Regular', percent: 100 },
+  { id: Training.Veteran, name: 'Veteran', percent: 120 },
+  { id: Training.Elite, name: 'Elite', percent: 140 },
+]
+
+export function trainingDef(id: number): TrainingDef {
+  const def = TRAININGS[id]
+  if (!def) throw new Error(`Unknown training level ${id}`)
+  return def
+}
+
 /** Cut to Attack and Defense for a type using a weapon it is not trained on, in percent. */
 export const UNTRAINED_CUT: Readonly<Record<WeaponKind, number>> = {
   hand: 50,

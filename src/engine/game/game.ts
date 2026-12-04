@@ -6,9 +6,11 @@
  * save, replay and hand to the computer player.
  */
 
+import { CAPTURE_UNREST_TURNS, SUPERPOWER_SHARE } from '../../data/economy.ts'
 import type { RngState } from '../core/rng.ts'
 import { buildNeighborTable } from '../hex/grid.ts'
-import type { Development } from '../map/development.ts'
+import { changeLand } from '../map/development.ts'
+import type { Development, LandChange } from '../map/development.ts'
 import type { GameMap } from '../map/types.ts'
 import { homeLimit, numbersOf } from '../units/unit.ts'
 import type { Unit } from '../units/unit.ts'
@@ -20,6 +22,44 @@ export interface Nation {
   readonly name: string
   /** 0xRRGGBB: the color behind its units. */
   readonly color: number
+}
+
+/**
+ * A city as the game knows it: how many people it has and what they have
+ * been given. Where it stands and what it is called belong to the land
+ * (`Development`); who holds it is in `GameState.cities`.
+ */
+export interface Town {
+  /** The hex the city stands on. */
+  readonly hex: number
+  /** Its size: each citizen works one hex and pays tax. */
+  readonly citizens: number
+  /** Food stored toward the next citizen. */
+  readonly food: number
+  /** The level of each building, by building id: 0 for none. */
+  readonly buildings: readonly number[]
+  /** The city picks the hexes its citizens work. */
+  readonly auto: boolean
+  /** The hexes its citizens work when it is not on auto. */
+  readonly worked: readonly number[]
+  /** The turn it last changed hands, or a turn long ago for a city that never has. */
+  readonly taken: number
+  /** The turn a building was last bought here: one purchase per city per turn. */
+  readonly bought: number
+}
+
+/** A turn so long ago that nothing still remembers it. */
+export const LONG_AGO = -1000
+
+/** A unit that has been paid for and musters in its city at the start of its nation's next turn. */
+export interface Order {
+  readonly nation: number
+  /** The hex of the city it was bought in. */
+  readonly hex: number
+  readonly soldier: number
+  /** The id of its weapon, or null for Settlers. */
+  readonly weapon: number | null
+  readonly training: number
 }
 
 export interface GameState {
@@ -36,11 +76,27 @@ export interface GameState {
   /** For each nation, the hex of the city it started from, or -1. */
   readonly home: readonly number[]
   /**
-   * What has been wrecked: the hex of every Wreck order, in the order they
-   * were given. The land as it stands is the world's development with these
-   * taken from it (see wreckedDevelopment).
+   * For each nation, the hexes of the cities it holds, in the order it came
+   * by them. A city in nobody's list is a free city.
    */
-  readonly wrecks: readonly number[]
+  readonly cities: readonly (readonly number[])[]
+  /** Every city in the world, held or free, in the order of the land's own list. Cities founded in play follow. */
+  readonly towns: readonly Town[]
+  /** For each nation, the money it has. */
+  readonly treasury: readonly number[]
+  /** For each nation, its tax rate in percent. */
+  readonly tax: readonly number[]
+  /** Units bought and not yet mustered. */
+  readonly orders: readonly Order[]
+  /**
+   * What the game has done to the land, in order: every wreck, every
+   * improvement and road Settlers finished, every city founded. The land as
+   * it stands is the world the game started on with these carried out (see
+   * `landAfter`).
+   */
+  readonly changes: readonly LandChange[]
+  /** The id the next new unit gets. */
+  readonly nextId: number
 }
 
 /** The land a game is played on, and what is built on it. */
@@ -55,6 +111,27 @@ export function groundOf(map: GameMap, development: Development): Ground {
   return { map, development, neighbors: buildNeighborTable(map) }
 }
 
+/** The same ground after the game has changed the land once more. */
+export function groundAfter(ground: Ground, change: LandChange): Ground {
+  const development = changeLand(ground.map, ground.development, ground.neighbors, change)
+  return development === ground.development ? ground : { ...ground, development }
+}
+
+/** The city on a hex as the game knows it, or null. */
+export function townAt(game: GameState, hex: number): Town | null {
+  return game.towns.find((town) => town.hex === hex) ?? null
+}
+
+/** The game with one city replaced by a changed copy of itself. */
+export function withTown(game: GameState, town: Town): GameState {
+  return { ...game, towns: game.towns.map((other) => (other.hex === town.hex ? town : other)) }
+}
+
+/** Has the city changed hands so lately that its people are still unsettled? */
+export function freshlyTaken(game: GameState, town: Town): boolean {
+  return game.turn - town.taken < CAPTURE_UNREST_TURNS
+}
+
 export function unitById(game: GameState, id: number): Unit | null {
   return game.units.find((unit) => unit.id === id) ?? null
 }
@@ -64,12 +141,36 @@ export function unitsAt(game: GameState, hex: number): Unit[] {
   return game.units.filter((unit) => unit.hex === hex)
 }
 
-/**
- * Is this hex a city of the nation's own? Until cities have owners
- * (milestone 4), a nation owns the city it started from and no other.
- */
+/** Is this hex a city the nation holds? */
 export function ownsCity(game: GameState, nation: number, hex: number): boolean {
-  return hex >= 0 && game.home[nation] === hex
+  return game.cities[nation]?.includes(hex) ?? false
+}
+
+/** The nation that holds the city on a hex, or -1 for a free city (or no city at all). */
+export function holderOf(game: GameState, hex: number): number {
+  return game.cities.findIndex((held) => held.includes(hex))
+}
+
+/**
+ * A nation takes the city on a hex, from another nation or from nobody.
+ * A nation that loses its last city is finished: its units disband.
+ */
+export function takeCity(game: GameState, nation: number, hex: number): GameState {
+  const loser = holderOf(game, hex)
+  if (loser === nation) return game
+  const cities = game.cities.map((held, owner) =>
+    owner === nation ? [...held, hex] : owner === loser ? held.filter((other) => other !== hex) : held,
+  )
+  const finished = loser >= 0 && cities[loser].length === 0
+  return {
+    ...game,
+    cities,
+    // Its people remember the day: the city is unsettled for a while (see unrestOf).
+    towns: game.towns.map((town) => (town.hex === hex ? { ...town, taken: game.turn } : town)),
+    // Units that were to muster there are lost with it.
+    orders: game.orders.filter((order) => order.hex !== hex && !(finished && order.nation === loser)),
+    units: finished ? game.units.filter((unit) => unit.owner !== loser) : game.units,
+  }
 }
 
 /**
@@ -124,15 +225,31 @@ export function endTurn(game: GameState): GameState {
   return { ...next, turn: game.turn + 1 }
 }
 
+/** Is a nation still in the game? It is while it holds a city, or, in a game with no cities to hold, has a unit. */
+export function inPlay(game: GameState, nation: number): boolean {
+  return (game.cities[nation]?.length ?? 0) > 0 || game.units.some((unit) => unit.owner === nation)
+}
+
 /**
- * The winner, once only one nation has any units left, or null while the
- * fight goes on. (A game with no units at all has no winner.)
+ * The winner, or null while the game goes on. A nation wins when it is the
+ * only one left in play, or the moment it holds four cities in five of all
+ * the cities in the world: the Dominant Superpower (PLAN.md, section 3.13).
+ * (A game with nobody in it has no winner.)
  */
 export function winnerOf(game: GameState): number | null {
   let last = -1
-  for (const unit of game.units) {
-    if (last >= 0 && unit.owner !== last) return null
-    last = unit.owner
+  let several = false
+  for (let nation = 0; nation < game.nations.length; nation++) {
+    if (!inPlay(game, nation)) continue
+    if (last >= 0) several = true
+    last = nation
+    if (game.towns.length > 0 && game.cities[nation].length >= SUPERPOWER_SHARE * game.towns.length) return nation
   }
-  return last >= 0 ? last : null
+  return several || last < 0 ? null : last
+}
+
+/** Did the winner win as the Dominant Superpower, with another nation still in play? */
+export function wonAsSuperpower(game: GameState): boolean {
+  const winner = winnerOf(game)
+  return winner !== null && game.nations.some((_, nation) => nation !== winner && inPlay(game, nation))
 }

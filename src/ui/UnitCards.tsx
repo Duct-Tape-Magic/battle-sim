@@ -2,8 +2,10 @@ import { useMemo } from 'react'
 import { DUG_IN_PERCENT } from '../data/terrain.ts'
 import { ownsCity, runsOut, turnsFromLoss } from '../engine/game/game.ts'
 import type { GameState } from '../engine/game/game.ts'
-import { numbersOf, unitName, unitWeapon } from '../engine/units/unit.ts'
-import type { Unit } from '../engine/units/unit.ts'
+import { workName } from '../engine/units/settlers.ts'
+import type { Work } from '../engine/units/settlers.ts'
+import { isSettlers, numbersOf, unitName, unitWeapon } from '../engine/units/unit.ts'
+import type { Build, Unit } from '../engine/units/unit.ts'
 import { paintUnit } from '../render/unitArt.ts'
 import { trim } from './battleText.ts'
 import { Picture } from './UnitGallery.tsx'
@@ -18,13 +20,38 @@ interface Props {
   /** What the selected unit would wreck where it stands, as the words for its button, or '' for nothing. */
   wreckLabel: string
   onWreck: () => void
+  /** What the selected unit, if it is Settlers with Movement left, could build where it stands. */
+  works: readonly Work[]
+  onWork: (build: Build) => void
+  /** Why the selected Settlers cannot found a city here, '' if they can, or null if the selected unit is not Settlers. */
+  foundBar: string | null
+  onFound: () => void
+  /** The name of the city the selected Settlers work for on auto, or would if put on it. '' if you hold none. */
+  autoCity: string
+  onAuto: (auto: boolean) => void
+  onDisband: () => void
 }
 
 /** The units on the selected hex, one card each. Click one of your own to select it. */
-export function UnitCards({ game, units, selectedId, onSelect, wreckLabel, onWreck }: Props) {
+export function UnitCards({
+  game,
+  units,
+  selectedId,
+  onSelect,
+  wreckLabel,
+  onWreck,
+  works,
+  onWork,
+  foundBar,
+  onFound,
+  autoCity,
+  onAuto,
+  onDisband,
+}: Props) {
   if (units.length === 0) return null
   const owner = game.nations[units[0].owner]
   const mine = units[0].owner === game.player
+  const chosen = mine ? units.find((unit) => unit.id === selectedId) : undefined
   return (
     <section className="unit-cards" aria-label="Units on this hex">
       <h3 className="section-title">
@@ -40,12 +67,50 @@ export function UnitCards({ game, units, selectedId, onSelect, wreckLabel, onWre
           onSelect={mine ? onSelect : null}
         />
       ))}
+      {chosen && foundBar !== null && (
+        <div className="unit-order">
+          <div className="order-buttons">
+            {works.map((work) => (
+              <button key={work.build} type="button" className="button" onClick={() => onWork(work.build)}>
+                {work.name} ({work.turns} turns)
+              </button>
+            ))}
+            <button
+              type="button"
+              className="button"
+              disabled={foundBar !== ''}
+              title={foundBar === '' ? undefined : `Cannot: ${foundBar}`}
+              onClick={onFound}
+            >
+              Found a city
+            </button>
+          </div>
+          {foundBar !== '' && foundBar !== 'no Movement left' && <span className="muted">No city here: {foundBar}.</span>}
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={chosen.tends >= 0}
+              disabled={autoCity === ''}
+              onChange={(e) => onAuto(e.target.checked)}
+            />
+            {autoCity === '' ? 'Auto: you hold no city to work for' : `Auto: improve the land of ${autoCity} by themselves`}
+          </label>
+        </div>
+      )}
       {mine && wreckLabel !== '' && (
         <div className="unit-order">
           <button type="button" className="button" onClick={onWreck}>
             {wreckLabel}
           </button>
           <span className="muted">Uses up the unit's Movement for this turn.</span>
+        </div>
+      )}
+      {chosen && (
+        <div className="unit-order">
+          <button type="button" className="button is-quiet" onClick={onDisband}>
+            Disband
+          </button>
+          <span className="muted">The unit is gone for good, and so is its upkeep.</span>
         </div>
       )}
       {mine && (
@@ -99,7 +164,13 @@ function UnitCard({
         <span className={unit.movesLeft > 0 ? 'unit-card-line' : 'unit-card-line muted'}>
           {unit.movesLeft > 0 ? `Movement ${trim(unit.movesLeft)} of ${numbers.movement} left` : 'No Movement left'}
         </span>
-        {unit.dugIn && <span className="unit-card-line dug-in">Dug in: Defense +{DUG_IN_PERCENT}%</span>}
+        {unit.dugIn && !isSettlers(unit) && <span className="unit-card-line dug-in">Dug in: Defense +{DUG_IN_PERCENT}%</span>}
+        {unit.job && (
+          <span className="unit-card-line dug-in">
+            Building: {workName(unit.job.build).toLowerCase()}, {unit.job.left === 1 ? '1 turn' : `${unit.job.left} turns`} left
+          </span>
+        )}
+        {unit.tends >= 0 && !unit.job && <span className="unit-card-line muted">On auto</span>}
         {supply && <span className={supply.urgent ? 'unit-card-line supply is-urgent' : 'unit-card-line supply'}>{supply.text}</span>}
       </span>
     </>

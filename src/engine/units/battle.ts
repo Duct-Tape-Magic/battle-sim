@@ -13,13 +13,18 @@
  *   river between it and the attacker. The bonuses are added together.
  * - If the defender is destroyed, every unit on its hex is destroyed with
  *   it, unless the hex is a city or a fort, where only the defender is lost.
+ * - The winner counts the fight. Every second fight won, a unit is promoted
+ *   one level of training, up to Elite.
  */
 
+import { Building, FORTRESS_PERCENT } from '../../data/buildings.ts'
+import { WINS_PER_PROMOTION } from '../../data/economy.ts'
 import { Improvement, improvementDef } from '../../data/improvements.ts'
+import { Training } from '../../data/soldiers.ts'
 import { Route } from '../../data/routes.ts'
 import { DUG_IN_PERCENT, RIVER_DEFENSE_PERCENT, terrainDef } from '../../data/terrain.ts'
 import { nextUint32 } from '../core/rng.ts'
-import { unitById, unitsAt } from '../game/game.ts'
+import { townAt, unitById, unitsAt } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
 import { routeAt } from '../map/development.ts'
 import { hasRiver } from '../map/types.ts'
@@ -64,7 +69,7 @@ export function shelters(ground: Ground, hex: number): boolean {
 }
 
 /** What raises the Defense of a unit attacked from a neighboring hex. */
-function bonusesFor(ground: Ground, attacker: Unit, defender: Unit): Bonus[] {
+function bonusesFor(ground: Ground, attacker: Unit, defender: Unit, game?: GameState): Bonus[] {
   const { map, development } = ground
   const hex = defender.hex
   const bonuses: Bonus[] = []
@@ -72,6 +77,8 @@ function bonusesFor(ground: Ground, attacker: Unit, defender: Unit): Bonus[] {
   if (land.defensePercent !== 0) bonuses.push({ label: land.name, percent: land.defensePercent })
   const built = improvementDef(development.improvements[hex])
   if (built.defensePercent !== 0) bonuses.push({ label: built.name, percent: built.defensePercent })
+  const fortress = (game && development.cityAt[hex] >= 0 ? townAt(game, hex)?.buildings[Building.Fortress] : 0) ?? 0
+  if (fortress > 0) bonuses.push({ label: 'Fortress', percent: fortress * FORTRESS_PERCENT })
   if (defender.dugIn) bonuses.push({ label: 'Dug in', percent: DUG_IN_PERCENT })
   const direction = directionTo(ground, attacker.hex, hex)
   // A road or railroad across the river is a bridge, and takes the river out of it.
@@ -85,11 +92,11 @@ function bonusesFor(ground: Ground, attacker: Unit, defender: Unit): Bonus[] {
   return bonuses
 }
 
-/** How a fight between these two units would stand. */
-export function oddsBetween(ground: Ground, attacker: Unit, defender: Unit): Odds {
+/** How a fight between these two units would stand. With the game, a city's Fortress counts for its defender. */
+export function oddsBetween(ground: Ground, attacker: Unit, defender: Unit, game?: GameState): Odds {
   const attack = numbersOf(attacker).attack
   const baseDefense = numbersOf(defender).defense
-  const bonuses = bonusesFor(ground, attacker, defender)
+  const bonuses = bonusesFor(ground, attacker, defender, game)
   const percent = bonuses.reduce((sum, bonus) => sum + bonus.percent, 0)
   const defense = (baseDefense * (100 + percent)) / 100
   const chance = attack + defense > 0 ? attack / (attack + defense) : 0
@@ -122,7 +129,7 @@ export function oddsAgainst(ground: Ground, game: GameState, unit: Unit, hex: nu
   if (!canAttack(ground, game, unit, hex)) return null
   let best: Odds | null = null
   for (const other of unitsAt(game, hex)) {
-    const odds = oddsBetween(ground, unit, other)
+    const odds = oddsBetween(ground, unit, other, game)
     if (!best || odds.defense > best.defense) best = odds
   }
   return best
@@ -140,6 +147,16 @@ export interface BattleReport extends Odds {
   readonly stack: readonly Unit[]
   /** The stack stood in a city or a fort, so only its defender could fall. */
   readonly sheltered: boolean
+  /** The winner as it is after the fight, if the win promoted it, or null. */
+  readonly promoted: Unit | null
+}
+
+/** A unit after a fight it won: one more win to its name, and promoted if that makes enough. */
+export function afterWin(unit: Unit): Unit {
+  if (unit.training >= Training.Elite) return unit
+  return unit.wins + 1 >= WINS_PER_PROMOTION
+    ? { ...unit, training: unit.training + 1, wins: 0 }
+    : { ...unit, wins: unit.wins + 1 }
 }
 
 export interface Battle {
@@ -166,10 +183,17 @@ export function attackHex(ground: Ground, game: GameState, unitId: number, hex: 
 
   const gone = new Set(destroyed.map((other) => other.id))
   const left = unit.movesLeft - ATTACK_COST
+  const winner = won ? unit.id : odds.defender.id
+  let promoted: Unit | null = null
   const units: Unit[] = []
   for (const other of game.units) {
     if (gone.has(other.id)) continue
-    units.push(other.id === unit.id ? { ...other, movesLeft: left < SPENT ? 0 : left, dugIn: false } : other)
+    let now = other.id === unit.id ? { ...other, movesLeft: left < SPENT ? 0 : left, dugIn: false } : other
+    if (other.id === winner) {
+      now = afterWin(now)
+      if (now.training !== other.training) promoted = now
+    }
+    units.push(now)
   }
-  return { game: { ...game, units, rng }, report: { ...odds, won, roll, destroyed, stack, sheltered } }
+  return { game: { ...game, units, rng }, report: { ...odds, won, roll, destroyed, stack, sheltered, promoted } }
 }

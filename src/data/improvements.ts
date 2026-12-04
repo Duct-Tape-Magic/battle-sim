@@ -30,11 +30,13 @@ export interface ImprovementDef {
    * improvement that already has water.
    */
   readonly needsWater: boolean
-  /** Who builds it: the city that works the hex, or engineers in the field. */
+  /** What it is for: 'city' gives the city that works the hex Food or Materials, 'engineers' is a work of defense. */
   readonly builtBy: 'city' | 'engineers'
-  /** Food for the city that works the hex. Food grows the city and its pool of recruits. */
+  /** Turns it takes Settlers to build. */
+  readonly turns: number
+  /** Food for the city whose citizen works the hex, in place of what the bare land gives. Food grows the city. */
   readonly food: number
-  /** Materials for the city that works the hex. Materials refill its weapon stocks. */
+  /** Materials for the city whose citizen works the hex, in place of what the bare land gives. */
   readonly materials: number
   /** Bonus to a defender standing here, in percent, on top of the terrain's own. */
   readonly defensePercent: number
@@ -49,6 +51,7 @@ export const IMPROVEMENTS: readonly ImprovementDef[] = [
     terrains: [],
     needsWater: false,
     builtBy: 'city',
+    turns: 0,
     food: 0,
     materials: 0,
     defensePercent: 0,
@@ -61,7 +64,8 @@ export const IMPROVEMENTS: readonly ImprovementDef[] = [
     terrains: [Terrain.Grassland, Terrain.Desert],
     needsWater: true,
     builtBy: 'city',
-    food: 2,
+    turns: 4,
+    food: 3,
     materials: 0,
     defensePercent: 0,
     notes: 'Fields and pasture. Feeds the city that works it, which grows the city and its pool of recruits.',
@@ -73,8 +77,9 @@ export const IMPROVEMENTS: readonly ImprovementDef[] = [
     terrains: [Terrain.Hills, Terrain.Mountain],
     needsWater: false,
     builtBy: 'city',
+    turns: 6,
     food: 0,
-    materials: 2,
+    materials: 3,
     defensePercent: 0,
     notes: 'Iron and coal for foundries and gunsmiths. The city that works it refills its weapon stocks faster.',
   },
@@ -85,8 +90,9 @@ export const IMPROVEMENTS: readonly ImprovementDef[] = [
     terrains: [Terrain.Forest],
     needsWater: false,
     builtBy: 'city',
+    turns: 4,
     food: 0,
-    materials: 1,
+    materials: 3,
     defensePercent: 0,
     notes: 'Timber for shipyards, wagons and gun stocks. The forest around the camp still hides units.',
   },
@@ -105,6 +111,7 @@ export const IMPROVEMENTS: readonly ImprovementDef[] = [
     ],
     needsWater: false,
     builtBy: 'engineers',
+    turns: 6,
     food: 0,
     materials: 0,
     defensePercent: 50,

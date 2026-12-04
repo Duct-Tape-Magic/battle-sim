@@ -12,13 +12,15 @@ interface Props {
   map: GameMap
   image: MapImage
   development: Development
+  /** The color of the nation holding each city, as a CSS color by the city's hex. A city not in it is free. */
+  holders: ReadonlyMap<number, string>
 }
 
 /**
  * The whole world in miniature, with a frame showing the part on screen.
  * Click or drag on it to jump there.
  */
-export function Minimap({ view, map, image, development }: Props) {
+export function Minimap({ view, map, image, development, holders }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
@@ -37,7 +39,7 @@ export function Minimap({ view, map, image, development }: Props) {
       if (fog) ctx.drawImage(fog, 0, 0, w, h)
       const kx = w / image.width
       const ky = h / image.height
-      // Cities show as dots: capitals in gold, the rest in white.
+      // Cities show as dots, capitals larger: in the color of the nation that holds them, or white for a free city.
       const dot = Math.max(2, Math.round((window.devicePixelRatio || 1) * 1.5))
       for (const pass of [false, true]) {
         for (const city of development.cities) {
@@ -49,7 +51,7 @@ export function Minimap({ view, map, image, development }: Props) {
           const cy = Math.round((hexOriginY(row) + HEX_H / 2) * ky - size / 2)
           ctx.fillStyle = 'rgba(5, 8, 15, 0.85)'
           ctx.fillRect(cx - 1, cy - 1, size + 2, size + 2)
-          ctx.fillStyle = city.capital ? '#ffd76a' : '#ffffff'
+          ctx.fillStyle = holders.get(city.hex) ?? '#ffffff'
           ctx.fillRect(cx, cy, size, size)
         }
       }
@@ -94,7 +96,7 @@ export function Minimap({ view, map, image, development }: Props) {
       observer.disconnect()
       stop()
     }
-  }, [view, map, image, development])
+  }, [view, map, image, development, holders])
 
   const jump = (e: ReactPointerEvent<HTMLCanvasElement>): void => {
     const box = e.currentTarget.getBoundingClientRect()

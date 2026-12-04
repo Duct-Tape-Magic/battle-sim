@@ -9,7 +9,7 @@ import { gridDistance } from '../src/engine/hex/grid.ts'
 import { developmentAt, planDevelopment } from '../src/engine/map/developmentPlan.ts'
 import { generateMap, mapSettings } from '../src/engine/map/generator.ts'
 import { destinations, moveUnit, pathTo, reachOf, stepCost } from '../src/engine/units/movement.ts'
-import { mobilityOf, numbersOf, unitName } from '../src/engine/units/unit.ts'
+import { FRESH, mobilityOf, numbersOf, unitName } from '../src/engine/units/unit.ts'
 import type { Unit } from '../src/engine/units/unit.ts'
 import { inHex } from '../src/render/pixelHex.ts'
 import { paintUnit, UNIT_H, UNIT_W } from '../src/render/unitArt.ts'
@@ -187,7 +187,7 @@ describe('a unit', () => {
     expect(mobilityOf(unit(0, 0, 0, Soldier.Cavalry, 'sabre-and-lance'))).toBe('mounted')
     expect(mobilityOf(unit(0, 0, 0, Soldier.Gunners, 'field-gun'))).toBe('wheeled')
     expect(mobilityOf(unit(0, 0, 0, Soldier.Sailors, 'frigate'))).toBeNull()
-    const settlers: Unit = { id: 0, owner: 0, hex: 0, soldier: Soldier.Settlers, weapon: null, movesLeft: 2, dugIn: false, away: 0 }
+    const settlers: Unit = { ...FRESH, id: 0, owner: 0, hex: 0, soldier: Soldier.Settlers, weapon: null, movesLeft: 2 }
     expect(unitName(settlers)).toBe('Settlers')
     expect(mobilityOf(settlers)).toBe('foot')
   })

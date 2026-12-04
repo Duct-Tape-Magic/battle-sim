@@ -1,0 +1,146 @@
+/**
+ * The start of a nation's turn (PLAN.md, section 3.1).
+ *
+ * 1. Money: every city pays its tax and every unit takes its upkeep. A
+ *    nation that cannot pay has an empty treasury and loses a unit: the
+ *    newest one deserts.
+ * 2. Cities: citizens bring in Food and eat. What is left over is stored,
+ *    and a full store makes a new citizen. A city short of Food empties its
+ *    store and then loses a citizen.
+ * 3. Settlers carry on with their work, and what they finish changes the land.
+ * 4. Units bought last turn muster in their cities.
+ * 5. Settlers on auto go about their business. With nothing left to improve
+ *    at their city, or the city lost, they come off auto.
+ */
+
+import { FOUNDING_CITIZENS } from '../../data/economy.ts'
+import { ownsCity, STACK_LIMIT } from '../game/game.ts'
+import type { GameState, Ground, Order, Town } from '../game/game.ts'
+import { autoSettle, landLeft, workOn } from '../units/settlers.ts'
+import { FRESH, isSettlers, numbersOf } from '../units/unit.ts'
+import type { Build, Unit } from '../units/unit.ts'
+import { canGrow, growthNeed, harvestOf, incomeOf, moodOf, townsOf, upkeepOf } from './city.ts'
+import type { Mood } from './city.ts'
+
+/** Something that happened at the start of a turn, for the screen to tell the player. */
+export type TurnEvent =
+  | { readonly kind: 'deserted'; readonly unit: Unit }
+  | { readonly kind: 'starved'; readonly hex: number; readonly citizens: number }
+  | { readonly kind: 'grew'; readonly hex: number; readonly citizens: number }
+  | { readonly kind: 'mood'; readonly hex: number; readonly mood: Mood }
+  | { readonly kind: 'mustered'; readonly unit: Unit }
+  | { readonly kind: 'built'; readonly unit: Unit; readonly build: Build }
+  /** Settlers on auto have improved all they can at their city, and wait for orders. */
+  | { readonly kind: 'idle'; readonly unit: Unit; readonly hex: number }
+
+export interface SideStart {
+  readonly game: GameState
+  /** The land as it stands now: Settlers may have changed it. */
+  readonly ground: Ground
+  readonly events: readonly TurnEvent[]
+  /** Tax that came in and upkeep that went out. */
+  readonly income: number
+  readonly upkeep: number
+}
+
+/** A city after a turn of eating and storing. */
+function fed(ground: Ground, town: Town): { town: Town; event: 'grew' | 'starved' | null } {
+  const { surplus } = harvestOf(ground, town)
+  const food = town.food + surplus
+  if (food < 0) {
+    // The store is empty and there is still not enough: a citizen is lost, though never the last.
+    if (town.citizens <= FOUNDING_CITIZENS) return { town: { ...town, food: 0 }, event: null }
+    return { town: { ...town, food: 0, citizens: town.citizens - 1 }, event: 'starved' }
+  }
+  const need = growthNeed(town)
+  if (food < need) return { town: { ...town, food }, event: null }
+  // A full store with no room to grow stays full.
+  if (!canGrow(town)) return { town: { ...town, food: need }, event: null }
+  return { town: { ...town, food: 0, citizens: town.citizens + 1 }, event: 'grew' }
+}
+
+/** Run the start of a nation's turn. */
+export function startSide(start: Ground, before: GameState, nation: number): SideStart {
+  let ground = start
+  let game = before
+  const events: TurnEvent[] = []
+  const moods = new Map(townsOf(game, nation).map((town) => [town.hex, moodOf(game, town)]))
+
+  // 1. Money.
+  const income = incomeOf(game, nation)
+  const upkeep = upkeepOf(game, nation)
+  let money = (game.treasury[nation] ?? 0) + income - upkeep
+  if (money < 0) {
+    money = 0
+    const mine = game.units.filter((unit) => unit.owner === nation)
+    const deserter = mine[mine.length - 1]
+    if (deserter) {
+      game = { ...game, units: game.units.filter((unit) => unit.id !== deserter.id) }
+      events.push({ kind: 'deserted', unit: deserter })
+    }
+  }
+  game = { ...game, treasury: game.treasury.map((had, owner) => (owner === nation ? money : had)) }
+
+  // 2. Cities.
+  game = {
+    ...game,
+    towns: game.towns.map((town) => {
+      if (!ownsCity(game, nation, town.hex)) return town
+      const result = fed(ground, town)
+      if (result.event) events.push({ kind: result.event, hex: town.hex, citizens: result.town.citizens })
+      return result.town
+    }),
+  }
+
+  // 3. Settlers at work.
+  const worked = workOn(ground, game, nation)
+  game = worked.game
+  ground = worked.ground
+  for (const done of worked.finished) events.push({ kind: 'built', unit: done.unit, build: done.build })
+
+  // 4. Units bought last turn. One with no room in its city waits for the next turn.
+  const waiting: Order[] = []
+  for (const order of game.orders) {
+    if (order.nation !== nation) {
+      waiting.push(order)
+      continue
+    }
+    if (game.units.filter((unit) => unit.hex === order.hex).length >= STACK_LIMIT) {
+      waiting.push(order)
+      continue
+    }
+    const made: Unit = {
+      ...FRESH,
+      id: game.nextId,
+      owner: nation,
+      hex: order.hex,
+      soldier: order.soldier as Unit['soldier'],
+      weapon: order.weapon,
+      training: order.training,
+      movesLeft: 0,
+    }
+    const unit = { ...made, movesLeft: numbersOf(made).movement }
+    game = { ...game, units: [...game.units, unit], nextId: game.nextId + 1 }
+    events.push({ kind: 'mustered', unit })
+  }
+  game = { ...game, orders: waiting }
+
+  // 5. Settlers on auto.
+  for (const unit of game.units) {
+    if (unit.owner !== nation || !isSettlers(unit) || unit.tends < 0) continue
+    const city = unit.tends
+    const done = !ownsCity(game, nation, city) || (!unit.job && !landLeft(ground, city))
+    if (!done) {
+      game = autoSettle(ground, game, unit.id)
+      continue
+    }
+    game = { ...game, units: game.units.map((other) => (other.id === unit.id ? { ...other, tends: -1 } : other)) }
+    if (ownsCity(game, nation, city)) events.push({ kind: 'idle', unit, hex: city })
+  }
+
+  for (const town of townsOf(game, nation)) {
+    const mood = moodOf(game, town)
+    if (moods.has(town.hex) && moods.get(town.hex) !== mood) events.push({ kind: 'mood', hex: town.hex, mood })
+  }
+  return { game, ground, events, income, upkeep }
+}

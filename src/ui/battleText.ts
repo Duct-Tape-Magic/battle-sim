@@ -4,6 +4,7 @@
  * Kept apart from the screen so the wording can be tested by itself.
  */
 
+import { trainingDef } from '../data/soldiers.ts'
 import type { BattleReport, Bonus } from '../engine/units/battle.ts'
 import { unitName } from '../engine/units/unit.ts'
 import type { Unit } from '../engine/units/unit.ts'
@@ -56,6 +57,10 @@ export function battleText(report: BattleReport, player: number, shelter: string
     } else {
       outcome += `, and the other ${others === 1 ? 'unit' : `${others} units`} on the hex with it.`
     }
+  }
+
+  if (report.promoted) {
+    outcome += ` ${mine(report.promoted) ? 'Your' : 'The enemy'} unit is promoted to ${trainingDef(report.promoted.training).name}.`
   }
 
   return {

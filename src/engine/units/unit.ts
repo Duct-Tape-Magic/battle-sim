@@ -2,10 +2,10 @@
  * A unit on the map: these soldiers, with this weapon, on this hex.
  *
  * Units are plain values that are never changed in place; a move makes a new
- * one. Training and commanders join them in later steps.
+ * one. Commanders join them in a later milestone.
  */
 
-import { soldierDef } from '../../data/soldiers.ts'
+import { soldierDef, Training, trainingDef } from '../../data/soldiers.ts'
 import type { SoldierId } from '../../data/soldiers.ts'
 import type { MobilityClass } from '../../data/terrain.ts'
 import { weaponDef } from '../../data/weapons.ts'
@@ -27,7 +27,30 @@ export interface Unit {
   readonly dugIn: boolean
   /** Turns it has ended away from home since it last stood in a city of its own. Only vehicles are held to it. */
   readonly away: number
+  /** How well trained its men are: Conscript, Regular, Veteran or Elite (see TRAININGS). */
+  readonly training: number
+  /** Fights won since it was last promoted. */
+  readonly wins: number
+  /** What Settlers are building where they stand, and the turns of work still to do. Null for a unit at no work. */
+  readonly job: Job | null
+  /**
+   * The hex of the city whose land these Settlers are left to improve by
+   * themselves: Settlers on auto. -1 for a unit under orders.
+   */
+  readonly tends: number
 }
+
+/** What Settlers can be set to build: a road, or an improvement by its id. */
+export type Build = 'road' | number
+
+export interface Job {
+  readonly build: Build
+  /** Turns of work still to do. */
+  readonly left: number
+}
+
+/** The parts of a new unit that start the same for every unit: a Regular, at no work, with no record. */
+export const FRESH = { dugIn: false, away: 0, training: Training.Regular, wins: 0, job: null, tends: -1 } as const
 
 export function unitWeapon(unit: Unit): WeaponDef | null {
   return unit.weapon === null ? null : weaponDef(unit.weapon)
@@ -35,7 +58,7 @@ export function unitWeapon(unit: Unit): WeaponDef | null {
 
 /** The unit's Attack, Defense and Movement. */
 export function numbersOf(unit: Unit): UnitNumbers {
-  return unitNumbers(unit.soldier, unitWeapon(unit))
+  return unitNumbers(unit.soldier, unitWeapon(unit), unit.training)
 }
 
 /**
@@ -48,11 +71,18 @@ export function homeLimit(unit: Unit): number | null {
   return supply && supply.kind === 'home' ? supply.turns : null
 }
 
-/** "Infantry with musket", "Settlers". */
+/** "Infantry with musket", "Veteran Cavalry with sabre and lance", "Settlers". Regulars go unmarked. */
 export function unitName(unit: Unit): string {
   const weapon = unitWeapon(unit)
   const soldiers = soldierDef(unit.soldier).name
-  return weapon ? `${soldiers} with ${weapon.name.toLowerCase()}` : soldiers
+  if (!weapon) return soldiers
+  const level = unit.training === Training.Regular ? '' : `${trainingDef(unit.training).name} `
+  return `${level}${soldiers} with ${weapon.name.toLowerCase()}`
+}
+
+/** Are these Settlers: soldiers who carry no weapon and build instead? */
+export function isSettlers(unit: Unit): boolean {
+  return unit.weapon === null
 }
 
 /**

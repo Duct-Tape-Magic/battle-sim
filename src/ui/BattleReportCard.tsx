@@ -1,7 +1,16 @@
 import type { BattleReport } from '../engine/units/battle.ts'
 import { battleText } from './battleText.ts'
 
+/** Something that happened besides a fight, such as a city changing hands. */
+export interface News {
+  readonly text: string
+  /** Good for the player, or bad. */
+  readonly good: boolean
+}
+
 interface Props {
+  /** What else happened, told before the fights. */
+  news: readonly News[]
   /** The fights to report, in the order they were fought. */
   reports: readonly BattleReport[]
   /** The nation the person at the screen plays. */
@@ -15,15 +24,21 @@ interface Props {
  * What happened in the last fight, or in every fight of the enemy's turn:
  * who attacked whom, the numbers, and who was destroyed.
  */
-export function BattleReportCard({ reports, player, shelterOf, onClose }: Props) {
-  if (reports.length === 0) return null
+export function BattleReportCard({ news, reports, player, shelterOf, onClose }: Props) {
+  if (reports.length === 0 && news.length === 0) return null
   const texts = reports.map((report) => battleText(report, player, shelterOf(report)))
-  const tone = texts.every((text) => text.playerWon) ? 'is-won' : texts.every((text) => !text.playerWon) ? 'is-lost' : ''
+  const good = [...news.map((item) => item.good), ...texts.map((text) => text.playerWon)]
+  const tone = good.every((one) => one) ? 'is-won' : good.every((one) => !one) ? 'is-lost' : ''
   return (
     <section className={`panel battle-report ${tone}`} aria-label="Battle report" aria-live="polite">
-      <button type="button" className="button square close" onClick={onClose} aria-label="Close the battle report">
+      <button type="button" className="button square close" onClick={onClose} aria-label="Close the report">
         ×
       </button>
+      {news.map((item, index) => (
+        <article key={`news ${index}`} className={item.good ? 'battle is-short is-won' : 'battle is-short is-lost'}>
+          <p className="battle-line battle-outcome">{item.text}</p>
+        </article>
+      ))}
       {texts.length === 1
         ? texts.map((text, index) => (
             <article key={index} className={text.playerWon ? 'battle is-won' : 'battle is-lost'}>
