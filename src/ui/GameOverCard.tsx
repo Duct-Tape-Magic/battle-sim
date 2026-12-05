@@ -1,5 +1,17 @@
-/** How a game ended: one nation held four cities in five, the last city of a nation fell, or its last unit was destroyed. */
-export type Ending = 'superpower' | 'city' | 'army'
+/**
+ * How a game ended: one nation held four cities in five, the year 2000 came
+ * and the scores were counted, the last city of a nation fell, or its last
+ * unit was destroyed.
+ */
+export type Ending = 'superpower' | 'score' | 'city' | 'army'
+
+/** One nation's score at the end of the game. */
+export interface ScoreLine {
+  readonly name: string
+  readonly score: number
+  /** The nation of the person at the screen. */
+  readonly you: boolean
+}
 
 interface Props {
   /** Did the person at the screen win? */
@@ -11,17 +23,23 @@ interface Props {
   date: string
   /** Turns played, counting the one the game ended in. */
   turns: number
+  /** Every nation still in the game and its score, the highest first: shown when the scores decided it. */
+  scores: readonly ScoreLine[]
   onPlayAgain: () => void
   onNewWorld: () => void
 }
 
 /** The end of a game: who won, and what to do next. */
-export function GameOverCard({ won, how, winner, date, turns, onPlayAgain, onNewWorld }: Props) {
+export function GameOverCard({ won, how, winner, date, turns, scores, onPlayAgain, onNewWorld }: Props) {
   const count = turns === 1 ? '1 turn' : `${turns} turns`
   const lines: Record<Ending, readonly [string, string]> = {
     superpower: [
       'You hold four cities in five: you are the Dominant Superpower.',
       `${winner === '' ? 'A rival' : winner} holds four cities in five: it is the Dominant Superpower.`,
+    ],
+    score: [
+      'The year 2000 has come, and your nation has the highest score.',
+      `The year 2000 has come, and ${winner === '' ? 'a rival' : winner} has the highest score.`,
     ],
     city: ['You took the last city of your last rival.', 'Your last city has fallen.'],
     army: ['You destroyed the last rival army.', 'Your army was destroyed.'],
@@ -32,6 +50,16 @@ export function GameOverCard({ won, how, winner, date, turns, onPlayAgain, onNew
       <p className="game-over-line">
         {lines[how][won ? 0 : 1]} {date}, after {count}.
       </p>
+      {how === 'score' && (
+        <ol className="game-over-scores">
+          {scores.map((line, place) => (
+            <li key={place} className={line.you ? 'is-you' : undefined}>
+              <span>{line.you ? `${line.name} (you)` : line.name}</span>
+              <span>{line.score}</span>
+            </li>
+          ))}
+        </ol>
+      )}
       <div className="game-over-actions">
         <button type="button" className="button" onClick={onPlayAgain}>
           Play this world again

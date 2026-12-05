@@ -67,6 +67,20 @@ export const WINS_PER_PROMOTION = 2
 /** A nation that holds this share of all the cities in the world has won. */
 export const SUPERPOWER_SHARE = 0.8
 
+/**
+ * The game ends when the calendar reaches the year 2000: 200 years of four
+ * turns. The last turn played is Autumn 1999, and the nation with the
+ * highest score then has won (PLAN.md, section 3.13).
+ */
+export const END_TURN = 800
+/** The score: this much for each city held, each invention made and each tactic developed. */
+export const SCORE_PER_CITY = 10
+export const SCORE_PER_INVENTION = 10
+export const SCORE_PER_TACTIC = 10
+/** And this much for each citizen in those cities, and each armed unit. */
+export const SCORE_PER_CITIZEN = 1
+export const SCORE_PER_UNIT = 1
+
 // ---------------------------------------------------------------------------
 // The market (PLAN.md, section 3.7)
 // ---------------------------------------------------------------------------

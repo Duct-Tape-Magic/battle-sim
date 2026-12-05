@@ -8,7 +8,8 @@ import { seedFromString } from '../src/engine/core/rng.ts'
 import { Building } from '../src/data/buildings.ts'
 import { Improvement } from '../src/data/improvements.ts'
 import { runEconomy, runSettlers, siteNear } from '../src/engine/ai/economy.ts'
-import { groundAfter, groundOf, restSide, townAt, unitById, winnerOf } from '../src/engine/game/game.ts'
+import { END_TURN } from '../src/data/economy.ts'
+import { groundAfter, groundOf, restSide, townAt, unitById, winnerOf, wonOnScore } from '../src/engine/game/game.ts'
 import type { GameState, Ground, Town } from '../src/engine/game/game.ts'
 import { cityBar } from '../src/engine/map/development.ts'
 import { startSkirmish } from '../src/engine/game/skirmish.ts'
@@ -412,6 +413,28 @@ describe('ending the turn', () => {
     expect(end.steps).toEqual([])
     expect(winnerOf(end.game)).toBe(0)
     expect(end.game.turn).toBe(0)
+  })
+
+  it('ends the game as the year 2000 comes: the last turn is played, and no other begins', () => {
+    const ground = settle(field(), at(1, 4), at(7, 4))
+    const start: GameState = {
+      ...homes(game(unit(0, 0, at(1, 4)), unit(1, 1, at(7, 4))), at(1, 4), at(7, 4)),
+      towns: [town(at(1, 4)), town(at(7, 4))],
+    }
+    // Autumn 1998 is a turn like any other.
+    const before = endPlayerTurn(ground, { ...start, turn: END_TURN - 5 })
+    expect(before.game.turn).toBe(END_TURN - 4)
+    expect(winnerOf(before.game)).toBeNull()
+    // Autumn 1999 is the last: the count goes to 800, and no tax is paid for a turn that never comes.
+    const last = { ...start, turn: END_TURN - 1 }
+    expect(winnerOf(last)).toBeNull()
+    const end = endPlayerTurn(ground, last)
+    expect(end.game.turn).toBe(END_TURN)
+    expect(end.events).toEqual([])
+    expect(end.income).toBe(0)
+    expect(end.game.treasury[0]).toBe(restSide(last, 0).treasury[0])
+    expect(winnerOf(end.game)).not.toBeNull()
+    expect(wonOnScore(end.game)).toBe(true)
   })
 })
 

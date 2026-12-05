@@ -68,7 +68,7 @@ export function TopBar(props: Props) {
         New world
       </button>
 
-      <span className="year-value" title={`Turn ${props.turn + 1}. Each turn is three months, and every unit can spend its Movement once.`}>
+      <span className="year-value" title={`Turn ${props.turn + 1}. Each turn is three months, and every unit can spend its Movement once. The game ends when the year 2000 comes: the highest score wins.`}>
         {props.date}
       </span>
 

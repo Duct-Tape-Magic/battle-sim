@@ -431,6 +431,31 @@ button.unit-card {
   margin: 8px 0 14px;
 }
 
+.game-over-scores {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 40vh;
+  margin: 0 0 14px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  text-align: left;
+}
+
+.game-over-scores li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  background: var(--field);
+}
+
+.game-over-scores li.is-you {
+  font-weight: 700;
+}
+
 .game-over-actions {
   display: flex;
   flex-wrap: wrap;

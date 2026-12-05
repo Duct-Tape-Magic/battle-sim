@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { FIRST_YEAR } from '../data/cities.ts'
-import { dateOf } from '../data/economy.ts'
+import { dateOf, END_TURN, TURNS_PER_YEAR } from '../data/economy.ts'
 import { Training, trainingDef } from '../data/soldiers.ts'
 import { Improvement, improvementDef } from '../data/improvements.ts'
 import { terrainDef } from '../data/terrain.ts'
@@ -31,11 +31,13 @@ import {
   Relation,
   relationOf,
   restSide,
+  scoreOf,
   townAt,
   unitById,
   unitsAt,
   winnerOf,
   wonAsSuperpower,
+  wonOnScore,
 } from '../engine/game/game.ts'
 import type { GameState, Ground } from '../engine/game/game.ts'
 import { seesHex, seesUnit, sightOf } from '../engine/game/sight.ts'
@@ -719,6 +721,14 @@ export function App() {
           if (nation === player || !inPlay(before, nation) || inPlay(end.game, nation)) continue
           if (hasMet(end.game, player, nation)) told.push({ text: `${who(nation)} is no more: its last city has fallen.`, good: true })
         }
+        // The end is near: the game stops when the year 2000 comes.
+        const left = END_TURN - end.game.turn
+        if (left === 10 * TURNS_PER_YEAR || left === TURNS_PER_YEAR) {
+          told.push({
+            text: `${left === TURNS_PER_YEAR ? 'One year is' : 'Ten years are'} left: the game ends when the year 2000 comes, and the highest score wins. See Nations for the scores.`,
+            good: true,
+          })
+        }
         if (told.length > 0) setNews((list) => [...list, ...told])
         if (winnerOf(end.game) === null && inPlay(end.game, player)) autosave(world, end.game)
       }
@@ -1061,12 +1071,18 @@ export function App() {
             how={
               winner !== null && wonAsSuperpower(game) && inPlay(game, game.player)
                 ? 'superpower'
-                : game.cities.some((held, nation) => nation !== winner && held.length === 0 && game.home[nation] >= 0)
-                  ? 'city'
-                  : 'army'
+                : wonOnScore(game) && inPlay(game, game.player)
+                  ? 'score'
+                  : game.cities.some((held, nation) => nation !== winner && held.length === 0 && game.home[nation] >= 0)
+                    ? 'city'
+                    : 'army'
             }
             date={dateOf(game.turn)}
-            turns={game.turn + 1}
+            turns={wonOnScore(game) ? game.turn : game.turn + 1}
+            scores={game.nations
+              .map((nation, id) => ({ name: nation.name, score: scoreOf(game, id), you: id === game.player, id }))
+              .filter((line) => inPlay(game, line.id))
+              .sort((a, b) => b.score - a.score || a.id - b.id)}
             onPlayAgain={playAgain}
             onNewWorld={() => changeWorld({ seed: randomSeed(), size: world.size })}
           />

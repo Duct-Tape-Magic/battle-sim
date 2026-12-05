@@ -76,7 +76,7 @@ From your follow-up on 3 December 2026:
 | # | Topic | Your choice | What it means for the game |
 |---|---|---|---|
 | 13 | Game length | 800 turns, one turn every three months | A year is four turns. Careers of 20–30 years last 80–120 turns. |
-| 14 | Winning | Dominant Superpower (80% of all cities) or highest score in 2000 | There is no separate capital-conquest rule. |
+| 14 | Winning | Dominant Superpower (80% of all cities) or highest score in 2000 | There is no separate capital-conquest rule. *(The end in 2000 is built: decision 83.)* |
 | 15 | Generals' tactics | Every general is always developing or improving one tactic | Tactics have levels. Progress is slow on its own and faster from winning battles. *(Changed by decision 36: the general has the levels, not the tactic.)* |
 | 16 | Look | Retro pixel art confirmed | Unit counters show all three parts. |
 | 17 | Chemical weapons | In. Biological weapons stay out. | Gas shells and protective gear join the weapons tree. |
@@ -180,6 +180,7 @@ From finishing cities and money on 4 December 2026:
 | 80 | Diplomacy | The Civ 1 way | "You are at war with a nation until you meet it. On meeting, its leader offers peace or demands money for it. At peace neither side may attack the other or walk into its cities; either may declare war again. No alliances." *(This changes decision 11, and drops the plan's cities as peace terms, grudges and opinions.)* |
 | 81 | How many nations | You choose | "The new-game screen lets you pick 1 to 7 rivals, as Civ 1 did, up to the number of capitals the world has." |
 | 82 | Difficulty | Five levels, as Civ 1 | Each level changes only the computer nations' income and prices, never what they can see. The middle level is even. *(The names and figures are mine: assumption 134.)* |
+| 83 | The end in 2000 | A mixed score | You reported that the game ran on past 2000, and chose the mixed score over "most cities" and "most citizens". The game ends when the calendar reaches the year 2000, and the nation with the highest score wins. Built now, ahead of milestone 8. *(The points are mine: assumption 147.)* |
 
 **Deliberately not in the game:** wonders, a science slider, nuclear and biological weapons, online multiplayer.
 
@@ -885,9 +886,9 @@ Ships and aircraft use the same three-part recipe: Sailors × ship × Admiral, a
 ### 3.13 Winning
 
 - **Dominant Superpower:** control 80% of all cities on the map.
-- **Score:** have the highest score when the calendar reaches the year 2000, after 800 turns. Score counts cities, citizens, the size of the army, inventions, tactics and battles won.
+- **Score:** have the highest score when the calendar reaches the year 2000, after 800 turns. A nation scores **10 for each city, each invention and each tactic, and 1 for each citizen and each armed unit** (decision 83). Settlers are not counted. Between equal scores the nation that moves first wins.
 - You lose when you hold no cities, or when a rival becomes the Dominant Superpower.
-- **Built so far:** both of those. The Dominant Superpower rule counts every city in the world, the ones founded since the start included, and takes effect the moment a nation holds four in five (assumption 3). A nation with a city and no units is still in the game: it can buy more. The score victory comes with milestone 8.
+- **Built so far:** both of those. The Dominant Superpower rule counts every city in the world, the ones founded since the start included, and takes effect the moment a nation holds four in five (assumption 3). A nation with a city and no units is still in the game: it can buy more. **The end in 2000 is built too (decision 83):** Autumn 1999 is the last turn played. When it ends the scores are counted, no further turn begins, and the end card lists every nation left with its score. A Dominant Superpower or a last nation left still wins as such, at any time. The Nations screen shows your score and the score of every nation you have met, and a message tells you when ten years and one year are left. A game saved after 2000 under the old rules is over when it is loaded.
 
 ### 3.14 Screens and controls
 
@@ -1119,7 +1120,7 @@ Nothing in this plan needs one. Supabase would only be worth adding for cloud sa
 | M5 | The War Cabinet | Ten seats, candidates, hiring, salaries, aging; inventors and designs with quirks; generals with their types and levels and the tactic each develops at level 5; the commander slot with subordinates; advocates; content for eras I and II | Over a 60-turn game your cabinet choices visibly change your army, and officials come and go | L |
 | M6 | Trading economy | Stocks and manpower pools, moving prices, industries, selling, depots, battle loot, free-city arms dealers, foreign designs, reverse engineering, mercenaries, the Exchange upgrade | Prices respond to buying, selling and war, and the greedy-trader test passes | L |
 | M7 | Rival nations | Full AI (cabinet, economy, strategy, operations, tactics), personalities, difficulty levels, diplomacy, the roster of nations and custom nation, new-game setup, AI in a background worker | The AI gives an active player a real fight on Normal, and 100 simulated AI-vs-AI games finish cleanly | XL |
-| M8 | The full timeline on land | Eras III to VI on land: every weapon and tactic; railroads laid by Settlers once the military railway is invented; rail movement; the full order of inventions; standing orders and other tools that keep an 800-turn game moving; score victory; news ticker; Field Manual; tutorial | A complete 1800–2000 land campaign plays from start to finish, with inventions arriving in their order in simulation | XL |
+| M8 | The full timeline on land | Eras III to VI on land: every weapon and tactic; railroads laid by Settlers once the military railway is invented; rail movement; the full order of inventions; standing orders and other tools that keep an 800-turn game moving; score victory *(built early: decision 83)*; news ticker; Field Manual; tutorial | A complete 1800–2000 land campaign plays from start to finish, with inventions arriving in their order in simulation | XL |
 | M9 | Navies | Ships with their attack counts, admirals, naval combat, no-risk attacks on the shore, transports and landings, blockades, hidden submarines, overseas orders, naval tactics, AI naval play, island maps | Sea power matters: blockades hurt and invasions by sea work, for you and for the AI | L |
 | M10 | Air power | Aircraft that fly out from a city or carrier and back with a paid refill, no-risk attacks on the ground, bombing cities, fighters, anti-air, carriers, air tactics, AI air play | Air power matters from about 1915 on, and stacks fear bombers | L |
 | M11 | Polish and 1.0 | Final pixel art and portraits, animation, sound and music, phone layouts, accessibility, performance, offline install, balance pass, credits | Version 1.0 is live | L |
@@ -1317,6 +1318,7 @@ Added with rival nations (milestone 7). You chose war and peace the Civ 1 way, o
 | 144 | The background worker works out the rivals' whole turn, and the page then plays it back. Where a browser will not start a worker, the turn is worked out on the spot, as before | Working out one nation at a time |
 | 145 | The simulator now plays 100 games of four nations and calls a game off at 200 turns. Two in three of those games have no winner by then (section 4.7) | Longer games; fewer nations |
 | 146 | The top bar's tag reads "Rival nations", the World button opens New game, and "New world" keeps your nation, rivals and level on a new random world | A separate New game button |
+| 147 | The score is 10 for each city, invention and tactic, and 1 for each citizen and armed unit. Battles won are not counted (the game keeps no count of them). The game stops in 2000: you cannot play on. Equal scores go to the nation that moves first | Other points; counting battles won; playing on after the scores are counted |
 
 **Left out for good (decision 45):** bombing a city's industry, paratroop drops, naval mines and landing craft. Reconnaissance flights and transport planes went with them. Hidden submarines are back.
 

@@ -31,12 +31,25 @@ import {
   unitPrice,
 } from '../src/engine/city/market.ts'
 import { startSide } from '../src/engine/city/turn.ts'
-import { groundAfter, townAt, unitById, withTown, wonAsSuperpower, winnerOf, inPlay } from '../src/engine/game/game.ts'
+import { dateOf, END_TURN } from '../src/data/economy.ts'
+import {
+  groundAfter,
+  inPlay,
+  scoreOf,
+  scorePartsOf,
+  timeUp,
+  townAt,
+  unitById,
+  winnerOf,
+  withTown,
+  wonAsSuperpower,
+  wonOnScore,
+} from '../src/engine/game/game.ts'
 import type { GameState, Ground, Town } from '../src/engine/game/game.ts'
 import { afterWin, attackHex, oddsBetween } from '../src/engine/units/battle.ts'
 import { numbersOf, unitName } from '../src/engine/units/unit.ts'
 import type { Unit } from '../src/engine/units/unit.ts'
-import { at, field, game, MIDDLE, settlers, toward, town, unit } from './field.ts'
+import { at, field, game, MIDDLE, NO_CABINET, settlers, toward, town, unit } from './field.ts'
 
 const HOME = MIDDLE
 const MUSKET = weaponByKey('musket').id
@@ -466,5 +479,52 @@ describe('winning', () => {
     expect(winnerOf(out)).toBe(0)
     expect(wonAsSuperpower(out)).toBe(false)
     expect(withTown(out, town(five[0], 9)).towns[0].citizens).toBe(9)
+  })
+
+  it('scores 10 for each city, invention and tactic, and 1 for each citizen and armed unit', () => {
+    const plain = world([five[0], five[1]], [five[4]], unit(0, 0, five[0]), unit(1, 0, five[1]), settlers(2, 0, five[0]), unit(3, 1, five[4]))
+    const state: GameState = {
+      ...plain,
+      towns: plain.towns.map((one) => (one.hex === five[0] ? town(five[0], 7) : one)),
+      cabinets: [
+        { ...NO_CABINET, invented: [{ key: 'rifled-musket', by: 'A', quirk: 0 }], tactics: [0, 1] },
+        NO_CABINET,
+      ],
+    }
+    // Settlers are not part of the army.
+    expect(scorePartsOf(state, 0)).toEqual({ cities: 2, citizens: 10, units: 2, inventions: 1, tactics: 2 })
+    expect(scoreOf(state, 0)).toBe(20 + 10 + 2 + 10 + 20)
+    expect(scoreOf(state, 1)).toBe(10 + 3 + 1)
+  })
+
+  it('comes to the highest score when the year 2000 comes, and not a turn sooner', () => {
+    const state = world([five[0], five[1]], [five[4]], unit(0, 0, five[0]), unit(1, 1, five[4]))
+    expect(END_TURN).toBe(800)
+    expect(dateOf(END_TURN - 1)).toBe('Autumn 1999')
+    const last = { ...state, turn: END_TURN - 1 }
+    expect(timeUp(last)).toBe(false)
+    expect(winnerOf(last)).toBeNull()
+    const ended = { ...state, turn: END_TURN }
+    expect(timeUp(ended)).toBe(true)
+    expect(winnerOf(ended)).toBe(0)
+    expect(wonOnScore(ended)).toBe(true)
+    expect(wonAsSuperpower(ended)).toBe(false)
+    // The other way round, the other nation wins.
+    const theirs = { ...world([five[4]], [five[0], five[1]], unit(0, 0, five[4]), unit(1, 1, five[0])), turn: END_TURN }
+    expect(winnerOf(theirs)).toBe(1)
+    // Equal scores go to the nation that moves first.
+    expect(winnerOf({ ...world([five[0]], [five[4]], unit(0, 0, five[0]), unit(1, 1, five[4])), turn: END_TURN })).toBe(0)
+    // A game saved after 2000 is over as well.
+    expect(winnerOf({ ...theirs, turn: END_TURN + 48 })).toBe(1)
+  })
+
+  it('still calls a Dominant Superpower or a last nation left what it is in 2000', () => {
+    const super4 = { ...world(five.slice(0, 4), [five[4]], unit(0, 0, five[0]), unit(1, 1, five[4])), turn: END_TURN }
+    expect(winnerOf(super4)).toBe(0)
+    expect(wonAsSuperpower(super4)).toBe(true)
+    expect(wonOnScore(super4)).toBe(false)
+    const alone = { ...world([five[0]], [], unit(0, 0, five[0])), turn: END_TURN }
+    expect(winnerOf(alone)).toBe(0)
+    expect(wonOnScore(alone)).toBe(false)
   })
 })

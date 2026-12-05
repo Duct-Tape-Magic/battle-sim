@@ -6,7 +6,15 @@
  * save, replay and hand to the computer player.
  */
 
-import { SUPERPOWER_SHARE } from '../../data/economy.ts'
+import {
+  END_TURN,
+  SCORE_PER_CITIZEN,
+  SCORE_PER_CITY,
+  SCORE_PER_INVENTION,
+  SCORE_PER_TACTIC,
+  SCORE_PER_UNIT,
+  SUPERPOWER_SHARE,
+} from '../../data/economy.ts'
 import { settlingTurns } from '../cabinet/cabinet.ts'
 import type { Cabinet } from '../cabinet/cabinet.ts'
 import type { RngState } from '../core/rng.ts'
@@ -360,26 +368,96 @@ export function inPlay(game: GameState, nation: number): boolean {
   return (game.cities[nation]?.length ?? 0) > 0 || game.units.some((unit) => unit.owner === nation)
 }
 
+/** Does a nation hold four cities in five of all the cities in the world? */
+function isSuperpower(game: GameState, nation: number): boolean {
+  return game.towns.length > 0 && (game.cities[nation]?.length ?? 0) >= SUPERPOWER_SHARE * game.towns.length
+}
+
+/** Has the calendar reached the year 2000? No turn is played from then on. */
+export function timeUp(game: GameState): boolean {
+  return game.turn >= END_TURN
+}
+
+/** The parts of a nation's score: what it has of each thing that counts. */
+export interface ScoreParts {
+  readonly cities: number
+  readonly citizens: number
+  readonly units: number
+  readonly inventions: number
+  readonly tactics: number
+}
+
+export function scorePartsOf(game: GameState, nation: number): ScoreParts {
+  const held = game.cities[nation] ?? []
+  let citizens = 0
+  for (const town of game.towns) if (held.includes(town.hex)) citizens += town.citizens
+  let units = 0
+  for (const unit of game.units) if (unit.owner === nation && unit.weapon !== null) units++
+  const cabinet = game.cabinets?.[nation]
+  return { cities: held.length, citizens, units, inventions: cabinet?.invented.length ?? 0, tactics: cabinet?.tactics.length ?? 0 }
+}
+
+/**
+ * A nation's score: 10 for each city, invention and tactic, and 1 for each
+ * citizen and each armed unit. The highest score wins when the year 2000
+ * comes (PLAN.md, section 3.13).
+ */
+export function scoreOf(game: GameState, nation: number): number {
+  const parts = scorePartsOf(game, nation)
+  return (
+    parts.cities * SCORE_PER_CITY +
+    parts.citizens * SCORE_PER_CITIZEN +
+    parts.units * SCORE_PER_UNIT +
+    parts.inventions * SCORE_PER_INVENTION +
+    parts.tactics * SCORE_PER_TACTIC
+  )
+}
+
 /**
  * The winner, or null while the game goes on. A nation wins when it is the
  * only one left in play, or the moment it holds four cities in five of all
- * the cities in the world: the Dominant Superpower (PLAN.md, section 3.13).
+ * the cities in the world: the Dominant Superpower. When the year 2000
+ * comes with neither, the nation in play with the highest score has won
+ * (PLAN.md, section 3.13): between equal scores, the one that moves first.
  * (A game with nobody in it has no winner.)
  */
 export function winnerOf(game: GameState): number | null {
   let last = -1
   let several = false
+  let best = -1
+  let bestScore = -1
+  const ended = timeUp(game)
   for (let nation = 0; nation < game.nations.length; nation++) {
     if (!inPlay(game, nation)) continue
     if (last >= 0) several = true
     last = nation
-    if (game.towns.length > 0 && game.cities[nation].length >= SUPERPOWER_SHARE * game.towns.length) return nation
+    if (isSuperpower(game, nation)) return nation
+    if (ended) {
+      const score = scoreOf(game, nation)
+      if (score > bestScore) {
+        best = nation
+        bestScore = score
+      }
+    }
   }
-  return several || last < 0 ? null : last
+  if (last < 0) return null
+  if (!several) return last
+  return ended ? best : null
 }
 
 /** Did the winner win as the Dominant Superpower, with another nation still in play? */
 export function wonAsSuperpower(game: GameState): boolean {
   const winner = winnerOf(game)
-  return winner !== null && game.nations.some((_, nation) => nation !== winner && inPlay(game, nation))
+  return winner !== null && isSuperpower(game, winner) && game.nations.some((_, nation) => nation !== winner && inPlay(game, nation))
+}
+
+/** Did the winner win on its score in the year 2000, with another nation still in play? */
+export function wonOnScore(game: GameState): boolean {
+  const winner = winnerOf(game)
+  return (
+    winner !== null &&
+    timeUp(game) &&
+    !isSuperpower(game, winner) &&
+    game.nations.some((_, nation) => nation !== winner && inPlay(game, nation))
+  )
 }

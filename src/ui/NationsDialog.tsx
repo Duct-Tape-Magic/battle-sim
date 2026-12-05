@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { DIFFICULTIES, personalityDef } from '../data/nations.ts'
 import { peaceBar } from '../engine/ai/diplomacyAi.ts'
 import { powerOf, warBar } from '../engine/diplomacy/diplomacy.ts'
-import { hasMet, inPlay, Relation, relationOf } from '../engine/game/game.ts'
+import { hasMet, inPlay, Relation, relationOf, scoreOf } from '../engine/game/game.ts'
 import type { GameState } from '../engine/game/game.ts'
 import { relationName } from './diplomacyText.ts'
 
@@ -58,6 +58,10 @@ export function NationsDialog({ game, locked, onDeclareWar, onAskPeace, onClose 
           walk into the other's cities or wreck the other's land; either may declare war again. Strength is the Attack
           and Defense of every unit, and 5 for each city.{level ? ` Difficulty: ${level.name}.` : ''}
         </p>
+        <p className="muted">
+          The game ends when the year 2000 comes, and the highest score wins: 10 for each city, invention and tactic, and
+          1 for each citizen and armed unit.
+        </p>
 
         <ul className="nation-list">
           <li>
@@ -67,7 +71,7 @@ export function NationsDialog({ game, locked, onDeclareWar, onAskPeace, onClose 
             </span>
             <span className="muted">
               {game.cities[player].length} {game.cities[player].length === 1 ? 'city' : 'cities'} · strength{' '}
-              {Math.round(powerOf(game, player))}
+              {Math.round(powerOf(game, player))} · score {scoreOf(game, player)}
             </span>
           </li>
           {met.map((nation) => {
@@ -88,7 +92,8 @@ export function NationsDialog({ game, locked, onDeclareWar, onAskPeace, onClose 
                 {alive ? (
                   <>
                     <span className="muted">
-                      {cities} {cities === 1 ? 'city' : 'cities'} · strength {Math.round(powerOf(game, nation))}
+                      {cities} {cities === 1 ? 'city' : 'cities'} · strength {Math.round(powerOf(game, nation))} · score{' '}
+                      {scoreOf(game, nation)}
                     </span>
                     <span className={atPeace ? 'nation-relation' : 'nation-relation is-war'}>{relationName(game, nation)}</span>
                     <span className="nation-action">
