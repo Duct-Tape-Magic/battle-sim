@@ -1,10 +1,9 @@
 import { useMemo, useState } from 'react'
-import { quirkDef } from '../data/cabinet.ts'
 import { DUG_IN_PERCENT } from '../data/terrain.ts'
-import { weaponDef } from '../data/weapons.ts'
-import { rearmBar, rearmPrice } from '../engine/city/market.ts'
-import { ownsCity, runsOut, townAt, turnsFromLoss } from '../engine/game/game.ts'
+import { rearmBar, rearmPrice } from '../engine/city/build.ts'
+import { ownsCity, runsOut, turnsFromLoss } from '../engine/game/game.ts'
 import type { GameState } from '../engine/game/game.ts'
+import { weaponsOf } from '../engine/science/science.ts'
 import { workName } from '../engine/units/settlers.ts'
 import type { Work } from '../engine/units/settlers.ts'
 import { isSettlers, numbersOf, unitName, unitWeapon } from '../engine/units/unit.ts'
@@ -36,8 +35,8 @@ interface Props {
   onDisband: () => void
   /** Give the selected unit a commander: a general's id, or -1 for nobody, in person or through a subordinate. */
   onCommand: (general: number, inPerson: boolean) => void
-  /** Give the selected unit another weapon the city it stands in has, of the design with this quirk. */
-  onRearm: (weapon: number, quirk: number) => void
+  /** Give the selected unit, which stands in a city of yours, another weapon you know how to make. */
+  onRearm: (weapon: number) => void
   /** Nothing may be ordered just now: the enemy is moving, or the game is over. */
   locked: boolean
 }
@@ -130,7 +129,6 @@ export function UnitCards({
           </button>
           <span className="muted">
             The unit is gone for good, and so is its upkeep.
-            {!isSettlers(chosen) && ownsCity(game, chosen.owner, chosen.hex) && ' Its weapon goes into your depot here.'}
           </span>
         </div>
       )}
@@ -198,7 +196,7 @@ function Command({
   )
 }
 
-/** Give the selected unit, which stands in a city of yours, another weapon the city has: from your depot there, or its market. */
+/** Give the selected unit, which stands in a city of yours, another weapon the nation knows how to make. */
 function Rearm({
   game,
   unit,
@@ -208,38 +206,24 @@ function Rearm({
   game: GameState
   unit: Unit
   locked: boolean
-  onRearm: (weapon: number, quirk: number) => void
+  onRearm: (weapon: number) => void
 }) {
-  const town = townAt(game, unit.hex)
-  const [picked, setPicked] = useState('')
-  if (!town) return null
-  // Every design the city has, the unit's own aside, in the order of the weapons table.
-  const seen = new Set<string>()
-  const designs: { weapon: number; quirk: number; key: string }[] = []
-  for (const lot of [...town.depot, ...town.stock]) {
-    const key = `${lot.weapon}:${lot.quirk}`
-    if (lot.count < 1 || seen.has(key) || (lot.weapon === unit.weapon && lot.quirk === unit.quirk)) continue
-    seen.add(key)
-    designs.push({ weapon: lot.weapon, quirk: lot.quirk, key })
-  }
-  if (designs.length === 0) return null
-  designs.sort((a, b) => a.weapon - b.weapon || a.quirk - b.quirk)
+  const [picked, setPicked] = useState(-1)
+  // Every weapon the nation can make, the unit's own aside, in the order of the weapons table.
+  const weapons = weaponsOf(game, unit.owner).filter((weapon) => weapon.id !== unit.weapon)
+  if (weapons.length === 0) return null
   // The newest weapon is offered first.
-  const design = designs.find((one) => one.key === picked) ?? designs[designs.length - 1]
-  const bar = rearmBar(game, unit.id, design.weapon, design.quirk)
-  const price = rearmPrice(game, unit.id, design.weapon, design.quirk) ?? 0
-  const label = (one: { weapon: number; quirk: number }): string => {
-    const stamp = quirkDef(one.quirk).name
-    return `${weaponDef(one.weapon).name}${stamp === '' ? '' : ` (${stamp})`}`
-  }
+  const weapon = weapons.find((one) => one.id === picked) ?? weapons[weapons.length - 1]
+  const bar = rearmBar(game, unit.id, weapon.id)
+  const price = rearmPrice(game, unit.owner, weapon.id)
   return (
     <div className="unit-order">
       <label className="unit-select">
         <span className="muted">Re-arm with</span>
-        <select value={design.key} disabled={locked} onChange={(e) => setPicked(e.target.value)}>
-          {designs.map((one) => (
-            <option key={one.key} value={one.key}>
-              {label(one)}
+        <select value={weapon.id} disabled={locked} onChange={(e) => setPicked(Number(e.target.value))}>
+          {weapons.map((one) => (
+            <option key={one.id} value={one.id}>
+              {one.name}
             </option>
           ))}
         </select>
@@ -249,11 +233,11 @@ function Rearm({
         className="button"
         disabled={locked || bar !== ''}
         title={bar === '' ? undefined : `Cannot: ${bar}`}
-        onClick={() => onRearm(design.weapon, design.quirk)}
+        onClick={() => onRearm(weapon.id)}
       >
-        {price === 0 ? 'Re-arm from the depot' : `Re-arm for ${price}`}
+        Re-arm for {price}
       </button>
-      <span className="muted">The unit keeps its soldiers, its training and its wins. Its old weapon goes into your depot here.</span>
+      <span className="muted">The unit keeps its soldiers, its training and its wins. Its old weapon is gone.</span>
     </div>
   )
 }
@@ -287,11 +271,6 @@ function UnitCard({
         <span className={unit.movesLeft > 0 ? 'unit-card-line' : 'unit-card-line muted'}>
           {unit.movesLeft > 0 ? `Movement ${trim(unit.movesLeft)} of ${numbers.movement} left` : 'No Movement left'}
         </span>
-        {unit.quirk !== 0 && (
-          <span className="unit-card-line muted">
-            {quirkDef(unit.quirk).name} design: {quirkDef(unit.quirk).text}
-          </span>
-        )}
         {command !== '' && <span className="unit-card-line commander">{command}</span>}
         {unit.dugIn && !isSettlers(unit) && <span className="unit-card-line dug-in">Dug in: Defense +{DUG_IN_PERCENT}%</span>}
         {unit.job && (

@@ -598,25 +598,19 @@ for (const seed of ['battle-sim', 'alpha']) {
       let farmland = 0
       let mines = 0
       let camps = 0
-      let food = 0
-      let materials = 0
       for (const city of last.cities) {
         const land = cityLand(last, neighbors, city.id)
         expect(land.worked).toBeGreaterThanOrEqual(1)
-        expect(land.food).toBe(3 * land.counts[Improvement.Farmland])
-        expect(land.materials).toBe(3 * land.counts[Improvement.Mine] + 3 * land.counts[Improvement.LumberCamp])
         farmland += land.counts[Improvement.Farmland]
         mines += land.counts[Improvement.Mine]
         camps += land.counts[Improvement.LumberCamp]
-        food += land.food
-        materials += land.materials
       }
       const total = (kind: number): number => last.improvements.reduce((sum, value) => sum + (value === kind ? 1 : 0), 0)
       expect(farmland).toBe(total(Improvement.Farmland))
       expect(mines).toBe(total(Improvement.Mine))
       expect(camps).toBe(total(Improvement.LumberCamp))
-      expect(food).toBeGreaterThan(0)
-      expect(materials).toBeGreaterThan(0)
+      expect(farmland).toBeGreaterThan(0)
+      expect(mines + camps).toBeGreaterThan(0)
     })
   })
 }

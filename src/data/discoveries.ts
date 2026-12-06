@@ -1,0 +1,138 @@
+/**
+ * Discoveries: the tree of what a nation learns, paid for by science
+ * (PLAN.md, section 0.3).
+ *
+ * A nation works on one discovery at a time. Each needs one or two earlier
+ * ones. What a discovery unlocks is said where the thing itself is defined:
+ * a weapon, a soldier type, a building and a thing Settlers can build each
+ * name the discovery they wait for.
+ *
+ * The tree is our own, drawn from real history, in six ages.
+ *
+ * This is a data table. Values are starting points to be tuned by playtesting.
+ */
+
+export interface AgeDef {
+  readonly id: number
+  readonly name: string
+}
+
+export const AGES: readonly AgeDef[] = [
+  { id: 1, name: 'Stone and bronze' },
+  { id: 2, name: 'Iron' },
+  { id: 3, name: 'Castles' },
+  { id: 4, name: 'Gunpowder' },
+  { id: 5, name: 'Steam and steel' },
+  { id: 6, name: 'Engines and flight' },
+]
+
+export interface DiscoveryDef {
+  readonly key: string
+  readonly name: string
+  /** The age it belongs to: 1 to 6. */
+  readonly age: number
+  /** The keys of the discoveries a nation must have first: none, one or two. */
+  readonly needs: readonly string[]
+}
+
+const d = (key: string, name: string, age: number, ...needs: string[]): DiscoveryDef => ({ key, name, age, needs })
+
+export const DISCOVERIES: readonly DiscoveryDef[] = [
+  // 1. Stone and bronze
+  d('farming', 'Farming', 1),
+  d('bronze-working', 'Bronze working', 1),
+  d('bowmaking', 'Bowmaking', 1),
+  d('herding', 'Herding', 1),
+  d('masonry', 'Masonry', 1),
+  d('rites', 'Burial rites', 1),
+  d('writing', 'Writing', 1),
+  d('oars', 'Oars and rafts', 1),
+  d('the-wheel', 'The wheel', 1, 'herding'),
+  d('mining', 'Mining', 1, 'bronze-working'),
+  // 2. Iron
+  d('iron-working', 'Iron working', 2, 'bronze-working', 'mining'),
+  d('riding', 'Horse riding', 2, 'herding'),
+  d('drill', 'Drill', 2, 'bronze-working'),
+  d('coinage', 'Coinage', 2, 'bronze-working'),
+  d('mathematics', 'Mathematics', 2, 'writing', 'masonry'),
+  d('laws', 'Written law', 2, 'writing'),
+  d('kingship', 'Kingship', 2, 'rites', 'laws'),
+  d('engineering', 'Engineering', 2, 'masonry', 'the-wheel'),
+  d('philosophy', 'Philosophy', 2, 'rites', 'writing'),
+  d('trade', 'Trade', 2, 'coinage', 'writing'),
+  // 3. Castles
+  d('feudal-levy', 'Feudal levy', 3, 'kingship', 'iron-working'),
+  d('stirrup', 'The stirrup', 3, 'riding', 'iron-working'),
+  d('crossbow', 'The crossbow', 3, 'bowmaking', 'mathematics'),
+  d('siegecraft', 'Siegecraft', 3, 'mathematics', 'engineering'),
+  d('sails', 'Sail and rudder', 3, 'oars', 'mathematics'),
+  d('scholarship', 'Scholarship', 3, 'philosophy', 'mathematics'),
+  d('guilds', 'Guilds', 3, 'trade', 'engineering'),
+  d('banking', 'Banking', 3, 'trade', 'laws'),
+  d('republic', 'The republic', 3, 'laws', 'philosophy'),
+  d('compass', 'The compass', 3, 'sails'),
+  d('medicine', 'Medicine', 3, 'philosophy', 'farming'),
+  // 4. Gunpowder
+  d('gunpowder', 'Gunpowder', 4, 'iron-working', 'scholarship'),
+  d('cannon-founding', 'Cannon founding', 4, 'gunpowder', 'siegecraft'),
+  d('light-horse', 'Light horse', 4, 'gunpowder', 'stirrup'),
+  d('standing-army', 'Standing army', 4, 'gunpowder', 'feudal-levy'),
+  d('navigation', 'Navigation', 4, 'compass', 'scholarship'),
+  d('naval-gunnery', 'Naval gunnery', 4, 'navigation', 'cannon-founding'),
+  d('printing', 'Printing', 4, 'scholarship', 'guilds'),
+  d('physics', 'Physics', 4, 'scholarship', 'engineering'),
+  d('economics', 'Economics', 4, 'banking', 'printing'),
+  d('parliament', 'Parliament', 4, 'republic', 'printing'),
+  // 5. Steam and steel
+  d('steam-engine', 'The steam engine', 5, 'physics', 'economics'),
+  d('rifling', 'Rifling', 5, 'gunpowder', 'physics'),
+  d('steel', 'Steel', 5, 'cannon-founding', 'steam-engine'),
+  d('chemistry', 'Chemistry', 5, 'physics', 'medicine'),
+  d('factory-system', 'The factory system', 5, 'steam-engine', 'economics'),
+  d('railroad', 'The railroad', 5, 'steam-engine', 'steel'),
+  d('ironclads', 'Ironclads', 5, 'steam-engine', 'naval-gunnery'),
+  d('automatic-fire', 'Automatic fire', 5, 'rifling', 'steel'),
+  d('high-explosives', 'High explosives', 5, 'steel', 'chemistry'),
+  d('electricity', 'Electricity', 5, 'physics', 'steam-engine'),
+  d('steel-hulls', 'Steel hulls', 5, 'steel', 'ironclads'),
+  d('party-state', 'The party state', 5, 'factory-system', 'parliament'),
+  // 6. Engines and flight
+  d('engine', 'The oil engine', 6, 'steel', 'chemistry'),
+  d('flight', 'Flight', 6, 'engine'),
+  d('tracked-vehicles', 'Tracked vehicles', 6, 'engine', 'automatic-fire'),
+  d('radio', 'Radio', 6, 'electricity'),
+  d('submarines', 'Submarines', 6, 'engine', 'steel-hulls'),
+  d('metal-aircraft', 'All-metal aircraft', 6, 'flight', 'radio'),
+  d('naval-aviation', 'Naval aviation', 6, 'metal-aircraft', 'steel-hulls'),
+  d('rocketry', 'Rocketry', 6, 'metal-aircraft', 'high-explosives'),
+  d('jet-engine', 'The jet engine', 6, 'metal-aircraft', 'rocketry'),
+  d('electronics', 'Electronics', 6, 'radio'),
+  d('combined-arms', 'Combined arms', 6, 'tracked-vehicles', 'radio'),
+  d('small-arms', 'Modern small arms', 6, 'automatic-fire', 'electronics'),
+  d('computers', 'Computers', 6, 'electronics', 'jet-engine'),
+]
+
+const BY_KEY = new Map(DISCOVERIES.map((one) => [one.key, one]))
+
+export function discoveryDef(key: string): DiscoveryDef {
+  const def = BY_KEY.get(key)
+  if (!def) throw new Error(`Unknown discovery "${key}"`)
+  return def
+}
+
+/**
+ * The age a game starts in. Every discovery of an earlier age is known to
+ * every nation from the first turn, and so are the first weapons of
+ * gunpowder. (The ancient world, ages 1 to 3, comes with stage C3: until
+ * then a game starts with muskets, sabres and cannon.)
+ */
+export const START_AGE = 4
+const START_BESIDES: readonly string[] = ['gunpowder', 'cannon-founding', 'light-horse']
+
+/** The discoveries every nation knows from the first turn. */
+export function startingDiscoveries(): string[] {
+  return DISCOVERIES.filter((one) => one.age < START_AGE || START_BESIDES.includes(one.key)).map((one) => one.key)
+}
+
+/** Science the first discovery costs. Each one after costs this much more than the last. */
+export const DISCOVERY_COST = 30

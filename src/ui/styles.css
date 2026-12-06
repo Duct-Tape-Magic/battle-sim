@@ -213,7 +213,31 @@ dd {
   white-space: nowrap;
 }
 
+.rates {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.rate {
+  min-width: 64px;
+  padding: 0 3px;
+  text-align: center;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.button.research {
+  white-space: nowrap;
+}
+
+.row-break {
+  display: none;
+}
+
 .year-label,
+.rate-label,
 .turn-label {
   color: var(--muted);
   font-weight: 400;
@@ -922,16 +946,80 @@ select {
   pointer-events: none;
 }
 
-.land-hex text.is-food {
+.land-hex .is-food,
+.key-food {
   fill: #9df58a;
+  color: #9df58a;
 }
 
-.land-hex text.is-materials {
+.land-hex .is-production,
+.key-production {
   fill: #f0b27a;
+  color: #f0b27a;
 }
 
-.land-hex:not(.is-worked) text {
+.land-hex .is-trade,
+.key-trade {
+  fill: #8fd3ff;
+  color: #8fd3ff;
+}
+
+.land-hex.is-city {
+  cursor: default;
+}
+
+.land-hex.is-city:hover path {
+  fill: transparent;
+}
+
+.land-hex.is-city text {
+  font-size: 8px;
+}
+
+.land-hex:not(.is-worked):not(.is-city) text {
   opacity: 0.75;
+}
+
+.build-now {
+  margin-top: 8px;
+}
+
+.city-disorder {
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  border: 1px solid #ff8f7a;
+  color: #ff8f7a;
+}
+
+.building-list li.is-current .building-name,
+.discovery-list li.is-current .official-name {
+  color: var(--accent);
+}
+
+.progress {
+  height: 8px;
+  margin-top: 6px;
+  border: 1px solid var(--line);
+  background: var(--field);
+}
+
+.progress span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.science-dialog {
+  position: relative;
+  width: min(720px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+.science-dialog .close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
 }
 
 .buy-row {
@@ -1202,6 +1290,39 @@ select {
 
 /* ---------- Phones ---------- */
 
+/*
+ * The top bar holds a lot. On all but the widest screens it takes two rows:
+ * the game, the turn and the money above; the rates, the science and the
+ * other windows below.
+ */
+@media (min-width: 681px) and (max-width: 2100px) {
+  .topbar {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .row-break {
+    display: block;
+    order: 1;
+    flex-basis: 100%;
+    height: 0;
+  }
+
+  .second-row,
+  .names-button,
+  .grid-button {
+    order: 2;
+  }
+
+  .second-row.end-turn {
+    order: 0;
+  }
+
+  .staff-button {
+    margin-left: auto;
+  }
+}
+
 /* The top bar holds a lot: on anything but a wide screen the tag line makes way. */
 @media (max-width: 1500px) {
   .brand-tag {
@@ -1238,6 +1359,29 @@ select {
     min-width: 40px;
   }
 
+  /* The rates take a row of their own, with their names cut short. */
+  .rates {
+    order: 2;
+    flex: 1 1 100%;
+    justify-content: space-between;
+  }
+
+  .rate {
+    min-width: 0;
+    padding: 0;
+  }
+
+  .rate-rest {
+    display: none;
+  }
+
+  /* What the scholars work toward shares a row with the End turn button. */
+  .button.research {
+    flex: 1 1 170px;
+    justify-content: center;
+    white-space: normal;
+  }
+
   /* Money stays, without its label; the count of cities gives way. */
   .turn-value,
   .turn-value.money .turn-label {
@@ -1266,7 +1410,7 @@ select {
   }
 
   .second-row.end-turn {
-    flex: 1;
+    flex: none;
   }
 
   .brand {
@@ -1496,8 +1640,41 @@ select {
   fill: #4a5261;
 }
 
-.citizen.is-working .citizen-body {
+.citizen.is-happy .citizen-body {
+  fill: #e9bb4d;
+}
+
+.citizen.is-content .citizen-body {
   fill: #4fae5b;
+}
+
+.citizen.is-unhappy .citizen-body {
+  fill: #d2553f;
+}
+
+.citizen.is-entertainer .citizen-body {
+  fill: #a877d8;
+}
+
+.citizen.is-taxman .citizen-body {
+  fill: #e6e9ef;
+}
+
+.citizen.is-scientist .citizen-body {
+  fill: #5aa4e6;
+}
+
+.citizen-button {
+  padding: 0 0 2px;
+  border: 0;
+  border-bottom: 2px solid var(--line);
+  background: none;
+  line-height: 0;
+  cursor: pointer;
+}
+
+.citizen-button:hover {
+  border-bottom-color: var(--accent);
 }
 
 .city-units {

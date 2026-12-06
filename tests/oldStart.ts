@@ -1,14 +1,14 @@
 /**
  * The start of the game as it was before the civilization course: a world
- * with its cities already built, each nation in a capital with a small army
- * and three officials, and every other city free. The game itself no longer
+ * with its cities already built, each nation in a capital with a small army,
+ * and every other city free. The game itself no longer
  * starts this way (see src/engine/game/start.ts); the tests of marching,
  * fighting, the cabinet and diplomacy still play on it, because it puts
  * armies and cities next to one another from the first turn.
  */
 
 import { BUILDINGS } from '../src/data/buildings.ts'
-import { START_TAX, START_TREASURY } from '../src/data/economy.ts'
+import { START_RATES, START_TREASURY } from '../src/data/economy.ts'
 import { MOST_NATIONS } from '../src/data/nations.ts'
 import { SKIRMISH_SETUP } from '../src/engine/game/start.ts'
 import type { GameSetup } from '../src/engine/game/start.ts'
@@ -16,15 +16,15 @@ import { Soldier } from '../src/data/soldiers.ts'
 import type { SoldierId } from '../src/data/soldiers.ts'
 import { terrainDef } from '../src/data/terrain.ts'
 import { weaponByKey } from '../src/data/weapons.ts'
-import { EMPTY_CABINET, startCabinet } from '../src/engine/cabinet/cabinet.ts'
-import { openMarket } from '../src/engine/city/market.ts'
+import { EMPTY_CABINET, freshCandidates } from '../src/engine/cabinet/cabinet.ts'
+import { startScience } from '../src/engine/science/science.ts'
 import { seedFromString } from '../src/engine/core/rng.ts'
 import { gridDistance } from '../src/engine/hex/grid.ts'
 import { HexPathfinder } from '../src/engine/hex/path.ts'
 import { stepCost } from '../src/engine/units/movement.ts'
 import { FRESH, mobilityOf, numbersOf } from '../src/engine/units/unit.ts'
 import type { Unit } from '../src/engine/units/unit.ts'
-import { allRelations, EMPTY_MARKET, LONG_AGO, Relation, STACK_LIMIT } from '../src/engine/game/game.ts'
+import { allRelations, Relation, STACK_LIMIT } from '../src/engine/game/game.ts'
 import type { GameState, Ground, Town } from '../src/engine/game/game.ts'
 import { explore } from '../src/engine/game/sight.ts'
 
@@ -35,11 +35,11 @@ import { explore } from '../src/engine/game/sight.ts'
 export const SKIRMISH_ARMY: readonly (readonly [SoldierId, string])[] = [
   [Soldier.Infantry, 'musket'],
   [Soldier.Infantry, 'musket'],
-  [Soldier.Gunners, 'field-gun'],
+  [Soldier.Gunners, 'cannon'],
   [Soldier.Guards, 'musket'],
   [Soldier.Scouts, 'musket'],
-  [Soldier.Cavalry, 'sabre-and-lance'],
-  [Soldier.Cavalry, 'sabre-and-lance'],
+  [Soldier.Cavalry, 'sabre-and-pistol'],
+  [Soldier.Cavalry, 'sabre-and-pistol'],
 ]
 
 /**
@@ -74,25 +74,20 @@ export function startingCitizens(population: number): number {
   return Math.min(5, Math.max(1, Math.ceil(population / 5)))
 }
 
-/**
- * Every city of a world as a game finds it: its first citizens, an empty
- * store, no buildings, on auto, and a market with all its recruits and its
- * normal stock of the weapons every nation starts with.
- */
+/** Every city of a world as a game finds it: its first citizens, an empty store, no buildings, no order, on auto. */
 export function startingTowns(ground: Ground): Town[] {
-  return ground.development.cities.map((city) =>
-    openMarket(ground, {
-      hex: city.hex,
-      citizens: startingCitizens(city.population),
-      food: 0,
-      buildings: BUILDINGS.map(() => 0),
-      auto: true,
-      worked: [],
-      taken: LONG_AGO,
-      bought: LONG_AGO,
-      ...EMPTY_MARKET,
-    }),
-  )
+  return ground.development.cities.map((city) => ({
+    hex: city.hex,
+    citizens: startingCitizens(city.population),
+    food: 0,
+    shields: 0,
+    build: null,
+    buildings: BUILDINGS.map(() => 0),
+    auto: true,
+    worked: [],
+    taxmen: 0,
+    scientists: 0,
+  }))
 }
 
 /**
@@ -190,22 +185,21 @@ export function startGame(ground: Ground, setup: GameSetup): GameState {
     cities: nations.map((_, nation) => (bases[nation] === undefined ? [] : [bases[nation]])),
     towns: startingTowns(ground),
     treasury: nations.map(() => START_TREASURY),
-    tax: nations.map(() => START_TAX),
-    orders: [],
+    rates: nations.map(() => START_RATES),
+    science: nations.map(() => startScience()),
     changes: [],
     nextId: units.length,
     cabinets: nations.map(() => EMPTY_CABINET),
     nextOfficial: 0,
-    offers: [],
     relations: allRelations(nations.length, setup.war ? Relation.War : Relation.Unmet),
     spoke: allRelations(nations.length, 0),
     talks: [],
     difficulty: setup.difficulty,
   }
-  // Each nation starts with an inventor, a general and an advocate, and candidates to choose from.
+  // Nobody is in office: candidates wait to be hired.
   // Who they are comes from luck of its own, so that it does not shift the luck of the fights.
   const people = { ...game, rng: seedFromString(`${ground.map.seed}/cabinet`) }
-  const staffed = nations.reduce((now, _, nation) => startCabinet(now, nation), people)
+  const staffed = nations.reduce((now, _, nation) => freshCandidates(now, nation), people)
   return { ...staffed, rng: game.rng }
 }
 

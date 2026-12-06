@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { INFANTRY_PRICE, Soldier, SOLDIERS, UNTRAINED_CUT } from '../data/soldiers.ts'
+import { discoveryDef } from '../data/discoveries.ts'
+import { Soldier, SOLDIERS, UNTRAINED_CUT } from '../data/soldiers.ts'
 import type { SoldierDef, SoldierId } from '../data/soldiers.ts'
-import { TRAVEL_LABELS, WEAPON_KIND_LABELS, WEAPON_KINDS, WEAPONS, weaponByKey } from '../data/weapons.ts'
+import { TRAVEL_LABELS, WEAPON_KIND_LABELS, WEAPON_KINDS, WEAPONS } from '../data/weapons.ts'
 import type { WeaponDef, WeaponKind } from '../data/weapons.ts'
 import { unitNumbers } from '../engine/units/numbers.ts'
 import { css } from '../render/palette.ts'
@@ -255,8 +256,8 @@ function weaponNote(weapon: WeaponDef): string {
   if (weapon.special) parts.push(weapon.special + '.')
   const supply = supplyNote(weapon)
   if (supply) parts.push(supply)
-  parts.push(`Price ${weapon.price}.`)
-  parts.push(weapon.needs ? `Comes after the ${weaponByKey(weapon.needs).name.toLowerCase()}.` : 'Yours from the start.')
+  parts.push(`Costs ${weapon.cost} Production.`)
+  parts.push(`Comes with the discovery ${discoveryDef(weapon.discovery).name}.`)
   return parts.join(' ')
 }
 
@@ -266,7 +267,8 @@ function soldierNumbers(def: SoldierDef): string {
   if (def.defensePercent !== 0) parts.push(`Defense ${signed(def.defensePercent)}%`)
   if (def.movementOnFoot !== 0) parts.push(`Movement ${signed(def.movementOnFoot)} on foot`)
   if (def.special) parts.push(def.special)
-  parts.push(`Price ${Math.round(INFANTRY_PRICE * def.priceFactor)}`)
+  parts.push(`Costs ${def.cost} Production`)
+  if (def.discovery !== null) parts.push(`Comes with the discovery ${discoveryDef(def.discovery).name}`)
   return parts.join(' · ')
 }
 

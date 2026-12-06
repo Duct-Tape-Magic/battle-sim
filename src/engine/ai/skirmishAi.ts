@@ -16,11 +16,10 @@
  *   that cannot get any nearer where it is going falls back toward such a
  *   city, to let whoever blocks the way come past. It
  *   halts on the way as soon as an enemy unit comes into sight. A hunter
- *   alone in a city its side took lately stays there while the city is still
- *   unsettled, to keep it calm; and a hunter stays in any city of its side
- *   that has fewer units than its personality keeps in each (none for an
- *   Aggressor, two for a Fortress-builder, one for the others). Beside an
- *   enemy unit, it
+ *   stays in any city of its side that has fewer units than its personality
+ *   keeps in each (two for a Fortress-builder, one for the others). A
+ *   vehicle that is about to be lost for want of supply turns for the
+ *   nearest city of its side. Beside an enemy unit, it
  *   attacks for certain at an even chance or better (an Aggressor at four
  *   chances in ten, a Fortress-builder at six). At a worse chance it may
  *   still attack: the worse the chance, the less likely (see `attackWill`).
@@ -41,7 +40,6 @@ import { startSide } from '../city/turn.ts'
 import type { TurnEvent } from '../city/turn.ts'
 import {
   atWar,
-  freshlyTaken,
   groundAfter,
   holderOf,
   ownsCity,
@@ -49,6 +47,7 @@ import {
   restSide,
   STACK_LIMIT,
   townAt,
+  turnsFromLoss,
   unitById,
   winnerOf,
 } from '../game/game.ts'
@@ -283,9 +282,7 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
   const guards = guardsOf(game, nation)
   /**
    * Does the unit stay to hold the city of its side it stands in? It does
-   * while the city has fewer other units than its nation keeps in each; and
-   * the only unit in a lately taken city stays whatever its nation keeps,
-   * to keep the city calm.
+   * while the city has fewer other units than its nation keeps in each.
    */
   const garrisons = (unit: Unit): boolean => {
     const town = ownsCity(game, nation, unit.hex) ? townAt(game, unit.hex) : null
@@ -300,8 +297,7 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
         numbersOf(other).attack > 0 &&
         (atHome || !guards.includes(other.id)),
     ).length
-    if (others < personality.garrison) return true
-    return freshlyTaken(game, town) && others === 0
+    return others < personality.garrison
   }
 
   /**
@@ -352,6 +348,18 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
         break
       }
       if (garrisons(unit)) break
+
+      // A vehicle that will soon be lost for want of supply turns for home.
+      const left = turnsFromLoss(unit)
+      if (left !== null && !ownsCity(game, nation, unit.hex)) {
+        const quarters = quartersFor(unit)
+        const mobility = mobilityOf(unit)
+        const far = quarters >= 0 && mobility !== null ? costTo(quarters, mobility)[unit.hex] / Math.max(1, numbersOf(unit).movement) : Infinity
+        if (quarters >= 0 && left <= Math.ceil(far) + 1) {
+          approach(unit, quarters, false)
+          break
+        }
+      }
 
       const enemy = nearestSeen(ground, game, sightOf(ground, game, nation), unit.hex, foe)
       const target = enemy ? enemy.hex : cityFor(unit)

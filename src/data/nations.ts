@@ -8,7 +8,7 @@
  */
 
 import { Building } from './buildings.ts'
-import { OfficialKind } from './cabinet.ts'
+import type { Rates } from './economy.ts'
 import { Soldier } from './soldiers.ts'
 
 export const Personality = {
@@ -17,6 +17,9 @@ export const Personality = {
   Trader: 2,
   Technologist: 3,
 } as const
+
+/** A unit a nation likes to build: its soldiers, and whether it picks the weapon that attacks best or the one that defends best. */
+export type Shopping = readonly [soldier: number, want: 'attack' | 'defense']
 
 export interface PersonalityDef {
   readonly id: number
@@ -28,25 +31,25 @@ export interface PersonalityDef {
    * sure it wants war. Fifty points below that it does not think of it.
    */
   readonly warAt: number
-  /** The units it keeps in each of its cities, the capital apart. */
+  /** The units it keeps in each of its cities. */
   readonly garrison: number
   /** It always attacks at this chance to win or better (see `attackWill`). */
   readonly fairChance: number
-  /** The kind of official it hires before the others. */
-  readonly hires: number
-  /** Its salaries may take up this share of its tax, in percent. */
+  /** Its generals' salaries may take up this share of its tax, in percent. */
   readonly salaryShare: number
-  /** The units it buys, in turn: soldiers and the line of weapons they carry. */
-  readonly shopping: readonly (readonly [number, string])[]
-  /** What it builds in its capital after the Barracks, in order, as it can afford them. */
+  /** How it splits its Trade when its treasury can bear it. */
+  readonly rates: Rates
+  /** The units it builds for the field, in turn. */
+  readonly shopping: readonly Shopping[]
+  /** The buildings it puts up in its cities, in the order it wants them. */
   readonly builds: readonly number[]
 }
 
-const USUAL_SHOPPING: readonly (readonly [number, string])[] = [
-  [Soldier.Infantry, 'musket'],
-  [Soldier.Cavalry, 'sabre-and-lance'],
-  [Soldier.Infantry, 'musket'],
-  [Soldier.Gunners, 'field-gun'],
+const USUAL_SHOPPING: readonly Shopping[] = [
+  [Soldier.Infantry, 'attack'],
+  [Soldier.Cavalry, 'attack'],
+  [Soldier.Infantry, 'defense'],
+  [Soldier.Gunners, 'attack'],
 ]
 
 export const PERSONALITIES: readonly PersonalityDef[] = [
@@ -55,17 +58,28 @@ export const PERSONALITIES: readonly PersonalityDef[] = [
     name: 'Aggressor',
     text: 'Goes to war as soon as it is your equal, and leaves its cities thinly held',
     warAt: 100,
-    garrison: 0,
+    garrison: 1,
     fairChance: 0.4,
-    hires: OfficialKind.General,
-    salaryShare: 25,
+    salaryShare: 30,
+    rates: { tax: 60, science: 40, luxury: 0 },
     shopping: [
-      [Soldier.Cavalry, 'sabre-and-lance'],
-      [Soldier.Infantry, 'musket'],
-      [Soldier.Assault, 'musket'],
-      [Soldier.Gunners, 'field-gun'],
+      [Soldier.Cavalry, 'attack'],
+      [Soldier.Infantry, 'attack'],
+      [Soldier.Assault, 'attack'],
+      [Soldier.Gunners, 'attack'],
     ],
-    builds: [Building.Arsenal, Building.Academy],
+    builds: [
+      Building.Barracks,
+      Building.Temple,
+      Building.Workshop,
+      Building.MarketHall,
+      Building.Granary,
+      Building.Library,
+      Building.Academy,
+      Building.Factory,
+      Building.Waterworks,
+      Building.Theater,
+    ],
   },
   {
     id: Personality.Fortress,
@@ -74,15 +88,27 @@ export const PERSONALITIES: readonly PersonalityDef[] = [
     warAt: 160,
     garrison: 2,
     fairChance: 0.6,
-    hires: OfficialKind.General,
     salaryShare: 25,
+    rates: { tax: 50, science: 50, luxury: 0 },
     shopping: [
-      [Soldier.Infantry, 'musket'],
-      [Soldier.Guards, 'musket'],
-      [Soldier.Infantry, 'musket'],
-      [Soldier.Gunners, 'field-gun'],
+      [Soldier.Infantry, 'defense'],
+      [Soldier.Guards, 'defense'],
+      [Soldier.Infantry, 'attack'],
+      [Soldier.Gunners, 'attack'],
     ],
-    builds: [Building.Fortress, Building.Arsenal],
+    builds: [
+      Building.Fortress,
+      Building.Temple,
+      Building.Granary,
+      Building.Library,
+      Building.MarketHall,
+      Building.Workshop,
+      Building.Barracks,
+      Building.Waterworks,
+      Building.Theater,
+      Building.University,
+      Building.Factory,
+    ],
   },
   {
     id: Personality.Trader,
@@ -91,22 +117,46 @@ export const PERSONALITIES: readonly PersonalityDef[] = [
     warAt: 130,
     garrison: 1,
     fairChance: 0.5,
-    hires: OfficialKind.Advocate,
-    salaryShare: 25,
+    salaryShare: 20,
+    rates: { tax: 60, science: 40, luxury: 0 },
     shopping: USUAL_SHOPPING,
-    builds: [Building.MarketHall, Building.Arsenal, Building.Exchange],
+    builds: [
+      Building.MarketHall,
+      Building.Temple,
+      Building.Granary,
+      Building.Library,
+      Building.Workshop,
+      Building.Exchange,
+      Building.Waterworks,
+      Building.Barracks,
+      Building.Theater,
+      Building.University,
+      Building.Factory,
+    ],
   },
   {
     id: Personality.Technologist,
     name: 'Technologist',
-    text: 'Spends on inventors and new weapons, and makes war when it is well ahead',
+    text: 'Puts its Trade into science and new weapons, and makes war when it is well ahead',
     warAt: 130,
     garrison: 1,
     fairChance: 0.5,
-    hires: OfficialKind.Inventor,
-    salaryShare: 40,
+    salaryShare: 20,
+    rates: { tax: 40, science: 60, luxury: 0 },
     shopping: USUAL_SHOPPING,
-    builds: [Building.Arsenal, Building.MarketHall],
+    builds: [
+      Building.Library,
+      Building.Temple,
+      Building.Granary,
+      Building.MarketHall,
+      Building.University,
+      Building.Workshop,
+      Building.Waterworks,
+      Building.Barracks,
+      Building.Theater,
+      Building.Exchange,
+      Building.Factory,
+    ],
   },
 ]
 
@@ -143,9 +193,9 @@ export const MOST_NATIONS = NATIONS.length
 /** One difficulty level: what it does to the nations the computer plays, and to nothing else. */
 export interface DifficultyDef {
   readonly name: string
-  /** What the computer's cities pay in tax, in percent of what yours would. */
+  /** The Production and Trade the computer's cities make, in percent of what yours would. */
   readonly incomePercent: number
-  /** What the computer pays for units, weapons and buildings, in percent of what you would. */
+  /** What the computer pays for units, buildings, weapons and discoveries, in percent of what you would. */
   readonly pricePercent: number
 }
 

@@ -13,11 +13,13 @@ import {
   TALK_TURNS,
 } from '../src/data/nations.ts'
 import { Soldier } from '../src/data/soldiers.ts'
+import { weaponByKey } from '../src/data/weapons.ts'
 import { askPeace, eagerness, peaceBar, runDiplomacy, settleMeetings, stanceOf } from '../src/engine/ai/diplomacyAi.ts'
 import { endPlayerTurn, playSide } from '../src/engine/ai/skirmishAi.ts'
 import { cabinetOf } from '../src/engine/cabinet/cabinet.ts'
-import { taxOf } from '../src/engine/city/city.ts'
-import { buildingPrice, priceTo } from '../src/engine/city/market.ts'
+import { orderCost, rearmPrice } from '../src/engine/city/build.ts'
+import { outputOf } from '../src/engine/city/city.ts'
+import { discoveryCost } from '../src/engine/science/science.ts'
 import {
   answerTalk,
   declareWar,
@@ -53,7 +55,8 @@ function nations(count: number, ...units: Unit[]): GameState {
     home: each(() => -1),
     cities: each(() => []),
     treasury: each(() => 1000),
-    tax: each(() => 30),
+    rates: each(() => two.rates[0]),
+    science: each(() => two.science[0]),
     cabinets: each(() => NO_CABINET),
     relations: each(() => each(() => Relation.Unmet)),
     spoke: each(() => each(() => 0)),
@@ -146,7 +149,7 @@ describe('war and peace', () => {
     const ground = field()
     const guest = toward(ground, MIDDLE, 0)
     const beyond = toward(ground, guest, 0)
-    const cavalry = unit(0, 0, MIDDLE, Soldier.Cavalry, 'sabre-and-lance')
+    const cavalry = unit(0, 0, MIDDLE, Soldier.Cavalry, 'sabre-and-pistol')
     const war = game(cavalry, unit(1, 1, guest))
     const peace = makePeace(war, 0, 1)
     const blocked = reachOf(ground, war, cavalry)
@@ -166,7 +169,7 @@ describe('war and peace', () => {
     const second = [0, 1, 2, 3, 4, 5]
       .map((direction) => toward(ground, first, direction))
       .find((hex) => hex !== MIDDLE && [0, 1, 2, 3, 4, 5].some((direction) => toward(ground, MIDDLE, direction) === hex))!
-    const mine = { ...unit(0, 0, first, Soldier.Cavalry, 'sabre-and-lance') }
+    const mine = { ...unit(0, 0, first, Soldier.Cavalry, 'sabre-and-pistol') }
     const war = game(mine, unit(1, 1, MIDDLE))
     expect(reachOf(ground, war, mine).from[second]).not.toBe(first)
     expect(reachOf(ground, makePeace(war, 0, 1), mine).from[second]).toBe(first)
@@ -238,7 +241,7 @@ describe('where a nation the computer plays stands', () => {
     expect(eagerness(ruled(even, 1, Personality.Aggressor), 1, 0)).toBe(1)
     expect(eagerness(ruled(even, 1, Personality.Trader), 1, 0)).toBeCloseTo(0.4)
     expect(eagerness(ruled(even, 1, Personality.Fortress), 1, 0)).toBe(0)
-    expect(PERSONALITIES.map((one) => one.garrison)).toEqual([0, 2, 1, 1])
+    expect(PERSONALITIES.map((one) => one.garrison)).toEqual([1, 2, 1, 1])
   })
 })
 
@@ -384,9 +387,9 @@ describe('what a personality keeps in its cities', () => {
     return turn.game.units.filter((one) => one.owner === 1 && one.hex === at(7, 0)).length
   }
 
-  it('is nobody for an Aggressor, one unit for a Trader and two for a Fortress-builder', () => {
+  it('is one unit for all but a Fortress-builder, which keeps two', () => {
     // Five units: two are the guard of the capital, three are hunters.
-    expect(stayed(Personality.Aggressor, 5)).toBe(0)
+    expect(stayed(Personality.Aggressor, 5)).toBe(1)
     expect(stayed(Personality.Trader, 5)).toBe(1)
     expect(stayed(Personality.Technologist, 5)).toBe(1)
     expect(stayed(Personality.Fortress, 5)).toBe(2)
@@ -404,19 +407,25 @@ describe('the difficulty level', () => {
   })
 
   it("changes the computer's income and prices, and never the player's", () => {
-    const { state } = realm(false)
+    const { ground, state } = realm(false)
     const [mine, theirs] = state.towns
-    const even = taxOf(state, mine)
-    expect(taxOf(state, theirs)).toBe(even)
-    const price = buildingDef(Building.Barracks).price
+    const even = outputOf(ground, state, mine)
+    expect(outputOf(ground, state, theirs)).toMatchObject({ production: even.production, trade: even.trade })
+    const barracks = { kind: 'building', building: Building.Barracks } as const
+    const cost = buildingDef(Building.Barracks).cost
+    const musket = weaponByKey('musket')
     DIFFICULTIES.forEach((level, id) => {
       const hard = { ...state, difficulty: id }
-      expect(taxOf(hard, mine)).toBe(even)
-      expect(taxOf(hard, theirs)).toBe(Math.floor((even * level.incomePercent) / 100))
-      expect(priceTo(hard, 0, 200)).toBe(200)
-      expect(priceTo(hard, 1, 200)).toBe(2 * level.pricePercent)
-      expect(buildingPrice(hard, 0, Building.Barracks)).toBe(price)
-      expect(buildingPrice(hard, 1, Building.Barracks)).toBe(Math.round((price * level.pricePercent) / 100))
+      expect(outputOf(ground, hard, mine)).toMatchObject({ production: even.production, trade: even.trade })
+      expect(outputOf(ground, hard, theirs)).toMatchObject({
+        production: Math.floor((even.production * level.incomePercent) / 100),
+        trade: Math.floor((even.trade * level.incomePercent) / 100),
+      })
+      expect(orderCost(hard, 0, barracks)).toBe(cost)
+      expect(orderCost(hard, 1, barracks)).toBe(Math.round((cost * level.pricePercent) / 100))
+      expect(rearmPrice(hard, 0, musket.id)).toBe(rearmPrice(state, 0, musket.id))
+      expect(discoveryCost(hard, 0)).toBe(discoveryCost(state, 0))
+      expect(discoveryCost(hard, 1)).toBe(Math.round((discoveryCost(state, 0) * level.pricePercent) / 100))
     })
   })
 })

@@ -14,10 +14,11 @@
 import { FOUNDING_CITIZENS } from '../../data/economy.ts'
 import { BUILDINGS } from '../../data/buildings.ts'
 import { Improvement, improvementDef } from '../../data/improvements.ts'
+import { ROAD_TRADE_LAND } from '../../data/land.ts'
 import { NAME_STYLES } from '../../data/placeNames.ts'
 import { Terrain, TERRAIN } from '../../data/terrain.ts'
 import { Rng } from '../core/rng.ts'
-import { EMPTY_MARKET, groundAfter, LONG_AGO, unitById } from '../game/game.ts'
+import { groundAfter, unitById } from '../game/game.ts'
 import type { GameState, Ground, Town } from '../game/game.ts'
 import { gridDistance } from '../hex/grid.ts'
 import { HexPathfinder } from '../hex/path.ts'
@@ -180,13 +181,13 @@ export function newTown(hex: number): Town {
     hex,
     citizens: FOUNDING_CITIZENS,
     food: 0,
+    shields: 0,
+    build: null,
     buildings: BUILDINGS.map(() => 0),
     auto: true,
     worked: [],
-    taken: LONG_AGO,
-    bought: LONG_AGO,
-    // Its market starts empty: recruits and weapons come with time.
-    ...EMPTY_MARKET,
+    taxmen: 0,
+    scientists: 0,
   }
 }
 
@@ -221,14 +222,19 @@ export function foundCity(ground: Ground, game: GameState, unitId: number): { ga
   }
 }
 
-/** The improvement auto Settlers would build on a hex: farmland before a mine before a lumber camp. Null for none. */
-export function autoBuild(ground: Ground, hex: number): number | null {
+/**
+ * What auto Settlers would build on a hex: farmland before a mine before a
+ * lumber camp, and then a road where a road brings Trade. Null for nothing.
+ */
+export function autoBuild(ground: Ground, hex: number): Build | null {
   const { map, development, neighbors } = ground
-  if (development.improvements[hex] !== Improvement.None) return null
-  const possible = possibleImprovements(map, development, neighbors, hex)
-  for (const improvement of [Improvement.Farmland, Improvement.Mine, Improvement.LumberCamp]) {
-    if (possible.includes(improvement)) return improvement
+  if (development.improvements[hex] === Improvement.None) {
+    const possible = possibleImprovements(map, development, neighbors, hex)
+    for (const improvement of [Improvement.Farmland, Improvement.Mine, Improvement.LumberCamp]) {
+      if (possible.includes(improvement)) return improvement
+    }
   }
+  if (ROAD_TRADE_LAND.includes(map.terrain[hex]) && canTakeRoad(map, development, neighbors, hex)) return 'road'
   return null
 }
 
@@ -251,7 +257,7 @@ export function autoSettle(
   for (const hex of cities ?? (unit.tends >= 0 ? [unit.tends] : [])) for (const land of landOf(ground, hex)) mine.add(land)
   const wanted = (hex: number): boolean => mine.has(hex) && autoBuild(ground, hex) !== null
   if (wanted(unit.hex)) {
-    return orderWork(ground, game, unitId, autoBuild(ground, unit.hex) as number) ?? game
+    return orderWork(ground, game, unitId, autoBuild(ground, unit.hex) as Build) ?? game
   }
   const taken = new Set(game.units.filter((other) => other.id !== unitId && isSettlers(other)).map((other) => other.hex))
   const closed = new Set(game.units.filter((other) => other.owner !== unit.owner).map((other) => other.hex))
@@ -269,7 +275,7 @@ export function autoSettle(
   // Arrived with Movement to spare: start at once.
   const arrived = unitById(move.game, unitId)
   if (arrived && arrived.hex === target && arrived.movesLeft >= SPENT) {
-    return orderWork(ground, move.game, unitId, autoBuild(ground, target) as number) ?? move.game
+    return orderWork(ground, move.game, unitId, autoBuild(ground, target) as Build) ?? move.game
   }
   return move.game
 }

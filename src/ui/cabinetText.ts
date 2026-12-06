@@ -1,25 +1,11 @@
 /**
- * The War Cabinet put into words: who an official is, what they do, and the
- * news of a cabinet at the start of a turn.
+ * The general staff put into words: who a general is, what they do, and
+ * the news of the staff at the start of a turn.
  *
  * Kept apart from the screen so the wording can be tested by itself.
  */
 
-import {
-  FIELDS,
-  GENERAL_TYPES,
-  inventionDef,
-  MORALE_TURNS_PER_POINT,
-  ADVOCATE_PERCENT_PER_POINT,
-  MOST_LEVEL,
-  OFFICIAL_KINDS,
-  OfficialKind,
-  Portfolio,
-  PORTFOLIOS,
-  quirkDef,
-  SUBORDINATE_PERCENT,
-  TACTICS,
-} from '../data/cabinet.ts'
+import { GENERAL_TYPES, MOST_LEVEL, SUBORDINATE_PERCENT, TACTICS } from '../data/cabinet.ts'
 import {
   ageOf,
   commanderName,
@@ -35,35 +21,18 @@ import type { Unit } from '../engine/units/unit.ts'
 import type { News } from './BattleReportCard.tsx'
 import { trim } from './battleText.ts'
 
-/** "Inventor", "General", "Advocate". */
-export function kindName(kind: number): string {
-  return OFFICIAL_KINDS[kind]?.name ?? 'Official'
-}
-
-/** What an official is, in a few words: "Artillery · Ingenuity 3", "Attacker · Level 2", "Treasury · Skill 4". */
+/** What a general is, in a few words: "Attacker · Level 2". */
 export function specialtyText(official: Official): string {
-  if (official.kind === OfficialKind.Inventor) return `${FIELDS[official.specialty]?.name ?? ''} · Ingenuity ${official.ability}`
-  if (official.kind === OfficialKind.General) return `${GENERAL_TYPES[official.specialty]?.name ?? ''} · Level ${rankOf(official)}`
-  return `${PORTFOLIOS[official.specialty]?.name ?? ''} · Skill ${official.ability}`
+  return `${GENERAL_TYPES[official.specialty]?.name ?? ''} · Level ${rankOf(official)}`
 }
 
-/** What an official does for the nation, in a sentence or two. */
+/** What a general does for the nation, in a sentence or two. */
 export function doesText(official: Official): string {
-  if (official.kind === OfficialKind.Inventor) {
-    const quirk = quirkDef(official.trait)
-    return `Twice as fast on inventions of this field. ${quirk.name} designs: ${quirk.text} on every weapon they invent.`
-  }
-  if (official.kind === OfficialKind.General) {
-    const type = GENERAL_TYPES[official.specialty]
-    const tactic = TACTICS[official.trait]
-    const rank = rankOf(official)
-    const rise =
-      rank >= MOST_LEVEL ? '' : ` ${experienceToGo(official)} experience to level ${rank + 1}.`
-    return `${type?.text ?? ''} for the unit they lead, half through a subordinate. Develops ${tactic?.name ?? 'a tactic'} at level ${MOST_LEVEL}.${rise}`
-  }
-  const portfolio = PORTFOLIOS[official.specialty]
-  const figure = official.ability * (official.specialty === Portfolio.Morale ? MORALE_TURNS_PER_POINT : ADVOCATE_PERCENT_PER_POINT)
-  return `${(portfolio?.text ?? '').replace('#', String(figure))}.`
+  const type = GENERAL_TYPES[official.specialty]
+  const tactic = TACTICS[official.trait]
+  const rank = rankOf(official)
+  const rise = rank >= MOST_LEVEL ? '' : ` ${experienceToGo(official)} experience to level ${rank + 1}.`
+  return `${type?.text ?? ''} for the unit they lead, half through a subordinate. Develops ${tactic?.name ?? 'a tactic'} at level ${MOST_LEVEL}.${rise}`
 }
 
 /** One way a unit can be commanded, as a choice in a list. */
@@ -132,12 +101,12 @@ export function commandLine(game: GameState, unit: Unit): string {
   return `Led by ${command.label}: ${parts.join(', ')}${when}${waiting}`
 }
 
-/** What happened in the player's cabinet as a turn began, in words. */
+/** What happened on the player's staff as a turn began, in words. */
 export function cabinetNews(event: CabinetEvent, turn: number): News {
   switch (event.kind) {
     case 'retired':
     case 'resigned': {
-      const who = `${kindName(event.official.kind)} ${event.official.name}`
+      const who = `General ${event.official.name}`
       const left = event.units === 0 ? '' : ` ${event.units === 1 ? '1 unit is' : `${event.units} units are`} left with no commander.`
       const why =
         event.kind === 'retired'
@@ -145,20 +114,11 @@ export function cabinetNews(event: CabinetEvent, turn: number): News {
           : 'resigned: there was no money for the salary.'
       return { text: `${who} ${why}${left}`, good: false }
     }
-    case 'invented': {
-      const invention = inventionDef(event.key)
-      const quirk = quirkDef(event.quirk)
-      const stamp = quirk.name === '' ? '' : ` It is ${quirk.name}: ${quirk.text}.`
-      return {
-        text: `${event.by} finished the ${(invention?.name ?? 'invention').toLowerCase()}. Your cities can buy it now.${stamp} ${event.by} needs a new project.`,
-        good: true,
-      }
-    }
     case 'tactic': {
       const tactic = TACTICS[event.tactic]
       return { text: `General ${event.by} developed ${tactic?.name ?? 'a tactic'}: ${tactic?.gain ?? ''}.`, good: true }
     }
     case 'candidates':
-      return { text: 'New candidates have come forward for your cabinet.', good: true }
+      return { text: 'New generals have come forward to be hired.', good: true }
   }
 }

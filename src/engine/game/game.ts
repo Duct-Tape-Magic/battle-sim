@@ -10,12 +10,12 @@ import {
   END_TURN,
   SCORE_PER_CITIZEN,
   SCORE_PER_CITY,
-  SCORE_PER_INVENTION,
+  SCORE_PER_DISCOVERY,
   SCORE_PER_TACTIC,
   SCORE_PER_UNIT,
   SUPERPOWER_SHARE,
 } from '../../data/economy.ts'
-import { settlingTurns } from '../cabinet/cabinet.ts'
+import type { Rates } from '../../data/economy.ts'
 import type { Cabinet } from '../cabinet/cabinet.ts'
 import type { RngState } from '../core/rng.ts'
 import { buildNeighborTable } from '../hex/grid.ts'
@@ -59,93 +59,53 @@ export interface Talk {
   readonly money: number
 }
 
-/** Weapons of one design, each enough to arm one unit: the weapon, the quirk of its design, and how many. */
-export interface Lot {
-  readonly weapon: number
-  readonly quirk: number
-  readonly count: number
-}
-
-/** How many weapons of a design a list of lots holds. */
-export function countIn(lots: readonly Lot[], weapon: number, quirk: number): number {
-  return lots.find((lot) => lot.weapon === weapon && lot.quirk === quirk)?.count ?? 0
-}
-
-/** A list of lots with this many more, or fewer, weapons of a design. A design with none left drops out. */
-export function withLots(lots: readonly Lot[], weapon: number, quirk: number, change: number): Lot[] {
-  const count = Math.max(0, countIn(lots, weapon, quirk) + change)
-  const others = lots.filter((lot) => !(lot.weapon === weapon && lot.quirk === quirk))
-  if (count === 0) return others
-  const at = lots.findIndex((lot) => lot.weapon === weapon && lot.quirk === quirk)
-  if (at < 0) return [...others, { weapon, quirk, count }]
-  return lots.map((lot, place) => (place === at ? { weapon, quirk, count } : lot))
-}
+/**
+ * What a city is building: a unit, by its soldiers and their weapon (null
+ * for Settlers), or a building.
+ */
+export type BuildOrder =
+  | { readonly kind: 'unit'; readonly soldier: number; readonly weapon: number | null }
+  | { readonly kind: 'building'; readonly building: number }
 
 /**
- * A city as the game knows it: how many people it has and what they have
- * been given. Where it stands and what it is called belong to the land
- * (`Development`); who holds it is in `GameState.cities`.
+ * A city as the game knows it: how many people it has, what they have
+ * stored and what they are building. Where it stands and what it is called
+ * belong to the land (`Development`); who holds it is in `GameState.cities`.
  */
 export interface Town {
   /** The hex the city stands on. */
   readonly hex: number
-  /** Its size: each citizen works one hex and pays tax. */
+  /** Its size: each citizen works one hex, or none as a specialist. */
   readonly citizens: number
   /** Food stored toward the next citizen. */
   readonly food: number
-  /** The level of each building, by building id: 0 for none. */
+  /** Production stored toward what it is building. */
+  readonly shields: number
+  /** What it is building, or null for a city that waits for an order. */
+  readonly build: BuildOrder | null
+  /** 1 for each building it has, by building id, and 0 for the others. */
   readonly buildings: readonly number[]
-  /** The city picks the hexes its citizens work. */
+  /** The city places its own citizens: on the best land, with as many kept off it as keep order. */
   readonly auto: boolean
   /** The hexes its citizens work when it is not on auto. */
   readonly worked: readonly number[]
-  /** The turn it last changed hands, or a turn long ago for a city that never has. */
-  readonly taken: number
-  /** The turn a building was last bought here: one purchase per city per turn. */
-  readonly bought: number
-  /** Men who can be raised as soldiers now: every unit bought takes one. */
-  readonly recruits: number
-  /** Materials stored toward the next weapon its market makes. */
-  readonly materials: number
-  /** The weapons its market has for sale. */
-  readonly stock: readonly Lot[]
-  /** The weapons its holder keeps here, bought, captured or handed in, to issue or to sell. */
-  readonly depot: readonly Lot[]
+  /** Of its citizens who work no land when it is not on auto, how many collect tax and how many study. The rest entertain. */
+  readonly taxmen: number
+  readonly scientists: number
 }
 
-/** The market of a city with nothing in it. */
-export const EMPTY_MARKET = { recruits: 0, materials: 0, stock: [], depot: [] } as const
-
-/** Mercenaries who have offered themselves to a nation in one of its cities, until a turn. */
-export interface Offer {
-  readonly nation: number
-  /** The city they would muster in. */
-  readonly hex: number
-  readonly soldier: number
-  readonly weapon: number
-  readonly quirk: number
-  /** The first turn on which the offer no longer stands. */
-  readonly until: number
+/** What a nation knows, and what it is finding out. */
+export interface Science {
+  /** The keys of the discoveries it has made (see DISCOVERIES). */
+  readonly known: readonly string[]
+  /** The key of the discovery it is working toward, or null with none chosen. */
+  readonly researching: string | null
+  /** Science stored toward it. */
+  readonly beakers: number
 }
 
 /** A turn so long ago that nothing still remembers it. */
 export const LONG_AGO = -1000
-
-/** A unit that has been paid for and musters in its city at the start of its nation's next turn. */
-export interface Order {
-  readonly nation: number
-  /** The hex of the city it was bought in. */
-  readonly hex: number
-  readonly soldier: number
-  /** The id of its weapon, or null for Settlers. */
-  readonly weapon: number | null
-  readonly training: number
-  /** The quirk of the weapon's design. */
-  readonly quirk: number
-  /** The commander it was bought with: a general's id, or -1 for nobody. */
-  readonly commander: number
-  readonly inPerson: boolean
-}
 
 export interface GameState {
   readonly nations: readonly Nation[]
@@ -169,10 +129,10 @@ export interface GameState {
   readonly towns: readonly Town[]
   /** For each nation, the money it has. */
   readonly treasury: readonly number[]
-  /** For each nation, its tax rate in percent. */
-  readonly tax: readonly number[]
-  /** Units bought and not yet mustered. */
-  readonly orders: readonly Order[]
+  /** For each nation, how it splits its Trade between tax, science and Luxury. */
+  readonly rates: readonly Rates[]
+  /** For each nation, what it knows and what it is finding out. */
+  readonly science: readonly Science[]
   /**
    * What the game has done to the land, in order: every wreck, every
    * improvement and road Settlers finished, every city founded. The land as
@@ -182,12 +142,10 @@ export interface GameState {
   readonly changes: readonly LandChange[]
   /** The id the next new unit gets. */
   readonly nextId: number
-  /** For each nation, its War Cabinet. */
+  /** For each nation, its staff of generals. */
   readonly cabinets: readonly Cabinet[]
   /** The id the next new candidate gets. */
   readonly nextOfficial: number
-  /** Mercenaries for hire: at most one company for each nation. */
-  readonly offers: readonly Offer[]
   /** How each nation stands with each other: `relations[a][b]`, the same both ways (see `Relation`). */
   readonly relations: readonly (readonly number[])[]
   /** The turn each pair of nations last made war or peace, or talked of it. */
@@ -256,16 +214,6 @@ export function withTown(game: GameState, town: Town): GameState {
   return { ...game, towns: game.towns.map((other) => (other.hex === town.hex ? town : other)) }
 }
 
-/** Has the city changed hands so lately that its people are still unsettled? */
-export function freshlyTaken(game: GameState, town: Town): boolean {
-  return settlingLeft(game, town) > 0
-}
-
-/** The turns a city that has changed hands will stay unsettled. A Morale advocate of its holder's shortens them. */
-export function settlingLeft(game: GameState, town: Town): number {
-  return Math.max(0, settlingTurns(game, holderOf(game, town.hex)) - (game.turn - town.taken))
-}
-
 export function unitById(game: GameState, id: number): Unit | null {
   return game.units.find((unit) => unit.id === id) ?? null
 }
@@ -299,12 +247,8 @@ export function takeCity(game: GameState, nation: number, hex: number): GameStat
   return {
     ...game,
     cities,
-    // Its people remember the day: the city is unsettled for a while (see unrestOf).
-    towns: game.towns.map((town) => (town.hex === hex ? { ...town, taken: game.turn } : town)),
-    // Units that were to muster there are lost with it.
-    orders: game.orders.filter((order) => order.hex !== hex && !(finished && order.nation === loser)),
-    // Mercenaries who were waiting there go their way.
-    offers: game.offers.filter((offer) => offer.hex !== hex),
+    // What it was building is lost: its new holder gives it a new order.
+    towns: game.towns.map((town) => (town.hex === hex ? { ...town, shields: 0, build: null } : town)),
     // A nation that is finished has nothing more to say.
     talks: finished ? game.talks.filter((talk) => talk.from !== loser) : game.talks,
     units: finished ? game.units.filter((unit) => unit.owner !== loser) : game.units,
@@ -388,7 +332,7 @@ export interface ScoreParts {
   readonly cities: number
   readonly citizens: number
   readonly units: number
-  readonly inventions: number
+  readonly discoveries: number
   readonly tactics: number
 }
 
@@ -399,12 +343,13 @@ export function scorePartsOf(game: GameState, nation: number): ScoreParts {
   let units = 0
   for (const unit of game.units) if (unit.owner === nation && unit.weapon !== null) units++
   const cabinet = game.cabinets?.[nation]
-  return { cities: held.length, citizens, units, inventions: cabinet?.invented.length ?? 0, tactics: cabinet?.tactics.length ?? 0 }
+  const discoveries = game.science?.[nation]?.known.length ?? 0
+  return { cities: held.length, citizens, units, discoveries, tactics: cabinet?.tactics.length ?? 0 }
 }
 
 /**
- * A nation's score: 10 for each city, invention and tactic, and 1 for each
- * citizen and each armed unit. The highest score wins when turn 600 ends
+ * A nation's score: 10 for each city and tactic, 5 for each discovery, and
+ * 1 for each citizen and each armed unit. The highest score wins when turn 600 ends
  * (PLAN.md, section 3.13).
  */
 export function scoreOf(game: GameState, nation: number): number {
@@ -413,7 +358,7 @@ export function scoreOf(game: GameState, nation: number): number {
     parts.cities * SCORE_PER_CITY +
     parts.citizens * SCORE_PER_CITIZEN +
     parts.units * SCORE_PER_UNIT +
-    parts.inventions * SCORE_PER_INVENTION +
+    parts.discoveries * SCORE_PER_DISCOVERY +
     parts.tactics * SCORE_PER_TACTIC
   )
 }

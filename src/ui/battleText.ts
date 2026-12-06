@@ -5,7 +5,6 @@
  */
 
 import { trainingDef } from '../data/soldiers.ts'
-import { weaponDef } from '../data/weapons.ts'
 import type { BattleReport, Bonus } from '../engine/units/battle.ts'
 import { unitName } from '../engine/units/unit.ts'
 import type { Unit } from '../engine/units/unit.ts'
@@ -39,18 +38,11 @@ function bonusText(bonus: Bonus): string {
 
 /**
  * `shelter` is what the defender's hex is, if it kept the rest of a stack
- * alive: "city" or "fort". `depot` is the name of the city the loser's
- * weapons went to, if the winner took them. `nations` are the names of the
- * nations, by their numbers: with them a rival's unit goes by its nation's
- * name, and without them it is "the enemy's".
+ * alive: "city" or "fort". `nations` are the names of the nations, by their
+ * numbers: with them a rival's unit goes by its nation's name, and without
+ * them it is "the enemy's".
  */
-export function battleText(
-  report: BattleReport,
-  player: number,
-  shelter: string,
-  depot = '',
-  nations: readonly string[] = [],
-): BattleText {
+export function battleText(report: BattleReport, player: number, shelter: string, nations: readonly string[] = []): BattleText {
   const { attacker, defender, won } = report
   const mine = (unit: Unit): boolean => unit.owner === player
   const rival = (unit: Unit): string | undefined => nations[unit.owner]
@@ -90,14 +82,6 @@ export function battleText(
     outcome += escaped
       ? ` General ${official.name} got away, and leads no unit now.`
       : ` General ${official.name} was lost with the unit.`
-  }
-
-  // The loser's weapons, when the winner took them.
-  if (report.loot) {
-    const arms = weaponDef(report.loot.weapon).name.toLowerCase()
-    outcome += playerWon
-      ? ` You took its weapons: a ${arms} for one unit lies in your depot${depot === '' ? '' : ` at ${depot}`}.`
-      : ` ${rival(won ? attacker : defender) ?? 'The enemy'} took its weapons.`
   }
 
   return {

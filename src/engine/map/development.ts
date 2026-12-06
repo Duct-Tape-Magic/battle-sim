@@ -286,7 +286,7 @@ export function foundAt(
   improvements[hex] = Improvement.None
   const workedBy = development.workedBy.slice()
   forEachWithin(neighbors, hex, CITY_WORK_RADIUS, (j, distance) => {
-    if (TERRAIN[map.terrain[j]].water || (where[j] >= 0 && j !== hex)) return
+    if (where[j] >= 0 && j !== hex) return
     const worker = cities[workedBy[j]]
     if (!worker || distance < gridDistance(map, j, worker.hex)) workedBy[j] = id
   })
@@ -405,25 +405,18 @@ export interface CityLand {
   readonly worked: number
   /** How many of each improvement, by improvement id. */
   readonly counts: number[]
-  readonly food: number
-  readonly materials: number
 }
 
 export function cityLand(development: Development, neighbors: Int32Array, cityId: number): CityLand {
   const counts = IMPROVEMENTS.map(() => 0)
   let worked = 0
-  let food = 0
-  let materials = 0
   const city = development.cities[cityId]
   if (city) {
     forEachWithin(neighbors, city.hex, CITY_WORK_RADIUS, (hex) => {
       if (development.workedBy[hex] !== cityId) return
       worked++
-      const def = improvementDef(development.improvements[hex])
-      counts[def.id]++
-      food += def.food
-      materials += def.materials
+      counts[development.improvements[hex]]++
     })
   }
-  return { worked, counts, food, materials }
+  return { worked, counts }
 }

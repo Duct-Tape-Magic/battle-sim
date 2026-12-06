@@ -59,8 +59,8 @@ export function NationsDialog({ game, locked, onDeclareWar, onAskPeace, onClose 
           and Defense of every unit, and 5 for each city.{level ? ` Difficulty: ${level.name}.` : ''}
         </p>
         <p className="muted">
-          The game ends when turn 600 ends, and the highest score wins: 10 for each city, invention and tactic, and
-          1 for each citizen and armed unit.
+          The game ends when turn 600 ends, and the highest score wins: 10 for each city and tactic, 5 for each
+          discovery, and 1 for each citizen and armed unit.
         </p>
 
         <ul className="nation-list">

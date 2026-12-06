@@ -1,5 +1,5 @@
-import { TAX_RATES } from '../data/economy.ts'
-import { END_TURN } from '../data/economy.ts'
+import { END_TURN, RATE_STEP } from '../data/economy.ts'
+import type { Rates } from '../data/economy.ts'
 import type { WorldChoice } from './world.ts'
 
 interface Props {
@@ -7,9 +7,14 @@ interface Props {
   /** The player's treasury, and what it gains or loses each turn as things stand: tax less upkeep and salaries. */
   money: number
   net: number
-  /** The player's tax rate in percent. */
-  tax: number
-  onTax: (percent: number) => void
+  /** How the player splits the Trade of its cities: tax, science and Luxury, in percent. */
+  rates: Rates
+  onRates: (rates: Rates) => void
+  /** What the player's scholars work toward: "Rifling 34 of 120, 6 turns", or "Choose a discovery". */
+  research: string
+  /** Nothing is chosen: the science the cities make is stored, but leads nowhere yet. */
+  researchAlert: boolean
+  onOpenScience: () => void
   onOpenSaves: () => void
   names: boolean
   onToggleNames: () => void
@@ -24,8 +29,6 @@ interface Props {
   onOpenNations: () => void
   /** The player is at war with a nation it has met. */
   atWar: boolean
-  /** Something in the cabinet wants the player's attention: an inventor with nothing to do. */
-  cabinetAlert: boolean
   /** Turns played so far: 0 during the first turn. */
   turn: number
   /** How many cities the player holds, and how many there are. */
@@ -39,6 +42,12 @@ interface Props {
 }
 
 export function TopBar(props: Props) {
+  const { tax, science, luxury } = props.rates
+  // Science is what tax and Luxury leave: a step up in either comes out of it.
+  const step = (to: 'tax' | 'luxury', by: number): void => {
+    const next = { tax, science: science - by, luxury, [to]: props.rates[to] + by }
+    props.onRates(next)
+  }
   return (
     <header className="topbar">
       <div className="brand">
@@ -79,7 +88,7 @@ export function TopBar(props: Props) {
 
       <span
         className={props.net < 0 ? 'turn-value money is-losing' : 'turn-value money'}
-        title="Your treasury, and what it gains or loses each turn: the tax your cities pay, less 6 for every unit and the salaries of your cabinet."
+        title="Your treasury, and what it gains or loses each turn: the tax your cities pay, less the upkeep of their buildings, 1 for every unit beyond two a city, and the salaries of your generals."
       >
         <span className="turn-label">Money</span> {props.money}{' '}
         <span className="money-net">
@@ -87,34 +96,74 @@ export function TopBar(props: Props) {
           {Math.abs(props.net)})
         </span>
       </span>
-      <div className="year second-row" role="group" aria-label="Tax rate">
+      <span className="row-break" aria-hidden="true" />
+      <div className="rates second-row" role="group" aria-label="How your cities' Trade is split">
         <button
           type="button"
           className="button square"
-          disabled={props.over || props.tax <= TAX_RATES[0]}
-          onClick={() => props.onTax(props.tax - 10)}
-          title="Lower the tax"
+          disabled={props.over || tax < RATE_STEP}
+          onClick={() => step('tax', -RATE_STEP)}
+          title="Lower the tax: more science"
           aria-label="Lower the tax"
         >
           ‹
         </button>
-        <span
-          className="year-value"
-          title="One tax rate for all your cities. Each citizen pays 2 for every 10%. Every step above 30% adds a point of unrest in every city."
-        >
-          <span className="year-label">Tax</span> {props.tax}%
+        <span className="rate" title="The share of your cities' Trade that comes to the treasury as money.">
+          <span className="rate-label">Tax</span> {tax}%
         </span>
         <button
           type="button"
           className="button square"
-          disabled={props.over || props.tax >= TAX_RATES[TAX_RATES.length - 1]}
-          onClick={() => props.onTax(props.tax + 10)}
-          title="Raise the tax"
+          disabled={props.over || science < RATE_STEP}
+          onClick={() => step('tax', RATE_STEP)}
+          title="Raise the tax: less science"
           aria-label="Raise the tax"
         >
           ›
         </button>
+        <span className="rate" title="The share of your cities' Trade that goes to discoveries: what tax and Luxury leave.">
+          <span className="rate-label">
+            Sci<span className="rate-rest">ence</span>
+          </span> {science}%
+        </span>
+        <button
+          type="button"
+          className="button square"
+          disabled={props.over || luxury < RATE_STEP}
+          onClick={() => step('luxury', -RATE_STEP)}
+          title="Lower the Luxury: more science"
+          aria-label="Lower the Luxury"
+        >
+          ‹
+        </button>
+        <span className="rate" title="The share of your cities' Trade spent on Luxury: every 2 Luxury in a city makes a content citizen happy, or an unhappy one content.">
+          <span className="rate-label">
+            Lux<span className="rate-rest">ury</span>
+          </span> {luxury}%
+        </span>
+        <button
+          type="button"
+          className="button square"
+          disabled={props.over || science < RATE_STEP}
+          onClick={() => step('luxury', RATE_STEP)}
+          title="Raise the Luxury: less science"
+          aria-label="Raise the Luxury"
+        >
+          ›
+        </button>
       </div>
+      <button
+        type="button"
+        className={props.researchAlert ? 'button second-row research has-alert' : 'button second-row research'}
+        onClick={props.onOpenScience}
+        title={
+          props.researchAlert
+            ? 'Your scholars have nothing to work toward: choose a discovery (L)'
+            : 'What your scholars work toward, and everything you have discovered (L)'
+        }
+      >
+        {props.research}
+      </button>
       <span className="turn-value" title="The cities you hold, of all the cities in the world.">
         <span className="turn-label">Cities</span> {props.cities} of {props.allCities}
       </span>
@@ -123,22 +172,18 @@ export function TopBar(props: Props) {
         className="button end-turn second-row"
         onClick={props.onEndTurn}
         disabled={props.enemyMoving || props.over}
-        title="End the turn: your rivals move, then your cities pay their tax and your units get their Movement back (Enter)"
+        title="End the turn: your rivals move, then your cities grow, build and pay their tax, and your units get their Movement back (Enter)"
       >
         {props.enemyMoving ? 'Rivals move' : 'End turn'}
       </button>
 
       <button
         type="button"
-        className={props.cabinetAlert ? 'button second-row has-alert' : 'button second-row'}
+        className="button second-row staff-button"
         onClick={props.onOpenCabinet}
-        title={
-          props.cabinetAlert
-            ? 'Your War Cabinet: an inventor has nothing to work on (C)'
-            : 'Your War Cabinet: inventors, generals and advocates (C)'
-        }
+        title="Your general staff: the generals you have hired, and those you could (C)"
       >
-        Cabinet
+        Generals
       </button>
 
       <button
@@ -175,7 +220,7 @@ export function TopBar(props: Props) {
 
       <button
         type="button"
-        className={props.grid ? 'button is-on' : 'button'}
+        className={props.grid ? 'button grid-button is-on' : 'button grid-button'}
         aria-pressed={props.grid}
         onClick={props.onToggleGrid}
         title="Show or hide the hex grid (G)"

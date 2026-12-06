@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { FIRST_YEAR } from '../src/data/cities.ts'
-import { Personality } from '../src/data/nations.ts'
+import { Personality, personalityDef } from '../src/data/nations.ts'
 import { Soldier } from '../src/data/soldiers.ts'
 import { Terrain } from '../src/data/terrain.ts'
 import { attackWill, endPlayerTurn, FAIR_CHANCE, guardsOf, HOME_GUARDS, playSide } from '../src/engine/ai/skirmishAi.ts'
 import { seedFromString } from '../src/engine/core/rng.ts'
-import { Building } from '../src/data/buildings.ts'
+import { Building, buildingDef } from '../src/data/buildings.ts'
+import { discoveryDef } from '../src/data/discoveries.ts'
+import { weaponByKey } from '../src/data/weapons.ts'
+import { buyPrice, rearmPrice } from '../src/engine/city/build.ts'
+import { budgetOf, outputOf } from '../src/engine/city/city.ts'
+import { learn, openDiscoveries, scienceOf } from '../src/engine/science/science.ts'
 import { Improvement } from '../src/data/improvements.ts'
 import { runEconomy, runSettlers, siteNear } from '../src/engine/ai/economy.ts'
 import { END_TURN } from '../src/data/economy.ts'
@@ -40,9 +45,9 @@ describe("the computer's guard", () => {
     expect(HOME_GUARDS).toBe(2)
     const state = homes(
       game(
-        unit(0, 1, MIDDLE, Soldier.Cavalry, 'sabre-and-lance'),
+        unit(0, 1, MIDDLE, Soldier.Cavalry, 'sabre-and-pistol'),
         unit(1, 1, MIDDLE),
-        unit(2, 1, MIDDLE, Soldier.Gunners, 'field-gun'),
+        unit(2, 1, MIDDLE, Soldier.Gunners, 'cannon'),
         unit(3, 1, at(5, 4), Soldier.Guards),
         unit(4, 1, at(5, 5)),
         unit(5, 0, at(0, 0), Soldier.Guards),
@@ -81,7 +86,7 @@ describe("the computer's hunters", () => {
   it('attack a unit beside them when the chance is fair', () => {
     const ground = field()
     expect(FAIR_CHANCE).toBe(0.5)
-    const gun = unit(0, 1, MIDDLE, Soldier.Gunners, 'field-gun')
+    const gun = unit(0, 1, MIDDLE, Soldier.Gunners, 'cannon')
     const state = game(gun, unit(1, 0, toward(ground, MIDDLE, 0)))
     const turn = playSide(ground, state, 1)
     expect(turn.steps[0].kind).toBe('fight')
@@ -93,8 +98,8 @@ describe("the computer's hunters", () => {
 
   it('pick the unit they are likeliest to beat', () => {
     const ground = field()
-    const cavalry = unit(0, 1, MIDDLE, Soldier.Cavalry, 'sabre-and-lance')
-    const weak = unit(2, 0, toward(ground, MIDDLE, 3), Soldier.Gunners, 'field-gun')
+    const cavalry = unit(0, 1, MIDDLE, Soldier.Cavalry, 'sabre-and-pistol')
+    const weak = unit(2, 0, toward(ground, MIDDLE, 3), Soldier.Gunners, 'cannon')
     const state = game(cavalry, unit(1, 0, toward(ground, MIDDLE, 0), Soldier.Guards), weak)
     const first = playSide(ground, state, 1).steps[0]
     expect(first.kind === 'fight' && first.report.defender.id).toBe(2)
@@ -140,7 +145,7 @@ describe("the computer's hunters", () => {
     const state = game(unit(0, 1, MIDDLE), { ...unit(1, 0, at(5, 4), Soldier.Guards), dugIn: true })
     const held = playSide(ground, state, 1, () => 0)
     expect(held.steps).toEqual([])
-    expect(held.game).toBe(state)
+    expect(held.game.units).toEqual(state.units)
     expect(playSide(ground, state, 1, () => 1).steps[0].kind).toBe('fight')
   })
 
@@ -158,7 +163,7 @@ describe("the computer's hunters", () => {
   it('take a free city by walking in, and go on to the next', () => {
     const free = at(3, 4)
     const ground = settle(field(), free, at(8, 4))
-    const cavalry = unit(0, 1, at(1, 4), Soldier.Cavalry, 'sabre-and-lance')
+    const cavalry = unit(0, 1, at(1, 4), Soldier.Cavalry, 'sabre-and-pistol')
     const state = homes(game(cavalry, unit(1, 0, at(8, 0))), at(8, 4), -1)
     const turn = playSide(ground, state, 1)
     expect(turn.game.cities[1]).toEqual([free])
@@ -171,9 +176,9 @@ describe("the computer's hunters", () => {
 
   it('halt on the way when a unit comes into sight, and attack it in the same turn if they can', () => {
     const ground = settle(field(), at(8, 4))
-    const cavalry = unit(0, 1, at(2, 4), Soldier.Cavalry, 'sabre-and-lance')
+    const cavalry = unit(0, 1, at(2, 4), Soldier.Cavalry, 'sabre-and-pistol')
     // The player's gun stands beside the way to the city, out of sight at first.
-    const gun = unit(1, 0, toward(ground, at(5, 4), 1), Soldier.Gunners, 'field-gun')
+    const gun = unit(1, 0, toward(ground, at(5, 4), 1), Soldier.Gunners, 'cannon')
     const state = homes(game(cavalry, gun), at(8, 4), -1)
     const turn = playSide(ground, state, 1)
     expect(turn.steps.map((step) => step.kind)).toEqual(['move', 'fight'])
@@ -186,7 +191,7 @@ describe("the computer's hunters", () => {
     const ground = field()
     const target = unit(9, 0, MIDDLE, Soldier.Guards)
     const infantry = unit(0, 1, toward(ground, MIDDLE, 0))
-    const gun = unit(1, 1, toward(ground, MIDDLE, 3), Soldier.Gunners, 'field-gun')
+    const gun = unit(1, 1, toward(ground, MIDDLE, 3), Soldier.Gunners, 'cannon')
     const first = playSide(ground, game(infantry, gun, target), 1).steps[0]
     expect(first.kind === 'fight' && first.report.attacker.id).toBe(1)
   })
@@ -203,31 +208,67 @@ describe("the computer's money", () => {
     treasury: [0, money],
   })
 
-  it('buys nothing it could not keep', () => {
-    // Three citizens pay 18, and its three units already cost 18.
-    const state = realm(town(MIDDLE, 3), 1000, unit(0, 1, at(0, 0)), unit(1, 1, at(0, 1)), unit(2, 1, at(0, 2)))
-    expect(runEconomy(ground, state, 1)).toBe(state)
+  const MUSKET = weaponByKey('musket').id
+  const build = (state: GameState) => townAt(runEconomy(ground, state, 1), MIDDLE)!.build
+
+  it('gives a city with nobody in it a defender before anything else', () => {
+    expect(build(realm(town(MIDDLE, 3), 50))).toEqual({ kind: 'unit', soldier: Soldier.Infantry, weapon: MUSKET })
+    // Even with more units in the field than it can pay for.
+    const many = [0, 1, 2, 3, 4, 5, 6, 7].map((id) => unit(id, 1, at(id, 0)))
+    expect(build(realm(town(MIDDLE, 3), 50, ...many))).toEqual({ kind: 'unit', soldier: Soldier.Infantry, weapon: MUSKET })
   })
 
-  it('buys a Barracks for its capital, one unit of Settlers, and units in turn while its tax covers them', () => {
-    const state = realm(town(MIDDLE, 7), 1000, unit(0, 1, at(0, 0)))
-    const next = runEconomy(ground, state, 1)
-    expect(townAt(next, MIDDLE)!.buildings[Building.Barracks]).toBe(1)
-    // The city holds three: the Settlers, then the next two of Infantry, Cavalry, Infantry, Gunners.
-    expect(next.orders.map((order) => order.soldier)).toEqual([Soldier.Settlers, Soldier.Cavalry, Soldier.Infantry])
-    expect(next.orders.slice(1).every((order) => order.training === 1)).toBe(true)
-    expect(townAt(next, MIDDLE)!.citizens).toBe(6)
-    expect(next.treasury[1]).toBeLessThan(1000)
-    // With Settlers already on order or at work it buys no more.
-    const again = runEconomy(ground, { ...next, orders: next.orders.slice(0, 1) }, 1)
-    expect(again.orders.filter((order) => order.weapon === null)).toHaveLength(1)
+  it('then sends out Settlers, from a city of three citizens or more, and only one unit of them', () => {
+    const settlersOrder = { kind: 'unit', soldier: Soldier.Settlers, weapon: null }
+    expect(build(realm(town(MIDDLE, 3), 50, unit(0, 1, MIDDLE)))).toEqual(settlersOrder)
+    expect(build(realm(town(MIDDLE, 2), 50, unit(0, 1, MIDDLE)))).not.toEqual(settlersOrder)
+    expect(build(realm(town(MIDDLE, 3), 50, unit(0, 1, MIDDLE), settlers(1, 1, at(0, 0))))).not.toEqual(settlersOrder)
   })
 
-  it('calms a city that is not calm, with the cheapest building that would', () => {
-    const state = realm(town(MIDDLE, 8), 150, unit(0, 1, at(0, 0)))
+  it("then puts up the buildings its personality likes, while it can pay their keep and its science has not given way", () => {
+    // A Trader starts with a Market hall.
+    const state = realm(town(MIDDLE, 3), 50, unit(0, 1, MIDDLE), settlers(1, 1, at(0, 0)))
+    expect(build(state)).toEqual({ kind: 'building', building: Building.MarketHall })
+    // Two more units to keep take its tax: it moves science to tax, and orders nothing it would have to keep.
+    const stretched = runEconomy(ground, { ...state, units: [...state.units, unit(2, 1, at(0, 1)), unit(3, 1, at(0, 2))] }, 1)
+    expect(stretched.rates[1]).toEqual({ tax: 80, science: 20, luxury: 0 })
+    expect(budgetOf(ground, stretched, 1).net).toBe(0)
+    expect(townAt(stretched, MIDDLE)!.build).toBeNull()
+  })
+
+  it('sets the rates its personality likes, and picks the oldest discovery to work toward', () => {
+    const next = runEconomy(ground, realm(town(MIDDLE, 3), 50), 1)
+    expect(next.rates[1]).toEqual(personalityDef(Personality.Trader).rates)
+    const chosen = discoveryDef(scienceOf(next, 1).researching!)
+    expect(chosen.age).toBe(Math.min(...openDiscoveries(next, 1).map((one) => one.age)))
+  })
+
+  it('calms a city that keeps entertainers, with a Temple', () => {
+    const state = realm(town(MIDDLE, 8), 50, unit(0, 1, MIDDLE), settlers(1, 1, at(0, 0)))
+    expect(outputOf(ground, state, state.towns[0]).mood.entertainers).toBeGreaterThan(0)
+    expect(build(state)).toEqual({ kind: 'building', building: Building.Temple })
+  })
+
+  it('buys what a city has begun, while it keeps 40 back', () => {
+    const begun: Town = { ...town(MIDDLE, 2), shields: 10, build: { kind: 'building', building: Building.MarketHall } }
+    const state = realm(begun, 1000, unit(0, 1, MIDDLE), settlers(1, 1, at(0, 0)))
+    const price = buyPrice(state, 1, begun)!
+    expect(price).toBe((buildingDef(Building.MarketHall).cost - 10) * 2)
     const next = runEconomy(ground, state, 1)
-    expect(townAt(next, MIDDLE)!.buildings[Building.Courthouse]).toBe(1)
-    expect(next.treasury[1]).toBe(10)
+    expect(next.treasury[1]).toBe(1000 - price)
+    expect(townAt(next, MIDDLE)!.shields).toBe(buildingDef(Building.MarketHall).cost)
+    // Not with too little over, and not an order nothing has gone into yet.
+    expect(runEconomy(ground, { ...state, treasury: [0, price + 39] }, 1).treasury[1]).toBe(price + 39)
+    const fresh = realm(town(MIDDLE, 2), 1000, unit(0, 1, MIDDLE), settlers(1, 1, at(0, 0)))
+    expect(runEconomy(ground, fresh, 1).treasury[1]).toBe(1000)
+  })
+
+  it('gives a unit in one of its cities a newer weapon once it has one, one unit a turn', () => {
+    const state = learn(realm(town(MIDDLE, 2), 1000, unit(0, 1, MIDDLE), unit(1, 1, MIDDLE), settlers(2, 1, at(0, 0))), 1, 'rifling')
+    const rifle = weaponByKey('rifle').id
+    const next = runEconomy(ground, state, 1)
+    expect(next.units.map((one) => one.weapon)).toEqual([rifle, MUSKET, null])
+    expect(next.treasury[1]).toBe(1000 - rearmPrice(state, 1, rifle))
   })
 })
 
@@ -276,23 +317,24 @@ describe("the computer's Settlers", () => {
 })
 
 describe('a city the computer has just taken', () => {
-  it('keeps the hunter that took it until it has settled', () => {
+  it('keeps the hunter that took it, as the one unit its nation leaves in each city', () => {
     const free = at(3, 4)
     const ground = settle(field(), free, at(8, 4))
-    const cavalry = unit(0, 1, at(1, 4), Soldier.Cavalry, 'sabre-and-lance')
+    const cavalry = unit(0, 1, at(1, 4), Soldier.Cavalry, 'sabre-and-pistol')
     const plain = homes(game(cavalry, unit(1, 0, at(8, 0))), at(8, 4), -1)
     const state: GameState = {
       ...plain,
-      // An Aggressor keeps nobody in its cities, so only the city's unrest holds the unit there.
       nations: plain.nations.map((nation, id) => (id === 1 ? { ...nation, personality: Personality.Aggressor } : nation)),
       towns: [town(free), town(at(8, 4))],
     }
     const turn = playSide(ground, state, 1)
     expect(turn.game.cities[1]).toEqual([free])
     expect(unitById(turn.game, 0)!.hex).toBe(free)
-    // Twenty turns on the city is calm without it, and it marches on.
-    const later = playSide(ground, { ...restSide(turn.game, 1), turn: 20 }, 1)
-    expect(unitById(later.game, 0)!.hex).not.toBe(free)
+    // It is still there twenty turns on; a second unit that comes into the city marches on.
+    const second = unit(2, 1, free, Soldier.Cavalry, 'sabre-and-pistol')
+    const rested = restSide(turn.game, 1)
+    const later = playSide(ground, { ...rested, units: [...rested.units, second], turn: 20 }, 1)
+    expect(later.game.units.filter((one) => one.owner === 1 && one.hex === free)).toHaveLength(1)
   })
 })
 
@@ -381,17 +423,18 @@ describe('ending the turn', () => {
     }
     const end = endPlayerTurn(ground, state)
     expect(end.game.turn).toBe(1)
-    expect(end).toMatchObject({ income: 18, upkeep: 6 })
+    // Three citizens on grassland: the city's own 2 Trade, half of it tax, and its one unit kept for nothing.
+    expect(end).toMatchObject({ income: 1, upkeep: 0 })
     // The computer has no city: it only pays for its unit.
-    expect(end.game.treasury).toEqual([112, 94])
-    expect(townAt(end.game, MIDDLE)!.food).toBe(2)
+    expect(end.game.treasury).toEqual([101, 99])
+    expect(townAt(end.game, MIDDLE)!.food).toBe(3)
   })
 
 
   it('digs in the units of the player that stayed put before the computer attacks them', () => {
     const ground = field()
     const mine = unit(0, 0, MIDDLE, Soldier.Guards)
-    const gun = unit(1, 1, toward(ground, MIDDLE, 0), Soldier.Gunners, 'field-gun')
+    const gun = unit(1, 1, toward(ground, MIDDLE, 0), Soldier.Gunners, 'cannon')
     const end = endPlayerTurn(ground, game(mine, gun))
     expect(end.rested.units[0].dugIn).toBe(true)
     // Attack 12 against Guards dug in (9, not 6): the gun attacks, and meets them dug in.

@@ -203,11 +203,12 @@ describe('Settlers on auto', () => {
   /** Settlers on auto for the city in the middle. */
   const tending = (id: number, hex: number): Unit => ({ ...settlers(id, 0, hex), tends: HOME })
 
-  it('build farmland before a mine before a lumber camp, where the land has nothing yet', () => {
+  it('build farmland before a mine before a lumber camp, and then a road where a road brings Trade', () => {
     expect(autoBuild(ground, beside)).toBe(Improvement.Farmland)
     expect(autoBuild(ground, at(0, 0))).toBeNull()
     const farmed = groundAfter(ground, { kind: 'improve', hex: beside, improvement: Improvement.Farmland })
-    expect(autoBuild(farmed, beside)).toBeNull()
+    expect(autoBuild(farmed, beside)).toBe('road')
+    expect(autoBuild(groundAfter(farmed, { kind: 'road', hex: beside }), beside)).toBeNull()
     expect(landLeft(ground, HOME)).toBe(true)
   })
 
@@ -252,11 +253,11 @@ describe('Settlers on auto', () => {
   })
 
   it('come off auto, and say so, when their city has nothing left to improve', () => {
-    // Farmland needs water next door: in open grassland only the six hexes beside the city take it at first.
     let land = ground
     while (landLeft(land, HOME)) {
       const hex = landOf(land, HOME).find((one) => autoBuild(land, one) !== null) as number
-      land = groundAfter(land, { kind: 'improve', hex, improvement: autoBuild(land, hex) as number })
+      const build = autoBuild(land, hex)
+      land = groundAfter(land, build === 'road' ? { kind: 'road', hex } : { kind: 'improve', hex, improvement: build as number })
     }
     const state = realm(tending(0, beside))
     const turn = startSide(land, state, 0)

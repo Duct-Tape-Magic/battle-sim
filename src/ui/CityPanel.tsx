@@ -1,71 +1,36 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Building, BUILDINGS } from '../data/buildings.ts'
-import { quirkDef } from '../data/cabinet.ts'
-import { CITY_SIZES, CitySize, industryDef } from '../data/cities.ts'
-import { EXCHANGE_SELL_PERCENT, SECOND_INDUSTRY, SELL_PERCENT, turnName, WATERWORKS_LIMIT } from '../data/economy.ts'
-import { Soldier, soldierDef, Training, trainingDef } from '../data/soldiers.ts'
-import type { SoldierId } from '../data/soldiers.ts'
-import { weaponDef } from '../data/weapons.ts'
-import { canRaise, quirkFor } from '../engine/cabinet/cabinet.ts'
+import { BUILDINGS, buildingDef } from '../data/buildings.ts'
+import { CITY_SIZES, CitySize } from '../data/cities.ts'
+import { WATERWORKS_LIMIT } from '../data/economy.ts'
+import { Soldier, soldierDef, trainingDef } from '../data/soldiers.ts'
+import type { WeaponDef } from '../data/weapons.ts'
 import {
-  canGrow,
-  growthNeed,
-  harvestOf,
-  landOf,
-  levelOf,
-  MOOD_NAMES,
-  moodOf,
-  taxOf,
-  unrestOf,
-  workedOf,
-  yieldOf,
-} from '../engine/city/city.ts'
-import {
-  buildingBar,
-  buyArmsBar,
-  industriesOf,
-  marketPrice,
-  mercenaryBar,
-  mercenaryPrice,
-  nextMade,
-  normalStock,
-  offerTo,
-  priceFor,
-  priceLadder,
-  recruitIn,
-  recruitsMost,
-  recruitTraining,
-  refillCost,
-  sellPrice,
-  SOLDIERS_FOR_SALE,
-  sourceOf,
-  unitBar,
-  weaponsForSale,
-} from '../engine/city/market.ts'
-import { countIn } from '../engine/game/game.ts'
-import type { GameState, Ground, Town } from '../engine/game/game.ts'
+  buyBar,
+  buyPrice,
+  canSendSettlers,
+  orderBar,
+  orderCost,
+  orderName,
+  sameOrder,
+  trainingAt,
+  turnsLeft,
+} from '../engine/city/build.ts'
+import type { Trade } from '../engine/city/build.ts'
+import { canRaise } from '../engine/cabinet/cabinet.ts'
+import { canGrow, centerYield, growthNeed, has, landOf, outputOf, yieldOf } from '../engine/city/city.ts'
+import type { Output } from '../engine/city/city.ts'
+import type { BuildOrder, GameState, Ground, Town } from '../engine/game/game.ts'
 import { DIRECTION_VECTORS } from '../engine/hex/hex.ts'
-import { FRESH, numbersOf } from '../engine/units/unit.ts'
+import { buildingsOf, soldiersOf, weaponsOf } from '../engine/science/science.ts'
+import { unitNumbers } from '../engine/units/numbers.ts'
 import { hexPixels } from '../render/mapImage.ts'
 import type { MapImage } from '../render/mapImage.ts'
 import { HEX_H, HEX_W, ROW_STEP } from '../render/pixelHex.ts'
 import { trim } from './battleText.ts'
-import { commandChoices, commandValue } from './cabinetText.ts'
 
 /** The size of a city by its citizens: a Town has 1 to 5, a City 6 to 11, a Great city 12 or more. */
 export function sizeOf(citizens: number): number {
   return citizens >= 12 ? CitySize.GreatCity : citizens >= 6 ? CitySize.City : CitySize.Town
-}
-
-/** A unit the player might buy again: its soldiers, its weapon and its commander. */
-export interface Design {
-  readonly soldier: number
-  readonly weapon: number | null
-  /** The quirk of the weapon's design. */
-  readonly quirk: number
-  /** The id of the general it is led by, or -1 for nobody, and whether the general leads it in person. */
-  readonly commander: number
-  readonly inPerson: boolean
 }
 
 export interface CityProps {
@@ -79,27 +44,58 @@ export interface CityProps {
   mine: boolean
   /** Nothing may be ordered just now: the enemy is moving, or the game is over. */
   locked: boolean
-  /** The unit the player bought last, offered again with one click. */
-  last: Design | null
-  onBuyUnit: (design: Design) => void
-  /** Buy one weapon of a design from the market for the depot, or sell one from the depot to the market. */
-  onBuyArms: (weapon: number, quirk: number) => void
-  onSellArms: (weapon: number, quirk: number) => void
-  onHireMercenaries: () => void
-  onBuyBuilding: (building: number) => void
+  /** Set what the city builds. */
+  onSetBuild: (order: BuildOrder) => void
+  /** Finish what the city is building at once, for money. */
+  onBuy: () => void
   onAuto: (auto: boolean) => void
   onToggleWork: (land: number) => void
+  /** Give one of the city's specialists the next trade. */
+  onChangeTrade: (from: Trade) => void
 }
 
 type Props = CityProps
+
+/** "3 turns", "1 turn". */
+function turns(count: number): string {
+  return count === 1 ? '1 turn' : `${count} turns`
+}
+
+/** When a city's order will be done, in words. */
+function whenDone(ground: Ground, game: GameState, town: Town): string {
+  if (!town.build) return ''
+  const left = turnsLeft(ground, game, game.player, town)
+  if (left === null) return 'never at this rate: the city makes no Production'
+  return left <= 1 ? 'done next turn' : `done in ${turns(left)}`
+}
+
+/** How a city's Food stands, in words. */
+function growthText(town: Town, output: Output): string {
+  const need = growthNeed(town)
+  if (output.surplus < 0) {
+    if (town.food + output.surplus >= 0) return `eating its store: ${turns(Math.floor(town.food / -output.surplus))} left`
+    return town.citizens > 1 ? 'starving: loses a citizen next turn' : 'starving'
+  }
+  if (!canGrow(town)) return `needs a Waterworks to grow past ${WATERWORKS_LIMIT}`
+  if (output.surplus === 0) return 'not growing'
+  return `grows in ${turns(Math.max(1, Math.ceil((need - town.food) / output.surplus)))}`
+}
 
 /**
  * The few lines the sidebar shows about the city on the selected hex. A
  * city of the player's own has a button that opens its window (see
  * CityDialog.tsx), where everything is done.
  */
-export function CityPanel({ game, town, holder, mine, onOpen }: Pick<Props, 'game' | 'town' | 'holder' | 'mine'> & { onOpen: () => void }) {
+export function CityPanel({
+  ground,
+  game,
+  town,
+  holder,
+  mine,
+  onOpen,
+}: Pick<Props, 'ground' | 'game' | 'town' | 'holder' | 'mine'> & { onOpen: () => void }) {
   const size = CITY_SIZES[sizeOf(town.citizens)].name
+  const output = mine ? outputOf(ground, game, town) : null
   return (
     <>
       <h3 className="section-title">{mine ? 'Your city' : 'City'}</h3>
@@ -114,12 +110,19 @@ export function CityPanel({ game, town, holder, mine, onOpen }: Pick<Props, 'gam
         <dd>
           {town.citizens} ({size})
         </dd>
-        {mine && (
+        {output && (
           <>
-            <dt>Mood</dt>
-            <dd className={moodOf(game, town) === 'calm' ? undefined : 'is-bad'}>{MOOD_NAMES[moodOf(game, town)]}</dd>
-            <dt>Tax</dt>
-            <dd>{taxOf(game, town)} a turn</dd>
+            <dt>Order</dt>
+            <dd className={output.mood.disorder ? 'is-bad' : undefined}>{output.mood.disorder ? 'In disorder' : 'In order'}</dd>
+            <dt>Makes</dt>
+            <dd>
+              Food {output.surplus >= 0 ? '+' : '−'}
+              {Math.abs(output.surplus)} · Production {output.production} · Trade {output.trade}
+            </dd>
+            <dt>Building</dt>
+            <dd className={town.build ? undefined : 'is-bad'}>
+              {town.build ? `${orderName(town.build)}, ${whenDone(ground, game, town)}` : 'Nothing: it waits for an order'}
+            </dd>
           </>
         )}
       </dl>
@@ -134,89 +137,111 @@ export function CityPanel({ game, town, holder, mine, onOpen }: Pick<Props, 'gam
   )
 }
 
-/** The figures of a city of the player's own: its mood, its tax, its Food and Materials, its industry and its recruits. */
-export function CityFacts(props: Props) {
-  const { ground, game, town } = props
-  const unrest = unrestOf(game, town)
-  const harvest = harvestOf(ground, town)
+/** The figures of a city of the player's own: its Food, its Production, its Trade and the mood of its people. */
+export function CityFacts({ ground, game, town }: Props) {
+  const output = outputOf(ground, game, town)
+  const { mood } = output
   const need = growthNeed(town)
-  let growth: string
-  if (harvest.surplus < 0) {
-    growth =
-      town.food + harvest.surplus < 0
-        ? town.citizens > 1
-          ? 'starving: loses a citizen next turn'
-          : 'starving'
-        : `eating its store: ${Math.floor(town.food / -harvest.surplus)} turns left`
-  } else if (!canGrow(town)) growth = `needs a Waterworks to grow past ${WATERWORKS_LIMIT}`
-  else if (harvest.surplus === 0) growth = 'not growing'
-  else growth = `grows in ${Math.max(1, Math.ceil((need - town.food) / harvest.surplus))} turns`
-  const industries = industriesOf(ground, town).map((id) => industryDef(id).name)
-  const most = recruitsMost(ground, town)
-  const back = recruitIn(ground, game, town)
-  const making = nextMade(ground, game, town)
-  let made = 'every stock is full'
-  if (making) {
-    const short = refillCost(ground, town, making.weapon) - town.materials
-    const turns = harvest.materials > 0 ? Math.max(1, Math.ceil(short / harvest.materials)) : null
-    made = `next: ${lotName(making.weapon, making.quirk).toLowerCase()}${turns === null ? '' : turns === 1 ? ' next turn' : ` in ${turns} turns`}`
-  }
   return (
     <>
+      {mood.disorder && (
+        <p className="city-disorder">
+          In disorder: more citizens are unhappy than happy. The city makes no Production and no Trade until order is
+          back. Raise the Luxury rate, take citizens off the land to entertain, station units here, or build a Temple.
+        </p>
+      )}
       <dl className="facts">
-        <dt>Mood</dt>
-        <dd className={unrest.mood === 'calm' ? undefined : 'is-bad'}>
-          {MOOD_NAMES[unrest.mood]}
-          {unrest.mood === 'restless' && ': pays half its tax'}
-          {unrest.mood === 'revolt' && ': pays no tax and raises no units'}
-          <span className="muted city-unrest">
-            Unrest {unrest.points}
-            {unrest.parts.length > 0 &&
-              ` = ${unrest.parts.map((part) => `${part.points > 0 ? '+' : '−'}${Math.abs(part.points)} ${part.label}`).join(', ')}`}
-            . Restless at 2, in revolt at 3.
-          </span>
-        </dd>
-        <dt>Tax</dt>
-        <dd>{taxOf(game, town)} a turn</dd>
         <dt>Food</dt>
+        <dd className={output.surplus < 0 ? 'is-bad' : undefined}>
+          {output.food} in, {output.eaten} eaten · store {town.food} of {need} · {growthText(town, output)}
+        </dd>
+        <dt>Production</dt>
+        <dd>{output.production} a turn, into what the city builds</dd>
+        <dt>Trade</dt>
+        <dd>{output.trade} a turn, split at your rates</dd>
+        <dt>Gives</dt>
         <dd>
-          {harvest.food} in, {harvest.eaten} eaten · store {town.food} of {need} · {growth}
+          {output.tax} tax · {output.science} science · {output.luxury} Luxury
+          <span className="muted city-unrest">With what its specialists and buildings add.</span>
         </dd>
-        <dt>Materials</dt>
+        <dt>People</dt>
         <dd>
-          {harvest.materials} a turn make weapons for the market · {made}
+          {mood.happy} happy · {mood.content} content · {mood.unhappy} unhappy
+          {mood.calmed.length > 0 && (
+            <span className="muted city-unrest">
+              Made content: {mood.calmed.map((part) => `${part.citizens} by ${calmer(part.label)}`).join(', ')}.
+            </span>
+          )}
         </dd>
-        <dt>Industry</dt>
-        <dd>
-          {industries.join(' and ')}{' '}
-          <span className="muted">
-            (
-            {industries
-              .map((name) =>
-                name === 'Farming'
-                  ? 'twice the recruits, and more horse weapons, made faster'
-                  : name === 'Gunsmiths'
-                    ? 'more hand weapons, made faster'
-                    : name === 'Foundry'
-                      ? 'more artillery, made faster'
-                      : 'ships, when there are ships',
-              )
-              .join('; ')}
-            )
-          </span>
-        </dd>
-        <dt>Recruits</dt>
-        <dd className={town.recruits === 0 ? 'is-bad' : undefined}>
-          {town.recruits} of {most}
-          {back !== null && ` · one more ${back === 1 ? 'next turn' : `in ${back} turns`}`}
-        </dd>
+        <dt>Upkeep</dt>
+        <dd>{output.upkeep} a turn for its buildings</dd>
       </dl>
     </>
   )
 }
 
-/** The city's land, two hexes around it, with a mark on every hex a citizen works. Click a hex to move a citizen. */
-export function LandMap({ ground, image, town, locked, onAuto, onToggleWork }: Props) {
+/** "the Temple", "2 units stationed": what made unhappy citizens content, as it reads in a sentence. */
+function calmer(label: string): string {
+  return /^\d/.test(label) ? label : `the ${label}`
+}
+
+/** One citizen in the row. */
+function Person({ kind, label, onClick }: { kind: string; label: string; onClick?: () => void }) {
+  const figure = (
+    <svg className={`citizen is-${kind}`} viewBox="0 0 10 16" role="img" aria-label={label}>
+      <rect x="3" y="0" width="4" height="4" className="citizen-head" />
+      <rect x="2" y="5" width="6" height="6" className="citizen-body" />
+      <rect x="2" y="11" width="2" height="5" className="citizen-legs" />
+      <rect x="6" y="11" width="2" height="5" className="citizen-legs" />
+    </svg>
+  )
+  if (!onClick) return <span title={label}>{figure}</span>
+  return (
+    <button type="button" className="citizen-button" title={`${label}. Click to change their trade.`} onClick={onClick}>
+      {figure}
+    </button>
+  )
+}
+
+/** The citizens of the city in a row: those on the land by their mood, then the specialists by their trade. */
+export function Citizens({ ground, game, town, locked, onChangeTrade }: Props) {
+  const { mood } = outputOf(ground, game, town)
+  const row: { kind: string; label: string; trade?: Trade }[] = []
+  const add = (count: number, kind: string, label: string, trade?: Trade): void => {
+    for (let k = 0; k < count; k++) row.push({ kind, label, trade })
+  }
+  add(mood.happy, 'happy', 'A happy citizen, at work on the land')
+  add(mood.content, 'content', 'A content citizen, at work on the land')
+  add(mood.unhappy, 'unhappy', 'An unhappy citizen, at work on the land')
+  add(mood.entertainers, 'entertainer', 'An entertainer: 2 Luxury', 'entertainer')
+  add(mood.taxmen, 'taxman', 'A tax collector: 2 tax', 'taxman')
+  add(mood.scientists, 'scientist', 'A scientist: 2 science', 'scientist')
+  const specialists = mood.entertainers + mood.taxmen + mood.scientists
+  return (
+    <>
+      <h3 className="section-title">Citizens</h3>
+      <div className="citizen-row">
+        {row.map((one, k) => (
+          <Person
+            key={k}
+            kind={one.kind}
+            label={one.label}
+            onClick={one.trade && !locked ? () => onChangeTrade(one.trade as Trade) : undefined}
+          />
+        ))}
+      </div>
+      <p className="muted">
+        On the land: {mood.happy} happy (gold), {mood.content} content (green), {mood.unhappy} unhappy (red).
+        {specialists > 0
+          ? ` Off the land: ${mood.entertainers} entertaining (purple), ${mood.taxmen} collecting tax (white), ${mood.scientists} studying (blue). Click one to change their trade.`
+          : ' A citizen taken off the land entertains, and can be set to collect tax or to study.'}
+      </p>
+    </>
+  )
+}
+
+/** The city's land, two hexes around it, with a ring on every hex a citizen works. Click a hex to move a citizen. */
+export function LandMap({ ground, game, image, town, locked, onAuto, onToggleWork }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const width = 5 * HEX_W
   const height = 4 * ROW_STEP + HEX_H
@@ -241,7 +266,7 @@ export function LandMap({ ground, image, town, locked, onAuto, onToggleWork }: P
     }))
   }, [ground.neighbors, town.hex])
   const land = useMemo(() => landOf(ground, town.hex), [ground, town.hex])
-  const worked = workedOf(ground, town)
+  const worked = outputOf(ground, game, town).worked
 
   useEffect(() => {
     const ctx = canvasRef.current?.getContext('2d')
@@ -265,7 +290,6 @@ export function LandMap({ ground, image, town, locked, onAuto, onToggleWork }: P
     ctx.globalAlpha = 1
   }, [cells, ground.map.width, image, land, town.hex, width, height])
 
-  const idle = town.citizens - worked.length
   return (
     <>
       <h3 className="section-title">Land</h3>
@@ -273,27 +297,34 @@ export function LandMap({ ground, image, town, locked, onAuto, onToggleWork }: P
         <canvas ref={canvasRef} width={width} height={height} />
         <svg viewBox={`0 0 ${width} ${height}`} aria-label="The land this city works">
           {cells
-            .filter((cell) => land.includes(cell.hex))
+            .filter((cell) => cell.hex === town.hex || land.includes(cell.hex))
             .map((cell) => {
-              const gives = yieldOf(ground, cell.hex)
-              const on = worked.includes(cell.hex)
+              const own = cell.hex === town.hex
+              const gives = own ? centerYield(ground, cell.hex) : yieldOf(ground, cell.hex)
+              const on = own || worked.includes(cell.hex)
               const cx = cell.x + HEX_W / 2
               const cy = cell.y + HEX_H / 2
               return (
                 <g
                   key={cell.hex}
-                  className={on ? 'land-hex is-worked' : 'land-hex'}
-                  onClick={locked ? undefined : () => onToggleWork(cell.hex)}
+                  className={own ? 'land-hex is-city' : on ? 'land-hex is-worked' : 'land-hex'}
+                  onClick={locked || own ? undefined : () => onToggleWork(cell.hex)}
                 >
                   <path
                     d={`M${cx} ${cell.y + 1} ${cell.x + HEX_W - 1} ${cell.y + 8} ${cell.x + HEX_W - 1} ${cell.y + 23} ${cx} ${cell.y + HEX_H - 2} ${cell.x + 1} ${cell.y + 23} ${cell.x + 1} ${cell.y + 8}Z`}
                   />
-                  <text x={cx} y={cy + 4} className={gives.food > 0 ? 'is-food' : 'is-materials'}>
-                    {gives.food > 0 ? gives.food : gives.materials}
+                  <text x={cx} y={cy + (own ? 9 : 4)}>
+                    <tspan className="is-food">{gives.food}</tspan>
+                    <tspan className="is-production" dx="1.5">
+                      {gives.production}
+                    </tspan>
+                    <tspan className="is-trade" dx="1.5">
+                      {gives.trade}
+                    </tspan>
                   </text>
                   <title>
-                    {on ? 'A citizen works this hex. ' : ''}
-                    {gives.food > 0 ? `${gives.food} Food` : `${gives.materials} Materials`}
+                    {own ? 'The city itself: worked for nothing. ' : on ? 'A citizen works this hex. ' : ''}
+                    {gives.food} Food, {gives.production} Production, {gives.trade} Trade
                   </title>
                 </g>
               )
@@ -301,275 +332,198 @@ export function LandMap({ ground, image, town, locked, onAuto, onToggleWork }: P
         </svg>
       </div>
       <p className="muted">
-        Ringed hexes are worked, one for each citizen. Green numbers are Food, brown are Materials.
-        {idle > 0 && ` ${idle === 1 ? '1 citizen has' : `${idle} citizens have`} no hex to work.`}
+        Each hex shows its <span className="key-food">Food</span>, <span className="key-production">Production</span> and{' '}
+        <span className="key-trade">Trade</span>. Ringed hexes are worked, one for each citizen on the land. Click a hex to
+        put a citizen on it or take one off.
       </p>
       <label className="check">
         <input type="checkbox" checked={town.auto} disabled={locked} onChange={(e) => onAuto(e.target.checked)} />
-        Auto: the city picks its hexes, most Food first. Click a hex to choose yourself.
+        Auto: the city places its own citizens, and keeps enough off the land to stay in order.
       </label>
     </>
   )
 }
 
-/** "Rifled musket (Sturdy)": a design by its weapon and the quirk it carries. */
-export function lotName(weapon: number, quirk: number): string {
-  const stamp = quirkDef(quirk).name
-  return `${weaponDef(weapon).name}${stamp === '' ? '' : ` (${stamp})`}`
+/** The weapon soldiers of a type are offered first: the newest the nation can make that they are trained on. */
+function usualWeapon(weapons: readonly WeaponDef[], soldier: number): WeaponDef | undefined {
+  const trained = soldierDef(soldier).trainedOn
+  const fitting = weapons.filter((weapon) => trained.includes(weapon.kind))
+  return fitting[fitting.length - 1] ?? weapons[weapons.length - 1]
 }
 
-/** A design of a weapon in a city: how many its market has, and how many lie in the depot. */
-interface Arms {
-  readonly weapon: number
-  readonly quirk: number
-  readonly stock: number
-  readonly depot: number
-}
-
-/**
- * Every design the city has or could have: the weapons its holder makes,
- * and whatever else lies in its market or its depot, in the order of the
- * weapons table.
- */
-function designsAt(game: GameState, town: Town): Arms[] {
+/** What the city is building, and the button that buys it. */
+export function BuildNow({ ground, game, town, locked, onBuy }: Props) {
   const nation = game.player
-  const seen = new Map<string, Arms>()
-  const add = (weapon: number, quirk: number): void => {
-    const key = `${weapon}:${quirk}`
-    if (!seen.has(key)) {
-      seen.set(key, { weapon, quirk, stock: countIn(town.stock, weapon, quirk), depot: countIn(town.depot, weapon, quirk) })
-    }
-  }
-  for (const weapon of weaponsForSale(game, nation)) add(weapon.id, quirkFor(game, nation, weapon.id))
-  for (const lot of [...town.stock, ...town.depot]) if (lot.count > 0) add(lot.weapon, lot.quirk)
-  return [...seen.values()].sort((a, b) => a.weapon - b.weapon || a.quirk - b.quirk)
-}
-
-/** Buying a unit: soldiers, a weapon, a commander, and what they make together. */
-export function Recruiting({ game, town, locked, last, onBuyUnit }: Props) {
-  const nation = game.player
-  const designs = designsAt(game, town)
-  const [soldier, setSoldier] = useState<number>(Soldier.Infantry)
-  const [pickedArms, setPickedArms] = useState(`${designs[0].weapon}:${designs[0].quirk}`)
-  // The commander picked last is offered again, as long as that general is still in office.
-  const [picked, setPicked] = useState(() => (last ? commandValue(last.commander, last.inPerson) : 'none'))
-  const settlers = soldier === Soldier.Settlers
-  const arms = designs.find((one) => `${one.weapon}:${one.quirk}` === pickedArms) ?? designs[0]
-  const weapon = settlers ? null : arms.weapon
-  const training = recruitTraining(town)
-  const quirk = quirkDef(settlers ? 0 : arms.quirk)
-  const numbers = numbersOf({ ...FRESH, id: -1, owner: nation, hex: town.hex, soldier: soldier as SoldierId, weapon, movesLeft: 0, training, quirk: quirk.id })
-  const price = priceFor(game, nation, town.hex, soldier, weapon, training, quirk.id)
-  const bar = unitBar(game, nation, town.hex, soldier, weapon, settlers ? undefined : quirk.id)
-  const choices = commandChoices(game, nation)
-  const command = choices.find((choice) => choice.value === picked) ?? choices[0]
-  const waiting = game.orders.filter((order) => order.hex === town.hex)
-  const again = last && (last.soldier !== soldier || last.weapon !== weapon || last.quirk !== quirk.id) ? last : null
-  const againQuirk = again && again.weapon !== null ? again.quirk : undefined
-  const againBar = again ? unitBar(game, nation, town.hex, again.soldier, again.weapon, againQuirk) : ''
-  // Where the weapon comes from, and what the next ones will cost.
-  const source = weapon === null ? null : sourceOf(game, town, weapon, quirk.id)
-  const ladder = weapon === null ? [] : priceLadder(game, town, weapon, quirk.id)
-  let from = ''
-  if (source?.from === 'depot') from = 'The weapon comes from your depot here, for nothing.'
-  else if (source && ladder.length > 1) from = `The weapon is ${ladder[0]} now. The next ${ladder.length === 2 ? 'one costs' : 'ones cost'} ${ladder.slice(1).join(', ')}: the fewer the market has left, the dearer.`
-  else if (source) from = `The weapon is ${ladder[0]}: it is the last one the market has.`
+  const order = town.build
+  const price = buyPrice(game, nation, town)
+  const barToBuy = buyBar(game, nation, town.hex)
+  const waitsForCitizen = order?.kind === 'unit' && order.soldier === Soldier.Settlers && !canSendSettlers(town)
   return (
     <>
-      <h3 className="section-title">Buy a unit</h3>
+      <h3 className="section-title">Building now</h3>
+      {order ? (
+        <p className="build-now">
+          <strong>{orderName(order)}</strong>
+          <span className="muted">
+            {' '}
+            · {Math.min(town.shields, orderCost(game, nation, order))} of {orderCost(game, nation, order)} Production ·{' '}
+            {whenDone(ground, game, town)}
+          </span>
+          {waitsForCitizen && <span className="is-warning"> Settlers take a citizen: the city must have two.</span>}
+        </p>
+      ) : (
+        <p className="build-now is-warning">
+          Nothing. The city waits for an order, and stores its Production meanwhile
+          {town.shields > 0 ? ` (${town.shields} stored)` : ''}.
+        </p>
+      )}
+      {order && (
+        <div className="buy-row">
+          <button type="button" className="button" disabled={locked || barToBuy !== ''} onClick={onBuy}>
+            {price === null ? 'Buy' : `Buy for ${price}`}
+          </button>
+          <span className="muted">
+            {barToBuy === 'ready next turn'
+              ? 'It is ready next turn.'
+              : barToBuy !== ''
+                ? `Cannot buy: ${barToBuy}.`
+                : 'Money finishes it at once: it is ready next turn.'}
+          </span>
+        </div>
+      )}
+    </>
+  )
+}
+
+/** Everything the city could build instead: a unit of any soldiers and weapon the nation knows, or a building. */
+export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) {
+  const nation = game.player
+  const output = outputOf(ground, game, town)
+  const soldiers = soldiersOf(game, nation).filter((one) => canRaise(game, nation, one.id))
+  const weapons = weaponsOf(game, nation)
+  const [soldier, setSoldier] = useState<number>(() =>
+    town.build?.kind === 'unit' ? town.build.soldier : soldiers.some((one) => one.id === Soldier.Infantry) ? Soldier.Infantry : Soldier.Militia,
+  )
+  const [pickedWeapon, setPickedWeapon] = useState<number>(() => (town.build?.kind === 'unit' && town.build.weapon !== null ? town.build.weapon : -1))
+  const settlers = soldier === Soldier.Settlers
+  const weapon = settlers ? null : (weapons.find((one) => one.id === pickedWeapon) ?? usualWeapon(weapons, soldier) ?? null)
+  const unitOrder: BuildOrder = { kind: 'unit', soldier, weapon: weapon ? weapon.id : null }
+  const unitBar = orderBar(game, nation, town.hex, unitOrder)
+  const training = trainingAt(town)
+  const numbers = unitNumbers(soldier, weapon, training)
+  const timeFor = (order: BuildOrder): string => {
+    const missing = Math.max(0, orderCost(game, nation, order) - town.shields)
+    if (missing === 0) return 'next turn'
+    return output.production > 0 ? turns(Math.ceil(missing / output.production)) : 'no Production'
+  }
+
+  const order = town.build
+  const toBuild = buildingsOf(game, nation).filter((building) => !has(town, building.id))
+  return (
+    <>
+      <h3 className="section-title">Build a unit</h3>
       <div className="buy-row">
-        <select value={soldier} onChange={(e) => setSoldier(Number(e.target.value))} aria-label="Soldiers">
-          {SOLDIERS_FOR_SALE.filter((id) => canRaise(game, nation, id)).map((id) => (
-            <option key={id} value={id}>
-              {soldierDef(id).name}
+        <select
+          value={soldier}
+          onChange={(e) => {
+            // Other soldiers are offered the weapon they are trained on.
+            setSoldier(Number(e.target.value))
+            setPickedWeapon(-1)
+          }}
+          aria-label="Soldiers"
+        >
+          {soldiers.map((one) => (
+            <option key={one.id} value={one.id}>
+              {one.name} ({one.cost})
             </option>
           ))}
         </select>
-        {!settlers && (
-          <select value={`${arms.weapon}:${arms.quirk}`} onChange={(e) => setPickedArms(e.target.value)} aria-label="Weapon">
-            {designs.map((one) => (
-              <option key={`${one.weapon}:${one.quirk}`} value={`${one.weapon}:${one.quirk}`}>
-                {lotName(one.weapon, one.quirk)}
-                {one.depot > 0 ? ` · ${one.depot} in depot` : one.stock > 0 ? ` · ${one.stock} left` : ' · none left'}
+        {!settlers && weapon && (
+          <select value={weapon.id} onChange={(e) => setPickedWeapon(Number(e.target.value))} aria-label="Weapon">
+            {weapons.map((one) => (
+              <option key={one.id} value={one.id}>
+                {one.name} ({one.cost})
               </option>
             ))}
           </select>
         )}
       </div>
-      {!settlers && choices.length > 1 && (
-        <div className="buy-row">
-          <select value={command.value} onChange={(e) => setPicked(e.target.value)} aria-label="Commander">
-            {choices.map((choice) => (
-              <option key={choice.value} value={choice.value}>
-                {choice.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
       <p className="buy-numbers">
         {settlers
           ? 'Attack 0 · Defense 1 · Movement 2. Build roads and improvements, and found cities. They take one citizen with them.'
-          : `${trainingDef(training).name}s · Attack ${trim(numbers.attack)} · Defense ${trim(numbers.defense)} · Movement ${numbers.movement}${numbers.trained ? '' : ' · not trained on this weapon'}${quirk.name === '' ? '' : ` · ${quirk.name} design: ${quirk.text}`}`}
+          : `${trainingDef(training).name}s · Attack ${trim(numbers.attack)} · Defense ${trim(numbers.defense)} · Movement ${numbers.movement}${numbers.trained ? '' : ' · not trained on this weapon'}`}
       </p>
       <div className="buy-row">
         <button
           type="button"
           className="button"
-          disabled={locked || bar !== ''}
-          onClick={() =>
-            onBuyUnit({
-              soldier,
-              weapon,
-              quirk: quirk.id,
-              commander: settlers ? -1 : command.general,
-              inPerson: !settlers && command.inPerson,
-            })
-          }
+          disabled={locked || unitBar !== '' || sameOrder(order, unitOrder)}
+          onClick={() => onSetBuild(unitOrder)}
         >
-          Buy for {price}
+          {sameOrder(order, unitOrder) ? 'In work' : 'Build this'}
         </button>
-        {bar !== '' && <span className="muted">Cannot: {bar}.</span>}
+        <span className="muted">
+          {unitBar !== '' ? `Cannot: ${unitBar}.` : `${orderCost(game, nation, unitOrder)} Production · ${timeFor(unitOrder)}`}
+        </span>
       </div>
-      {!settlers && bar === '' && from !== '' && <p className="muted">{from}</p>}
-      {again && (
-        <div className="buy-row">
-          <button type="button" className="button" disabled={locked || againBar !== ''} onClick={() => onBuyUnit(again)}>
-            Again: {designName(again)} for {priceFor(game, nation, town.hex, again.soldier, again.weapon, training, againQuirk)}
-          </button>
-        </div>
-      )}
       <p className="muted">
-        A unit takes one recruit, musters here at the start of your next turn and costs upkeep every turn after.
-        {waiting.length > 0 && ` Mustering: ${waiting.map((order) => designName(order)).join(', ')}.`}
+        A city keeps building the same unit until you change its order. Your cities keep two units each for nothing;
+        every unit beyond costs 1 money a turn.
       </p>
-    </>
-  )
-}
 
-/** "Infantry with musket", "Settlers". */
-export function designName(design: { readonly soldier: number; readonly weapon: number | null }): string {
-  const soldiers = soldierDef(design.soldier).name
-  return design.weapon === null ? soldiers : `${soldiers} with ${weaponDef(design.weapon).name.toLowerCase()}`
-}
-
-/**
- * The city's market and your depot in it: what the market has of each
- * weapon and asks for the next one, what lies in the depot and what the
- * market would pay for it, and any mercenaries waiting to be hired here.
- */
-export function Market({ ground, game, town, locked, onBuyArms, onSellArms, onHireMercenaries }: Props) {
-  const nation = game.player
-  const designs = designsAt(game, town)
-  const offer = offerTo(game, nation)
-  const here = offer && offer.hex === town.hex ? offer : null
-  const hireBar = here ? mercenaryBar(game, nation) : ''
-  const share = town.buildings[Building.Exchange] ? EXCHANGE_SELL_PERCENT : SELL_PERCENT
-  return (
-    <>
-      <h3 className="section-title">Market and depot</h3>
-      <ul className="market-list">
-        {designs.map((one) => {
-          const ask = marketPrice(game, town, one.weapon, one.quirk)
-          const buyBar = buyArmsBar(game, nation, town.hex, one.weapon, one.quirk)
-          const keeps = normalStock(ground, town, one.weapon)
+      <h3 className="section-title">Build a building</h3>
+      {toBuild.length === 0 && <p className="muted">The city has every building you know how to build.</p>}
+      <ul className="building-list">
+        {toBuild.map((building) => {
+          const one: BuildOrder = { kind: 'building', building: building.id }
+          const bar = orderBar(game, nation, town.hex, one)
+          const current = sameOrder(order, one)
           return (
-            <li key={`${one.weapon}:${one.quirk}`}>
-              <span className="market-name">
-                {lotName(one.weapon, one.quirk)}
+            <li key={building.id} className={current ? 'is-current' : undefined}>
+              <span className="building-name">
+                {building.name}
                 <span className="muted">
-                  {one.stock} of {keeps} in the market{one.depot > 0 && ` · ${one.depot} in your depot`}
+                  {' '}
+                  {orderCost(game, nation, one)} Production · {timeFor(one)} · upkeep {building.upkeep}
                 </span>
               </span>
-              <span className="market-actions">
-                <button
-                  type="button"
-                  className="button"
-                  disabled={locked || buyBar !== ''}
-                  title={buyBar === '' ? 'Buy one for your depot here' : `Cannot: ${buyBar}`}
-                  onClick={() => onBuyArms(one.weapon, one.quirk)}
-                >
-                  {ask === null ? 'None left' : `Buy ${ask}`}
-                </button>
-                {one.depot > 0 && (
-                  <button
-                    type="button"
-                    className="button is-quiet"
-                    disabled={locked}
-                    title="Sell one from your depot to the market"
-                    onClick={() => onSellArms(one.weapon, one.quirk)}
-                  >
-                    Sell {sellPrice(game, town, one.weapon, one.quirk)}
-                  </button>
-                )}
+              <span className="muted building-effect">
+                {building.effect}
+                {bar !== '' && `. Cannot: ${bar}`}
               </span>
+              <button type="button" className="button" disabled={locked || bar !== '' || current} onClick={() => onSetBuild(one)}>
+                {current ? 'In work' : 'Build'}
+              </button>
             </li>
           )
         })}
       </ul>
-      <p className="muted">
-        A weapon costs its price while the market has four or more, and double for the last one. Weapons in your depot
-        arm the units you buy or re-arm here for nothing. The market pays {share}% of what it would then sell a weapon
-        for.
-      </p>
-      {here && (
-        <div className="mercenaries">
-          <p>
-            <strong>Mercenaries for hire:</strong> {trainingDef(Training.Veteran).name} {designName(here).replace(/^./, (c) => c.toLowerCase())}
-            {here.quirk === 0 ? '' : ` (${quirkDef(here.quirk).name})`}, until {turnName(here.until).toLowerCase()}. They bring their own
-            weapons and take no recruit.
-          </p>
-          <div className="buy-row">
-            <button type="button" className="button" disabled={locked || hireBar !== ''} onClick={onHireMercenaries}>
-              Hire for {mercenaryPrice(here)}
-            </button>
-            {hireBar !== '' && <span className="muted">Cannot: {hireBar}.</span>}
-          </div>
-        </div>
-      )}
+      <p className="muted">What is stored carries over when you change the order. More buildings come with discoveries.</p>
     </>
   )
 }
 
-/** The buildings of the city, and the ones it could be given. */
-export function Buildings({ ground, game, town, locked, onBuyBuilding }: Props) {
-  // A Factory gives the city the industry that goes with the one it has.
-  const first = ground.development.cities[ground.development.cityAt[town.hex]]?.industry ?? 0
-  const second = industryDef(SECOND_INDUSTRY[first] ?? first).name
+/** The buildings the city has. */
+export function Buildings({ town }: Props) {
+  const built = BUILDINGS.filter((building) => has(town, building.id))
   return (
     <>
       <h3 className="section-title">Buildings</h3>
-      <ul className="building-list">
-        {BUILDINGS.map((building) => {
-          const level = levelOf(town, building.id)
-          const done = level >= building.levels
-          const bar = done ? '' : buildingBar(game, game.player, town.hex, building.id)
-          return (
-            <li key={building.id} className={level > 0 ? 'is-built' : undefined}>
+      {built.length === 0 ? (
+        <p className="muted">None yet.</p>
+      ) : (
+        <ul className="building-list">
+          {built.map((building) => (
+            <li key={building.id} className="is-built">
               <span className="building-name">
-                {building.name}
-                {building.levels > 1 && level > 0 && ` ${level} of ${building.levels}`}
-                {level > 0 && building.levels === 1 && ' ✓'}
+                {buildingDef(building.id).name}
+                <span className="muted"> upkeep {building.upkeep}</span>
               </span>
-              <span className="muted building-effect">
-                {building.id === Building.Factory ? `A second industry: ${second}` : building.effect}
-              </span>
-              {!done && (
-                <button
-                  type="button"
-                  className="button"
-                  disabled={locked || bar !== ''}
-                  title={bar === '' ? undefined : `Cannot: ${bar}`}
-                  onClick={() => onBuyBuilding(building.id)}
-                >
-                  {building.price}
-                </button>
-              )}
+              <span className="muted building-effect">{building.effect}</span>
             </li>
-          )
-        })}
-      </ul>
-      <p className="muted">One building per city per turn. It stands at once.</p>
+          ))}
+        </ul>
+      )}
     </>
   )
 }

@@ -80,7 +80,7 @@ describe('walking into a city', () => {
   })
 
   it('takes a city passed through on the way', () => {
-    const cavalry = unit(0, 0, toward(ground, FREE, 3), Soldier.Cavalry, 'sabre-and-lance')
+    const cavalry = unit(0, 0, toward(ground, FREE, 3), Soldier.Cavalry, 'sabre-and-pistol')
     const state = war(cavalry, unit(1, 1, at(8, 8)))
     const beyond = toward(ground, FREE, 0)
     const move = moveUnit(ground, state, 0, beyond)!

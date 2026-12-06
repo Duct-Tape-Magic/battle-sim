@@ -43,7 +43,7 @@ export function NewGameDialog({ world, setup, onCreate, onClose }: Props) {
   const levelText =
     level.incomePercent === 100
       ? 'The computer has no help and no handicap.'
-      : `The computer's cities pay ${level.incomePercent}% of the tax yours would, and it pays ${level.pricePercent}% of your prices.`
+      : `The computer's cities make ${level.incomePercent}% of the Production and Trade yours would, and it pays ${level.pricePercent}% of your costs.`
 
   return (
     <div

@@ -64,7 +64,7 @@ describe('where a unit can go', () => {
 
   it('goes further for a faster unit', () => {
     const ground = field()
-    const cavalry = unit(0, 0, MIDDLE, Soldier.Cavalry, 'sabre-and-lance')
+    const cavalry = unit(0, 0, MIDDLE, Soldier.Cavalry, 'sabre-and-pistol')
     expect(numbersOf(cavalry).movement).toBe(4)
     expect(destinations(reachOf(ground, game(cavalry), cavalry))).toHaveLength(SIZE * SIZE - 1 - 20)
   })
@@ -91,7 +91,7 @@ describe('where a unit can go', () => {
     })
     const infantry = unit(0, 0, MIDDLE)
     expect(destinations(reachOf(ground, game(infantry), infantry))).toEqual([at(5, 4)])
-    const cavalry = unit(1, 0, MIDDLE, Soldier.Cavalry, 'sabre-and-lance')
+    const cavalry = unit(1, 0, MIDDLE, Soldier.Cavalry, 'sabre-and-pistol')
     expect(destinations(reachOf(ground, game(cavalry), cavalry))).toEqual([])
   })
 
@@ -101,7 +101,7 @@ describe('where a unit can go', () => {
       map.terrain.fill(Terrain.Ocean)
       for (let col = 0; col < SIZE; col++) map.terrain[at(col, 4)] = Terrain.Grassland
     })
-    const cavalry = unit(0, 0, at(2, 4), Soldier.Cavalry, 'sabre-and-lance')
+    const cavalry = unit(0, 0, at(2, 4), Soldier.Cavalry, 'sabre-and-pistol')
     const enemy = unit(1, 1, at(4, 4))
     const hexes = destinations(reachOf(ground, game(cavalry, enemy), cavalry))
     expect(hexes.sort((a, b) => a - b)).toEqual([at(0, 4), at(1, 4), at(3, 4)])
@@ -112,7 +112,7 @@ describe('where a unit can go', () => {
       map.terrain.fill(Terrain.Ocean)
       for (let col = 0; col < SIZE; col++) map.terrain[at(col, 4)] = Terrain.Grassland
     })
-    const cavalry = unit(0, 0, at(2, 4), Soldier.Cavalry, 'sabre-and-lance')
+    const cavalry = unit(0, 0, at(2, 4), Soldier.Cavalry, 'sabre-and-pistol')
     const two = [unit(1, 0, at(3, 4)), unit(2, 0, at(3, 4))]
     const third = unit(3, 0, at(3, 4))
     expect(STACK_LIMIT).toBe(3)
@@ -169,7 +169,7 @@ describe('moving a unit', () => {
 
   it('gives every unit its Movement back at the end of the turn', () => {
     const ground = field()
-    const start = game(unit(0, 0, MIDDLE), unit(1, 1, at(0, 0), Soldier.Cavalry, 'sabre-and-lance'))
+    const start = game(unit(0, 0, MIDDLE), unit(1, 1, at(0, 0), Soldier.Cavalry, 'sabre-and-pistol'))
     const moved = moveUnit(ground, start, 0, toward(ground, MIDDLE, 0))
     if (!moved) throw new Error('the move was refused')
     expect(moved.game.units[0].movesLeft).toBe(1)
@@ -184,8 +184,8 @@ describe('a unit', () => {
   it('is named for its soldiers and weapon, and crosses land as its weapon does', () => {
     expect(unitName(unit(0, 0, 0))).toBe('Infantry with musket')
     expect(mobilityOf(unit(0, 0, 0))).toBe('foot')
-    expect(mobilityOf(unit(0, 0, 0, Soldier.Cavalry, 'sabre-and-lance'))).toBe('mounted')
-    expect(mobilityOf(unit(0, 0, 0, Soldier.Gunners, 'field-gun'))).toBe('wheeled')
+    expect(mobilityOf(unit(0, 0, 0, Soldier.Cavalry, 'sabre-and-pistol'))).toBe('mounted')
+    expect(mobilityOf(unit(0, 0, 0, Soldier.Gunners, 'cannon'))).toBe('wheeled')
     expect(mobilityOf(unit(0, 0, 0, Soldier.Sailors, 'frigate'))).toBeNull()
     const settlers: Unit = { ...FRESH, id: 0, owner: 0, hex: 0, soldier: Soldier.Settlers, weapon: null, movesLeft: 2 }
     expect(unitName(settlers)).toBe('Settlers')

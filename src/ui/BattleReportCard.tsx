@@ -17,8 +17,6 @@ interface Props {
   player: number
   /** What the defender's hex is, if it is one that saves the rest of a stack: "city" or "fort". */
   shelterOf: (report: BattleReport) => string
-  /** The name of the city a fight's captured weapons went to, or '' if none were taken. */
-  depotOf: (report: BattleReport) => string
   /** The names of the nations, by their numbers. */
   nations: readonly string[]
   onClose: () => void
@@ -28,9 +26,9 @@ interface Props {
  * What happened in the last fight, or in every fight of the rivals' turn:
  * who attacked whom, the numbers, and who was destroyed.
  */
-export function BattleReportCard({ news, reports, player, shelterOf, depotOf, nations, onClose }: Props) {
+export function BattleReportCard({ news, reports, player, shelterOf, nations, onClose }: Props) {
   if (reports.length === 0 && news.length === 0) return null
-  const texts = reports.map((report) => battleText(report, player, shelterOf(report), depotOf(report), nations))
+  const texts = reports.map((report) => battleText(report, player, shelterOf(report), nations))
   const good = [...news.map((item) => item.good), ...texts.map((text) => text.playerWon)]
   const tone = good.every((one) => one) ? 'is-won' : good.every((one) => !one) ? 'is-lost' : ''
   return (

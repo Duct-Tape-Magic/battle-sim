@@ -84,7 +84,7 @@ export const TERRAIN: readonly TerrainDef[] = [
     defensePercent: 0,
     sightBonus: 0,
     hidesUnits: false,
-    notes: 'Best city income. Cavalry and armor fight at full effect.',
+    notes: 'The best land for Food. Cavalry and armor fight at full effect.',
   },
   {
     id: Terrain.Forest,

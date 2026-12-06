@@ -13,17 +13,19 @@
  * sits in every seat. The same command always prints the same report.
  */
 
-import { INVENTIONS, TACTICS } from '../src/data/cabinet.ts'
+import { BUILDINGS } from '../src/data/buildings.ts'
+import { TACTICS } from '../src/data/cabinet.ts'
+import { DISCOVERIES, startingDiscoveries } from '../src/data/discoveries.ts'
 import { EVEN_DIFFICULTY, NATIONS, PERSONALITIES } from '../src/data/nations.ts'
 import { SOLDIERS, Training } from '../src/data/soldiers.ts'
 import { attackWill, FAIR_CHANCE, HOME_GUARDS, playSide } from '../src/engine/ai/skirmishAi.ts'
 import type { Will } from '../src/engine/ai/skirmishAi.ts'
-import { cabinetOf, quirkFor, salariesOf, weaponsOf } from '../src/engine/cabinet/cabinet.ts'
+import { cabinetOf, salariesOf } from '../src/engine/cabinet/cabinet.ts'
 import { startSide } from '../src/engine/city/turn.ts'
-import { incomeOf, townsOf, upkeepOf } from '../src/engine/city/city.ts'
-import { buyArms, ladderPercent, offerTo, sellArms } from '../src/engine/city/market.ts'
-import { countIn, groundOf, inPlay, Relation, relationOf, restSide, winnerOf, wonAsSuperpower } from '../src/engine/game/game.ts'
-import type { GameState, Ground } from '../src/engine/game/game.ts'
+import { budgetOf, inDisorder, townsOf } from '../src/engine/city/city.ts'
+import { scienceOf } from '../src/engine/science/science.ts'
+import { groundOf, inPlay, Relation, relationOf, restSide, winnerOf, wonAsSuperpower } from '../src/engine/game/game.ts'
+import type { GameState } from '../src/engine/game/game.ts'
 import { startGame } from '../src/engine/game/start.ts'
 import { END_TURN } from '../src/data/economy.ts'
 import { gridDistance } from '../src/engine/hex/grid.ts'
@@ -142,33 +144,21 @@ let retired = 0
 let resigned = 0
 let endOfficials = 0
 let endSalaries = 0
-/** For each invention and each tactic: the sides that got it, and the turns it took them, added up. */
-const inventedBy = new Map<string, { sides: number; turns: number }>()
+/** For each discovery and each tactic: the sides that got it, and the turns it took them, added up. */
+const discoveredBy = new Map<string, { sides: number; turns: number }>()
 const developedBy = new Map<number, { sides: number; turns: number }>()
 /** Fights in which the attacker's commander, or the defender's, added something. */
 let ledAttacks = 0
 let ledDefenses = 0
-/**
- * Markets, sampled as each side's turn begins, over every weapon it makes in
- * every city it holds: how many samples, what the weapon cost in percent of
- * its price where there was one, and how often there was none.
- */
-let stockSamples = 0
-let priceLevel = 0
-let pricedSamples = 0
-let soldOut = 0
-/** Cities sampled the same way, and those with no recruit left. */
+/** Cities sampled as each side's turn begins, and those in disorder and with no order. */
 let townSamples = 0
-let noRecruits = 0
-/** Weapons taken from the loser of a fight, mercenaries offered and hired, and weapons lying in depots at the end. */
-let looted = 0
-let offered = 0
-let hiredMen = 0
-let endDepot = 0
-/** The greedy trader: worlds tried, what its trading lost it in all, and its best result. */
-let traderWorlds = 0
-let traderLoss = 0
-let traderBest = -Infinity
+let inDisorderSamples = 0
+let idleSamples = 0
+/** Buildings finished, by building id, and discoveries known at the end. */
+const builtCount = BUILDINGS.map(() => 0)
+let endDiscoveries = 0
+let endScience = 0
+let endBuildingCost = 0
 /** At the end of all games: each side's units, citizens, income and upkeep, and the turns the games ran. */
 let endUnits = 0
 let endCitizens = 0
@@ -205,7 +195,6 @@ function record(report: BattleReport, sheltered: boolean): void {
   const defender = tallyOf(report.defender)
   defender.defended++
   if (!report.won) defender.held++
-  if (report.loot) looted++
   for (const unit of report.destroyed) tallyOf(unit).lost++
   if (report.won) lostInStacks += report.destroyed.length - 1
   if (report.bonuses.length === 0) noHelp++
@@ -221,41 +210,6 @@ function record(report: BattleReport, sheltered: boolean): void {
   const band = report.chance < 0.4 ? 0 : report.chance < 0.5 ? 1 : report.chance < 0.6 ? 2 : report.chance < 0.7 ? 3 : 4
   bandFights[band]++
   if (report.won) bandWon[band]++
-}
-
-/**
- * The greedy trader: a nation that does nothing for forty turns but buy
- * every weapon its markets sell at no more than its price, and at the end
- * sell them all back. Returns what its trading lost it: the money it paid
- * out less the money it got back.
- */
-function greedyTrader(ground: Ground, start: GameState): number {
-  // Money enough that it never runs short: only the trading is being measured.
-  let trader: GameState = { ...start, treasury: start.treasury.map(() => 100_000) }
-  let lost = 0
-  const trade = (next: GameState | null): void => {
-    if (!next) return
-    lost += trader.treasury[0] - next.treasury[0]
-    trader = next
-  }
-  for (let turn = 1; turn <= 40; turn++) {
-    trader = startSide(ground, { ...trader, turn }, 0).game
-    for (const town of townsOf(trader, 0)) {
-      for (const lot of town.stock) {
-        for (let n = 0; n < lot.count; n++) {
-          const now = townsOf(trader, 0).find((one) => one.hex === town.hex)
-          if (!now || ladderPercent(countIn(now.stock, lot.weapon, lot.quirk)) > 100) break
-          trade(buyArms(trader, 0, town.hex, lot.weapon, lot.quirk))
-        }
-      }
-    }
-  }
-  for (const town of townsOf(trader, 0)) {
-    for (const lot of town.depot) {
-      for (let n = 0; n < lot.count; n++) trade(sellArms(trader, 0, town.hex, lot.weapon, lot.quirk))
-    }
-  }
-  return lost
 }
 
 for (let g = 0; g < games; g++) {
@@ -278,12 +232,6 @@ for (let g = 0; g < games; g++) {
   nationsPlayed += sides
   for (const nation of game.nations) seats[nation.personality]++
   let firstWar = -1
-  if (traderWorlds < 20) {
-    const loss = greedyTrader(ground, game)
-    traderWorlds++
-    traderLoss += loss
-    traderBest = Math.max(traderBest, -loss)
-  }
   apart += gridDistance(map, game.units[0].hex, game.units[1].hex)
   for (const unit of game.units) tallyOf(unit).fielded++
 
@@ -304,37 +252,31 @@ for (let g = 0; g < games; g++) {
         game = began.game
         ground = began.ground
         for (const event of began.events) {
-          if (event.kind === 'mustered') {
-            mustered++
-            tallyOf(event.unit).fielded++
+          if (event.kind === 'completed') {
+            if (event.unit) {
+              mustered++
+              tallyOf(event.unit).fielded++
+            } else if (event.order.kind === 'building') builtCount[event.order.building]++
           } else if (event.kind === 'deserted') deserted++
           else if (event.kind === 'built') works++
           else if (event.kind === 'retired') retired++
           else if (event.kind === 'resigned') resigned++
-          else if (event.kind === 'mercenaries') offered++
-          else if (event.kind === 'invented') {
-            const count = inventedBy.get(event.key) ?? { sides: 0, turns: 0 }
-            inventedBy.set(event.key, { sides: count.sides + 1, turns: count.turns + turn })
+          else if (event.kind === 'discovered') {
+            const count = discoveredBy.get(event.key) ?? { sides: 0, turns: 0 }
+            discoveredBy.set(event.key, { sides: count.sides + 1, turns: count.turns + turn })
           } else if (event.kind === 'tactic') {
             const count = developedBy.get(event.tactic) ?? { sides: 0, turns: 0 }
             developedBy.set(event.tactic, { sides: count.sides + 1, turns: count.turns + turn })
           }
         }
       }
-      for (const town of townsOf(game, nation)) {
-        townSamples++
-        if (town.recruits < 1) noRecruits++
-        for (const weapon of weaponsOf(game, nation)) {
-          const count = countIn(town.stock, weapon.id, quirkFor(game, nation, weapon.id))
-          stockSamples++
-          if (count < 1) soldOut++
-          else {
-            pricedSamples++
-            priceLevel += ladderPercent(count)
-          }
+      if (turn % 10 === 0) {
+        for (const town of townsOf(game, nation)) {
+          townSamples++
+          if (inDisorder(ground, game, town)) inDisorderSamples++
+          if (town.build === null) idleSamples++
         }
       }
-      const waiting = offerTo(game, nation)
       const seatedBefore = new Set(cabinetOf(game, nation).officials.map((one) => one.id))
       const side = playSide(ground, game, nation, will)
       for (let a = 0; a < sides; a++) {
@@ -350,7 +292,6 @@ for (let g = 0; g < games; g++) {
           }
         }
       }
-      if (waiting && !side.game.offers.includes(waiting)) hiredMen++
       hired += cabinetOf(side.game, nation).officials.filter((one) => !seatedBefore.has(one.id)).length
       ground = side.ground
       slowestTurn = Math.max(slowestTurn, performance.now() - before)
@@ -414,13 +355,16 @@ for (let g = 0; g < games; g++) {
   endUnits += game.units.length / each
   endCitizens += game.towns.filter((town) => game.cities.some((held) => held.includes(town.hex))).reduce((sum, town) => sum + town.citizens, 0) / each
   for (const nation of alive) {
-    endIncome += incomeOf(game, nation) / each
-    endUpkeep += upkeepOf(game, nation) / each
+    const budget = budgetOf(ground, game, nation)
+    endIncome += budget.tax / each
+    endUpkeep += budget.units / each
+    endBuildingCost += budget.buildings / each
+    endScience += budget.science / each
+    endDiscoveries += (scienceOf(game, nation).known.length - startingDiscoveries().length) / each
     endTreasury += game.treasury[nation] / each
     endOfficials += cabinetOf(game, nation).officials.length / each
     endSalaries += salariesOf(game, nation) / each
   }
-  for (const town of game.towns) endDepot += town.depot.reduce((sum, lot) => sum + lot.count, 0) / each
   const held = game.cities.reduce((sum, list) => sum + list.length, 0)
   citiesHeld[0] += held / each
   citiesHeld[1] += winner === null ? 0 : game.cities[winner].length
@@ -482,39 +426,47 @@ out.push(
 )
 out.push(`  A nation spent ${percent(warTurns, nationTurns).trim()} of its turns at war with a nation it had met.`)
 out.push(`  ${average(destroyed, played)} nations a game lost their last city, of ${average(nationsPlayed, played)}.`)
-out.push(`  ${average(takenFree, played)} free cities were taken a game, and ${average(takenFromNation, played)} cities were taken from another nation.`)
+out.push(`  ${average(takenFromNation + takenFree, played)} cities were taken from another nation a game.`)
 out.push('')
 out.push('CITIES')
-out.push(`  A world starts with ${average(cityCount, played)} cities on average, and each nation with one of them.`)
+out.push(`  At the end a nation still in play held ${average(citiesHeld[0], played)} on average, and a winner ${average(citiesHeld[1], decided)}.`)
 out.push(
-  `  At the end a nation still in play held ${average(citiesHeld[0], played)} on average, a winner ${average(citiesHeld[1], decided)}, ` +
-    `and ${average(citiesHeld[2], played)} were still free.`,
+  `  Sampled every tenth turn, ${percent(inDisorderSamples, townSamples).trim()} of cities were in disorder ` +
+    `and ${percent(idleSamples, townSamples).trim()} had nothing to build.`,
 )
 out.push(`  ${average(founded, played)} cities were founded a game.`)
 out.push('')
 out.push('MONEY')
 out.push(`  A game ran ${average(turnsPlayed, played)} turns on average.`)
-out.push(`  ${average(mustered, played)} units were bought a game, and ${average(deserted, played)} deserted for want of pay.`)
+out.push(`  ${average(mustered, played)} units were built a game, and ${average(deserted, played)} deserted for want of pay.`)
 out.push(`  Settlers finished ${average(works, played)} improvements and roads a game.`)
 out.push(`  The armies wrecked ${average(wrecked, played)} improvements a game: some in ${gamesWithWrecks} of the ${played} games.`)
 out.push(
   `  At the end a nation still in play had ${average(endUnits, played)} units and ${average(endCitizens, played)} citizens, ` +
-    `took ${average(endIncome, played)} in tax a turn, paid ${average(endUpkeep, played)} in upkeep, and had ${average(endTreasury, played, 0)} in hand.`,
+    `took ${average(endIncome, played)} in tax a turn, paid ${average(endUpkeep, played)} for its units and ${average(endBuildingCost, played)} for its buildings, and had ${average(endTreasury, played, 0)} in hand.`,
 )
 out.push('')
-out.push('CABINETS')
-out.push(
-  `  A nation hired ${average(hired, nationsPlayed)} officials a game on top of its first three. ` +
-    `${average(retired, nationsPlayed, 2)} retired and ${average(resigned, nationsPlayed, 2)} resigned for want of pay.`,
-)
-out.push(`  At the end a nation still in play had ${average(endOfficials, played)} officials and paid them ${average(endSalaries, played)} a turn.`)
-out.push('  Invented                       sides   share   on turn')
-for (const invention of INVENTIONS) {
-  const count = inventedBy.get(invention.key) ?? { sides: 0, turns: 0 }
+out.push('SCIENCE AND BUILDINGS')
+out.push(`  At the end a nation still in play had made ${average(endDiscoveries, played)} discoveries of ${DISCOVERIES.length - startingDiscoveries().length}, and made ${average(endScience, played)} science a turn.`)
+out.push('  Discovered                     sides   share   on turn')
+for (const discovery of DISCOVERIES) {
+  const count = discoveredBy.get(discovery.key)
+  if (!count) continue
   out.push(
-    `    ${invention.name.padEnd(28)} ${String(count.sides).padStart(6)}  ${percent(count.sides, nationsPlayed)}   ${average(count.turns, count.sides, 0).padStart(6)}`,
+    `    ${discovery.name.padEnd(28)} ${String(count.sides).padStart(6)}  ${percent(count.sides, nationsPlayed)}   ${average(count.turns, count.sides, 0).padStart(6)}`,
   )
 }
+out.push('  Built                          a game')
+BUILDINGS.forEach((building, id) => {
+  out.push(`    ${building.name.padEnd(28)} ${average(builtCount[id], played).padStart(6)}`)
+})
+out.push('')
+out.push('GENERALS')
+out.push(
+  `  A nation hired ${average(hired, nationsPlayed)} generals a game. ` +
+    `${average(retired, nationsPlayed, 2)} retired and ${average(resigned, nationsPlayed, 2)} resigned for want of pay.`,
+)
+out.push(`  At the end a nation still in play had ${average(endOfficials, played)} generals and paid them ${average(endSalaries, played)} a turn.`)
 out.push('  Tactics developed              sides   share   on turn')
 for (const [tactic, count] of [...developedBy].sort((a, b) => a[0] - b[0])) {
   out.push(
@@ -525,22 +477,6 @@ if (developedBy.size === 0) out.push('    None.')
 out.push(
   `  A commander added to the attacker's Attack in ${percent(ledAttacks, fights).trim()} of the fights, ` +
     `and to the defender's Defense in ${percent(ledDefenses, fights).trim()}.`,
-)
-out.push('')
-out.push('MARKETS')
-out.push(
-  `  As a nation's turn began, a weapon it makes cost ${average(priceLevel, pricedSamples, 0)}% of its price on average in a city that had one, ` +
-    `and ${percent(soldOut, stockSamples).trim()} of the time the city had none.`,
-)
-out.push(`  ${percent(noRecruits, townSamples).trim()} of the time a city had no recruit left.`)
-out.push(
-  `  The winner of a fight took the loser's weapons ${average(looted, played)} times a game. ` +
-    `At the end a nation still in play had ${average(endDepot, played)} weapons lying in its depots.`,
-)
-out.push(`  Mercenaries offered themselves ${average(offered, nationsPlayed, 2)} times a nation a game, and were hired ${percent(hiredMen, offered).trim()} of the time.`)
-out.push(
-  `  The greedy trader, who buys every weapon going at its price for 40 turns and then sells them all back, lost ${average(traderLoss, traderWorlds, 0)} by it ` +
-    `on average over ${traderWorlds} worlds. Its best result was ${traderBest <= 0 ? `a loss of ${Math.round(-traderBest)}` : `a gain of ${Math.round(traderBest)}`}.`,
 )
 out.push('')
 out.push('FIGHTS')

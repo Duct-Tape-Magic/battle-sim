@@ -1,37 +1,45 @@
 import { describe, expect, it } from 'vitest'
-import { Building } from '../src/data/buildings.ts'
+import { Building, BUILDINGS, buildingDef } from '../src/data/buildings.ts'
+import { DISCOVERIES, DISCOVERY_COST, startingDiscoveries } from '../src/data/discoveries.ts'
+import { END_TURN, START_RATES, turnName } from '../src/data/economy.ts'
 import { Improvement } from '../src/data/improvements.ts'
+import { DIFFICULTIES } from '../src/data/nations.ts'
 import { Soldier, Training } from '../src/data/soldiers.ts'
 import { Terrain } from '../src/data/terrain.ts'
 import { weaponByKey } from '../src/data/weapons.ts'
 import {
-  autoWork,
+  buy,
+  buyBar,
+  buyPrice,
+  changeTrade,
+  disband,
+  orderBar,
+  orderCost,
+  orderName,
+  rearm,
+  rearmBar,
+  rearmPrice,
+  setAuto,
+  setBuild,
+  setRates,
+  toggleWork,
+  trainingAt,
+  turnsLeft,
+  unitCost,
+} from '../src/engine/city/build.ts'
+import {
+  budgetOf,
   canGrow,
+  centerYield,
   growthNeed,
-  harvestOf,
-  incomeOf,
+  inDisorder,
   landOf,
-  moodOf,
-  taxOf,
-  unrestOf,
+  outputOf,
   upkeepOf,
   workedOf,
   yieldOf,
 } from '../src/engine/city/city.ts'
-import {
-  buildingBar,
-  buyBuilding,
-  buyUnit,
-  disband,
-  recruitTraining,
-  setAuto,
-  setTax,
-  toggleWork,
-  unitBar,
-  unitPrice,
-} from '../src/engine/city/market.ts'
 import { startSide } from '../src/engine/city/turn.ts'
-import { turnName, END_TURN } from '../src/data/economy.ts'
 import {
   groundAfter,
   inPlay,
@@ -45,7 +53,21 @@ import {
   wonAsSuperpower,
   wonOnScore,
 } from '../src/engine/game/game.ts'
-import type { GameState, Ground, Town } from '../src/engine/game/game.ts'
+import type { BuildOrder, GameState, Ground, Town } from '../src/engine/game/game.ts'
+import {
+  bringsOf,
+  discoveryCost,
+  hasWeapon,
+  knows,
+  learn,
+  openDiscoveries,
+  runScience,
+  scienceOf,
+  setResearch,
+  soldiersOf,
+  startScience,
+  weaponsOf,
+} from '../src/engine/science/science.ts'
 import { afterWin, attackHex, oddsBetween } from '../src/engine/units/battle.ts'
 import { numbersOf, unitName } from '../src/engine/units/unit.ts'
 import type { Unit } from '../src/engine/units/unit.ts'
@@ -53,6 +75,10 @@ import { at, field, game, MIDDLE, NO_CABINET, settlers, toward, town, unit } fro
 
 const HOME = MIDDLE
 const MUSKET = weaponByKey('musket').id
+const RIFLE = weaponByKey('rifle').id
+const INFANTRY: BuildOrder = { kind: 'unit', soldier: Soldier.Infantry, weapon: MUSKET }
+const SETTLERS: BuildOrder = { kind: 'unit', soldier: Soldier.Settlers, weapon: null }
+const building = (id: number): BuildOrder => ({ kind: 'building', building: id })
 
 /** The field with a city in the middle that works the land around it. */
 function country(change?: Parameters<typeof field>[0]): Ground {
@@ -69,52 +95,182 @@ const built = (home: Town, ...buildings: number[]): Town => ({
   buildings: home.buildings.map((level, id) => (buildings.includes(id) ? 1 : level)),
 })
 
+/** A city off auto with its citizens on the first hexes of its land. */
+const manual = (ground: Ground, home: Town, working: number): Town => ({
+  ...home,
+  auto: false,
+  worked: landOf(ground, HOME).slice(0, working),
+})
+
 describe("a city's land", () => {
   const ground = country()
+  const beside = toward(ground, HOME, 0)
 
   it('is every hex within two of it that it works, nearest first, without its own', () => {
     const land = landOf(ground, HOME)
     expect(land).toHaveLength(18)
     expect(land).not.toContain(HOME)
-    const beside = [0, 1, 2, 3, 4, 5].map((d) => toward(ground, HOME, d))
-    expect([...land.slice(0, 6)].sort()).toEqual([...beside].sort())
+    const ring = [0, 1, 2, 3, 4, 5].map((d) => toward(ground, HOME, d))
+    expect([...land.slice(0, 6)].sort()).toEqual([...ring].sort())
     expect(landOf(ground, at(0, 0))).toEqual([])
   })
 
-  it('gives 1 from a bare hex, by its land, and 3 from an improved one', () => {
-    const forest = toward(ground, HOME, 0)
-    const woods = country((map) => {
-      map.terrain[forest] = Terrain.Forest
+  it('takes in the water within reach', () => {
+    const coast = country((map) => {
+      map.terrain[beside] = Terrain.Coast
     })
-    expect(yieldOf(ground, forest)).toEqual({ food: 1, materials: 0 })
-    expect(yieldOf(woods, forest)).toEqual({ food: 0, materials: 1 })
-    const farmed = groundAfter(ground, { kind: 'improve', hex: forest, improvement: Improvement.Farmland })
-    expect(yieldOf(farmed, forest)).toEqual({ food: 3, materials: 0 })
-    const camp = groundAfter(woods, { kind: 'improve', hex: forest, improvement: Improvement.LumberCamp })
-    expect(yieldOf(camp, forest)).toEqual({ food: 0, materials: 3 })
+    expect(landOf(coast, HOME)).toContain(beside)
+    expect(yieldOf(coast, beside)).toEqual({ food: 1, production: 0, trade: 2 })
   })
 
-  it('is worked by one citizen a hex: on auto, the most Food first', () => {
+  it('gives Food, Production and Trade by its land', () => {
+    expect(yieldOf(ground, beside)).toEqual({ food: 2, production: 1, trade: 0 })
+    const as = (terrain: number) =>
+      yieldOf(
+        country((map) => {
+          map.terrain[beside] = terrain
+        }),
+        beside,
+      )
+    expect(as(Terrain.Forest)).toEqual({ food: 1, production: 2, trade: 0 })
+    expect(as(Terrain.Hills)).toEqual({ food: 1, production: 1, trade: 0 })
+    expect(as(Terrain.Desert)).toEqual({ food: 0, production: 1, trade: 0 })
+    expect(as(Terrain.Ocean)).toEqual({ food: 1, production: 0, trade: 2 })
+    expect(as(Terrain.Snow)).toEqual({ food: 0, production: 0, trade: 0 })
+  })
+
+  it('gives more with farmland, a mine or a lumber camp', () => {
+    const farmed = groundAfter(ground, { kind: 'improve', hex: beside, improvement: Improvement.Farmland })
+    expect(yieldOf(farmed, beside)).toEqual({ food: 3, production: 1, trade: 0 })
+    const hills = country((map) => {
+      map.terrain[beside] = Terrain.Hills
+    })
+    const mined = groundAfter(hills, { kind: 'improve', hex: beside, improvement: Improvement.Mine })
+    expect(yieldOf(mined, beside)).toEqual({ food: 1, production: 3, trade: 0 })
+    const woods = country((map) => {
+      map.terrain[beside] = Terrain.Forest
+    })
+    const camp = groundAfter(woods, { kind: 'improve', hex: beside, improvement: Improvement.LumberCamp })
+    expect(yieldOf(camp, beside)).toEqual({ food: 1, production: 3, trade: 0 })
+  })
+
+  it('gives 1 Trade more along a river, and with a road on open land', () => {
+    const river = country((map) => {
+      map.rivers[beside] = 1
+    })
+    expect(yieldOf(river, beside).trade).toBe(1)
+    const road = groundAfter(ground, { kind: 'road', hex: beside })
+    expect(yieldOf(road, beside)).toEqual({ food: 2, production: 1, trade: 1 })
+    // A road through forest brings no Trade.
+    const woods = groundAfter(
+      country((map) => {
+        map.terrain[beside] = Terrain.Forest
+      }),
+      { kind: 'road', hex: beside },
+    )
+    expect(yieldOf(woods, beside).trade).toBe(0)
+  })
+
+  it('is worked for nothing on the city\'s own hex: farmed where it can be, with 2 Trade of its own', () => {
+    expect(centerYield(ground, HOME)).toEqual({ food: 3, production: 1, trade: 2 })
+    const onHills = country((map) => {
+      map.terrain[HOME] = Terrain.Hills
+    })
+    expect(centerYield(onHills, HOME)).toEqual({ food: 1, production: 1, trade: 2 })
+    const onRiver = country((map) => {
+      map.rivers[HOME] = 1
+    })
+    expect(centerYield(onRiver, HOME).trade).toBe(3)
+  })
+})
+
+describe('what a city makes', () => {
+  const ground = country()
+
+  it('is the sum of its own hex and the hexes its citizens work', () => {
+    const output = outputOf(ground, realm(town(HOME, 3)), town(HOME, 3))
+    expect(output.worked).toHaveLength(3)
+    // Its own hex gives 3 Food, 1 Production and 2 Trade; each of three grassland hexes 2 Food and 1 Production.
+    expect(output).toMatchObject({ food: 9, eaten: 6, surplus: 3, production: 4, trade: 2 })
+    // Half the Trade is tax and half science.
+    expect(output).toMatchObject({ tax: 1, science: 1, luxury: 0 })
+  })
+
+  it('puts its citizens, on auto, on the land that gives most: Food first', () => {
     const far = landOf(ground, HOME)[17]
     const farmed = groundAfter(ground, { kind: 'improve', hex: far, improvement: Improvement.Farmland })
-    const home = town(HOME, 3)
-    expect(autoWork(farmed, home)).toHaveLength(3)
-    expect(autoWork(farmed, home)[0]).toBe(far)
-    // The city's own hex gives 2 Food, and each citizen eats 1.
-    expect(harvestOf(farmed, home)).toEqual({ food: 2 + 3 + 1 + 1, materials: 2, eaten: 3, surplus: 4 })
-    expect(harvestOf(ground, home)).toEqual({ food: 5, materials: 2, eaten: 3, surplus: 2 })
-    // A Granary adds half again, rounded down.
-    expect(harvestOf(ground, built(home, Building.Granary)).food).toBe(7)
+    const home = town(HOME, 2)
+    expect(workedOf(farmed, realm(home), home)[0]).toBe(far)
+    const beside = toward(ground, HOME, 0)
+    const desert = country((map) => {
+      map.terrain[beside] = Terrain.Desert
+    })
+    expect(workedOf(desert, realm(town(HOME, 17)), town(HOME, 17))).not.toContain(beside)
   })
 
   it('is worked as the player says once the city is off auto', () => {
     const [a, b] = landOf(ground, HOME)
     const home: Town = { ...town(HOME, 3), auto: false, worked: [a, at(0, 0), a, b] }
     // Not its land, and the same hex twice, count for nothing.
-    expect(workedOf(ground, home)).toEqual([a, b])
-    expect(harvestOf(ground, home).food).toBe(4)
-    // A citizen with no hex brings in nothing.
-    expect(harvestOf(ground, { ...home, worked: [] })).toMatchObject({ food: 2, surplus: -1 })
+    expect(workedOf(ground, realm(home), home)).toEqual([a, b])
+    // The citizen with no hex is an entertainer: 2 Luxury, which makes one content citizen happy.
+    const output = outputOf(ground, realm(home), home)
+    expect(output.food).toBe(7)
+    expect(output.luxury).toBe(2)
+    expect(output.mood).toMatchObject({ happy: 1, content: 1, unhappy: 0, entertainers: 1, taxmen: 0, scientists: 0 })
+  })
+
+  it('splits its Trade as its nation has set', () => {
+    const coast = country((map) => {
+      for (const hex of [0, 1, 2].map((d) => toward(ground, HOME, d))) map.terrain[hex] = Terrain.Ocean
+    })
+    const home = manual(coast, town(HOME, 3), 0)
+    const working = { ...home, worked: [0, 1, 2].map((d) => toward(ground, HOME, d)) }
+    const state = realm(working)
+    // 2 Trade from its own hex and 2 from each of three hexes of sea.
+    expect(outputOf(coast, state, working)).toMatchObject({ trade: 8, tax: 4, science: 4, luxury: 0 })
+    const rich = setRates(state, 0, { tax: 70, science: 30, luxury: 0 })
+    expect(outputOf(coast, rich, working)).toMatchObject({ tax: 6, science: 2, luxury: 0 })
+    const merry = setRates(state, 0, { tax: 30, science: 30, luxury: 40 })
+    expect(outputOf(coast, merry, working)).toMatchObject({ tax: 3, science: 2, luxury: 3 })
+    // Rates that are not steps of ten, or do not add up to a hundred, are refused.
+    expect(setRates(state, 0, { tax: 55, science: 45, luxury: 0 })).toBe(state)
+    expect(setRates(state, 0, { tax: 50, science: 40, luxury: 0 })).toBe(state)
+    expect(START_RATES).toEqual({ tax: 50, science: 50, luxury: 0 })
+  })
+
+  it('is raised by a Market hall, a Library and a Workshop', () => {
+    const coast = country((map) => {
+      for (const hex of [0, 1, 2].map((d) => toward(ground, HOME, d))) map.terrain[hex] = Terrain.Ocean
+    })
+    const home: Town = { ...town(HOME, 3), auto: false, worked: [0, 1, 2].map((d) => toward(ground, HOME, d)) }
+    const of = (...buildings: number[]) => outputOf(coast, realm(built(home, ...buildings)), built(home, ...buildings))
+    expect(of(Building.MarketHall)).toMatchObject({ tax: 6, science: 4 })
+    expect(of(Building.MarketHall, Building.Exchange)).toMatchObject({ tax: 8, science: 4 })
+    expect(of(Building.Library)).toMatchObject({ tax: 4, science: 6 })
+    expect(of(Building.Library, Building.University)).toMatchObject({ tax: 4, science: 8 })
+    // Production: 4 on plain land, a quarter more with a Workshop, and half more again with a Factory.
+    const plain = town(HOME, 3)
+    const made = (...buildings: number[]) => outputOf(ground, realm(built(plain, ...buildings)), built(plain, ...buildings)).production
+    expect(made()).toBe(4)
+    expect(made(Building.Workshop)).toBe(5)
+    expect(made(Building.Workshop, Building.Factory)).toBe(7)
+    // What its buildings cost comes with it.
+    expect(of(Building.MarketHall, Building.Library).upkeep).toBe(
+      buildingDef(Building.MarketHall).upkeep + buildingDef(Building.Library).upkeep,
+    )
+  })
+
+  it("is more or less for a nation the computer plays, by the difficulty level, and never for the player", () => {
+    const home = town(HOME, 3)
+    const state = { ...realm(home), cities: [[], [HOME]] }
+    DIFFICULTIES.forEach((level, id) => {
+      const hard = { ...state, difficulty: id }
+      expect(outputOf(ground, hard, home).production).toBe(Math.floor((4 * level.incomePercent) / 100))
+      expect(outputOf(ground, { ...realm(home), difficulty: id }, home).production).toBe(4)
+      expect(orderCost(hard, 1, INFANTRY)).toBe(Math.round((35 * level.pricePercent) / 100))
+      expect(orderCost(hard, 0, INFANTRY)).toBe(35)
+    })
   })
 })
 
@@ -123,288 +279,458 @@ describe('putting citizens to work', () => {
 
   it('takes the city off auto, and needs a free citizen for a new hex', () => {
     const state = realm(town(HOME, 2))
-    const land = landOf(ground, HOME)
-    const picked = autoWork(ground, town(HOME, 2))
-    const spare = land.find((hex) => !picked.includes(hex)) as number
-    // Every citizen is at work: the click only takes the city off auto.
-    const off = toggleWork(ground, state, 0, HOME, spare)
-    expect(townAt(off, HOME)).toMatchObject({ auto: false, worked: picked })
-    expect(toggleWork(ground, off, 0, HOME, spare)).toBe(off)
-    // Free one, and the other hex can be worked.
-    const freed = toggleWork(ground, off, 0, HOME, picked[0])
-    expect(townAt(freed, HOME)!.worked).toEqual([picked[1]])
-    expect(townAt(toggleWork(ground, freed, 0, HOME, spare), HOME)!.worked).toEqual([picked[1], spare])
-    // Not its land, not its city.
+    const worked = workedOf(ground, state, town(HOME, 2))
+    const off = toggleWork(ground, state, 0, HOME, worked[0])
+    expect(townAt(off, HOME)).toMatchObject({ auto: false, worked: [worked[1]] })
+    const other = landOf(ground, HOME).find((hex) => !worked.includes(hex)) as number
+    const on = toggleWork(ground, off, 0, HOME, other)
+    expect(townAt(on, HOME)!.worked).toEqual([worked[1], other])
+    // Both citizens are at work: a third hex needs one taken off first.
+    const third = landOf(ground, HOME).find((hex) => hex !== other && !worked.includes(hex)) as number
+    expect(toggleWork(ground, on, 0, HOME, third)).toBe(on)
+    // Not its land, and not its city.
     expect(toggleWork(ground, state, 0, HOME, at(0, 0))).toBe(state)
-    expect(toggleWork(ground, state, 1, HOME, spare)).toBe(state)
+    expect(toggleWork(ground, state, 1, HOME, worked[0])).toBe(state)
   })
 
   it('goes back to auto when asked', () => {
-    const state = realm(town(HOME, 2))
-    const off = setAuto(ground, state, 0, HOME, false)
-    expect(townAt(off, HOME)).toMatchObject({ auto: false, worked: autoWork(ground, town(HOME, 2)) })
-    expect(townAt(setAuto(ground, off, 0, HOME, true), HOME)!.auto).toBe(true)
-    expect(setAuto(ground, state, 0, HOME, true)).toBe(state)
+    const state = realm({ ...town(HOME, 2), auto: false, worked: [], taxmen: 1 })
+    const auto = setAuto(ground, state, 0, HOME, true)
+    expect(townAt(auto, HOME)).toMatchObject({ auto: true, worked: [], taxmen: 0 })
+    const off = setAuto(ground, auto, 0, HOME, false)
+    expect(townAt(off, HOME)!.auto).toBe(false)
+    expect(townAt(off, HOME)!.worked).toHaveLength(2)
+  })
+
+  it('gives a citizen who works no land a trade: entertainer, tax collector or scientist', () => {
+    const home: Town = { ...town(HOME, 3), auto: false, worked: [] }
+    const state = realm(home)
+    expect(outputOf(ground, state, home)).toMatchObject({ luxury: 6, tax: 1, science: 1 })
+    const taxing = changeTrade(ground, state, 0, HOME, 'entertainer')
+    expect(townAt(taxing, HOME)).toMatchObject({ taxmen: 1, scientists: 0 })
+    expect(outputOf(ground, taxing, townAt(taxing, HOME)!)).toMatchObject({ luxury: 4, tax: 3, science: 1 })
+    const studying = changeTrade(ground, taxing, 0, HOME, 'taxman')
+    expect(townAt(studying, HOME)).toMatchObject({ taxmen: 0, scientists: 1 })
+    expect(outputOf(ground, studying, townAt(studying, HOME)!)).toMatchObject({ luxury: 4, tax: 1, science: 3 })
+    const back = changeTrade(ground, studying, 0, HOME, 'scientist')
+    expect(townAt(back, HOME)).toMatchObject({ taxmen: 0, scientists: 0 })
+    // There is nobody of that trade to change.
+    expect(changeTrade(ground, state, 0, HOME, 'taxman')).toBe(state)
+  })
+})
+
+describe('the mood of a city', () => {
+  const ground = country()
+
+  it('has its first four working citizens content and every one after them unhappy', () => {
+    const four = manual(ground, town(HOME, 4), 4)
+    expect(outputOf(ground, realm(four), four).mood).toMatchObject({ happy: 0, content: 4, unhappy: 0, disorder: false })
+    const five = manual(ground, town(HOME, 5), 5)
+    expect(outputOf(ground, realm(five), five).mood).toMatchObject({ happy: 0, content: 4, unhappy: 1, disorder: true })
+  })
+
+  it('falls into disorder with more unhappy citizens than happy ones, and then makes no Production and no Trade', () => {
+    const five = manual(ground, town(HOME, 5), 5)
+    const state = realm(five)
+    expect(inDisorder(ground, state, five)).toBe(true)
+    expect(outputOf(ground, state, five)).toMatchObject({ production: 0, trade: 0, tax: 0, science: 0, food: 13 })
+  })
+
+  it('is kept in order by a city on auto, which takes citizens off the land as entertainers', () => {
+    const six = town(HOME, 6)
+    const output = outputOf(ground, realm(six), six)
+    // Five work: four content and one unhappy. The entertainer's 2 Luxury makes one of the content happy.
+    expect(output.worked).toHaveLength(5)
+    expect(output.mood).toMatchObject({ happy: 1, content: 3, unhappy: 1, entertainers: 1, disorder: false })
+  })
+
+  it('is raised by Luxury: 2 make a content citizen happy, or an unhappy one content', () => {
+    const five = manual(ground, town(HOME, 5), 5)
+    const coast = country((map) => {
+      for (const hex of landOf(ground, HOME).slice(0, 5)) map.terrain[hex] = Terrain.Ocean
+    })
+    // 12 Trade, all of it Luxury: six steps. Four make the content happy, one makes the unhappy one content, and the last makes that one happy too.
+    const merry = setRates(realm(five), 0, { tax: 0, science: 0, luxury: 100 })
+    expect(outputOf(coast, merry, five).mood).toMatchObject({ happy: 5, content: 0, unhappy: 0, disorder: false })
+  })
+
+  it('is raised by a Temple, a Theater and a Stadium, which make unhappy citizens content', () => {
+    const nine = manual(ground, town(HOME, 9), 9)
+    const mood = (...buildings: number[]) => outputOf(ground, realm(built(nine, ...buildings)), built(nine, ...buildings)).mood
+    expect(mood()).toMatchObject({ content: 4, unhappy: 5 })
+    expect(mood(Building.Temple)).toMatchObject({ content: 6, unhappy: 3, disorder: true })
+    expect(mood(Building.Temple, Building.Theater)).toMatchObject({ content: 9, unhappy: 0, disorder: false })
+    expect(mood(Building.Temple).calmed).toEqual([{ label: 'Temple', citizens: 2 }])
+    expect(BUILDINGS.filter((one) => one.content > 0).map((one) => [one.name, one.content])).toEqual([
+      ['Temple', 2],
+      ['Theater', 3],
+      ['Stadium', 4],
+    ])
+  })
+
+  it('is raised by fighting units stationed in the city, one citizen each, up to three', () => {
+    const nine = manual(ground, town(HOME, 9), 9)
+    const unhappy = (...units: Unit[]) => outputOf(ground, realm(nine, ...units), nine).mood.unhappy
+    expect(unhappy()).toBe(5)
+    expect(unhappy(unit(0, 0, HOME))).toBe(4)
+    expect(unhappy(unit(0, 0, HOME), unit(1, 0, HOME), unit(2, 0, HOME))).toBe(2)
+    // Settlers keep no order, nor does a unit that stands elsewhere or belongs to someone else.
+    expect(unhappy(settlers(0, 0, HOME), unit(1, 0, at(0, 0)), unit(2, 1, HOME))).toBe(5)
   })
 })
 
 describe('growing', () => {
-  it('needs a store of 20 Food for every citizen, and a Waterworks past ten', () => {
+  it('needs a store of 10 Food for every citizen and one more, and a Waterworks past ten', () => {
     expect(growthNeed(town(HOME, 1))).toBe(20)
-    expect(growthNeed(town(HOME, 5))).toBe(100)
+    expect(growthNeed(town(HOME, 7))).toBe(80)
     expect(canGrow(town(HOME, 9))).toBe(true)
     expect(canGrow(town(HOME, 10))).toBe(false)
     expect(canGrow(built(town(HOME, 10), Building.Waterworks))).toBe(true)
   })
 })
 
-describe('unrest', () => {
-  it('rises with size, high tax and a late change of hands', () => {
-    expect(unrestOf(realm(town(HOME, 3)), town(HOME, 3))).toMatchObject({ points: 0, mood: 'calm' })
-    expect(unrestOf(realm(town(HOME, 4)), town(HOME, 4))).toMatchObject({ points: 1, mood: 'calm' })
-    expect(unrestOf(realm(town(HOME, 8)), town(HOME, 8))).toMatchObject({ points: 2, mood: 'restless' })
-    expect(unrestOf(realm(town(HOME, 12)), town(HOME, 12))).toMatchObject({ points: 3, mood: 'revolt' })
-    const taxed = { ...realm(town(HOME, 3)), tax: [50, 30] }
-    expect(unrestOf(taxed, town(HOME, 3))).toMatchObject({ points: 2, mood: 'restless' })
-    expect(unrestOf({ ...taxed, tax: [10, 30] }, town(HOME, 3)).points).toBe(0)
-    // Taken on turn 5: unsettled for twenty turns.
-    const taken = { ...town(HOME, 3), taken: 5 }
-    expect(moodOf({ ...realm(taken), turn: 24 }, taken)).toBe('restless')
-    expect(moodOf({ ...realm(taken), turn: 25 }, taken)).toBe('calm')
+describe('money', () => {
+  const ground = country()
+
+  it('keeps two units for each city for nothing, and costs 1 a turn for every unit beyond', () => {
+    const units = [0, 1, 2, 3, 4].map((id) => unit(id, 0, at(id, 0)))
+    expect(upkeepOf(realm(town(HOME)), 0)).toBe(0)
+    expect(upkeepOf(realm(town(HOME), ...units.slice(0, 2)), 0)).toBe(0)
+    expect(upkeepOf(realm(town(HOME), ...units), 0)).toBe(3)
+    // A nation with no city pays for every unit it has.
+    expect(upkeepOf(game(settlers(0, 0, HOME)), 0)).toBe(1)
   })
 
-  it('falls with fighting units stationed, up to two, and with a Courthouse, Theater or Stadium', () => {
-    const big = town(HOME, 12)
-    const one = realm(big, unit(0, 0, HOME))
-    expect(unrestOf(one, big).points).toBe(2)
-    const three = realm(big, unit(0, 0, HOME), unit(1, 0, HOME), unit(2, 0, HOME))
-    expect(unrestOf(three, big).points).toBe(1)
-    // Settlers keep no order, and nor do units of another nation or units outside.
-    expect(unrestOf(realm(big, settlers(0, 0, HOME), unit(1, 0, at(0, 0))), big).points).toBe(3)
-    expect(unrestOf(realm(built(big, Building.Courthouse)), built(big, Building.Courthouse)).points).toBe(1)
-    const all = built(big, Building.Courthouse, Building.Theater, Building.Stadium)
-    // Never below nothing.
-    expect(unrestOf(realm(all), all)).toMatchObject({ points: 0, mood: 'calm' })
-  })
-
-  it('never troubles a free city', () => {
-    const free = { ...realm(town(HOME, 12)), cities: [[], []] }
-    expect(unrestOf(free, town(HOME, 12))).toEqual({ parts: [], points: 0, mood: 'calm' })
+  it('adds up over a nation: tax in; buildings, units and generals out', () => {
+    const home = built(town(HOME, 3), Building.Temple, Building.Library)
+    const units = [0, 1, 2].map((id) => unit(id, 0, at(id, 0)))
+    const budget = budgetOf(ground, realm(home, ...units), 0)
+    expect(budget).toEqual({ tax: 1, science: 1, buildings: 2, units: 1, salaries: 0, net: -2 })
   })
 })
 
-describe('tax and upkeep', () => {
-  it('is 2 from each citizen for every 10% of tax', () => {
-    const home = town(HOME, 3)
-    expect(taxOf(realm(home), home)).toBe(18)
-    expect(taxOf({ ...realm(home), tax: [10, 30] }, home)).toBe(6)
-    expect(taxOf(realm(built(home, Building.MarketHall)), built(home, Building.MarketHall))).toBe(27)
-    // A free city pays nobody.
-    expect(taxOf({ ...realm(home), cities: [[], []] }, home)).toBe(0)
+describe('a build order', () => {
+  const ground = country()
+  const state = realm(town(HOME, 3))
+
+  it('costs a unit its soldiers and its weapon, and a building its own cost', () => {
+    expect(unitCost(Soldier.Infantry, MUSKET)).toBe(35)
+    expect(unitCost(Soldier.Militia, MUSKET)).toBe(30)
+    expect(unitCost(Soldier.Settlers, null)).toBe(30)
+    expect(orderCost(state, 0, INFANTRY)).toBe(35)
+    expect(orderCost(state, 0, building(Building.Granary))).toBe(60)
+    expect(orderName(INFANTRY)).toBe('Infantry with musket')
+    expect(orderName(SETTLERS)).toBe('Settlers')
+    expect(orderName(building(Building.MarketHall))).toBe('Market hall')
   })
 
-  it('is halved in a Restless city and nothing in a city in Revolt', () => {
-    const home = town(HOME, 3)
-    // 50% is two steps above 30%: Restless. 30 of tax becomes 15.
-    expect(taxOf({ ...realm(home), tax: [50, 30] }, home)).toBe(15)
-    expect(taxOf(realm(town(HOME, 12)), town(HOME, 12))).toBe(0)
+  it('is refused for what the nation has not discovered, has built already, or lacks the building for', () => {
+    expect(orderBar(state, 0, HOME, INFANTRY)).toBe('')
+    expect(orderBar(state, 0, HOME, SETTLERS)).toBe('')
+    expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Infantry, weapon: RIFLE })).toBe('not yet discovered')
+    expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Assault, weapon: MUSKET })).toBe('not yet discovered')
+    expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Raiders, weapon: MUSKET })).toBe('needs the Ambush tactic')
+    expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Infantry, weapon: null })).toBe('needs a weapon')
+    expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Settlers, weapon: MUSKET })).toBe('Settlers carry no weapon')
+    expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Sailors, weapon: weaponByKey('frigate').id })).toBe('not yet in the game')
+    expect(orderBar(state, 0, HOME, building(Building.Granary))).toBe('')
+    expect(orderBar(state, 0, HOME, building(Building.Factory))).toBe('not yet discovered')
+    expect(orderBar(state, 0, HOME, building(Building.Exchange))).toBe('needs a Market hall')
+    expect(orderBar(realm(built(town(HOME), Building.Granary)), 0, HOME, building(Building.Granary))).toBe('already built')
+    expect(orderBar(state, 1, HOME, INFANTRY)).toBe('not your city')
+    // With the discovery, the weapon can be built.
+    const learned = learn(state, 0, 'rifling')
+    expect(orderBar(learned, 0, HOME, { kind: 'unit', soldier: Soldier.Infantry, weapon: RIFLE })).toBe('')
   })
 
-  it('adds up over a nation: its cities pay, and every unit costs 6', () => {
-    const state = realm(town(HOME, 3), unit(0, 0, HOME), settlers(1, 0, HOME), unit(2, 1, at(0, 0)))
-    expect(incomeOf(state, 0)).toBe(18)
-    expect(incomeOf(state, 1)).toBe(0)
-    expect(upkeepOf(state, 0)).toBe(12)
-    expect(upkeepOf(state, 1)).toBe(6)
+  it('can be changed at any time, and what is stored carries over', () => {
+    const stored = realm({ ...town(HOME, 3), shields: 20, build: INFANTRY })
+    const changed = setBuild(stored, 0, HOME, building(Building.Granary)) as GameState
+    expect(townAt(changed, HOME)).toMatchObject({ shields: 20, build: building(Building.Granary) })
+    expect(setBuild(stored, 0, HOME, building(Building.Factory))).toBeNull()
   })
 
-  it('has five rates and no others', () => {
-    const state = realm(town(HOME, 3))
-    expect(setTax(state, 0, 50).tax).toEqual([50, 30])
-    expect(setTax(state, 0, 60)).toBe(state)
-    expect(setTax(state, 0, 35)).toBe(state)
-    expect(setTax(state, 0, 30)).toBe(state)
+  it('says how many turns it will take at what the city makes now', () => {
+    const working = realm({ ...town(HOME, 3), shields: 3, build: INFANTRY })
+    expect(turnsLeft(ground, working, 0, townAt(working, HOME)!)).toBe(8)
+    expect(turnsLeft(ground, state, 0, townAt(state, HOME)!)).toBeNull()
   })
-})
 
-describe('buying a unit', () => {
-  it('costs its soldiers, dearer the better trained, and its weapon', () => {
-    expect(unitPrice(Soldier.Infantry, MUSKET, Training.Regular)).toBe(70)
-    expect(unitPrice(Soldier.Infantry, MUSKET, Training.Conscript)).toBe(62)
-    expect(unitPrice(Soldier.Infantry, MUSKET, Training.Veteran)).toBe(78)
-    expect(unitPrice(Soldier.Militia, MUSKET, Training.Regular)).toBe(50)
-    expect(unitPrice(Soldier.Settlers, null, Training.Regular)).toBe(60)
+  it('can be bought: 3 money for each point a unit lacks, 2 for a building, and double from nothing', () => {
+    const price = (home: Town): number | null => buyPrice(realm(home), 0, home)
+    expect(price({ ...town(HOME), build: INFANTRY })).toBe(35 * 3 * 2)
+    expect(price({ ...town(HOME), build: INFANTRY, shields: 10 })).toBe(25 * 3)
+    expect(price({ ...town(HOME), build: building(Building.Granary), shields: 20 })).toBe(40 * 2)
+    expect(price({ ...town(HOME), build: building(Building.Granary) })).toBe(60 * 2 * 2)
+    expect(price({ ...town(HOME), build: INFANTRY, shields: 35 })).toBeNull()
+    expect(price(town(HOME))).toBeNull()
+  })
+
+  it('is ready at the start of the next turn once bought', () => {
+    const working = realm({ ...town(HOME, 3), shields: 10, build: INFANTRY })
+    const bought = buy(working, 0, HOME) as GameState
+    expect(bought.treasury[0]).toBe(150 - 75)
+    expect(townAt(bought, HOME)!.shields).toBe(35)
+    expect(buyBar(bought, 0, HOME)).toBe('ready next turn')
+    expect(buyBar(state, 0, HOME)).toBe('nothing in work')
+    expect(buyBar({ ...working, treasury: [74, 0] }, 0, HOME)).toBe('not enough money')
+    expect(buy({ ...working, treasury: [74, 0] }, 0, HOME)).toBeNull()
+    expect(buyBar(working, 1, HOME)).toBe('not your city')
+    const turn = startSide(ground, bought, 0)
+    expect(turn.game.units).toHaveLength(1)
   })
 
   it('turns out Conscripts, Regulars with a Barracks and Veterans with an Academy', () => {
-    const home = town(HOME)
-    expect(recruitTraining(home)).toBe(Training.Conscript)
-    expect(recruitTraining(built(home, Building.Barracks))).toBe(Training.Regular)
-    expect(recruitTraining(built(home, Building.Barracks, Building.Academy))).toBe(Training.Veteran)
-  })
-
-  it('is paid for at once, and the unit is on order until the next turn', () => {
-    const state = realm(town(HOME))
-    const next = buyUnit(state, 0, HOME, Soldier.Infantry, MUSKET) as GameState
-    expect(next.treasury).toEqual([88, 150])
-    expect(next.units).toEqual([])
-    expect(next.orders).toEqual([
-      { nation: 0, hex: HOME, soldier: Soldier.Infantry, weapon: MUSKET, training: Training.Conscript, quirk: 0, commander: -1, inPerson: false },
-    ])
-    expect(state.orders).toEqual([])
-  })
-
-  it('is refused without the money, the room, the city or the goods', () => {
-    const home = town(HOME)
-    const state = realm(home)
-    expect(unitBar(state, 0, HOME, Soldier.Infantry, MUSKET)).toBe('')
-    expect(unitBar(state, 1, HOME, Soldier.Infantry, MUSKET)).toBe('not your city')
-    expect(unitBar(state, 0, at(0, 0), Soldier.Infantry, MUSKET)).toBe('not your city')
-    expect(unitBar({ ...state, treasury: [61, 0] }, 0, HOME, Soldier.Infantry, MUSKET)).toBe('not enough money')
-    expect(unitBar(state, 0, HOME, Soldier.Sailors, MUSKET)).toBe('not for sale yet')
-    expect(unitBar(state, 0, HOME, Soldier.Raiders, MUSKET)).toBe('needs the Ambush tactic')
-    expect(unitBar(state, 0, HOME, Soldier.Infantry, weaponByKey('machine-gun').id)).toBe('not invented yet')
-    expect(unitBar(state, 0, HOME, Soldier.Infantry, null)).toBe('pick a weapon')
-    expect(unitBar(state, 0, HOME, Soldier.Settlers, MUSKET)).toBe('Settlers carry no weapon')
-    expect(buyUnit(state, 1, HOME, Soldier.Infantry, MUSKET)).toBeNull()
-    // Three units to a hex: those standing there and those on order both count.
-    const full = realm(home, unit(0, 0, HOME), unit(1, 0, HOME))
-    const third = buyUnit(full, 0, HOME, Soldier.Infantry, MUSKET) as GameState
-    expect(unitBar(third, 0, HOME, Soldier.Infantry, MUSKET)).toBe('no room in the city')
-    // A city in revolt raises nobody.
-    expect(unitBar(realm(town(HOME, 12)), 0, HOME, Soldier.Infantry, MUSKET)).toBe('the city is in revolt')
-  })
-
-  it('takes a citizen for Settlers, from a city that has two', () => {
-    const next = buyUnit(realm(town(HOME, 2)), 0, HOME, Soldier.Settlers, null) as GameState
-    expect(townAt(next, HOME)!.citizens).toBe(1)
-    expect(next.treasury[0]).toBe(90)
-    expect(next.orders[0]).toMatchObject({ soldier: Soldier.Settlers, weapon: null })
-    expect(unitBar(next, 0, HOME, Soldier.Settlers, null)).toBe('needs 2 citizens')
-  })
-
-  it('can be undone only by disbanding: the unit is gone, and only its owner may', () => {
-    const state = realm(town(HOME), unit(0, 0, HOME), unit(1, 1, at(0, 0)))
-    expect(disband(state, 0, 0).units.map((one) => one.id)).toEqual([1])
-    expect(disband(state, 0, 1)).toBe(state)
-    expect(disband(state, 0, 9)).toBe(state)
+    expect(trainingAt(town(HOME))).toBe(Training.Conscript)
+    expect(trainingAt(built(town(HOME), Building.Barracks))).toBe(Training.Regular)
+    expect(trainingAt(built(town(HOME), Building.Barracks, Building.Academy))).toBe(Training.Veteran)
   })
 })
 
-describe('buying a building', () => {
-  it('is paid for and stands at once, one to a city each turn', () => {
-    const state = { ...realm(town(HOME)), treasury: [1000, 0] }
-    const next = buyBuilding(state, 0, HOME, Building.Granary) as GameState
-    expect(next.treasury[0]).toBe(880)
-    expect(townAt(next, HOME)!.buildings[Building.Granary]).toBe(1)
-    expect(buildingBar(next, 0, HOME, Building.Barracks)).toBe('one building a turn')
-    const later = { ...next, turn: next.turn + 1 }
-    expect(buildingBar(later, 0, HOME, Building.Barracks)).toBe('')
-    expect(buildingBar(later, 0, HOME, Building.Granary)).toBe('already built')
+describe('a new weapon for a unit', () => {
+  const armed = learn(realm(town(HOME, 3), unit(0, 0, HOME), unit(1, 0, at(0, 0)), settlers(2, 0, HOME)), 0, 'rifling')
+
+  it('costs 2 money for each point of the weapon, and the old weapon is gone', () => {
+    expect(rearmPrice(armed, 0, RIFLE)).toBe(70)
+    const next = rearm(armed, 0, RIFLE) as GameState
+    expect(unitById(next, 0)!.weapon).toBe(RIFLE)
+    expect(next.treasury[0]).toBe(150 - 70)
   })
 
-  it('is refused without the money, the city or the building it needs', () => {
-    const state = realm(town(HOME))
-    expect(buildingBar(state, 0, HOME, Building.Stadium)).toBe('not enough money')
-    expect(buildingBar(state, 1, HOME, Building.Granary)).toBe('not your city')
-    expect(buildingBar({ ...state, treasury: [1000, 0] }, 0, HOME, Building.Academy)).toBe('needs a Barracks')
-    expect(buyBuilding(state, 0, HOME, Building.Stadium)).toBeNull()
-    // A city in revolt can still be given what would calm it.
-    expect(buildingBar({ ...realm(town(HOME, 12)), treasury: [1000, 0] }, 0, HOME, Building.Courthouse)).toBe('')
+  it('needs the unit in a city of its own, the discovery and the money', () => {
+    expect(rearmBar(armed, 0, RIFLE)).toBe('')
+    expect(rearmBar(armed, 1, RIFLE)).toBe('must stand in a city of its own')
+    expect(rearmBar(armed, 2, RIFLE)).toBe('Settlers carry no weapon')
+    expect(rearmBar(armed, 0, MUSKET)).toBe('carries it already')
+    expect(rearmBar(armed, 0, weaponByKey('machine-gun').id)).toBe('not yet discovered')
+    expect(rearmBar({ ...armed, treasury: [69, 0] }, 0, RIFLE)).toBe('not enough money')
+    expect(rearm({ ...armed, treasury: [69, 0] }, 0, RIFLE)).toBeNull()
   })
 
-  it('raises a Fortress three times, each level a quarter more Defense for a unit in the city', () => {
-    let state: GameState = { ...realm(town(HOME), unit(0, 0, HOME), unit(1, 1, toward(country(), HOME, 0))), treasury: [1000, 0] }
-    for (let level = 1; level <= 3; level++) {
-      state = { ...(buyBuilding(state, 0, HOME, Building.Fortress) as GameState), turn: state.turn + 1 }
-      expect(townAt(state, HOME)!.buildings[Building.Fortress]).toBe(level)
-    }
-    expect(buildingBar(state, 0, HOME, Building.Fortress)).toBe('already built')
-    expect(state.treasury[0]).toBe(550)
-    const ground = country()
-    const odds = oddsBetween(ground, unitById(state, 1)!, unitById(state, 0)!, state)
-    expect(odds.bonuses).toContainEqual({ label: 'Fortress', percent: 75 })
-    // Without the game the fight is weighed without it.
-    expect(oddsBetween(ground, unitById(state, 1)!, unitById(state, 0)!).bonuses).not.toContainEqual({ label: 'Fortress', percent: 75 })
+  it('can be undone only by disbanding: the unit is gone, and only its owner may', () => {
+    expect(disband(armed, 0, 0).units.map((one) => one.id)).toEqual([1, 2])
+    expect(disband(armed, 1, 0)).toBe(armed)
   })
 })
 
 describe('the start of a turn', () => {
   const ground = country()
 
-  it('brings in the tax and pays 6 for every unit', () => {
-    const state = realm(town(HOME, 3), unit(0, 0, HOME), unit(1, 0, HOME))
-    const turn = startSide(ground, state, 0)
-    expect(turn).toMatchObject({ income: 18, upkeep: 12 })
-    expect(turn.game.treasury).toEqual([156, 150])
-    // The other nation has no city and no unit: nothing changes for it.
-    expect(startSide(ground, state, 1).game.treasury).toEqual([150, 150])
+  it('brings in the tax and pays for buildings and for units beyond the free ones', () => {
+    const units = [0, 1, 2].map((id) => unit(id, 0, at(id, 0)))
+    const turn = startSide(ground, realm(built(town(HOME, 3), Building.Temple), ...units), 0)
+    expect(turn).toMatchObject({ income: 1, upkeep: 2, science: 1 })
+    expect(turn.game.treasury).toEqual([149, 150])
   })
 
   it('empties the treasury of a nation that cannot pay, and its newest unit deserts', () => {
-    const state = { ...realm(town(HOME, 1), unit(0, 0, HOME), unit(1, 0, HOME), unit(2, 0, at(0, 0))), treasury: [5, 0] }
-    const turn = startSide(ground, state, 0)
+    const units = [0, 1, 2, 3].map((id) => unit(id, 0, at(id, 0)))
+    const turn = startSide(ground, { ...realm(town(HOME, 3), ...units), treasury: [0, 0] }, 0)
     expect(turn.game.treasury[0]).toBe(0)
-    expect(turn.game.units.map((one) => one.id)).toEqual([0, 1])
-    expect(turn.events).toContainEqual({ kind: 'deserted', unit: unitById(state, 2) })
+    expect(turn.game.units.map((one) => one.id)).toEqual([0, 1, 2])
+    expect(turn.events).toContainEqual({ kind: 'deserted', unit: units[3] })
+  })
+
+  it("never takes a nation's last Settlers before it has founded a city", () => {
+    const wandering = { ...game(settlers(0, 0, HOME)), treasury: [0, 0] }
+    expect(startSide(field(), wandering, 0).game.units).toHaveLength(1)
   })
 
   it('stores what the citizens do not eat, and a full store makes a new citizen', () => {
     const home = town(HOME, 3)
     const fed = startSide(ground, realm(home), 0)
-    expect(townAt(fed.game, HOME)).toMatchObject({ citizens: 3, food: 2 })
-    const grown = startSide(ground, realm({ ...home, food: 58 }), 0)
+    expect(townAt(fed.game, HOME)).toMatchObject({ citizens: 3, food: 3 })
+    const grown = startSide(ground, realm({ ...home, food: 38 }), 0)
     expect(townAt(grown.game, HOME)).toMatchObject({ citizens: 4, food: 0 })
     expect(grown.events).toContainEqual({ kind: 'grew', hex: HOME, citizens: 4 })
+    // A Granary keeps half of what the bigger city needs.
+    const kept = startSide(ground, realm({ ...built(home, Building.Granary), food: 38 }), 0)
+    expect(townAt(kept.game, HOME)).toMatchObject({ citizens: 4, food: 25 })
     // At ten citizens with no Waterworks the store stays full.
-    const capped = startSide(ground, realm({ ...town(HOME, 10), food: 199 }), 0)
-    expect(townAt(capped.game, HOME)).toMatchObject({ citizens: 10, food: 200 })
+    const capped = startSide(ground, realm({ ...built(town(HOME, 10), Building.Temple, Building.Theater, Building.Stadium), food: 109 }), 0)
+    expect(townAt(capped.game, HOME)).toMatchObject({ citizens: 10, food: 110 })
   })
 
   it('empties the store of a city short of Food, and then takes a citizen', () => {
-    const idle: Town = { ...town(HOME, 3), auto: false, worked: [], food: 1 }
+    const idle: Town = { ...town(HOME, 3), auto: false, worked: [], food: 5 }
     const short = startSide(ground, realm(idle), 0)
-    expect(townAt(short.game, HOME)).toMatchObject({ citizens: 3, food: 0 })
+    expect(townAt(short.game, HOME)).toMatchObject({ citizens: 3, food: 2 })
     const starved = startSide(ground, short.game, 0)
     expect(townAt(starved.game, HOME)).toMatchObject({ citizens: 2, food: 0 })
     expect(starved.events).toContainEqual({ kind: 'starved', hex: HOME, citizens: 2 })
   })
 
-  it('leaves a free city as it is', () => {
-    const state = { ...realm({ ...town(HOME, 3), food: 58 }), cities: [[], []] }
-    expect(startSide(ground, state, 0).game.towns).toEqual(state.towns)
+  it('puts the Production of a city into its order, and musters a unit when the order is full', () => {
+    const working = realm({ ...town(HOME, 3), shields: 30, build: INFANTRY })
+    const first = startSide(ground, working, 0)
+    expect(townAt(first.game, HOME)!.shields).toBe(34)
+    expect(first.game.units).toHaveLength(0)
+    const second = startSide(ground, first.game, 0)
+    // 38 stored, 35 spent: the rest goes into the next one, and the order stands.
+    expect(townAt(second.game, HOME)).toMatchObject({ shields: 3, build: INFANTRY })
+    const made = second.game.units[0]
+    expect(made).toMatchObject({ owner: 0, hex: HOME, soldier: Soldier.Infantry, weapon: MUSKET, training: Training.Conscript, movesLeft: 2 })
+    expect(second.events).toContainEqual({ kind: 'completed', hex: HOME, order: INFANTRY, unit: made })
+    expect(second.game.nextId).toBe(1)
   })
 
-  it('musters the units bought the turn before, with their training and all their Movement', () => {
-    const state = realm(built(town(HOME), Building.Barracks), unit(4, 1, at(0, 0)))
-    const bought = buyUnit(state, 0, HOME, Soldier.Cavalry, weaponByKey('sabre-and-lance').id) as GameState
-    const turn = startSide(ground, bought, 0)
-    expect(turn.game.orders).toEqual([])
-    const made = unitById(turn.game, 5) as Unit
-    expect(made).toMatchObject({ owner: 0, hex: HOME, soldier: Soldier.Cavalry, training: Training.Regular })
-    expect(made.movesLeft).toBe(numbersOf(made).movement)
-    expect(turn.game.nextId).toBe(6)
-    expect(turn.events).toContainEqual({ kind: 'mustered', unit: made })
-    // The other nation's turn leaves the order alone.
-    expect(startSide(ground, bought, 1).game.orders).toHaveLength(1)
+  it('finishes a building, and then the city waits for an order', () => {
+    const working = realm({ ...town(HOME, 3), shields: 58, build: building(Building.Granary) })
+    const done = startSide(ground, working, 0)
+    expect(townAt(done.game, HOME)).toMatchObject({ shields: 2, build: null })
+    expect(townAt(done.game, HOME)!.buildings[Building.Granary]).toBe(1)
+    expect(done.events).toContainEqual({ kind: 'completed', hex: HOME, order: building(Building.Granary), unit: null })
+    const next = startSide(ground, done.game, 0)
+    expect(next.events).toContainEqual({ kind: 'waiting', hex: HOME })
+    // What it makes while it waits is kept for the next order.
+    expect(townAt(next.game, HOME)!.shields).toBe(6)
+  })
+
+  it('sends Settlers out with a citizen, from a city that has two', () => {
+    const working = realm({ ...town(HOME, 2), shields: 30, build: SETTLERS })
+    const sent = startSide(ground, working, 0)
+    expect(sent.game.units[0]).toMatchObject({ soldier: Soldier.Settlers, weapon: null, hex: HOME })
+    expect(townAt(sent.game, HOME)!.citizens).toBe(1)
+    // A city of one keeps them waiting until it has grown.
+    const small = startSide(ground, realm({ ...town(HOME, 1), shields: 30, build: SETTLERS }), 0)
+    expect(small.game.units).toHaveLength(0)
+    expect(townAt(small.game, HOME)).toMatchObject({ citizens: 1, build: SETTLERS })
   })
 
   it('keeps a unit waiting while its city is full', () => {
-    const state = realm(town(HOME), unit(0, 0, HOME))
-    const bought = buyUnit(buyUnit(state, 0, HOME, Soldier.Infantry, MUSKET) as GameState, 0, HOME, Soldier.Infantry, MUSKET) as GameState
-    // A third unit walks in before the turn ends.
-    const crowded = { ...bought, units: [...bought.units, unit(1, 0, HOME), unit(2, 0, HOME)] }
-    const turn = startSide(ground, crowded, 0)
-    expect(turn.game.orders).toHaveLength(2)
-    expect(turn.game.units).toHaveLength(3)
+    const full = [0, 1, 2].map((id) => unit(id, 0, HOME))
+    const waiting = startSide(ground, realm({ ...town(HOME, 3), shields: 35, build: INFANTRY }, ...full), 0)
+    expect(waiting.game.units).toHaveLength(3)
+    expect(townAt(waiting.game, HOME)!.shields).toBe(39)
+    const room = { ...waiting.game, units: waiting.game.units.slice(1) }
+    expect(startSide(ground, room, 0).game.units).toHaveLength(3)
   })
 
-  it('tells of a city whose mood has changed', () => {
-    const state = realm(town(HOME, 8))
-    expect(moodOf(state, town(HOME, 8))).toBe('restless')
-    const bought = buyUnit(state, 0, HOME, Soldier.Infantry, MUSKET) as GameState
-    const turn = startSide(ground, bought, 0)
-    expect(turn.events).toContainEqual({ kind: 'mood', hex: HOME, mood: 'calm' })
+  it('tells of a city that falls into disorder', () => {
+    // Four working citizens, a store one short of full: the fifth is born unhappy.
+    const home: Town = { ...manual(ground, town(HOME, 4), 4), food: 49 }
+    const turn = startSide(ground, realm(home), 0)
+    expect(townAt(turn.game, HOME)!.citizens).toBe(5)
+    // The new citizen works no land yet, and entertains: the city holds.
+    expect(turn.events.some((event) => event.kind === 'disorder')).toBe(false)
+    const five = manual(ground, town(HOME, 5), 5)
+    const calm = realm(five, unit(0, 0, HOME))
+    expect(inDisorder(ground, calm, five)).toBe(false)
+    // Its garrison marches off: at the start of the next turn the city is in disorder.
+    const left = { ...calm, units: [unit(0, 0, at(0, 0))] }
+    expect(inDisorder(ground, left, five)).toBe(true)
+  })
+})
+
+describe('science', () => {
+  const ground = country()
+  const state = realm(town(HOME, 3))
+
+  it('starts every nation with the first three ages and the first weapons of gunpowder', () => {
+    const known = startingDiscoveries()
+    expect(known).toHaveLength(34)
+    for (const key of ['farming', 'writing', 'iron-working', 'feudal-levy', 'gunpowder', 'cannon-founding', 'light-horse']) {
+      expect(known, key).toContain(key)
+    }
+    expect(known).not.toContain('rifling')
+    expect(weaponsOf(state, 0).map((weapon) => weapon.key)).toEqual(['musket', 'sabre-and-pistol', 'cannon'])
+    expect(soldiersOf(state, 0).map((soldier) => soldier.name)).toEqual([
+      'Militia',
+      'Infantry',
+      'Guards',
+      'Scouts',
+      'Raiders',
+      'Cavalry',
+      'Gunners',
+      'Settlers',
+    ])
+  })
+
+  it('has a tree in which everything a discovery needs comes before it, in the same age or an earlier one', () => {
+    expect(DISCOVERIES).toHaveLength(66)
+    const seen = new Map<string, number>()
+    for (const one of DISCOVERIES) {
+      for (const need of one.needs) {
+        expect(seen.has(need), `${one.key} needs ${need}`).toBe(true)
+        expect(seen.get(need)).toBeLessThanOrEqual(one.age)
+      }
+      seen.set(one.key, one.age)
+    }
+    expect(seen.size).toBe(DISCOVERIES.length)
+  })
+
+  it('offers what can be worked toward now: everything it needs is known', () => {
+    const open = openDiscoveries(state, 0).map((one) => one.key)
+    expect(open).toContain('standing-army')
+    expect(open).toContain('navigation')
+    expect(open).not.toContain('rifling')
+    expect(open).not.toContain('gunpowder')
+    expect(setResearch(state, 0, 'rifling')).toBe(state)
+    expect(scienceOf(setResearch(state, 0, 'standing-army'), 0).researching).toBe('standing-army')
+  })
+
+  it('costs more with every discovery made: 30, then 60, then 90', () => {
+    expect(DISCOVERY_COST).toBe(30)
+    expect(discoveryCost(state, 0)).toBe(30)
+    const one = learn(state, 0, 'standing-army')
+    expect(discoveryCost(one, 0)).toBe(60)
+    expect(discoveryCost(learn(one, 0, 'navigation'), 0)).toBe(90)
+    // Dearer or cheaper for a nation the computer plays, by the difficulty level.
+    DIFFICULTIES.forEach((level, id) => {
+      expect(discoveryCost({ ...state, difficulty: id }, 1)).toBe(Math.ceil((30 * level.pricePercent) / 100))
+      expect(discoveryCost({ ...state, difficulty: id }, 0)).toBe(30)
+    })
+  })
+
+  it('fills a store turn by turn, and a full store makes the discovery', () => {
+    const working = setResearch(state, 0, 'standing-army')
+    const some = runScience(working, 0, 20)
+    expect(some.discovered).toBeNull()
+    expect(scienceOf(some.game, 0)).toMatchObject({ researching: 'standing-army', beakers: 20 })
+    const done = runScience(some.game, 0, 14)
+    expect(done.discovered).toBe('standing-army')
+    // What was over goes toward the next, which the nation has yet to choose.
+    expect(scienceOf(done.game, 0)).toMatchObject({ researching: null, beakers: 4 })
+    expect(knows(done.game, 0, 'standing-army')).toBe(true)
+    // With nothing chosen the store still fills.
+    expect(scienceOf(runScience(state, 0, 50).game, 0)).toMatchObject({ researching: null, beakers: 50 })
+  })
+
+  it('is made by the cities at the start of the turn, and the nation is asked to choose when it works toward nothing', () => {
+    const turn = startSide(ground, state, 0)
+    expect(scienceOf(turn.game, 0).beakers).toBe(1)
+    expect(turn.events).toContainEqual({ kind: 'choose' })
+    const chosen = startSide(ground, setResearch(state, 0, 'standing-army'), 0)
+    expect(chosen.events).not.toContainEqual({ kind: 'choose' })
+    const nearly = { ...setResearch(state, 0, 'standing-army'), science: [{ ...scienceOf(setResearch(state, 0, 'standing-army'), 0), beakers: 29 }, startScience()] }
+    const made = startSide(ground, nearly, 0)
+    expect(made.events).toContainEqual({ kind: 'discovered', key: 'standing-army' })
+    expect(made.events).toContainEqual({ kind: 'choose' })
+  })
+
+  it('brings weapons, soldiers and buildings', () => {
+    expect(bringsOf('rifling')).toEqual(['Rifle'])
+    expect(bringsOf('standing-army')).toEqual(['Assault troops', 'Academy'])
+    expect(bringsOf('factory-system')).toEqual(['Factory'])
+    expect(hasWeapon(state, 0, RIFLE)).toBe(false)
+    expect(hasWeapon(learn(state, 0, 'rifling'), 0, RIFLE)).toBe(true)
+    // Ships and aircraft are not in the game yet.
+    expect(bringsOf('naval-gunnery')).toEqual([])
+    expect(hasWeapon(learn(state, 0, 'naval-gunnery'), 0, weaponByKey('frigate').id)).toBe(false)
+  })
+})
+
+describe('a Fortress', () => {
+  it('doubles the Defense of a unit in its city', () => {
+    const ground = country()
+    const attacker = unit(0, 1, toward(ground, HOME, 0))
+    const defender = unit(1, 0, HOME)
+    const plain = realm(town(HOME), attacker, defender)
+    const walled = realm(built(town(HOME), Building.Fortress), attacker, defender)
+    const without = oddsBetween(ground, attacker, defender, plain)
+    const within = oddsBetween(ground, attacker, defender, walled)
+    expect(within.bonuses).toContainEqual({ label: 'Fortress', percent: 100 })
+    expect(within.defense).toBeCloseTo(without.defense * 2)
   })
 })
 
@@ -481,20 +807,19 @@ describe('winning', () => {
     expect(withTown(out, town(five[0], 9)).towns[0].citizens).toBe(9)
   })
 
-  it('scores 10 for each city, invention and tactic, and 1 for each citizen and armed unit', () => {
+  it('scores 10 for each city and tactic, 5 for each discovery, and 1 for each citizen and armed unit', () => {
     const plain = world([five[0], five[1]], [five[4]], unit(0, 0, five[0]), unit(1, 0, five[1]), settlers(2, 0, five[0]), unit(3, 1, five[4]))
     const state: GameState = {
       ...plain,
       towns: plain.towns.map((one) => (one.hex === five[0] ? town(five[0], 7) : one)),
-      cabinets: [
-        { ...NO_CABINET, invented: [{ key: 'rifled-musket', by: 'A', quirk: 0 }], tactics: [0, 1] },
-        NO_CABINET,
-      ],
+      cabinets: [{ ...NO_CABINET, tactics: [0, 1] }, NO_CABINET],
+      science: [{ ...startScience(), known: [...startScience().known, 'rifling'] }, startScience()],
     }
+    const known = startingDiscoveries().length
     // Settlers are not part of the army.
-    expect(scorePartsOf(state, 0)).toEqual({ cities: 2, citizens: 10, units: 2, inventions: 1, tactics: 2 })
-    expect(scoreOf(state, 0)).toBe(20 + 10 + 2 + 10 + 20)
-    expect(scoreOf(state, 1)).toBe(10 + 3 + 1)
+    expect(scorePartsOf(state, 0)).toEqual({ cities: 2, citizens: 10, units: 2, discoveries: known + 1, tactics: 2 })
+    expect(scoreOf(state, 0)).toBe(20 + 10 + 2 + 5 * (known + 1) + 20)
+    expect(scoreOf(state, 1)).toBe(10 + 3 + 1 + 5 * known)
   })
 
   it('comes to the highest score when turn 600 ends, and not a turn sooner', () => {

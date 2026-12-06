@@ -17,7 +17,7 @@ import type { GameState } from './game.ts'
  * on an empty world: a save from the game of 1800 (versions 1 to 4) was
  * played on a world with its cities already built, and cannot be read.
  */
-export const SAVE_VERSION = 5
+export const SAVE_VERSION = 6
 
 /** A game as it is written down: everything in it is plain JSON. */
 export interface SavedGame {
@@ -90,11 +90,10 @@ export function loadGame(saved: unknown, hexes?: number): GameState | null {
     game.cities,
     game.towns,
     game.treasury,
-    game.tax,
-    game.orders,
+    game.rates,
+    game.science,
     game.changes,
     game.cabinets,
-    game.offers,
     game.relations,
     game.spoke,
     game.talks,

@@ -52,7 +52,7 @@ describe('zones of control', () => {
 
   it('let a unit come up beside an enemy from open country, and stop it going on round', () => {
     const ground = field()
-    const cavalry = unit(0, 0, at(1, 4), Soldier.Cavalry, 'sabre-and-lance')
+    const cavalry = unit(0, 0, at(1, 4), Soldier.Cavalry, 'sabre-and-pistol')
     const reach = reachOf(ground, game(cavalry, unit(1, 1, EAST)), cavalry)
     // Two steps to the hex beside the enemy, with Movement to spare.
     expect(reach.left[MIDDLE]).toBe(1)
@@ -81,7 +81,7 @@ describe('the odds of a fight', () => {
   it('are Attack against Defense', () => {
     const ground = field()
     const infantry = unit(0, 0, MIDDLE)
-    const gun = unit(2, 0, MIDDLE, Soldier.Gunners, 'field-gun')
+    const gun = unit(2, 0, MIDDLE, Soldier.Gunners, 'cannon')
     const enemy = unit(1, 1, EAST)
     const even = oddsBetween(ground, infantry, enemy)
     expect(even).toMatchObject({ attack: 6, baseDefense: 4, defense: 4, chance: 0.6, bonuses: [] })
@@ -129,7 +129,7 @@ describe('the odds of a fight', () => {
     const infantry = unit(0, 0, MIDDLE)
     const line = unit(1, 1, EAST)
     const guards = unit(2, 1, EAST, Soldier.Guards)
-    const gun = unit(3, 1, EAST, Soldier.Gunners, 'field-gun')
+    const gun = unit(3, 1, EAST, Soldier.Gunners, 'cannon')
     expect(oddsAgainst(ground, game(infantry, gun, line, guards), infantry, EAST)?.defender.id).toBe(2)
     // Dug in, the plain infantry is as good as the Guards, and stood there first.
     const dug = { ...line, dugIn: true }
@@ -162,7 +162,7 @@ describe('who may attack', () => {
     const ground = field((map) => {
       map.terrain[EAST] = Terrain.Mountain
     })
-    const gun = unit(0, 0, MIDDLE, Soldier.Gunners, 'field-gun')
+    const gun = unit(0, 0, MIDDLE, Soldier.Gunners, 'cannon')
     expect(targetsOf(ground, game(gun, unit(1, 1, EAST)), gun)).toEqual([EAST])
   })
 })
@@ -170,7 +170,7 @@ describe('who may attack', () => {
 describe('a fight', () => {
   it('won in the open destroys every unit on the hex, and the attacker stays where it is', () => {
     const ground = field()
-    const cavalry = unit(0, 0, MIDDLE, Soldier.Cavalry, 'sabre-and-lance')
+    const cavalry = unit(0, 0, MIDDLE, Soldier.Cavalry, 'sabre-and-pistol')
     const before = game(cavalry, unit(1, 1, EAST), unit(2, 1, EAST, Soldier.Guards), unit(3, 1, at(7, 4)))
     const { game: after, report } = fight(ground, before, 0, EAST, true)
     expect(report.defender.id).toBe(2)
@@ -193,13 +193,13 @@ describe('a fight', () => {
     expect(shelters(ground, EAST)).toBe(true)
     expect(shelters(ground, north)).toBe(true)
     expect(shelters(ground, MIDDLE)).toBe(false)
-    const gun = unit(0, 0, MIDDLE, Soldier.Gunners, 'field-gun')
+    const gun = unit(0, 0, MIDDLE, Soldier.Gunners, 'cannon')
     const state = game(
       gun,
       unit(1, 1, EAST),
       unit(2, 1, EAST, Soldier.Guards),
       unit(3, 1, north),
-      unit(4, 1, north, Soldier.Cavalry, 'sabre-and-lance'),
+      unit(4, 1, north, Soldier.Cavalry, 'sabre-and-pistol'),
     )
     const fort = fight(ground, state, 0, EAST, true)
     expect(fort.report.sheltered).toBe(true)
@@ -223,7 +223,7 @@ describe('a fight', () => {
 
   it('costs one point of Movement, so a fast unit may attack again', () => {
     const ground = field()
-    const cavalry = unit(0, 0, MIDDLE, Soldier.Cavalry, 'sabre-and-lance')
+    const cavalry = unit(0, 0, MIDDLE, Soldier.Cavalry, 'sabre-and-pistol')
     const west = toward(ground, MIDDLE, 3)
     let state = game(cavalry, unit(1, 1, EAST), unit(2, 1, west))
     state = fight(ground, state, 0, EAST, true).game
@@ -240,7 +240,7 @@ describe('a fight', () => {
 
   it('is won as often as the odds say', () => {
     const ground = field()
-    const gun = unit(0, 0, MIDDLE, Soldier.Gunners, 'field-gun')
+    const gun = unit(0, 0, MIDDLE, Soldier.Gunners, 'cannon')
     const state = game(gun, { ...unit(1, 1, EAST, Soldier.Guards), dugIn: true })
     // Attack 12 against Defense 6 and a half again: 12 in 21.
     let wins = 0
@@ -265,7 +265,7 @@ describe('digging in', () => {
     const ground = field()
     const stays = unit(0, 0, at(1, 1))
     const moves = unit(1, 0, at(1, 7))
-    const attacks = unit(2, 0, MIDDLE, Soldier.Gunners, 'field-gun')
+    const attacks = unit(2, 0, MIDDLE, Soldier.Gunners, 'cannon')
     let state = game(stays, moves, attacks, unit(3, 1, EAST), unit(4, 1, at(7, 7)))
     const moved = moveUnit(ground, state, 1, toward(ground, moves.hex, 0))
     if (!moved) throw new Error('the move was refused')
@@ -289,13 +289,13 @@ describe('the battle report', () => {
     const ground = field((map) => {
       map.terrain[EAST] = Terrain.Hills
     })
-    const cavalry = unit(0, 0, MIDDLE, Soldier.Cavalry, 'sabre-and-lance')
+    const cavalry = unit(0, 0, MIDDLE, Soldier.Cavalry, 'sabre-and-pistol')
     const state = game(cavalry, unit(1, 1, EAST), { ...unit(2, 1, EAST, Soldier.Guards), dugIn: true })
     const won = battleText(fight(ground, state, 0, EAST, true).report, 0, 'city')
     expect(won).toEqual({
       title: 'Victory',
       playerWon: true,
-      opening: 'Your Cavalry with sabre and lance attacked enemy Guards with musket.',
+      opening: 'Your Cavalry with sabre and pistol attacked enemy Guards with musket.',
       attack: '9',
       defense: '12 (6, hills +50%, dug in +50%)',
       chance: '43%',
@@ -303,17 +303,17 @@ describe('the battle report', () => {
     })
     const lost = battleText(fight(ground, state, 0, EAST, false).report, 0, 'city')
     expect(lost.title).toBe('Defeat')
-    expect(lost.outcome).toBe('Your Cavalry with sabre and lance was destroyed.')
+    expect(lost.outcome).toBe('Your Cavalry with sabre and pistol was destroyed.')
     // Seen from the other side, the same fights read the other way round.
     const theirs = battleText(fight(ground, state, 0, EAST, false).report, 1, 'city')
     expect(theirs.title).toBe('Victory')
-    expect(theirs.opening).toBe('Enemy Cavalry with sabre and lance attacked your Guards with musket.')
+    expect(theirs.opening).toBe('Enemy Cavalry with sabre and pistol attacked your Guards with musket.')
   })
 
   it('says when a city or fort saved the rest of the stack, and keeps it short for a lone defender', () => {
     const ground = field()
     ground.development.improvements[EAST] = Improvement.Fort
-    const gun = unit(0, 0, MIDDLE, Soldier.Gunners, 'field-gun')
+    const gun = unit(0, 0, MIDDLE, Soldier.Gunners, 'cannon')
     const three = game(gun, unit(1, 1, EAST), unit(2, 1, EAST), unit(3, 1, EAST))
     const fort = battleText(fight(ground, three, 0, EAST, true).report, 0, 'fort')
     expect(fort.defense).toBe('6 (4, fort +50%)')

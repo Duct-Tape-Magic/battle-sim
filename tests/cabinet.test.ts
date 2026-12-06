@@ -1,23 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import {
-  CANDIDATE_TURNS,
-  CANDIDATES,
-  EXPERIENCE_PER_LEVEL,
-  Field,
-  GeneralType,
-  OfficialKind,
-  Portfolio,
-  Quirk,
-  SEATS,
-  Tactic,
-} from '../src/data/cabinet.ts'
-import { FIRST_YEAR } from '../src/data/cities.ts'
-import { Soldier, Training } from '../src/data/soldiers.ts'
+import { CANDIDATE_TURNS, CANDIDATES, EXPERIENCE_PER_LEVEL, GeneralType, SEATS, Tactic } from '../src/data/cabinet.ts'
+import { Soldier } from '../src/data/soldiers.ts'
 import { Terrain } from '../src/data/terrain.ts'
 import { weaponByKey } from '../src/data/weapons.ts'
-import { bestGeneral, runCabinetAi, runEconomy } from '../src/engine/ai/economy.ts'
+import { bestGeneral, runCabinetAi } from '../src/engine/ai/economy.ts'
 import {
-  advocateBonus,
   ageOf,
   cabinetOf,
   commandOf,
@@ -27,57 +14,41 @@ import {
   hire,
   hireBar,
   ledInPerson,
-  newestOf,
-  openInventions,
   rankOf,
   runCabinet,
   salariesOf,
   salaryOf,
   setCommander,
-  setProject,
-  settlingTurns,
-  turnsLeft,
-  workRate,
 } from '../src/engine/cabinet/cabinet.ts'
 import type { Cabinet, Official } from '../src/engine/cabinet/cabinet.ts'
-import { costsOf, incomeOf, taxOf, unrestOf, upkeepOf } from '../src/engine/city/city.ts'
-import { strengthBeside } from '../src/engine/diplomacy/diplomacy.ts'
-import { buyUnit, priceFor, rearm, rearmBar, unitBar, weaponsForSale } from '../src/engine/city/market.ts'
+import { orderBar } from '../src/engine/city/build.ts'
+import { budgetOf, costsOf, incomeOf } from '../src/engine/city/city.ts'
 import { startSide } from '../src/engine/city/turn.ts'
 import { seedFromString } from '../src/engine/core/rng.ts'
-import { groundAfter, unitById } from '../src/engine/game/game.ts'
+import { groundAfter, groundOf, unitById } from '../src/engine/game/game.ts'
 import type { GameState, Ground } from '../src/engine/game/game.ts'
 import { loadGame, saveGame } from '../src/engine/game/save.ts'
-import { startSkirmish } from './oldStart.ts'
-import { developmentAt, planDevelopment } from '../src/engine/map/developmentPlan.ts'
+import { startGame, SKIRMISH_SETUP } from '../src/engine/game/start.ts'
+import { emptyDevelopment } from '../src/engine/map/development.ts'
 import { generateMap, mapSettings } from '../src/engine/map/generator.ts'
-import { groundOf } from '../src/engine/game/game.ts'
 import { attackHex, oddsBetween } from '../src/engine/units/battle.ts'
 import type { Battle } from '../src/engine/units/battle.ts'
 import { numbersOf } from '../src/engine/units/unit.ts'
 import type { Unit } from '../src/engine/units/unit.ts'
 import { battleText } from '../src/ui/battleText.ts'
 import { cabinetNews, commandChoices, commandLine } from '../src/ui/cabinetText.ts'
-import { at, field, game, MIDDLE, NO_CABINET, settle, stocked, town, unit } from './field.ts'
+import { at, field, game, MIDDLE, NO_CABINET, settle, town, unit } from './field.ts'
 
 const HOME = MIDDLE
 const EAST = at(5, 4)
 const MUSKET = weaponByKey('musket').id
-const RIFLED = weaponByKey('rifled-musket').id
 
-/** An official, 40 years old as the game starts unless the test says otherwise. */
-function official(id: number, kind: number, more: Partial<Official> = {}): Official {
-  return { id, name: `Person ${id}`, kind, born: FIRST_YEAR - 40, ability: 1, specialty: 0, trait: 0, experience: 0, project: null, ...more }
+/** A general, 40 years old as the game starts unless the test says otherwise. */
+function general(id: number, more: Partial<Official> = {}): Official {
+  return { id, name: `Person ${id}`, born: -40, ability: 1, specialty: GeneralType.Attacker, trait: Tactic.Ambush, experience: 0, ...more }
 }
 
-const inventor = (id: number, more: Partial<Official> = {}): Official =>
-  official(id, OfficialKind.Inventor, { specialty: Field.SmallArms, trait: Quirk.Precise, ...more })
-const general = (id: number, more: Partial<Official> = {}): Official =>
-  official(id, OfficialKind.General, { specialty: GeneralType.Attacker, trait: Tactic.Ambush, ...more })
-const advocate = (id: number, portfolio: number, ability = 1): Official =>
-  official(id, OfficialKind.Advocate, { specialty: portfolio, ability })
-
-/** The game with these officials in the first nation's cabinet, and more of the cabinet if the test wants. */
+/** The game with these generals on the first nation's staff, and more of the staff if the test wants. */
 function seated(state: GameState, officials: Official[], more: Partial<Cabinet> = {}): GameState {
   return { ...state, cabinets: [{ ...NO_CABINET, officials, ...more }, NO_CABINET] }
 }
@@ -87,7 +58,7 @@ function country(change?: Parameters<typeof field>[0]): Ground {
   return groundAfter(field(change), { kind: 'city', hex: HOME, name: 'Home' })
 }
 function realm(...units: Unit[]): GameState {
-  return { ...game(...units), home: [HOME, -1], cities: [[HOME], []], towns: [town(HOME, 5)], treasury: [150, 150] }
+  return { ...game(...units), home: [HOME, -1], cities: [[HOME], []], towns: [town(HOME, 4)], treasury: [150, 150] }
 }
 
 /** The same fight with other luck, until it goes the way the test needs. */
@@ -100,30 +71,22 @@ function fight(ground: Ground, state: GameState, unitId: number, hex: number, wa
   throw new Error('the fight never went that way')
 }
 
-describe('the cabinet a game starts with', () => {
+describe('the staff a game starts with', () => {
   const map = generateMap(mapSettings('lost-garrison-63', 'small'))
-  const start = startSkirmish(groundOf(map, developmentAt(planDevelopment(map), FIRST_YEAR)))
+  const start = startGame(groundOf(map, emptyDevelopment(map)), SKIRMISH_SETUP)
 
-  it('has an inventor, a general and an advocate of ability 1 for each nation, none of them young', () => {
-    for (const nation of [0, 1]) {
-      const { officials } = cabinetOf(start, nation)
-      expect(officials.map((one) => one.kind)).toEqual([OfficialKind.Inventor, OfficialKind.General, OfficialKind.Advocate])
-      for (const one of officials) {
-        expect(one.ability).toBe(1)
-        expect(ageOf(one, 0)).toBeGreaterThanOrEqual(40)
-        expect(ageOf(one, 0)).toBeLessThanOrEqual(50)
-      }
-    }
+  it('has nobody in office, and four seats', () => {
+    expect(SEATS).toBe(4)
+    for (const nation of [0, 1]) expect(cabinetOf(start, nation).officials).toEqual([])
   })
 
-  it('has five candidates waiting, at least one of each kind, aged 30 to 50', () => {
+  it('has three candidates waiting, of level 1 to 3, aged 30 to 50', () => {
     for (const nation of [0, 1]) {
       const { candidates, refreshAt } = cabinetOf(start, nation)
       expect(candidates).toHaveLength(CANDIDATES)
-      expect(new Set(candidates.map((one) => one.kind)).size).toBe(3)
       for (const one of candidates) {
         expect(one.ability).toBeGreaterThanOrEqual(1)
-        expect(one.ability).toBeLessThanOrEqual(4)
+        expect(one.ability).toBeLessThanOrEqual(3)
         expect(ageOf(one, 0)).toBeGreaterThanOrEqual(30)
         expect(ageOf(one, 0)).toBeLessThanOrEqual(50)
       }
@@ -132,57 +95,59 @@ describe('the cabinet a game starts with', () => {
   })
 
   it('gives everyone a number of their own', () => {
-    const everyone = [0, 1].flatMap((nation) => [...cabinetOf(start, nation).officials, ...cabinetOf(start, nation).candidates])
+    const everyone = [0, 1].flatMap((nation) => cabinetOf(start, nation).candidates)
     expect(new Set(everyone.map((one) => one.id)).size).toBe(everyone.length)
     expect(start.nextOfficial).toBe(everyone.length)
   })
 })
 
 describe('hiring and paying', () => {
-  it('costs 25 for each point of ability, and then 2 a turn for each', () => {
-    const able = inventor(7, { ability: 3 })
-    expect(feeOf(able)).toBe(75)
-    expect(salaryOf(able)).toBe(6)
+  it('costs 20 for each level, and then 1 a turn for each', () => {
+    const able = general(7, { ability: 3 })
+    expect(feeOf(able)).toBe(60)
+    expect(salaryOf(able)).toBe(3)
     const state = seated(realm(), [general(0)], { candidates: [able] })
     const hired = hire(state, 0, 7) as GameState
-    expect(hired.treasury).toEqual([75, 150])
+    expect(hired.treasury).toEqual([90, 150])
     expect(cabinetOf(hired, 0).officials.map((one) => one.id)).toEqual([0, 7])
     expect(cabinetOf(hired, 0).candidates).toEqual([])
-    expect(salariesOf(hired, 0)).toBe(8)
-    expect(costsOf(hired, 0)).toBe(upkeepOf(hired, 0) + 8)
+    expect(salariesOf(hired, 0)).toBe(4)
+    expect(costsOf(country(), hired, 0)).toBe(4)
+    expect(budgetOf(country(), hired, 0).salaries).toBe(4)
     // The salaries go out with the upkeep at the start of the turn.
     const turn = startSide(country(), hired, 0)
-    expect(turn.game.treasury[0]).toBe(75 + incomeOf(hired, 0) - 8)
+    expect(turn.game.treasury[0]).toBe(90 + incomeOf(country(), hired, 0) - 4)
   })
 
   it('is refused without the money or a seat, and for someone who is not waiting', () => {
-    const able = inventor(7, { ability: 4 })
+    const able = general(7, { ability: 4 })
     const state = seated(realm(), [], { candidates: [able] })
     expect(hireBar(state, 0, 7)).toBe('')
-    expect(hireBar({ ...state, treasury: [99, 0] }, 0, 7)).toBe('not enough money')
+    expect(hireBar({ ...state, treasury: [79, 0] }, 0, 7)).toBe('not enough money')
     expect(hireBar(state, 0, 8)).toBe('no longer available')
-    const full = seated(realm(), Array.from({ length: SEATS }, (_, id) => advocate(id, Portfolio.Treasury)), { candidates: [able] })
+    const full = seated(realm(), Array.from({ length: SEATS }, (_, id) => general(id)), { candidates: [able] })
     expect(hireBar(full, 0, 7)).toBe('no empty seat')
     expect(hire(full, 0, 7)).toBeNull()
   })
 
-  it('loses the newest unit when the money runs out, and with no unit the official hired last', () => {
-    const poor = { ...seated(realm(unit(0, 0, HOME), unit(1, 0, HOME)), [general(0, { ability: 5 }), inventor(1, { ability: 5 })]), treasury: [0, 0], tax: [10, 30] }
+  it('loses the newest unit when the money runs out, and with no unit the general hired last', () => {
+    const units = [0, 1, 2].map((id) => unit(id, 0, HOME))
+    const poor = { ...seated(realm(...units), [general(0, { ability: 5 }), general(1, { ability: 5 })]), treasury: [0, 0] }
     const turn = startSide(country(), poor, 0)
-    expect(turn.events[0]).toMatchObject({ kind: 'deserted' })
-    expect(turn.game.units.map((one) => one.id)).toEqual([0])
+    expect(turn.events.filter((event) => event.kind === 'deserted')).toHaveLength(1)
+    expect(turn.game.units.map((one) => one.id)).toEqual([0, 1])
     expect(cabinetOf(turn.game, 0).officials).toHaveLength(2)
     const bare = { ...poor, units: [] }
     const next = startSide(country(), bare, 0)
-    expect(next.events[0]).toMatchObject({ kind: 'resigned', official: { id: 1 }, units: 0 })
+    expect(next.events.find((event) => event.kind === 'resigned')).toMatchObject({ official: { id: 1 }, units: 0 })
     expect(cabinetOf(next.game, 0).officials.map((one) => one.id)).toEqual([0])
     expect(next.game.treasury[0]).toBe(0)
   })
 
-  it('frees the seat when an official is dismissed, and leaves a general\'s units with no commander', () => {
+  it("frees the seat when a general is dismissed, and leaves the general's units with no commander", () => {
     const led = { ...unit(0, 0, HOME), commander: 3, inPerson: true }
     const under = { ...unit(1, 0, HOME), commander: 3 }
-    const state = seated(realm(led, under), [general(3), inventor(4)])
+    const state = seated(realm(led, under), [general(3), general(4)])
     const after = dismiss(state, 0, 3)
     expect(cabinetOf(after, 0).officials.map((one) => one.id)).toEqual([4])
     expect(after.units.map((one) => [one.commander, one.inPerson])).toEqual([
@@ -192,7 +157,7 @@ describe('hiring and paying', () => {
   })
 
   it('brings new candidates forward every three years, in place of those still waiting', () => {
-    const state = seated(realm(), [], { candidates: [inventor(50)], refreshAt: 12 })
+    const state = seated(realm(), [], { candidates: [general(50)], refreshAt: 12 })
     expect(runCabinet({ ...state, turn: 11 }, 0).events).toEqual([])
     const turn = runCabinet({ ...state, turn: 12 }, 0)
     expect(turn.events).toEqual([{ kind: 'candidates' }])
@@ -207,8 +172,8 @@ describe('hiring and paying', () => {
 
 describe('growing old', () => {
   it('lets nobody under 55 retire, and only at the turn of the year', () => {
-    const state = seated(realm(), [inventor(0, { born: FIRST_YEAR - 40 }), general(1, { born: FIRST_YEAR - 150 })])
-    // Fifty-four at the start of 1814; the old general would go, but it is not the turn of the year.
+    const state = seated(realm(), [general(0, { born: -40 }), general(1, { born: -150 })])
+    // The first is fifty-four in the fifteenth year; the old general would go, but it is not the turn of the year.
     expect(runCabinet({ ...state, turn: 57 }, 0).events).toEqual([])
     const turn = runCabinet({ ...state, turn: 56 }, 0)
     expect(turn.events).toEqual([{ kind: 'retired', official: expect.objectContaining({ id: 1 }), units: 0 }])
@@ -219,7 +184,7 @@ describe('growing old', () => {
     const left = (age: number): number => {
       let gone = 0
       for (let k = 0; k < 400; k++) {
-        const state = { ...seated(realm(), [inventor(0, { born: FIRST_YEAR + 10 - age })]), turn: 40, rng: seedFromString(`age ${k}`) }
+        const state = { ...seated(realm(), [general(0, { born: 10 - age })]), turn: 40, rng: seedFromString(`age ${k}`) }
         if (runCabinet(state, 0).events.length > 0) gone++
       }
       return gone / 400
@@ -233,7 +198,7 @@ describe('growing old', () => {
   })
 
   it('counts the units a retiring general leaves with no commander', () => {
-    const old = general(1, { born: FIRST_YEAR - 150 })
+    const old = general(1, { born: -150 })
     const state = { ...seated(realm({ ...unit(0, 0, HOME), commander: 1 }, { ...unit(1, 0, HOME), commander: 1, inPerson: true }), [old]), turn: 4 }
     const turn = runCabinet(state, 0)
     expect(turn.events).toEqual([{ kind: 'retired', official: expect.objectContaining({ id: 1 }), units: 2 }])
@@ -242,117 +207,13 @@ describe('growing old', () => {
   })
 })
 
-describe('inventors', () => {
-  it('can work on what follows a weapon the nation has, and on nothing further down the line', () => {
-    const state = seated(realm(), [inventor(0)])
-    expect(openInventions(state, 0).map((one) => one.key)).toEqual(['rifled-musket', 'carbine-and-revolver', 'rifled-cannon'])
-    expect(setProject(state, 0, 0, 'breech-loading-rifle')).toBe(state)
-    const working = setProject(state, 0, 0, 'rifled-musket')
-    expect(cabinetOf(working, 0).officials[0].project).toBe('rifled-musket')
-    // Only an inventor takes a project.
-    const others = seated(realm(), [general(0)])
-    expect(setProject(others, 0, 0, 'rifled-musket')).toBe(others)
-  })
-
-  it('do their Ingenuity in work each turn, twice that in their own field, and a helper adds 60%', () => {
-    const own = inventor(0, { ability: 2, project: 'rifled-musket' })
-    const outsider = inventor(1, { ability: 3, specialty: Field.Artillery, project: 'rifled-musket' })
-    expect(workRate(seated(realm(), [own]).cabinets[0], 'rifled-musket')).toBe(4)
-    expect(workRate(seated(realm(), [outsider]).cabinets[0], 'rifled-musket')).toBe(3)
-    // The one who does the most leads: 4, and 60% of the other's 3.
-    const both = seated(realm(), [outsider, own]).cabinets[0]
-    expect(workRate(both, 'rifled-musket')).toBeCloseTo(5.8)
-    expect(turnsLeft(seated(realm(), [outsider, own]), 0, 'rifled-musket')).toBe(7)
-    expect(turnsLeft(seated(realm(), []), 0, 'rifled-musket')).toBeNull()
-  })
-
-  it('finish a weapon that carries the lead inventor\'s name and quirk, and are then free', () => {
-    const lead = inventor(0, { ability: 2, project: 'rifled-musket', trait: Quirk.Sturdy })
-    const helper = inventor(1, { ability: 1, specialty: Field.Artillery, project: 'rifled-musket', trait: Quirk.Frugal })
-    let state = seated(realm(), [lead, helper], { progress: { 'rifled-musket': 30 } })
-    let turn = runCabinet(state, 0)
-    expect(turn.events).toEqual([])
-    expect(cabinetOf(turn.game, 0).progress['rifled-musket']).toBeCloseTo(34.6)
-    state = turn.game
-    turn = runCabinet(state, 0)
-    expect(turn.events).toEqual([])
-    turn = runCabinet(turn.game, 0)
-    expect(turn.events).toEqual([{ kind: 'invented', key: 'rifled-musket', by: 'Person 0', quirk: Quirk.Sturdy }])
-    const cabinet = cabinetOf(turn.game, 0)
-    expect(cabinet.invented).toEqual([{ key: 'rifled-musket', by: 'Person 0', quirk: Quirk.Sturdy }])
-    expect(cabinet.progress).toEqual({})
-    expect(cabinet.officials.map((one) => one.project)).toEqual([null, null])
-    // The next of the line is open now, and the rifled musket is no longer.
-    expect(openInventions(turn.game, 0).map((one) => one.key)).toContain('breech-loading-rifle')
-    expect(openInventions(turn.game, 0).map((one) => one.key)).not.toContain('rifled-musket')
-    expect(cabinetNews(turn.events[0], 0).text).toBe(
-      'Person 0 finished the rifled musket. Your cities can buy it now. It is Sturdy: Defense +10%. Person 0 needs a new project.',
-    )
-  })
-
-  it('keep the work done on an invention they are taken off', () => {
-    const state = seated(realm(), [inventor(0, { project: 'rifled-musket' })], { progress: { 'rifled-musket': 12 } })
-    const off = setProject(state, 0, 0, null)
-    expect(cabinetOf(runCabinet(off, 0).game, 0).progress['rifled-musket']).toBe(12)
-  })
-})
-
-describe('new weapons', () => {
-  /** The first nation has invented the rifled musket, and its city has plenty of them. */
-  const invented = (quirk: number): GameState => ({
-    ...seated(realm(unit(0, 0, HOME)), [], { invented: [{ key: 'rifled-musket', by: 'Person 0', quirk }] }),
-    towns: [stocked(town(HOME, 5), 'rifled-musket', quirk)],
-  })
-
-  it('are sold only to the nation that invented them', () => {
-    const state = invented(Quirk.None)
-    expect(weaponsForSale(state, 0).map((one) => one.key)).toEqual(['musket', 'rifled-musket', 'sabre-and-lance', 'field-gun'])
-    expect(weaponsForSale(state, 1).map((one) => one.key)).toEqual(['musket', 'sabre-and-lance', 'field-gun'])
-    expect(unitBar(state, 0, HOME, Soldier.Infantry, RIFLED)).toBe('')
-    expect(unitBar(realm(), 0, HOME, Soldier.Infantry, RIFLED)).toBe('not invented yet')
-    expect(newestOf(state, 0, 'musket').key).toBe('rifled-musket')
-    expect(newestOf(state, 1, 'musket').key).toBe('musket')
-    expect(newestOf(state, 0, 'field-gun').key).toBe('field-gun')
-  })
-
-  it('carry the quirk of their design: more Attack, more Defense, or a lower price', () => {
-    // Conscripts with a rifled musket: 32 for the soldiers and 50 for the weapon.
-    expect(priceFor(invented(Quirk.None), 0, HOME, Soldier.Infantry, RIFLED, Training.Conscript)).toBe(82)
-    expect(priceFor(invented(Quirk.Frugal), 0, HOME, Soldier.Infantry, RIFLED, Training.Conscript)).toBe(75)
-    const plain = buyUnit(invented(Quirk.None), 0, HOME, Soldier.Infantry, RIFLED) as GameState
-    const precise = buyUnit(invented(Quirk.Precise), 0, HOME, Soldier.Infantry, RIFLED) as GameState
-    expect(precise.orders[0].quirk).toBe(Quirk.Precise)
-    const made = (state: GameState): Unit => startSide(country(), state, 0).game.units[1]
-    expect(numbersOf(made(precise)).attack).toBeCloseTo(numbersOf(made(plain)).attack * 1.1)
-    expect(numbersOf(made(precise)).defense).toBe(numbersOf(made(plain)).defense)
-    const sturdy = made(buyUnit(invented(Quirk.Sturdy), 0, HOME, Soldier.Infantry, RIFLED) as GameState)
-    expect(numbersOf(sturdy).defense).toBeCloseTo(numbersOf(made(plain)).defense * 1.1)
-  })
-
-  it('can be given to a unit standing in a city of its nation, for the price of the weapon', () => {
-    const veteran = { ...unit(0, 0, HOME), training: Training.Veteran, wins: 1, commander: 5 }
-    const state = { ...invented(Quirk.Precise), units: [veteran, unit(1, 0, EAST)] }
-    expect(rearmBar(state, 0, RIFLED)).toBe('')
-    expect(rearmBar(state, 1, RIFLED)).toBe('only in a city of yours')
-    expect(rearmBar(state, 0, MUSKET)).toBe('it has this weapon')
-    expect(rearmBar(state, 0, weaponByKey('rifled-cannon').id)).toBe('not invented yet')
-    expect(rearmBar({ ...state, treasury: [49, 0] }, 0, RIFLED)).toBe('not enough money')
-    const armed = rearm(state, 0, RIFLED) as GameState
-    expect(armed.treasury).toEqual([100, 150])
-    expect(unitById(armed, 0)).toMatchObject({ weapon: RIFLED, quirk: Quirk.Precise, training: Training.Veteran, wins: 1, commander: 5 })
-    expect(rearm(state, 1, RIFLED)).toBeNull()
-    // Back to the musket: the quirk of the other design goes with it.
-    expect(unitById(rearm(armed, 0, MUSKET) as GameState, 0)).toMatchObject({ weapon: MUSKET, quirk: Quirk.None })
-  })
-})
-
 describe('generals', () => {
   it('gain 1 experience a turn and 5 for every fight their nation wins, and a level for every 60', () => {
     const ground = field()
-    const state = seated(game(unit(0, 0, MIDDLE), unit(1, 1, EAST)), [general(0), inventor(1)])
+    const state = seated(game(unit(0, 0, MIDDLE), unit(1, 1, EAST)), [general(0)])
     expect(cabinetOf(runCabinet(state, 0).game, 0).officials[0].experience).toBe(1)
     const won = fight(ground, state, 0, EAST, (battle) => battle.report.won)
-    expect(cabinetOf(won.game, 0).officials.map((one) => one.experience)).toEqual([5, 0])
+    expect(cabinetOf(won.game, 0).officials.map((one) => one.experience)).toEqual([5])
     const lost = fight(ground, state, 0, EAST, (battle) => !battle.report.won)
     expect(cabinetOf(lost.game, 0).officials[0].experience).toBe(0)
     expect(rankOf(general(0, { ability: 2 }))).toBe(2)
@@ -442,28 +303,6 @@ describe('the commander slot', () => {
     expect(attack(walled, led(0))).toEqual([{ label: 'General Person 0', percent: 30 }])
     expect(attack(ground, led(1))).toEqual([])
     expect(attack(rough, led(1))).toEqual([{ label: 'General Person 1', percent: 30 }])
-  })
-
-  it('is filled when the unit is bought, and the general comes in person only if free to', () => {
-    const state = seated(realm(), [attacker])
-    const first = buyUnit(state, 0, HOME, Soldier.Infantry, MUSKET, 0, true) as GameState
-    const second = buyUnit(first, 0, HOME, Soldier.Infantry, MUSKET, 0, true) as GameState
-    expect(second.orders.map((order) => [order.commander, order.inPerson])).toEqual([
-      [0, true],
-      [0, false],
-    ])
-    const mustered = startSide(country(), { ...second, turn: 1 }, 0).game
-    expect(mustered.units.map((one) => [one.commander, one.inPerson])).toEqual([
-      [0, true],
-      [0, false],
-    ])
-    // Bought last turn, its commander counts from the turn it musters.
-    const enemy = unit(9, 1, EAST)
-    const odds = oddsBetween(country(), mustered.units[0], enemy, { ...mustered, units: [...mustered.units, enemy] })
-    expect(odds.attackBonuses).toEqual([{ label: 'General Person 0', percent: 20 }])
-    // A general who has gone since leads nobody.
-    const gone = startSide(country(), dismiss({ ...second, turn: 1 }, 0, 0), 0).game
-    expect(gone.units.every((one) => one.commander === -1)).toBe(true)
   })
 
   it('offers the choices in words', () => {
@@ -578,8 +417,9 @@ describe('tactics in a fight', () => {
 
   it('Ambush: Raiders can be raised, and attack at double out of rough land', () => {
     const state = realm()
-    expect(unitBar(state, 0, HOME, Soldier.Raiders, MUSKET)).toBe('needs the Ambush tactic')
-    expect(unitBar(withTactics(state, 0, Tactic.Ambush), 0, HOME, Soldier.Raiders, MUSKET)).toBe('')
+    const raiders = { kind: 'unit', soldier: Soldier.Raiders, weapon: MUSKET } as const
+    expect(orderBar(state, 0, HOME, raiders)).toBe('needs the Ambush tactic')
+    expect(orderBar(withTactics(state, 0, Tactic.Ambush), 0, HOME, raiders)).toBe('')
     const hills = field((map) => {
       map.terrain[MIDDLE] = Terrain.Hills
     })
@@ -590,125 +430,61 @@ describe('tactics in a fight', () => {
   })
 })
 
-describe('advocates', () => {
-  it('add 4% for each point of Skill: more tax, cheaper soldiers, less upkeep', () => {
-    const plain = realm(unit(0, 0, HOME), unit(1, 0, HOME), unit(2, 0, at(0, 0)), unit(3, 0, at(0, 0)), unit(4, 0, at(0, 0)))
-    const home = plain.towns[0]
-    expect(taxOf(plain, home)).toBe(30)
-    expect(taxOf(seated(plain, [advocate(0, Portfolio.Treasury, 5)]), home)).toBe(36)
-    // 40 for the soldiers of a Regular unit of Infantry, 30 for the musket: 12% off the soldiers only.
-    expect(priceFor(plain, 0, HOME, Soldier.Infantry, MUSKET, Training.Regular)).toBe(70)
-    expect(priceFor(seated(plain, [advocate(0, Portfolio.Recruiting, 3)]), 0, HOME, Soldier.Infantry, MUSKET, Training.Regular)).toBe(65)
-    expect(upkeepOf(plain, 0)).toBe(30)
-    expect(upkeepOf(seated(plain, [advocate(0, Portfolio.Supply, 5)]), 0)).toBe(24)
-    // Nobody else gains by it.
-    expect(upkeepOf(seated(plain, [advocate(0, Portfolio.Supply, 5)]), 1)).toBe(0)
-  })
+describe("the computer's staff", () => {
+  const ground = country()
+  /** A city by the sea, rich enough in Trade to pay a general. */
+  const rich = (): Ground =>
+    country((map) => {
+      for (let d = 0; d < 6; d++) map.terrain[ground.neighbors[HOME * 6 + d]] = Terrain.Ocean
+    })
 
-  it('of Diplomacy make every rival reckon itself 4% weaker for each point of Skill', () => {
-    const even = game(unit(0, 0, HOME), unit(1, 1, at(0, 0)))
-    expect(strengthBeside(even, 1, 0)).toBe(100)
-    const spoken = seated(even, [advocate(0, Portfolio.Diplomacy, 5)])
-    expect(strengthBeside(spoken, 1, 0)).toBe(80)
-    // The nation that has the advocate reckons as before.
-    expect(strengthBeside(spoken, 0, 1)).toBe(100)
-  })
-
-  it('count a second advocate of the same portfolio at half', () => {
-    const state = seated(realm(), [advocate(0, Portfolio.Treasury, 2), advocate(1, Portfolio.Treasury, 4), advocate(2, Portfolio.Supply, 1)])
-    expect(advocateBonus(state, 0, Portfolio.Treasury)).toBe(20)
-    expect(advocateBonus(state, 0, Portfolio.Supply)).toBe(4)
-    expect(advocateBonus(state, 0, Portfolio.Recruiting)).toBe(0)
-  })
-
-  it('Morale: a city the nation takes settles three turns sooner for each point', () => {
-    const taken = { ...town(HOME, 3), taken: 0 }
-    const state = { ...realm(), towns: [taken], turn: 10 }
-    expect(settlingTurns(state, 0)).toBe(20)
-    expect(unrestOf(state, taken).parts[0]).toEqual({ label: 'Taken lately (10 more turns)', points: 2 })
-    const calmed = seated(state, [advocate(0, Portfolio.Morale, 2)])
-    expect(settlingTurns(calmed, 0)).toBe(14)
-    expect(unrestOf(calmed, taken).parts[0]).toEqual({ label: 'Taken lately (4 more turns)', points: 2 })
-    expect(unrestOf(seated(state, [advocate(0, Portfolio.Morale, 4)]), taken).parts).toEqual([])
-  })
-})
-
-describe("the computer's cabinet", () => {
-  it('puts an idle inventor on an invention of their own field', () => {
-    const gunner = inventor(0, { specialty: Field.Artillery })
-    const smith = inventor(1)
-    const after = runCabinetAi(seated(realm(), [gunner, smith]), 0)
-    expect(cabinetOf(after, 0).officials.map((one) => one.project)).toEqual(['rifled-cannon', 'rifled-musket'])
-    // With their own field done, they take what nobody is on.
-    const next = runCabinetAi(seated(realm(), [inventor(0), inventor(1)]), 0)
-    expect(cabinetOf(next, 0).officials.map((one) => one.project)).toEqual(['rifled-musket', 'carbine-and-revolver'])
-  })
-
-  it('hires one candidate a turn, of the kind it has fewest of, while it can pay', () => {
+  it('hires the ablest candidate it can pay, one a turn, and keeps money back', () => {
+    const sea = [0, 1, 2, 3].map((d) => ground.neighbors[HOME * 6 + d])
     const state = {
-      ...seated(realm(), [inventor(0), advocate(1, Portfolio.Treasury)], {
-        candidates: [inventor(10, { ability: 4 }), general(11, { ability: 1 }), general(12, { ability: 2 })],
-      }),
-      towns: [town(HOME, 7)],
+      ...seated(realm(), [], { candidates: [general(10, { ability: 3 }), general(11, { ability: 1 }), general(12, { ability: 2 })] }),
+      towns: [{ ...town(HOME, 4), auto: false, worked: sea }],
       treasury: [400, 0],
     }
-    const after = runCabinetAi(state, 0)
-    expect(cabinetOf(after, 0).officials.map((one) => one.id)).toEqual([0, 1, 12])
-    expect(after.treasury[0]).toBe(350)
-    // Salaries stay within a quarter of its tax: 42 a turn here, so 10 at most.
-    const dear = seated(state, [inventor(0, { ability: 5 }), advocate(1, Portfolio.Treasury, 1)], { candidates: [general(12, { ability: 2 })] })
-    expect(runCabinetAi(dear, 0).treasury[0]).toBe(400)
-    // And it keeps 60 back for units: with 100 it takes the cheaper general, with 80 nobody.
-    expect(runCabinetAi({ ...state, treasury: [100, 0] }, 0).treasury[0]).toBe(75)
-    expect(runCabinetAi({ ...state, treasury: [80, 0] }, 0).treasury[0]).toBe(80)
+    expect(budgetOf(rich(), state, 0).tax).toBe(5)
+    // Four citizens on the sea pay 5 in tax a turn: a Trader's salaries may take a fifth of it, which pays a general of level 1.
+    const after = runCabinetAi(rich(), state, 0)
+    expect(cabinetOf(after, 0).officials.map((one) => one.id)).toEqual([11])
+    expect(after.treasury[0]).toBe(380)
+    // It keeps 40 back: with 59 in hand it hires nobody.
+    expect(runCabinetAi(rich(), { ...state, treasury: [59, 0] }, 0).treasury[0]).toBe(59)
+    // A city that pays too little hires nobody.
+    expect(runCabinetAi(ground, state, 0).treasury[0]).toBe(400)
   })
 
-  it('gives every unit a subordinate of the general who adds the most', () => {
+  it('gives every unit a subordinate of the general who adds the most, who leads its hardest hitter in person', () => {
     const weak = general(0, { ability: 1 })
     const strong = general(1, { ability: 3, specialty: GeneralType.AllRounder })
-    const state = seated(realm(unit(0, 0, HOME), unit(1, 0, HOME)), [weak, strong])
+    const state = seated(realm(unit(0, 0, HOME), unit(1, 0, HOME, Soldier.Gunners, 'cannon')), [weak, strong])
     expect(bestGeneral(state, 0)).toBe(1)
     expect(bestGeneral(realm(), 0)).toBe(-1)
-    const after = runCabinetAi(state, 0)
+    const after = runCabinetAi(ground, state, 0)
     expect(after.units.map((one) => [one.commander, one.inPerson])).toEqual([
       [1, false],
-      [1, false],
+      [1, true],
     ])
-  })
-
-  it('buys the newest weapon of each line, and re-arms the units at home', () => {
-    const state = {
-      ...seated(realm(unit(0, 0, HOME), unit(1, 0, at(0, 0))), [general(0)], { invented: [{ key: 'rifled-musket', by: 'X', quirk: Quirk.None }] }),
-      towns: [stocked(town(HOME, 7), 'rifled-musket')],
-      treasury: [400, 0],
-    }
-    const after = runEconomy(country(), state, 0)
-    // The unit at home is re-armed; the one in the field keeps its musket.
-    expect(unitById(after, 0)?.weapon).toBe(RIFLED)
-    expect(unitById(after, 1)?.weapon).toBe(MUSKET)
-    const infantry = after.orders.filter((order) => order.soldier === Soldier.Infantry)
-    expect(infantry.length).toBeGreaterThan(0)
-    expect(infantry.every((order) => order.weapon === RIFLED && order.commander === 0 && !order.inPerson)).toBe(true)
   })
 })
 
-describe('saving a cabinet', () => {
+describe('saving a staff', () => {
   it('comes back as it was', () => {
-    const state = seated(realm({ ...unit(0, 0, HOME), commander: 1, inPerson: true, quirk: Quirk.Sturdy }), [inventor(0, { project: 'rifled-musket' }), general(1)], {
-      candidates: [advocate(2, Portfolio.Supply, 3)],
-      invented: [{ key: 'rifled-cannon', by: 'X', quirk: Quirk.Frugal }],
-      progress: { 'rifled-musket': 12.4 },
+    const state = seated(realm({ ...unit(0, 0, HOME), commander: 1, inPerson: true }), [general(1)], {
+      candidates: [general(2, { ability: 3 })],
       tactics: [Tactic.HomeGuard],
     })
     const back = loadGame(JSON.parse(JSON.stringify(saveGame(state, 'seed', 'small'))))
     expect(back).toEqual(state)
   })
 
-  it('turns away a save from the game of 1800, and any version it does not know', () => {
+  it('turns away a save from an earlier game, and any version it does not know', () => {
     const written = JSON.parse(JSON.stringify(saveGame(realm(unit(0, 0, HOME)), 'seed', 'small')))
     expect(loadGame(written)).not.toBeNull()
+    expect(loadGame({ ...written, version: 5 })).toBeNull()
     expect(loadGame({ ...written, version: 4 })).toBeNull()
-    // A save from a version this game does not know is turned away.
-    expect(loadGame({ ...written, version: 3 })).toBeNull()
+    expect(loadGame({ ...written, version: 99 })).toBeNull()
   })
 })

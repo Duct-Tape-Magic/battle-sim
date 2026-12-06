@@ -113,7 +113,7 @@ describe('a Wreck order', () => {
     const ground = field()
     withRoad(ground, WEST, MIDDLE, EAST)
     ground.development.improvements[MIDDLE] = Improvement.Farmland
-    const cavalry = unit(0, 0, MIDDLE, Soldier.Cavalry, 'sabre-and-lance')
+    const cavalry = unit(0, 0, MIDDLE, Soldier.Cavalry, 'sabre-and-pistol')
     const start = game(cavalry)
     expect(wreckTarget(ground, cavalry)).toBe('improvement')
 
@@ -188,9 +188,9 @@ describe('a vehicle away from home', () => {
 
   it('is the only kind of unit with a limit', () => {
     expect(homeLimit(unit(0, 0, MIDDLE))).toBeNull()
-    expect(homeLimit(unit(0, 0, MIDDLE, Soldier.Gunners, 'field-gun'))).toBeNull()
+    expect(homeLimit(unit(0, 0, MIDDLE, Soldier.Gunners, 'cannon'))).toBeNull()
     expect(homeLimit(car(MIDDLE))).toBe(12)
-    expect(homeLimit(unit(0, 0, MIDDLE, Soldier.Cavalry, 'landship'))).toBe(8)
+    expect(homeLimit(unit(0, 0, MIDDLE, Soldier.Cavalry, 'tank'))).toBe(10)
     expect(turnsFromLoss(unit(0, 0, MIDDLE))).toBeNull()
   })
 

@@ -6,7 +6,6 @@
  * (see src/engine/cabinet/cabinet.ts).
  */
 
-import { quirkDef } from '../../data/cabinet.ts'
 import { soldierDef, Training, trainingDef } from '../../data/soldiers.ts'
 import type { SoldierId } from '../../data/soldiers.ts'
 import type { MobilityClass } from '../../data/terrain.ts'
@@ -40,8 +39,6 @@ export interface Unit {
    * themselves: Settlers on auto. -1 for a unit under orders.
    */
   readonly tends: number
-  /** The quirk of its weapon's design (see QUIRKS): 0 for a weapon with none. */
-  readonly quirk: number
   /** The id of the general it is led by, in person or through a subordinate, or -1 for nobody. */
   readonly commander: number
   /** The general leads it in person. */
@@ -67,7 +64,6 @@ export const FRESH = {
   wins: 0,
   job: null,
   tends: -1,
-  quirk: 0,
   commander: -1,
   inPerson: false,
   commandSince: -1000,
@@ -77,16 +73,9 @@ export function unitWeapon(unit: Unit): WeaponDef | null {
   return unit.weapon === null ? null : weaponDef(unit.weapon)
 }
 
-/** The unit's Attack, Defense and Movement, with what the quirk of its weapon's design adds. A commander's bonus comes on top, in battle. */
+/** The unit's Attack, Defense and Movement. A commander's bonus comes on top, in battle. */
 export function numbersOf(unit: Unit): UnitNumbers {
-  const numbers = unitNumbers(unit.soldier, unitWeapon(unit), unit.training)
-  const quirk = quirkDef(unit.quirk)
-  if (quirk.attackPercent === 0 && quirk.defensePercent === 0) return numbers
-  return {
-    ...numbers,
-    attack: (numbers.attack * (100 + quirk.attackPercent)) / 100,
-    defense: (numbers.defense * (100 + quirk.defensePercent)) / 100,
-  }
+  return unitNumbers(unit.soldier, unitWeapon(unit), unit.training)
 }
 
 /**
@@ -99,7 +88,7 @@ export function homeLimit(unit: Unit): number | null {
   return supply && supply.kind === 'home' ? supply.turns : null
 }
 
-/** "Infantry with musket", "Veteran Cavalry with sabre and lance", "Settlers". Regulars go unmarked. */
+/** "Infantry with musket", "Veteran Cavalry with sabre and pistol", "Settlers". Regulars go unmarked. */
 export function unitName(unit: Unit): string {
   const weapon = unitWeapon(unit)
   const soldiers = soldierDef(unit.soldier).name

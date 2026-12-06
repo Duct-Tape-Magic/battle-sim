@@ -11,9 +11,7 @@
  * This file is the rules, the same for everyone.
  */
 
-import { Portfolio } from '../../data/cabinet.ts'
 import { CITY_POWER, LEAST_TRIBUTE, TRIBUTE_PERCENT } from '../../data/nations.ts'
-import { advocateBonus } from '../cabinet/cabinet.ts'
 import { hasMet, holderOf, inPlay, Relation, relationOf } from '../game/game.ts'
 import type { GameState, Ground, Talk } from '../game/game.ts'
 import { isSettlers, numbersOf } from '../units/unit.ts'
@@ -74,12 +72,10 @@ export function powerOf(game: GameState, nation: number): number {
 }
 
 /**
- * How strong a nation thinks itself beside another, in percent: 100 for an
- * equal. The other's Diplomacy advocate makes it think itself weaker.
+ * How strong a nation is beside another, in percent: 100 for an equal.
  */
 export function strengthBeside(game: GameState, nation: number, other: number): number {
-  const mine = (powerOf(game, nation) * (100 - advocateBonus(game, other, Portfolio.Diplomacy))) / 100
-  return (100 * mine) / Math.max(1, powerOf(game, other))
+  return (100 * powerOf(game, nation)) / Math.max(1, powerOf(game, other))
 }
 
 /** What a stronger nation asks of another for peace: a quarter of its money, and never less than 50. */

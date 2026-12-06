@@ -1,26 +1,26 @@
 /**
- * Buildings: what a city can be given, for money (PLAN.md, section 3.6).
- *
- * Only the buildings that already do something are here. The Port and the
- * Naval base wait for navies, and the Rail hub for the military railway.
+ * Buildings: what a city can build, once each, with its Production
+ * (PLAN.md, section 0.3). A building costs a little money every turn to
+ * keep, and comes with a discovery.
  *
  * This is a data table. Values are starting points to be tuned by playtesting.
  */
 
 export const Building = {
-  Granary: 0,
-  MarketHall: 1,
-  Courthouse: 2,
-  Theater: 3,
-  Stadium: 4,
-  Waterworks: 5,
-  Barracks: 6,
-  Academy: 7,
-  Fortress: 8,
-  Sawmill: 9,
-  Arsenal: 10,
-  Factory: 11,
-  Exchange: 12,
+  Barracks: 0,
+  Academy: 1,
+  Granary: 2,
+  Waterworks: 3,
+  Temple: 4,
+  Theater: 5,
+  Stadium: 6,
+  MarketHall: 7,
+  Exchange: 8,
+  Library: 9,
+  University: 10,
+  Fortress: 11,
+  Workshop: 12,
+  Factory: 13,
 } as const
 
 export type BuildingId = (typeof Building)[keyof typeof Building]
@@ -29,121 +29,59 @@ export interface BuildingDef {
   readonly id: BuildingId
   readonly key: string
   readonly name: string
-  /** The price of the building, or of each level of it. */
-  readonly price: number
-  /** How many times it can be bought in one city. */
-  readonly levels: number
+  /** The Production it takes to build. */
+  readonly cost: number
+  /** What it costs in money each turn to keep. */
+  readonly upkeep: number
+  /** The discovery a nation needs before it can build one. */
+  readonly discovery: string
   /** The building a city must have first, or null. */
   readonly needs: BuildingId | null
-  /** Unrest it takes away. */
-  readonly calm: number
+  /** How many unhappy citizens it makes content. */
+  readonly content: number
   /** What it does, in a few words. */
   readonly effect: string
 }
 
-/** Extra Food with a Granary, and extra tax with a Market hall, in percent. */
+/** What a Market hall and an Exchange each add to a city's tax and Luxury, in percent. */
+export const MARKET_PERCENT = 50
+/** What a Library and a University each add to a city's science, in percent. */
+export const LIBRARY_PERCENT = 50
+/** What a Workshop and a Factory add to a city's Production, in percent. */
+export const WORKSHOP_PERCENT = 25
+export const FACTORY_PERCENT = 50
+/** Defense a unit in a city with a Fortress gains, in percent. */
+export const FORTRESS_PERCENT = 100
+/** The share of its Food a city with a Granary keeps when it grows, in percent. */
 export const GRANARY_PERCENT = 50
-export const MARKET_HALL_PERCENT = 50
-/** Extra Materials with a Sawmill and forge, in percent. */
-export const SAWMILL_PERCENT = 50
-/** Defense a unit in the city gains for each level of its Fortress, in percent. */
-export const FORTRESS_PERCENT = 25
+
+const b = (
+  id: BuildingId,
+  key: string,
+  name: string,
+  cost: number,
+  upkeep: number,
+  discovery: string,
+  effect: string,
+  needs: BuildingId | null = null,
+  content = 0,
+): BuildingDef => ({ id, key, name, cost, upkeep, discovery, needs, content, effect })
 
 export const BUILDINGS: readonly BuildingDef[] = [
-  { id: Building.Granary, key: 'granary', name: 'Granary', price: 120, levels: 1, needs: null, calm: 0, effect: '+50% Food' },
-  {
-    id: Building.MarketHall,
-    key: 'market-hall',
-    name: 'Market hall',
-    price: 160,
-    levels: 1,
-    needs: null,
-    calm: 0,
-    effect: '+50% tax from this city',
-  },
-  { id: Building.Courthouse, key: 'courthouse', name: 'Courthouse', price: 140, levels: 1, needs: null, calm: 2, effect: '−2 unrest' },
-  { id: Building.Theater, key: 'theater', name: 'Theater', price: 180, levels: 1, needs: null, calm: 2, effect: '−2 unrest' },
-  { id: Building.Stadium, key: 'stadium', name: 'Stadium', price: 300, levels: 1, needs: null, calm: 3, effect: '−3 unrest' },
-  {
-    id: Building.Waterworks,
-    key: 'waterworks',
-    name: 'Waterworks',
-    price: 200,
-    levels: 1,
-    needs: null,
-    calm: 0,
-    effect: 'Lets the city grow past 10 citizens',
-  },
-  {
-    id: Building.Barracks,
-    key: 'barracks',
-    name: 'Barracks',
-    price: 100,
-    levels: 1,
-    needs: null,
-    calm: 0,
-    effect: 'Units bought here are Regulars',
-  },
-  {
-    id: Building.Academy,
-    key: 'academy',
-    name: 'Academy',
-    price: 300,
-    levels: 1,
-    needs: Building.Barracks,
-    calm: 0,
-    effect: 'Units bought here are Veterans',
-  },
-  {
-    id: Building.Fortress,
-    key: 'fortress',
-    name: 'Fortress',
-    price: 150,
-    levels: 3,
-    needs: null,
-    calm: 0,
-    effect: '+25% Defense for units in the city, each level',
-  },
-  {
-    id: Building.Sawmill,
-    key: 'sawmill',
-    name: 'Sawmill and forge',
-    price: 120,
-    levels: 1,
-    needs: null,
-    calm: 0,
-    effect: '+50% Materials',
-  },
-  {
-    id: Building.Arsenal,
-    key: 'arsenal',
-    name: 'Arsenal',
-    price: 150,
-    levels: 1,
-    needs: null,
-    calm: 0,
-    effect: 'The market keeps 4 more of every weapon',
-  },
-  {
-    id: Building.Factory,
-    key: 'factory',
-    name: 'Factory',
-    price: 400,
-    levels: 1,
-    needs: Building.Arsenal,
-    calm: 0,
-    effect: 'A second industry',
-  },
-  {
-    id: Building.Exchange,
-    key: 'exchange',
-    name: 'Exchange',
-    price: 300,
-    levels: 1,
-    needs: null,
-    calm: 0,
-    effect: 'Weapons sell for 85% of their price here, not 70%',
-  },
+  b(Building.Barracks, 'barracks', 'Barracks', 40, 1, 'drill', 'Units built here are Regulars, not Conscripts'),
+  b(Building.Academy, 'academy', 'Academy', 100, 2, 'standing-army', 'Units built here are Veterans', Building.Barracks),
+  b(Building.Granary, 'granary', 'Granary', 60, 1, 'farming', 'The city keeps half its Food when it grows'),
+  b(Building.Waterworks, 'waterworks', 'Waterworks', 100, 2, 'engineering', 'Lets the city grow past 10 citizens'),
+  b(Building.Temple, 'temple', 'Temple', 40, 1, 'rites', 'Makes 2 unhappy citizens content', null, 2),
+  b(Building.Theater, 'theater', 'Theater', 80, 2, 'philosophy', 'Makes 3 unhappy citizens content', null, 3),
+  b(Building.Stadium, 'stadium', 'Stadium', 120, 3, 'engineering', 'Makes 4 unhappy citizens content', null, 4),
+  b(Building.MarketHall, 'market-hall', 'Market hall', 80, 1, 'coinage', '+50% tax and Luxury'),
+  b(Building.Exchange, 'exchange', 'Exchange', 120, 2, 'banking', 'Another +50% tax and Luxury', Building.MarketHall),
+  b(Building.Library, 'library', 'Library', 90, 1, 'writing', '+50% science'),
+  b(Building.University, 'university', 'University', 160, 3, 'scholarship', 'Another +50% science', Building.Library),
+  b(Building.Fortress, 'fortress', 'Fortress', 60, 1, 'masonry', '+100% Defense for units in the city'),
+  b(Building.Workshop, 'workshop', 'Workshop', 80, 1, 'guilds', '+25% Production'),
+  b(Building.Factory, 'factory', 'Factory', 140, 3, 'factory-system', 'Another +50% Production', Building.Workshop),
 ]
 
 export function buildingDef(id: number): BuildingDef {

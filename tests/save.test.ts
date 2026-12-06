@@ -15,10 +15,9 @@ function played(): GameState {
     explored: [seen, new Uint8Array(SIZE * SIZE).fill(1)],
     home: [MIDDLE, at(7, 7)],
     cities: [[MIDDLE], [at(7, 7)]],
-    towns: [{ ...town(MIDDLE, 4), food: 7, auto: false, worked: [at(4, 3)], taken: 3 }, town(at(7, 7))],
+    towns: [{ ...town(MIDDLE, 4), food: 7, auto: false, worked: [at(4, 3)], shields: 9, build: { kind: 'unit', soldier: Soldier.Settlers, weapon: null } }, town(at(7, 7))],
     treasury: [123, 45],
-    tax: [40, 30],
-    orders: [{ nation: 0, hex: MIDDLE, soldier: Soldier.Settlers, weapon: null, training: 1, quirk: 0, commander: -1, inPerson: false }],
+    rates: [{ tax: 40, science: 40, luxury: 20 }, { tax: 50, science: 50, luxury: 0 }],
     changes: [
       { kind: 'road', hex: at(4, 3) },
       { kind: 'city', hex: at(0, 4), name: 'Far' },

@@ -1,9 +1,8 @@
 import { useEffect } from 'react'
 import { CITY_SIZES } from '../data/cities.ts'
-import { workedOf } from '../engine/city/city.ts'
 import { unitName } from '../engine/units/unit.ts'
 import type { Unit } from '../engine/units/unit.ts'
-import { Buildings, CityFacts, LandMap, Market, Recruiting, sizeOf } from './CityPanel.tsx'
+import { BuildChoices, Buildings, BuildNow, Citizens, CityFacts, LandMap, sizeOf } from './CityPanel.tsx'
 import type { CityProps } from './CityPanel.tsx'
 
 interface Props extends CityProps {
@@ -20,31 +19,14 @@ interface Props extends CityProps {
   onClose: () => void
 }
 
-/** One citizen in the row: at work on the land, or with no hex to work. */
-function Citizen({ working }: { working: boolean }) {
-  return (
-    <svg
-      className={working ? 'citizen is-working' : 'citizen'}
-      viewBox="0 0 10 16"
-      role="img"
-      aria-label={working ? 'A citizen at work' : 'A citizen with no hex to work'}
-    >
-      <rect x="3" y="0" width="4" height="4" className="citizen-head" />
-      <rect x="2" y="5" width="6" height="6" className="citizen-body" />
-      <rect x="2" y="11" width="2" height="5" className="citizen-legs" />
-      <rect x="6" y="11" width="2" height="5" className="citizen-legs" />
-    </svg>
-  )
-}
-
 /**
  * The window of a city of the player's own, opened by clicking the city:
- * its land and citizens on the left, its figures and buildings in the
- * middle, and what it can raise and trade on the right (PLAN.md, section
- * 0.3). Esc closes it, and the arrow keys step through the player's cities.
+ * its land and citizens on the left, its figures, what it builds and its
+ * buildings in the middle, and its units and what it could build instead
+ * on the right (PLAN.md, section 0.3). Esc closes it, and the arrow keys step through the player's cities.
  */
 export function CityDialog(props: Props) {
-  const { ground, town, name, capital, units, onSelectUnit, onPrevious, onNext, onClose } = props
+  const { town, name, capital, units, onSelectUnit, onPrevious, onNext, onClose } = props
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -61,7 +43,6 @@ export function CityDialog(props: Props) {
   }, [onClose, onPrevious, onNext])
 
   const size = CITY_SIZES[sizeOf(town.citizens)].name
-  const working = workedOf(ground, town).length
   return (
     <div
       className="dialog-backdrop"
@@ -108,25 +89,17 @@ export function CityDialog(props: Props) {
         <div className="city-columns">
           <section className="city-column" aria-label="Land and citizens">
             <LandMap {...props} />
-            <h3 className="section-title">Citizens</h3>
-            <div className="citizen-row">
-              {Array.from({ length: town.citizens }, (_, k) => (
-                <Citizen key={k} working={k < working} />
-              ))}
-            </div>
-            <p className="muted">
-              {working} at work on the land
-              {town.citizens > working ? `, ${town.citizens - working} with no hex to work` : ''}. Each citizen pays tax.
-            </p>
+            <Citizens {...props} />
           </section>
 
-          <section className="city-column" aria-label="Figures and buildings">
+          <section className="city-column" aria-label="Figures, the build order and buildings">
             <h3 className="section-title">The city</h3>
             <CityFacts {...props} />
+            <BuildNow {...props} />
             <Buildings {...props} />
           </section>
 
-          <section className="city-column" aria-label="Units and market">
+          <section className="city-column" aria-label="Units and what to build">
             <h3 className="section-title">Units here</h3>
             {units.length === 0 ? (
               <p className="muted">No unit of yours stands in the city.</p>
@@ -147,8 +120,7 @@ export function CityDialog(props: Props) {
                 ))}
               </ul>
             )}
-            <Recruiting {...props} />
-            <Market {...props} />
+            <BuildChoices key={town.hex} {...props} />
           </section>
         </div>
       </div>

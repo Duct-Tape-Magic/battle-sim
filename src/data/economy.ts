@@ -1,58 +1,56 @@
 /**
- * Money, food and unrest: the figures the cities and the treasury run on
- * (PLAN.md, section 3.6).
+ * Food, Production, Trade and money: the figures the cities and the
+ * treasury run on (PLAN.md, section 0.3).
  *
  * This is a data table. Values are starting points to be tuned by playtesting.
  */
 
-import { Industry } from './cities.ts'
-import { Terrain } from './terrain.ts'
-import type { WeaponKind } from './weapons.ts'
+/** What a nation has in its treasury on the first turn. */
+export const START_TREASURY = 50
 
 /**
- * What a nation has in its treasury on the first turn: enough to keep its
- * first army for a while and to hire one or two officials besides.
+ * A nation splits the Trade of its cities three ways: tax, science and
+ * Luxury, in steps of ten percent that add up to a hundred.
  */
-export const START_TREASURY = 300
+export interface Rates {
+  readonly tax: number
+  readonly science: number
+  readonly luxury: number
+}
+export const RATE_STEP = 10
+export const START_RATES: Rates = { tax: 50, science: 50, luxury: 0 }
 
-/** The tax rates a nation can set, in percent. */
-export const TAX_RATES: readonly number[] = [10, 20, 30, 40, 50]
-export const START_TAX = 30
-/** What one citizen pays a turn for each 10% of tax: 6 at the starting 30%. */
-export const TAX_PER_STEP = 2
+/** What a unit costs its nation each turn, beyond the ones its cities keep for nothing. */
+export const UNIT_UPKEEP = 1
+/** The units a nation keeps for nothing, for each city it holds. */
+export const FREE_UNITS_PER_CITY = 2
 
-/** What every unit costs its nation each turn. */
-export const UNIT_UPKEEP = 6
-
-/** Food from the city's own hex, which is worked for free. */
-export const CITY_FOOD = 2
-/** What a worked hex with no improvement gives, of Food or of Materials by its land. */
-export const BARE_YIELD = 1
-/** What a worked hex with farmland, a mine or a lumber camp gives. */
-export const IMPROVED_YIELD = 3
-/** Bare land that gives Materials. All other land gives Food. */
-export const MATERIALS_LAND: readonly number[] = [Terrain.Forest, Terrain.Hills, Terrain.Mountain]
-/** Materials from the city's own hex: its workshops. */
-export const CITY_MATERIALS = 2
 /** Food each citizen eats a turn. */
-export const FOOD_PER_CITIZEN = 1
-/** A city gains a citizen when its store reaches this much Food for each citizen it has. */
-export const GROWTH_FOOD = 20
+export const FOOD_PER_CITIZEN = 2
+/** A city gains a citizen when its store reaches this much Food for each citizen it has and one more. */
+export const GROWTH_FOOD = 10
 /** A city needs a Waterworks to grow past this many citizens. */
 export const WATERWORKS_LIMIT = 10
 /** What a new city starts with, and the fewest a city can fall to. */
 export const FOUNDING_CITIZENS = 1
 
-/** One point of unrest for every this many citizens. */
-export const CITIZENS_PER_UNREST = 4
-/** Unrest in a city that has just changed hands, and for how many turns. */
-export const CAPTURE_UNREST = 2
-export const CAPTURE_UNREST_TURNS = 20
-/** Each unit stationed in a city takes a point of unrest away, up to this many units. */
-export const GARRISON_CALM = 2
-/** Unrest at which a city is Restless, and at which it is in Revolt. */
-export const RESTLESS_AT = 2
-export const REVOLT_AT = 3
+/** The first citizens of a city are content. Every one after them is born unhappy. */
+export const CONTENT_CITIZENS = 4
+/** This much Luxury makes one content citizen happy, or one unhappy citizen content. */
+export const LUXURY_PER_STEP = 2
+/** Each unit stationed in a city makes one unhappy citizen content, up to this many units. */
+export const MARTIAL_LAW_UNITS = 3
+/** What a citizen who works no land gives the city: Luxury, tax or science by their trade. */
+export const SPECIALIST_YIELD = 2
+
+/** What it costs to finish a build order at once, in money for each point of Production still missing. */
+export const BUY_UNIT = 3
+export const BUY_BUILDING = 2
+export const BUY_WONDER = 4
+/** Double when no Production has gone into it yet. */
+export const BUY_FROM_NOTHING_TIMES = 2
+/** Giving a unit a new weapon costs this much money for each point of the weapon's cost. */
+export const REARM_MONEY = 2
 
 /** A city must have this many citizens to send out Settlers, who take one with them. */
 export const SETTLERS_MIN_CITIZENS = 2
@@ -71,71 +69,14 @@ export const SUPERPOWER_SHARE = 0.8
 export const END_TURN = 600
 /** The player is warned this many turns before the end. */
 export const END_WARNINGS: readonly number[] = [50, 10]
-/** The score: this much for each city held, each invention made and each tactic developed. */
+/** The score: this much for each city held and each tactic developed. */
 export const SCORE_PER_CITY = 10
-export const SCORE_PER_INVENTION = 10
 export const SCORE_PER_TACTIC = 10
+/** This much for each discovery made. */
+export const SCORE_PER_DISCOVERY = 5
 /** And this much for each citizen in those cities, and each armed unit. */
 export const SCORE_PER_CITIZEN = 1
 export const SCORE_PER_UNIT = 1
-
-// ---------------------------------------------------------------------------
-// The market (PLAN.md, section 3.7)
-// ---------------------------------------------------------------------------
-
-/**
- * What a weapon costs by how many of it the city has left, in percent of
- * its price: the last one costs double, and with four or more in stock it
- * costs its price. The place in the list is the number left.
- */
-export const PRICE_LADDER: readonly number[] = [200, 200, 150, 120]
-export const PLENTY_PERCENT = 100
-
-/** How many of each weapon a city's market keeps: more of what its industry makes. */
-export const NORMAL_STOCK = 4
-export const INDUSTRY_STOCK = 8
-/** What an Arsenal adds to the stock of every weapon. */
-export const ARSENAL_STOCK = 4
-/** The Materials one more weapon in stock takes: fewer for what the city's industry makes. */
-export const REFILL_MATERIALS = 6
-export const INDUSTRY_REFILL_MATERIALS = 3
-
-/** The kinds of weapon each industry makes. */
-export const INDUSTRY_MAKES: Readonly<Record<number, readonly WeaponKind[]>> = {
-  [Industry.Farming]: ['horse'],
-  [Industry.Gunsmiths]: ['hand'],
-  [Industry.Foundry]: ['artillery'],
-  [Industry.Shipyard]: ['ship'],
-}
-/** The second industry a Factory gives a city, by its first. */
-export const SECOND_INDUSTRY: Readonly<Record<number, number>> = {
-  [Industry.Farming]: Industry.Gunsmiths,
-  [Industry.Gunsmiths]: Industry.Foundry,
-  [Industry.Foundry]: Industry.Gunsmiths,
-  [Industry.Shipyard]: Industry.Gunsmiths,
-}
-
-/** What a city pays for a weapon sold to it, in percent of what it would then sell it for. */
-export const SELL_PERCENT = 70
-export const EXCHANGE_SELL_PERCENT = 85
-
-/** A city has one recruit for each citizen at most, and a Farming city this many times as many. */
-export const FARMING_RECRUITS_TIMES = 2
-/** A recruit comes back to a city every this many turns. */
-export const RECRUIT_TURNS = 3
-
-/** How often the winner of a fight takes the loser's weapons, in percent. */
-export const LOOT_PERCENT = 50
-/** The work an invention takes, in percent, for a nation that holds a sample of the weapon. */
-export const SAMPLE_WORK_PERCENT = 50
-
-/** Every this many turns mercenaries may offer themselves to a nation, with this chance in percent. */
-export const MERCENARY_EVERY = 4
-export const MERCENARY_CHANCE_PERCENT = 25
-/** What mercenaries cost, in percent of the price of the same unit raised at home. */
-export const MERCENARY_PRICE_PERCENT = 150
-/** How many turns an offer stands. */
-export const MERCENARY_TURNS = 4
 
 /** "Turn 37": a turn as the player counts it, from 1. `turn` counts from 0. */
 export function turnName(turn: number): string {

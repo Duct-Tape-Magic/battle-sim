@@ -1,0 +1,137 @@
+/**
+ * Science: what a nation knows, what it is finding out, and what each
+ * discovery lets it build (PLAN.md, section 0.3).
+ *
+ * The science of a nation's cities fills one store. When the store holds
+ * the cost of the discovery the nation is working toward, the discovery is
+ * made, and the nation chooses the next. Each discovery costs more than
+ * the last.
+ */
+
+import { BUILDINGS } from '../../data/buildings.ts'
+import type { BuildingDef } from '../../data/buildings.ts'
+import { DISCOVERIES, DISCOVERY_COST, discoveryDef, startingDiscoveries } from '../../data/discoveries.ts'
+import type { DiscoveryDef } from '../../data/discoveries.ts'
+import { difficultyDef } from '../../data/nations.ts'
+import { Soldier, SOLDIERS } from '../../data/soldiers.ts'
+import type { SoldierDef } from '../../data/soldiers.ts'
+import { WEAPONS } from '../../data/weapons.ts'
+import type { WeaponDef } from '../../data/weapons.ts'
+import type { GameState, Science } from '../game/game.ts'
+
+const NOTHING: Science = { known: [], researching: null, beakers: 0 }
+
+/** What a nation knows on the first turn. */
+export function startScience(): Science {
+  return { known: startingDiscoveries(), researching: null, beakers: 0 }
+}
+
+export function scienceOf(game: GameState, nation: number): Science {
+  return game.science?.[nation] ?? NOTHING
+}
+
+function withScience(game: GameState, nation: number, science: Science): GameState {
+  return { ...game, science: game.nations.map((_, owner) => (owner === nation ? science : scienceOf(game, owner))) }
+}
+
+/** Has a nation made this discovery? What needs none is known to all. */
+export function knows(game: GameState, nation: number, key: string | null): boolean {
+  return key === null || scienceOf(game, nation).known.includes(key)
+}
+
+/** The discoveries a nation could work toward now: not yet made, with everything they need known. */
+export function openDiscoveries(game: GameState, nation: number): DiscoveryDef[] {
+  const known = new Set(scienceOf(game, nation).known)
+  return DISCOVERIES.filter((one) => !known.has(one.key) && one.needs.every((need) => known.has(need)))
+}
+
+/**
+ * The science a nation's next discovery costs: 30 for the first it makes in
+ * play, 60 for the second, and so on. The difficulty level makes it dearer
+ * or cheaper for a nation the computer plays.
+ */
+export function discoveryCost(game: GameState, nation: number): number {
+  const made = Math.max(0, scienceOf(game, nation).known.length - startingDiscoveries().length)
+  const cost = DISCOVERY_COST * (made + 1)
+  if (nation === game.player) return cost
+  return Math.ceil((cost * difficultyDef(game.difficulty).pricePercent) / 100)
+}
+
+/** Set what a nation works toward. Nothing changes if it cannot. What is stored carries over. */
+export function setResearch(game: GameState, nation: number, key: string): GameState {
+  if (!openDiscoveries(game, nation).some((one) => one.key === key)) return game
+  return withScience(game, nation, { ...scienceOf(game, nation), researching: key })
+}
+
+/** A nation makes a discovery, whatever it was working toward. */
+export function learn(game: GameState, nation: number, key: string): GameState {
+  const science = scienceOf(game, nation)
+  if (science.known.includes(key)) return game
+  discoveryDef(key)
+  return withScience(game, nation, {
+    ...science,
+    known: [...science.known, key],
+    researching: science.researching === key ? null : science.researching,
+  })
+}
+
+/**
+ * A turn of a nation's science: what its cities made goes into the store,
+ * and a full store makes the discovery it was working toward. Returns the
+ * key of the discovery made, or null.
+ */
+export function runScience(game: GameState, nation: number, made: number): { game: GameState; discovered: string | null } {
+  const science = scienceOf(game, nation)
+  const beakers = science.beakers + Math.max(0, made)
+  const cost = discoveryCost(game, nation)
+  if (science.researching === null || beakers < cost) {
+    return { game: withScience(game, nation, { ...science, beakers }), discovered: null }
+  }
+  const key = science.researching
+  return { game: learn(withScience(game, nation, { ...science, beakers: beakers - cost }), nation, key), discovered: key }
+}
+
+/** Ships and aircraft are not in the game yet: they come with stages C4 and C6. */
+function inPlay(weapon: WeaponDef): boolean {
+  return weapon.travel !== 'sea' && weapon.travel !== 'air'
+}
+
+/** The weapons a nation can arm a unit with. */
+export function weaponsOf(game: GameState, nation: number): WeaponDef[] {
+  const known = new Set(scienceOf(game, nation).known)
+  return WEAPONS.filter((weapon) => inPlay(weapon) && known.has(weapon.discovery))
+}
+
+/** Does a nation know how to make a weapon? */
+export function hasWeapon(game: GameState, nation: number, weapon: number): boolean {
+  const def = WEAPONS[weapon]
+  return def !== undefined && inPlay(def) && knows(game, nation, def.discovery)
+}
+
+/** The soldier types a nation's science lets it raise. Sailors and aircrew wait for ships and aircraft. */
+export function soldiersOf(game: GameState, nation: number): SoldierDef[] {
+  return SOLDIERS.filter(
+    (soldier) => soldier.id !== Soldier.Sailors && soldier.id !== Soldier.Aircrew && knows(game, nation, soldier.discovery),
+  )
+}
+
+/** The buildings a nation's science lets it build. */
+export function buildingsOf(game: GameState, nation: number): BuildingDef[] {
+  return BUILDINGS.filter((building) => knows(game, nation, building.discovery))
+}
+
+/** What a discovery brings, in words: "Rifle", "Library", "Infantry". */
+export function bringsOf(key: string): string[] {
+  const brings: string[] = []
+  for (const soldier of SOLDIERS) {
+    if (soldier.discovery === key && soldier.id !== Soldier.Sailors && soldier.id !== Soldier.Aircrew) brings.push(soldier.name)
+  }
+  for (const weapon of WEAPONS) if (weapon.discovery === key && inPlay(weapon)) brings.push(weapon.name)
+  for (const building of BUILDINGS) if (building.discovery === key) brings.push(building.name)
+  return brings
+}
+
+/** The discoveries that need this one. */
+export function leadsTo(key: string): DiscoveryDef[] {
+  return DISCOVERIES.filter((one) => one.needs.includes(key))
+}

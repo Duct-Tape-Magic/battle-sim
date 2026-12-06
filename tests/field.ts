@@ -6,9 +6,11 @@ import { Terrain } from '../src/data/terrain.ts'
 import { weaponByKey } from '../src/data/weapons.ts'
 import { seedFromString } from '../src/engine/core/rng.ts'
 import { BUILDINGS } from '../src/data/buildings.ts'
+import { START_RATES } from '../src/data/economy.ts'
+import { startScience } from '../src/engine/science/science.ts'
 import { EMPTY_CABINET } from '../src/engine/cabinet/cabinet.ts'
 import type { Cabinet } from '../src/engine/cabinet/cabinet.ts'
-import { groundOf, LONG_AGO } from '../src/engine/game/game.ts'
+import { groundOf } from '../src/engine/game/game.ts'
 import type { GameState, Ground, Town } from '../src/engine/game/game.ts'
 import { emptyDevelopment } from '../src/engine/map/development.ts'
 import type { City } from '../src/engine/map/development.ts'
@@ -93,14 +95,13 @@ export function game(...units: Unit[]): GameState {
     cities: [[], []],
     towns: [],
     treasury: [10000, 10000],
-    tax: [30, 30],
-    orders: [],
+    rates: [START_RATES, START_RATES],
+    science: [startScience(), startScience()],
     changes: [],
     nextId: units.reduce((most, one) => Math.max(most, one.id + 1), 0),
     // Empty cabinets, to which nobody comes forward: a test that wants officials seats them itself.
     cabinets: [NO_CABINET, NO_CABINET],
     nextOfficial: 0,
-    offers: [],
     // The two have met and are at war: a test of talks and treaties sets its own.
     relations: [
       [1, 1],
@@ -115,35 +116,20 @@ export function game(...units: Unit[]): GameState {
   }
 }
 
-/** More recruits and weapons than any test will use up: nothing is scarce, so everything costs its price. */
-export const PLENTY = 1000
-
-/**
- * A city as the game knows it, with this many citizens and nothing else. Its
- * market has plenty of recruits and of every weapon a nation starts with, so
- * that a test of something else never runs short; a test of the market sets
- * its own stock.
- */
+/** A city as the game knows it, with this many citizens and nothing else: no order, no buildings, on auto. */
 export function town(hex: number, citizens = 3): Town {
   return {
     hex,
     citizens,
     food: 0,
+    shields: 0,
+    build: null,
     buildings: BUILDINGS.map(() => 0),
     auto: true,
     worked: [],
-    taken: LONG_AGO,
-    bought: LONG_AGO,
-    recruits: PLENTY,
-    materials: 0,
-    stock: ['musket', 'sabre-and-lance', 'field-gun'].map((key) => ({ weapon: weaponByKey(key).id, quirk: 0, count: PLENTY })),
-    depot: [],
+    taxmen: 0,
+    scientists: 0,
   }
-}
-
-/** The same city with plenty of one more weapon in its market, of a design with this quirk. */
-export function stocked(place: Town, weapon: string, quirk = 0, count = PLENTY): Town {
-  return { ...place, stock: [...place.stock, { weapon: weaponByKey(weapon).id, quirk, count }] }
 }
 
 /** Settlers with all their Movement. */

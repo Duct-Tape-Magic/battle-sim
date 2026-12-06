@@ -1120,15 +1120,15 @@ export function paintSoldier(soldier: SoldierId, era: Era, nation: number): Unit
 }
 
 function pick(table: Readonly<Record<string, Sprite>>, weapon: WeaponDef): Sprite {
-  const art = table[weapon.key]
-  if (!art) throw new Error(`No picture for the weapon "${weapon.key}"`)
+  const art = table[weapon.art]
+  if (!art) throw new Error(`No picture "${weapon.art}" for the weapon "${weapon.key}"`)
   return art
 }
 
 /** Does every weapon in the data table have a picture? Returns the keys of those that do not. */
 export function weaponsWithoutArt(): string[] {
   return WEAPONS.filter(
-    (weapon) => !(weapon.key in HAND_WEAPONS) && !(weapon.key in HORSE_WEAPONS) && !(weapon.key in MACHINES),
+    (weapon) => !(weapon.art in HAND_WEAPONS) && !(weapon.art in HORSE_WEAPONS) && !(weapon.art in MACHINES),
   ).map((weapon) => weapon.key)
 }
 

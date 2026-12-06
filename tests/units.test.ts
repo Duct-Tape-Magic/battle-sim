@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Soldier, SOLDIERS, soldierDef, UNTRAINED_CUT } from '../src/data/soldiers.ts'
-import { startingWeapons, WEAPON_KINDS, weaponByKey, WEAPONS } from '../src/data/weapons.ts'
+import { discoveryDef, startingDiscoveries } from '../src/data/discoveries.ts'
+import { WEAPON_KINDS, weaponByKey, WEAPONS } from '../src/data/weapons.ts'
 import { UNARMED, unitNumbers } from '../src/engine/units/numbers.ts'
 import { rgb } from '../src/render/palette.ts'
 import { HEX_H, HEX_W, inHex } from '../src/render/pixelHex.ts'
@@ -26,11 +27,11 @@ function differingPixels(a: Uint32Array, b: Uint32Array): number {
 }
 
 describe('the soldier and weapon tables', () => {
-  it('hold the eleven soldier types and 47 weapons of the plan', () => {
+  it('hold the eleven soldier types and the 34 weapons of the shorter list', () => {
     expect(SOLDIERS).toHaveLength(11)
-    expect(WEAPONS).toHaveLength(47)
+    expect(WEAPONS).toHaveLength(34)
     const perKind = WEAPON_KINDS.map((kind) => WEAPONS.filter((weapon) => weapon.kind === kind).length)
-    expect(perKind).toEqual([9, 2, 9, 6, 11, 10])
+    expect(perKind).toEqual([4, 1, 5, 3, 11, 10])
   })
 
   it('number every row by its place and give every weapon its own key', () => {
@@ -40,40 +41,35 @@ describe('the soldier and weapon tables', () => {
     expect(new Set(SOLDIERS.map((soldier) => soldier.key)).size).toBe(SOLDIERS.length)
   })
 
-  it('start the game with six weapons and no dates', () => {
-    const first = startingWeapons().map((weapon) => weapon.key)
-    expect(first).toEqual(['musket', 'sabre-and-lance', 'field-gun', 'transport', 'frigate', 'ship-of-the-line'])
-    for (const weapon of WEAPONS) expect(weapon).not.toHaveProperty('year')
+  it('give every weapon a discovery, a cost and a picture of its own, and no dates', () => {
+    for (const weapon of WEAPONS) {
+      expect(weapon).not.toHaveProperty('year')
+      expect(() => discoveryDef(weapon.discovery), weapon.key).not.toThrow()
+      expect(weapon.cost, weapon.key).toBeGreaterThan(0)
+    }
+    expect(new Set(WEAPONS.map((weapon) => weapon.art)).size).toBe(WEAPONS.length)
   })
 
-  it('put the weapons in a fixed order, each needing one that comes before it', () => {
-    WEAPONS.forEach((weapon, index) => {
-      if (weapon.needs === null) return
-      const before = WEAPONS.findIndex((other) => other.key === weapon.needs)
-      expect(before, weapon.key).toBeGreaterThanOrEqual(0)
-      // Never a later age than the weapon it leads to.
-      expect(WEAPONS[before].age).toBeLessThanOrEqual(weapon.age)
-      // Within its kind it is the one just before; only the first vehicle and the first aircraft reach across.
-      const previous = WEAPONS[index - 1]
-      if (previous && previous.kind === weapon.kind) expect(weapon.needs).toBe(previous.key)
-      else expect(WEAPONS[before].kind).not.toBe(weapon.kind)
-    })
-    expect(weaponByKey('armored-car').needs).toBe('machine-gun')
-    expect(weaponByKey('biplane-fighter').needs).toBe('armored-car')
-    // Every weapon can be reached from the six of the start.
-    for (const weapon of WEAPONS) {
-      let at = weapon
-      for (let steps = 0; at.needs !== null; steps++) {
-        expect(steps).toBeLessThan(WEAPONS.length)
-        at = weaponByKey(at.needs)
-      }
+  it('give every soldier type a cost, and a discovery that exists', () => {
+    for (const soldier of SOLDIERS) {
+      expect(soldier.cost, soldier.key).toBeGreaterThan(0)
+      if (soldier.discovery !== null) expect(() => discoveryDef(soldier.discovery as string), soldier.key).not.toThrow()
     }
+    // Militia and Settlers can be raised from the first turn.
+    expect(soldierDef(Soldier.Militia).discovery).toBeNull()
+    expect(soldierDef(Soldier.Settlers).discovery).toBeNull()
+  })
+
+  it('start the game with muskets, sabres and cannon', () => {
+    const known = new Set(startingDiscoveries())
+    const first = WEAPONS.filter((weapon) => known.has(weapon.discovery)).map((weapon) => weapon.key)
+    expect(first).toEqual(['musket', 'sabre-and-pistol', 'cannon'])
   })
 
   it('give land weapons no supply, vehicles a count of turns, and ships and aircraft a count of attacks', () => {
     for (const weapon of WEAPONS) {
       if (weapon.kind === 'ship' || weapon.kind === 'aircraft') expect(weapon.supply.kind).toBe('attacks')
-      else if (weapon.kind === 'vehicle' || weapon.key === 'self-propelled-gun') expect(weapon.supply.kind).toBe('home')
+      else if (weapon.kind === 'vehicle') expect(weapon.supply.kind).toBe('home')
       else expect(weapon.supply.kind).toBe('none')
     }
     expect(weaponByKey('aircraft-carrier').defense).toBe(30)
@@ -102,7 +98,7 @@ describe('the three numbers of a unit', () => {
 
   it('are cut for soldiers using a weapon they are not trained on, but never in Movement', () => {
     expect(unitNumbers(Soldier.Gunners, musket)).toEqual({ attack: 3, defense: 2, movement: 2, trained: false })
-    const tank = weaponByKey('medium-tank')
+    const tank = weaponByKey('tank')
     const crewed = unitNumbers(Soldier.Cavalry, tank)
     const misused = unitNumbers(Soldier.Assault, tank)
     expect(crewed).toMatchObject({ attack: 36, defense: 16, movement: 4, trained: true })
@@ -114,7 +110,7 @@ describe('the three numbers of a unit', () => {
   })
 
   it('give a foot bonus only on foot', () => {
-    expect(unitNumbers(Soldier.Scouts, weaponByKey('sabre-and-lance')).movement).toBe(4)
+    expect(unitNumbers(Soldier.Scouts, weaponByKey('sabre-and-pistol')).movement).toBe(4)
     expect(unitNumbers(Soldier.Scouts, weaponByKey('frigate')).movement).toBe(6)
   })
 
@@ -147,7 +143,7 @@ describe('unit pictures', () => {
     }
   })
 
-  it('paint all 517 pairings, each on its nation\'s color with something on it', () => {
+  it('paint all 374 pairings, each on its nation\'s color with something on it', () => {
     const face = rgb(TILE)
     for (const soldier of SOLDIERS) {
       for (const weapon of WEAPONS) {
@@ -179,7 +175,7 @@ describe('unit pictures', () => {
   })
 
   it('show which soldiers hold a weapon', () => {
-    for (const key of ['musket', 'sabre-and-lance', 'field-gun', 'medium-tank', 'frigate', 'jet-fighter']) {
+    for (const key of ['musket', 'sabre-and-pistol', 'cannon', 'tank', 'frigate', 'jet-fighter']) {
       const weapon = weaponByKey(key)
       const seen = new Set<string>()
       for (const soldier of SOLDIERS) seen.add(Array.from(paintUnit(soldier.id, weapon, TILE).pixels).join(','))
@@ -188,7 +184,7 @@ describe('unit pictures', () => {
   })
 
   it('keep the crew of a machine to a badge in the corner', () => {
-    const tank = weaponByKey('medium-tank')
+    const tank = weaponByKey('tank')
     const a = paintUnit(Soldier.Cavalry, tank, TILE)
     const b = paintUnit(Soldier.Sailors, tank, TILE)
     for (let y = 0; y < UNIT_H; y++) {

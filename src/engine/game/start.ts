@@ -9,12 +9,13 @@
  */
 
 import { SITE_NEAR, SITE_ON } from '../../data/cities.ts'
-import { START_TAX, START_TREASURY } from '../../data/economy.ts'
+import { START_RATES, START_TREASURY } from '../../data/economy.ts'
 import { EVEN_DIFFICULTY, MOST_NATIONS, Personality } from '../../data/nations.ts'
 import { Soldier } from '../../data/soldiers.ts'
 import { terrainDef } from '../../data/terrain.ts'
 import { EMPTY_CABINET, freshCandidates } from '../cabinet/cabinet.ts'
 import { seedFromString } from '../core/rng.ts'
+import { startScience } from '../science/science.ts'
 import { gridDistance } from '../hex/grid.ts'
 import { forEachWithin, labelRegions } from '../hex/regions.ts'
 import { FRESH, numbersOf } from '../units/unit.ts'
@@ -160,13 +161,12 @@ export function startGame(ground: Ground, setup: GameSetup): GameState {
     cities: nations.map(() => []),
     towns: [],
     treasury: nations.map(() => START_TREASURY),
-    tax: nations.map(() => START_TAX),
-    orders: [],
+    rates: nations.map(() => START_RATES),
+    science: nations.map(() => startScience()),
     changes: [],
     nextId: units.length,
     cabinets: nations.map(() => EMPTY_CABINET),
     nextOfficial: 0,
-    offers: [],
     relations: allRelations(nations.length, setup.war ? Relation.War : Relation.Unmet),
     spoke: allRelations(nations.length, 0),
     talks: [],

@@ -40,18 +40,19 @@ export interface SoldierDef {
   readonly movementOnFoot: number
   /** The kinds of weapon this type uses at full value. */
   readonly trainedOn: readonly WeaponKind[]
-  /** Price as a multiple of Infantry. */
-  readonly priceFactor: number
+  /** The Production its men cost. A unit costs this and its weapon. */
+  readonly cost: number
+  /** The key of the discovery that lets a nation raise it, or null for a type every nation has from the start. */
+  readonly discovery: string | null
   /** Anything the numbers above do not say. */
   readonly special: string
 }
 
-/** What a unit of Infantry costs. Every other type is a multiple of it. */
-export const INFANTRY_PRICE = 40
-
 /**
  * Training: how good the men are at their trade. It multiplies the unit's
- * Attack and Defense, and the price of its soldiers.
+ * Attack and Defense. A unit is raised as Conscripts, as Regulars from a
+ * city with a Barracks and as Veterans from one with an Academy, and rises
+ * a level for every two fights it wins.
  */
 export const Training = {
   Conscript: 0,
@@ -65,7 +66,7 @@ export type TrainingId = (typeof Training)[keyof typeof Training]
 export interface TrainingDef {
   readonly id: TrainingId
   readonly name: string
-  /** Attack, Defense and the soldiers' price, in percent of a Regular's. */
+  /** Attack and Defense, in percent of a Regular's. */
   readonly percent: number
 }
 
@@ -102,7 +103,8 @@ export const SOLDIERS: readonly SoldierDef[] = [
     defensePercent: -25,
     movementOnFoot: 0,
     trainedOn: ['hand'],
-    priceFactor: 0.5,
+    cost: 5,
+    discovery: null,
     special: '',
   },
   {
@@ -114,7 +116,8 @@ export const SOLDIERS: readonly SoldierDef[] = [
     defensePercent: 0,
     movementOnFoot: 0,
     trainedOn: ['hand'],
-    priceFactor: 1,
+    cost: 10,
+    discovery: 'drill',
     special: '',
   },
   {
@@ -126,7 +129,8 @@ export const SOLDIERS: readonly SoldierDef[] = [
     defensePercent: 0,
     movementOnFoot: 0,
     trainedOn: ['hand'],
-    priceFactor: 2,
+    cost: 15,
+    discovery: 'standing-army',
     special: '',
   },
   {
@@ -138,7 +142,8 @@ export const SOLDIERS: readonly SoldierDef[] = [
     defensePercent: 50,
     movementOnFoot: 0,
     trainedOn: ['hand'],
-    priceFactor: 2,
+    cost: 15,
+    discovery: 'feudal-levy',
     special: '',
   },
   {
@@ -150,7 +155,8 @@ export const SOLDIERS: readonly SoldierDef[] = [
     defensePercent: 0,
     movementOnFoot: 1,
     trainedOn: ['hand'],
-    priceFactor: 1.5,
+    cost: 10,
+    discovery: 'herding',
     special: '',
   },
   {
@@ -162,7 +168,8 @@ export const SOLDIERS: readonly SoldierDef[] = [
     defensePercent: 0,
     movementOnFoot: 0,
     trainedOn: ['hand'],
-    priceFactor: 1.5,
+    cost: 15,
+    discovery: null,
     special: 'Attack ×2 when attacking out of forest, jungle, hills or mountain. Needs the Ambush tactic.',
   },
   {
@@ -174,7 +181,8 @@ export const SOLDIERS: readonly SoldierDef[] = [
     defensePercent: 0,
     movementOnFoot: 0,
     trainedOn: ['horse', 'vehicle'],
-    priceFactor: 2,
+    cost: 10,
+    discovery: 'the-wheel',
     special: '',
   },
   {
@@ -186,7 +194,8 @@ export const SOLDIERS: readonly SoldierDef[] = [
     defensePercent: 0,
     movementOnFoot: 0,
     trainedOn: ['artillery'],
-    priceFactor: 1.5,
+    cost: 10,
+    discovery: 'mathematics',
     special: '',
   },
   {
@@ -198,7 +207,8 @@ export const SOLDIERS: readonly SoldierDef[] = [
     defensePercent: 0,
     movementOnFoot: 0,
     trainedOn: ['ship'],
-    priceFactor: 1.5,
+    cost: 10,
+    discovery: 'oars',
     special: '',
   },
   {
@@ -210,8 +220,9 @@ export const SOLDIERS: readonly SoldierDef[] = [
     defensePercent: 0,
     movementOnFoot: 0,
     trainedOn: ['aircraft'],
-    priceFactor: 3,
-    special: 'Available once the first aircraft is invented.',
+    cost: 10,
+    discovery: 'flight',
+    special: '',
   },
   {
     id: Soldier.Settlers,
@@ -222,8 +233,9 @@ export const SOLDIERS: readonly SoldierDef[] = [
     defensePercent: 0,
     movementOnFoot: 0,
     trainedOn: [],
-    priceFactor: 1.5,
-    special: 'Carry no weapon: Attack 0, Defense 1, Movement 2 on foot. Take one citizen from the city that sends them.',
+    cost: 30,
+    discovery: null,
+    special: 'Carry no weapon: Attack 0, Defense 1, Movement 2 on foot. Take one citizen from the city that builds them.',
   },
 ]
 

@@ -102,7 +102,7 @@ describe('the land a side knows', () => {
 
   it('is all a unit can be sent over, and grows along the way it goes', () => {
     const ground = field()
-    const cavalry = unit(0, 0, MIDDLE, Soldier.Cavalry, 'sabre-and-lance')
+    const cavalry = unit(0, 0, MIDDLE, Soldier.Cavalry, 'sabre-and-pistol')
     const state = fogged(game(cavalry), ground, 0)
     // With Movement for four hexes it can still be sent only to the six it has seen.
     const reach = reachOf(ground, state, cavalry, knowledgeOf(ground, state, 0))
@@ -141,7 +141,7 @@ describe('an enemy nobody saw', () => {
 
   it('is not planned round, and stops a unit that runs into it', () => {
     const ground = corridor()
-    const cavalry = unit(0, 0, at(1, 4), Soldier.Cavalry, 'sabre-and-lance')
+    const cavalry = unit(0, 0, at(1, 4), Soldier.Cavalry, 'sabre-and-pistol')
     const state = game(cavalry, unit(1, 1, at(4, 4)))
     // Knowing everything, the unit could not be sent past the enemy.
     expect(reachOf(ground, state, cavalry).canStop[at(5, 4)]).toBe(0)
@@ -162,7 +162,7 @@ describe('an enemy nobody saw', () => {
     const lair = toward(ground, at(3, 4), 1)
     expect(toward(ground, at(4, 4), 2)).toBe(lair)
     ground.map.terrain[lair] = Terrain.Grassland
-    const cavalry = unit(0, 0, at(1, 4), Soldier.Cavalry, 'sabre-and-lance')
+    const cavalry = unit(0, 0, at(1, 4), Soldier.Cavalry, 'sabre-and-pistol')
     const state = game(cavalry, unit(1, 1, lair))
     const move = moveUnit(ground, state, 0, at(5, 4))
     if (!move) throw new Error('the move was refused')

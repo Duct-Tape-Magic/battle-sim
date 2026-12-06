@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { CITY_SIZES } from '../data/cities.ts'
 import { Improvement, improvementDef } from '../data/improvements.ts'
 import type { ImprovementDef } from '../data/improvements.ts'
+import { IMPROVEMENT_YIELD } from '../data/land.ts'
 import { Route, routeDef } from '../data/routes.ts'
 import {
   MOBILITY_CLASSES,
@@ -11,6 +12,7 @@ import {
   RIVER_CROSSING_COST,
   terrainDef,
 } from '../data/terrain.ts'
+import { centerYield, yieldOf } from '../engine/city/city.ts'
 import { buildNeighborTable } from '../engine/hex/grid.ts'
 import { ALL_DIRECTIONS, DIRECTION_LABELS } from '../engine/hex/hex.ts'
 import { improvementBar, possibleImprovements, routeAt } from '../engine/map/development.ts'
@@ -77,6 +79,9 @@ export function Inspector({ map, image, development, index, units, known = true,
   const rails = ALL_DIRECTIONS.filter((d) => routeAt(development, index, d) === Route.Railroad)
   const roads = ALL_DIRECTIONS.filter((d) => routeAt(development, index, d) === Route.Road)
   const fortBonus = improvement.defensePercent
+  // What the hex gives the city that works it, with everything built on it.
+  const ground = { map, development, neighbors }
+  const gives = city ? centerYield(ground, index) : yieldOf(ground, index)
 
   return (
     <aside className="panel inspector" aria-label="Selected hex">
@@ -150,6 +155,11 @@ export function Inspector({ map, image, development, index, units, known = true,
           </div>
 
           <dl className="facts">
+            <dt>Gives</dt>
+            <dd>
+              {gives.food} Food · {gives.production} Production · {gives.trade} Trade
+              {city ? ' to the city on it' : ' to a city that works it'}
+            </dd>
             <dt>Defense</dt>
             <dd>
               {def.defensePercent + fortBonus > 0
@@ -191,8 +201,10 @@ export function Inspector({ map, image, development, index, units, known = true,
 /** What an improvement gives, in a few words. */
 function yieldText(def: ImprovementDef): string {
   const parts: string[] = []
-  if (def.food > 0) parts.push(`+${def.food} food`)
-  if (def.materials > 0) parts.push(`+${def.materials} materials`)
+  const adds = IMPROVEMENT_YIELD[def.id]
+  if (adds && adds.food > 0) parts.push(`+${adds.food} Food`)
+  if (adds && adds.production > 0) parts.push(`+${adds.production} Production`)
+  if (adds && adds.trade > 0) parts.push(`+${adds.trade} Trade`)
   if (def.defensePercent > 0) parts.push(`+${def.defensePercent}% defense`)
   return parts.join(', ')
 }

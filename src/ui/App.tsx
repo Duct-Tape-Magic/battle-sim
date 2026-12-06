@@ -1,27 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { END_TURN, END_WARNINGS } from '../data/economy.ts'
-import { Training, trainingDef } from '../data/soldiers.ts'
+import type { Rates } from '../data/economy.ts'
+import { discoveryDef } from '../data/discoveries.ts'
 import { Improvement, improvementDef } from '../data/improvements.ts'
 import { terrainDef } from '../data/terrain.ts'
 import { askPeace, settleMeetings } from '../engine/ai/diplomacyAi.ts'
 import type { TurnStep } from '../engine/ai/skirmishAi.ts'
 import { answerTalk, declareWar } from '../engine/diplomacy/diplomacy.ts'
-import { cabinetOf, dismiss, hire, openInventions, setCommander, setProject } from '../engine/cabinet/cabinet.ts'
-import { OfficialKind } from '../data/cabinet.ts'
-import { costsOf, incomeOf, MOOD_NAMES } from '../engine/city/city.ts'
-import {
-  buyArms,
-  buyBuilding,
-  buyUnit,
-  disband,
-  hireMercenaries,
-  mercenaryPrice,
-  rearm,
-  sellArms,
-  setAuto,
-  setTax,
-  toggleWork,
-} from '../engine/city/market.ts'
+import { dismiss, hire, setCommander } from '../engine/cabinet/cabinet.ts'
+import { buy, changeTrade, disband, orderName, rearm, setAuto, setBuild, setRates, toggleWork } from '../engine/city/build.ts'
+import type { Trade } from '../engine/city/build.ts'
+import { budgetOf, ratesOf } from '../engine/city/city.ts'
 import type { TurnEvent } from '../engine/city/turn.ts'
 import {
   hasMet,
@@ -39,13 +28,14 @@ import {
   wonAsSuperpower,
   wonOnScore,
 } from '../engine/game/game.ts'
-import type { GameState, Ground } from '../engine/game/game.ts'
+import type { BuildOrder, GameState, Ground } from '../engine/game/game.ts'
 import { seesHex, seesUnit, sightOf } from '../engine/game/sight.ts'
 import { startGame } from '../engine/game/start.ts'
 import { crowdingCity, emptyDevelopment, landAfter } from '../engine/map/development.ts'
 import type { Development, LandChange } from '../engine/map/development.ts'
 import { buildNeighborTable } from '../engine/hex/grid.ts'
 import { generateMap, mapSettings } from '../engine/map/generator.ts'
+import { bringsOf, discoveryCost, openDiscoveries, scienceOf, setResearch } from '../engine/science/science.ts'
 import { attackHex, targetsOf } from '../engine/units/battle.ts'
 import type { BattleReport } from '../engine/units/battle.ts'
 import { destinations, moveUnit, reachOf } from '../engine/units/movement.ts'
@@ -72,8 +62,7 @@ import type { News } from './BattleReportCard.tsx'
 import { CabinetDialog } from './CabinetDialog.tsx'
 import { cabinetNews } from './cabinetText.ts'
 import { CityDialog } from './CityDialog.tsx'
-import { CityPanel, designName, sizeOf } from './CityPanel.tsx'
-import type { Design } from './CityPanel.tsx'
+import { CityPanel, sizeOf } from './CityPanel.tsx'
 import { GameOverCard } from './GameOverCard.tsx'
 import { Inspector } from './Inspector.tsx'
 import { MapCanvas } from './MapCanvas.tsx'
@@ -81,6 +70,7 @@ import { Minimap } from './Minimap.tsx'
 import { NationsDialog } from './NationsDialog.tsx'
 import { NewGameDialog } from './NewGameDialog.tsx'
 import { SaveDialog } from './SaveDialog.tsx'
+import { ScienceDialog } from './ScienceDialog.tsx'
 import { readSetup, setupFor, writeSetup } from './setup.ts'
 import type { SetupChoice } from './setup.ts'
 import { TalkDialog } from './TalkDialog.tsx'
@@ -118,6 +108,8 @@ export function App() {
   const closeCabinet = useCallback(() => setCabinetOpen(false), [])
   const [nationsOpen, setNationsOpen] = useState(false)
   const closeNations = useCallback(() => setNationsOpen(false), [])
+  const [scienceOpen, setScienceOpen] = useState(false)
+  const closeScience = useCallback(() => setScienceOpen(false), [])
   /** The window of the player's city on the selected hex is open. */
   const [cityOpen, setCityOpen] = useState(false)
   const closeCity = useCallback(() => setCityOpen(false), [])
@@ -127,8 +119,6 @@ export function App() {
   const [gameNo, setGameNo] = useState(0)
   /** A saved game the player asked for: it opens in place of a new game on its world. */
   const [loaded, setLoaded] = useState<{ world: WorldChoice; game: GameState } | null>(null)
-  /** The unit the player bought last, offered again in every city. */
-  const [lastBought, setLastBought] = useState<Design | null>(null)
 
   // The world is rebuilt only when the seed or size changes. Every game starts on it with nothing built.
   const map = useMemo(() => generateMap(mapSettings(world.seed, world.size)), [world])
@@ -216,6 +206,7 @@ export function App() {
     setGameOpening(opening)
     setGame(opening)
     setCityOpen(false)
+    setScienceOpen(false)
     setUnitId(-1)
     setMarching(-1)
     clearReport()
@@ -334,6 +325,7 @@ export function App() {
     setSavesOpen(false)
     setCabinetOpen(false)
     setNationsOpen(false)
+    setScienceOpen(false)
   }, [])
 
   /** Open a saved game, on whichever world it was played. */
@@ -510,51 +502,21 @@ export function App() {
   }, [game, unit, over])
 
   // Orders for the city on the selected hex.
-  const handleBuyUnit = useCallback(
-    (design: Design) => {
+  const handleSetBuild = useCallback(
+    (order: BuildOrder) => {
       if (!free()) return
-      const quirk = design.weapon === null ? undefined : design.quirk
-      const next = buyUnit(game, game.player, selected, design.soldier, design.weapon, design.commander, design.inPerson, quirk)
-      if (!next) return
-      setGame(next)
-      setLastBought(design)
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [game, selected, over],
-  )
-  const handleBuyBuilding = useCallback(
-    (building: number) => {
-      if (!free()) return
-      const next = buyBuilding(game, game.player, selected, building)
+      const next = setBuild(game, game.player, selected, order)
       if (next) setGame(next)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [game, selected, over],
   )
-  const handleBuyArms = useCallback(
-    (weapon: number, quirk: number) => {
-      if (!free()) return
-      const next = buyArms(game, game.player, selected, weapon, quirk)
-      if (next) setGame(next)
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [game, selected, over],
-  )
-  const handleSellArms = useCallback(
-    (weapon: number, quirk: number) => {
-      if (!free()) return
-      const next = sellArms(game, game.player, selected, weapon, quirk)
-      if (next) setGame(next)
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [game, selected, over],
-  )
-  const handleHireMercenaries = useCallback(() => {
+  const handleBuy = useCallback(() => {
     if (!free()) return
-    const next = hireMercenaries(game, game.player)
+    const next = buy(game, game.player, selected)
     if (next) setGame(next)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game, over])
+  }, [game, selected, over])
   const handleCityAuto = useCallback(
     (auto: boolean) => {
       if (free()) setGame(setAuto(ground, game, game.player, selected, auto))
@@ -569,15 +531,29 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [ground, game, selected, over],
   )
-  const handleTax = useCallback(
-    (percent: number) => {
-      if (free()) setGame(setTax(game, game.player, percent))
+  const handleChangeTrade = useCallback(
+    (from: Trade) => {
+      if (free()) setGame(changeTrade(ground, game, game.player, selected, from))
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ground, game, selected, over],
+  )
+  const handleRates = useCallback(
+    (rates: Rates) => {
+      if (free()) setGame(setRates(game, game.player, rates))
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [game, over],
+  )
+  const handleResearch = useCallback(
+    (key: string) => {
+      if (free()) setGame(setResearch(game, game.player, key))
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [game, over],
   )
 
-  // Orders for the cabinet, and for the selected unit's commander and weapon.
+  // Orders for the general staff, and for the selected unit's commander and weapon.
   const handleHire = useCallback(
     (id: number) => {
       if (!free()) return
@@ -594,13 +570,6 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [game, over],
   )
-  const handleProject = useCallback(
-    (id: number, key: string | null) => {
-      if (free()) setGame(setProject(game, game.player, id, key))
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [game, over],
-  )
   const handleCommand = useCallback(
     (general: number, inPerson: boolean) => {
       if (unit && free()) setGame(setCommander(game, unit.id, general, inPerson))
@@ -609,21 +578,28 @@ export function App() {
     [game, unit, over],
   )
   const handleRearm = useCallback(
-    (weapon: number, quirk: number) => {
+    (weapon: number) => {
       if (!unit || !free()) return
-      const next = rearm(game, unit.id, weapon, quirk)
+      const next = rearm(game, unit.id, weapon)
       if (next) setGame(next)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [game, unit, over],
   )
-  // An inventor with nothing to do, while there is something to invent, is worth a mark on the Cabinet button.
-  const cabinetAlert = useMemo(
-    () =>
-      openInventions(game, game.player).length > 0 &&
-      cabinetOf(game, game.player).officials.some((one) => one.kind === OfficialKind.Inventor && one.project === null),
-    [game],
-  )
+  // What the player's scholars work toward, for the top bar: "Rifling 34 of 120, 6 turns".
+  const budget = useMemo(() => budgetOf(ground, game, game.player), [ground, game])
+  const research = useMemo(() => {
+    const science = scienceOf(game, game.player)
+    if (science.researching === null) {
+      const open = openDiscoveries(game, game.player).length > 0
+      return { text: open ? 'Choose a discovery' : 'Everything is discovered', alert: open }
+    }
+    const cost = discoveryCost(game, game.player)
+    const left = Math.max(0, cost - science.beakers)
+    const turns = budget.science > 0 ? Math.max(1, Math.ceil(left / budget.science)) : 0
+    const when = turns === 0 ? 'no science' : turns === 1 ? '1 turn' : `${turns} turns`
+    return { text: `${discoveryDef(science.researching).name} ${Math.min(science.beakers, cost)} of ${cost}, ${when}`, alert: false }
+  }, [game, budget])
 
   /** What happened as the player's turn began, in words. */
   const turnNews = useCallback(
@@ -637,22 +613,29 @@ export function App() {
             return { text: `${named(event.hex)} is starving and is down to ${event.citizens} citizens.`, good: false }
           case 'grew':
             return { text: `${named(event.hex)} grew to ${event.citizens} citizens.`, good: true }
-          case 'mood':
+          case 'disorder':
+            return event.on
+              ? { text: `${named(event.hex)} is in disorder: it makes no Production and no Trade.`, good: false }
+              : { text: `Order is back in ${named(event.hex)}.`, good: true }
+          case 'completed':
+            return event.order.kind === 'building'
+              ? { text: `${named(event.hex)} has built a ${orderName(event.order)}, and waits for a new order.`, good: true }
+              : { text: `${named(event.hex)} has built ${orderName(event.order)}.`, good: true }
+          case 'waiting':
+            return { text: `${named(event.hex)} has nothing to build. Give it an order.`, good: false }
+          case 'discovered': {
+            const brings = bringsOf(event.key)
             return {
-              text: `${named(event.hex)} is ${MOOD_NAMES[event.mood].toLowerCase()}.`,
-              good: event.mood === 'calm',
+              text: `Your scholars have discovered ${discoveryDef(event.key).name}${brings.length > 0 ? `. It brings: ${brings.join(', ')}` : ''}.`,
+              good: true,
             }
-          case 'mustered':
-            return { text: `${unitName(event.unit)} mustered in ${named(event.unit.hex)}.`, good: true }
+          }
+          case 'choose':
+            return { text: 'Your scholars have nothing to work toward. Choose a discovery.', good: false }
           case 'built':
             return { text: `Your Settlers finished the ${workName(event.build).toLowerCase()}.`, good: true }
           case 'idle':
             return { text: `Your Settlers have nothing left to improve at ${named(event.hex)}. They are off auto.`, good: true }
-          case 'mercenaries':
-            return {
-              text: `Mercenaries offer themselves at ${named(event.offer.hex)}: ${trainingDef(Training.Veteran).name} ${designName(event.offer).replace(/^./, (c) => c.toLowerCase())}, for ${mercenaryPrice(event.offer)}, until turn ${event.offer.until + 1}. Hire them in the city.`,
-              good: true,
-            }
           default:
             return cabinetNews(event, turn)
         }
@@ -738,6 +721,11 @@ export function App() {
           })
         }
         if (told.length > 0) setNews((list) => [...list, ...told])
+        // Nothing is chosen to work toward: the Science window comes up, so that the choice is made.
+        if (end.events.some((event) => event.kind === 'choose') && openDiscoveries(end.game, player).length > 0) {
+          setCityOpen(false)
+          setScienceOpen(true)
+        }
         if (winnerOf(end.game) === null && inPlay(end.game, player)) autosave(world, end.game)
       }
       const finish = (): void => {
@@ -939,7 +927,7 @@ export function App() {
   // Enter ends the turn.
   // While the units or the saved games are open the map's keys rest; those screens close themselves on Escape.
   useEffect(() => {
-    if (!view || unitsOpen || savesOpen || cabinetOpen || nationsOpen || cityShown || talk !== null) return
+    if (!view || unitsOpen || savesOpen || cabinetOpen || nationsOpen || scienceOpen || cityShown || talk !== null) return
     const onKey = (e: KeyboardEvent): void => {
       if (e.metaKey || e.ctrlKey || e.altKey) return
       const target = e.target
@@ -990,6 +978,10 @@ export function App() {
         case 'R':
           setNationsOpen(true)
           break
+        case 'l':
+        case 'L':
+          setScienceOpen(true)
+          break
         case 'Enter':
           handleEndTurn()
           break
@@ -1006,7 +998,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [view, unitsOpen, savesOpen, cabinetOpen, nationsOpen, cityShown, talk, handleEndTurn, clearReport])
+  }, [view, unitsOpen, savesOpen, cabinetOpen, nationsOpen, scienceOpen, cityShown, talk, handleEndTurn, clearReport])
 
   let hoverLabel = ''
   if (hover >= 0 && hover < map.terrain.length) {
@@ -1027,9 +1019,12 @@ export function App() {
       <TopBar
         world={world}
         money={game.treasury[game.player] ?? 0}
-        net={incomeOf(game, game.player) - costsOf(game, game.player)}
-        tax={game.tax[game.player] ?? 30}
-        onTax={handleTax}
+        net={budget.net}
+        rates={ratesOf(game, game.player)}
+        onRates={handleRates}
+        research={research.text}
+        researchAlert={research.alert && !over}
+        onOpenScience={() => setScienceOpen(true)}
         onOpenSaves={() => setSavesOpen(true)}
         names={names}
         onToggleNames={() => setNames((on) => !on)}
@@ -1044,7 +1039,6 @@ export function App() {
         atWar={game.nations.some(
           (_, nation) => nation !== game.player && inPlay(game, nation) && relationOf(game, game.player, nation) === Relation.War,
         )}
-        cabinetAlert={cabinetAlert}
         turn={game.turn}
         cities={game.cities[game.player].length}
         allCities={development.cities.length}
@@ -1078,7 +1072,6 @@ export function App() {
           shelterOf={(report) =>
             development.improvements[report.defender.hex] === Improvement.Fort ? 'fort' : 'city'
           }
-          depotOf={(report) => (report.loot ? (development.cities[development.cityAt[report.loot.hex]]?.name ?? '') : '')}
           nations={nationNames}
           onClose={() => clearReport()}
         />
@@ -1113,6 +1106,7 @@ export function App() {
           cityPanel={
             selectedTown && (
               <CityPanel
+                ground={ground}
                 game={game}
                 town={selectedTown}
                 holder={townMine ? 'You' : (game.nations[holders.get(selected)?.nation ?? -1]?.name ?? 'A rival')}
@@ -1159,7 +1153,6 @@ export function App() {
             holder="You"
             mine
             locked={enemyMoving || over}
-            last={lastBought}
             units={unitsHere.filter((one) => one.owner === game.player)}
             onSelectUnit={(id) => {
               setUnitId(id)
@@ -1168,13 +1161,11 @@ export function App() {
             onPrevious={myCities.length > 1 ? () => stepCity(-1) : undefined}
             onNext={myCities.length > 1 ? () => stepCity(1) : undefined}
             onClose={closeCity}
-            onBuyUnit={handleBuyUnit}
-            onBuyArms={handleBuyArms}
-            onSellArms={handleSellArms}
-            onHireMercenaries={handleHireMercenaries}
-            onBuyBuilding={handleBuyBuilding}
+            onSetBuild={handleSetBuild}
+            onBuy={handleBuy}
             onAuto={handleCityAuto}
             onToggleWork={handleToggleWork}
+            onChangeTrade={handleChangeTrade}
           />
         )}
         {dialogOpen && (
@@ -1187,8 +1178,16 @@ export function App() {
             locked={enemyMoving || over}
             onHire={handleHire}
             onDismiss={handleDismiss}
-            onProject={handleProject}
             onClose={closeCabinet}
+          />
+        )}
+        {scienceOpen && !cityShown && talk === null && (
+          <ScienceDialog
+            ground={ground}
+            game={game}
+            locked={enemyMoving || over}
+            onResearch={handleResearch}
+            onClose={closeScience}
           />
         )}
         {nationsOpen && (
