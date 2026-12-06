@@ -61,6 +61,8 @@ export function battleText(report: BattleReport, player: number, shelter: string
   let outcome: string
   if (!won) {
     outcome = `${named(attacker, true)} was destroyed.`
+  } else if (report.intercepted) {
+    outcome = `${named(defender, true)} was shot down. Nothing on the ground was touched.`
   } else {
     const others = report.stack.length - 1
     outcome = `${named(defender, true)} was destroyed`
@@ -87,7 +89,9 @@ export function battleText(report: BattleReport, player: number, shelter: string
   return {
     title: playerWon ? 'Victory' : 'Defeat',
     playerWon,
-    opening: `${named(attacker, true)} attacked ${named(defender, false)}.`,
+    opening: report.intercepted
+      ? `${named(attacker, true)} flew to attack, and ${named(defender, false)} came up to meet it.`
+      : `${named(attacker, true)} attacked ${named(defender, false)}.`,
     attack,
     defense,
     chance: `${Math.round(report.chance * 100)}%`,

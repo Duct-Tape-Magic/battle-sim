@@ -40,6 +40,8 @@ export const IMPROVEMENT_YIELD: Readonly<Record<number, Yield>> = {
 /** Trade from a river along a hex, and from a road on open land. */
 export const RIVER_TRADE = 1
 export const ROAD_TRADE = 1
+/** Production a railroad adds to a hex that gives any. */
+export const RAIL_PRODUCTION = 1
 /** The open land on which a road brings Trade. */
 export const ROAD_TRADE_LAND: readonly number[] = [Terrain.Grassland, Terrain.Desert]
 /** A city's own hex is worked for nothing, as farmland where the land would take it, and gives at least this much Production. */

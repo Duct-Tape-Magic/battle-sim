@@ -27,12 +27,12 @@ function differingPixels(a: Uint32Array, b: Uint32Array): number {
 }
 
 describe('the soldier and weapon tables', () => {
-  it('hold the thirteen soldier types and 43 weapons, clubs to stealth bombers', () => {
+  it('hold the thirteen soldier types and 38 weapons, clubs to jet bombers', () => {
     expect(SOLDIERS).toHaveLength(13)
-    expect(WEAPONS).toHaveLength(43)
+    expect(WEAPONS).toHaveLength(38)
     const perKind = WEAPON_KINDS.map((kind) => WEAPONS.filter((weapon) => weapon.kind === kind).length)
-    expect(perKind).toEqual([10, 3, 7, 4, 9, 10])
-    // 24 of them fight on land, and nine are ships.
+    expect(perKind).toEqual([10, 3, 7, 4, 9, 5])
+    // 24 of them fight on land, nine are ships and five are aircraft.
     expect(WEAPONS.filter((weapon) => weapon.travel !== 'sea' && weapon.travel !== 'air')).toHaveLength(24)
     expect(WEAPONS.filter((weapon) => weapon.travel === 'sea').map((weapon) => weapon.key)).toEqual([
       'galley',
@@ -78,10 +78,9 @@ describe('the soldier and weapon tables', () => {
     expect(WEAPONS.filter((weapon) => weapon.discovery === null).map((weapon) => weapon.key)).toEqual(['club'])
   })
 
-  it('give land weapons and ships no supply, engine-driven vehicles a count of turns, and aircraft a count of attacks', () => {
+  it('give land weapons, ships and aircraft no supply, and engine-driven vehicles a count of turns', () => {
     for (const weapon of WEAPONS) {
-      if (weapon.kind === 'aircraft') expect(weapon.supply.kind).toBe('attacks')
-      else if (weapon.kind === 'vehicle' && weapon.key !== 'chariot') expect(weapon.supply.kind).toBe('home')
+      if (weapon.kind === 'vehicle' && weapon.key !== 'chariot') expect(weapon.supply.kind).toBe('home')
       else expect(weapon.supply.kind).toBe('none')
     }
     expect(weaponByKey('aircraft-carrier').defense).toBe(30)
@@ -144,7 +143,7 @@ describe('unit pictures', () => {
       paintSoldier(Soldier.Settlers, 0, TILE),
       paintUnit(Soldier.Infantry, weaponByKey('musket'), TILE),
       paintUnit(Soldier.Sailors, weaponByKey('battleship'), TILE),
-      paintUnit(Soldier.Aircrew, weaponByKey('heavy-bomber'), TILE),
+      paintUnit(Soldier.Aircrew, weaponByKey('bomber'), TILE),
     ]) {
       for (let y = 0; y < UNIT_H; y++) {
         for (let x = 0; x < UNIT_W; x++) {

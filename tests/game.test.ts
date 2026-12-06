@@ -186,7 +186,7 @@ describe('a unit', () => {
     expect(mobilityOf(unit(0, 0, 0))).toBe('foot')
     expect(mobilityOf(unit(0, 0, 0, Soldier.Cavalry, 'sabre-and-pistol'))).toBe('mounted')
     expect(mobilityOf(unit(0, 0, 0, Soldier.Gunners, 'cannon'))).toBe('wheeled')
-    // A ship that can cross the ocean, one that keeps to the coast, and an aircraft, which crosses nothing yet.
+    // A ship that can cross the ocean, one that keeps to the coast, and an aircraft, which flies from base to base and crosses nothing.
     expect(mobilityOf(unit(0, 0, 0, Soldier.Sailors, 'frigate'))).toBe('sea')
     expect(mobilityOf(unit(0, 0, 0, Soldier.Sailors, 'galley'))).toBe('coast')
     expect(mobilityOf(unit(0, 0, 0, Soldier.Aircrew, 'bomber'))).toBeNull()

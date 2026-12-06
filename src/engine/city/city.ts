@@ -49,6 +49,7 @@ import {
   CITY_PRODUCTION,
   CITY_TRADE,
   IMPROVEMENT_YIELD,
+  RAIL_PRODUCTION,
   RIVER_TRADE,
   ROAD_TRADE,
   ROAD_TRADE_LAND,
@@ -85,7 +86,7 @@ export function landOf(ground: Ground, hex: number): number[] {
   return land
 }
 
-/** What a citizen gets from working a hex: what its land gives, and what its improvement, river and road add. */
+/** What a citizen gets from working a hex: what its land gives, and what its improvement, river, road and railroad add. */
 export function yieldOf(ground: Ground, hex: number): Yield {
   const { map, development } = ground
   const terrain = map.terrain[hex]
@@ -94,9 +95,10 @@ export function yieldOf(ground: Ground, hex: number): Yield {
   let trade = bare.trade
   if (map.rivers[hex] !== 0) trade += RIVER_TRADE
   if (development.roads[hex] !== 0 && ROAD_TRADE_LAND.includes(terrain)) trade += ROAD_TRADE
+  const production = bare.production + (built?.production ?? 0)
   return {
     food: bare.food + (built?.food ?? 0),
-    production: bare.production + (built?.production ?? 0),
+    production: production > 0 && development.rails[hex] !== 0 ? production + RAIL_PRODUCTION : production,
     trade,
   }
 }

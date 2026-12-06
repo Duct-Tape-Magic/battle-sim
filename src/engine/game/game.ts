@@ -24,7 +24,8 @@ import { buildNeighborTable } from '../hex/grid.ts'
 import { changeLand } from '../map/development.ts'
 import type { Development, LandChange } from '../map/development.ts'
 import type { GameMap } from '../map/types.ts'
-import { carriesOf, homeLimit, isShip, numbersOf } from '../units/unit.ts'
+import { HANGAR } from '../../data/weapons.ts'
+import { carriesOf, hangarOf, homeLimit, isAircraft, isLandUnit, isShip, numbersOf } from '../units/unit.ts'
 import type { Unit } from '../units/unit.ts'
 
 /** How many land units may share a hex (PLAN.md, section 3.4). */
@@ -265,7 +266,24 @@ export function roomAboard(game: GameState, nation: number, hex: number): number
   let room = 0
   for (const unit of game.units) {
     if (unit.hex !== hex || unit.owner !== nation) continue
+    if (isAircraft(unit)) continue
     room += isShip(unit) ? carriesOf(unit) : -1
+  }
+  return room
+}
+
+/**
+ * How many more aircraft a nation can base on a hex: three in a city it
+ * holds, three for each of its aircraft carriers on water, less the aircraft
+ * already there. None anywhere else.
+ */
+export function roomToLand(game: GameState, nation: number, hex: number): number {
+  let room = ownsCity(game, nation, hex) ? HANGAR : 0
+  const city = room > 0
+  for (const unit of game.units) {
+    if (unit.hex !== hex || unit.owner !== nation) continue
+    if (isAircraft(unit)) room--
+    else if (!city) room += hangarOf(unit)
   }
   return room
 }
@@ -342,7 +360,7 @@ export function restSide(game: GameState, nation: number): GameState {
     if (runsOut(game, unit)) continue
     const movement = numbersOf(unit).movement
     const away = homeLimit(unit) === null || ownsCity(game, nation, unit.hex) ? 0 : unit.away + 1
-    units.push({ ...unit, movesLeft: movement, dugIn: unit.movesLeft >= movement && !isShip(unit), away })
+    units.push({ ...unit, movesLeft: movement, dugIn: unit.movesLeft >= movement && isLandUnit(unit), away })
   }
   return { ...game, units }
 }

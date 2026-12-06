@@ -16,7 +16,8 @@ import { IMPROVEMENTS, improvementDef } from '../../data/improvements.ts'
 import { DISCOVERIES, DISCOVERY_COST, discoveryDef, startingDiscoveries } from '../../data/discoveries.ts'
 import type { DiscoveryDef } from '../../data/discoveries.ts'
 import { difficultyDef } from '../../data/nations.ts'
-import { Soldier, SOLDIERS } from '../../data/soldiers.ts'
+import { RAILROAD_DISCOVERY } from '../../data/routes.ts'
+import { SOLDIERS } from '../../data/soldiers.ts'
 import type { SoldierDef } from '../../data/soldiers.ts'
 import { WEAPONS } from '../../data/weapons.ts'
 import type { WeaponDef } from '../../data/weapons.ts'
@@ -94,28 +95,21 @@ export function runScience(game: GameState, nation: number, made: number): { gam
   return { game: learn(withScience(game, nation, { ...science, beakers: beakers - cost }), nation, key), discovered: key }
 }
 
-/** Ships and aircraft are not in the game yet: they come with stages C4 and C6. */
-function inPlay(weapon: WeaponDef): boolean {
-  return weapon.travel !== 'air' && weapon.key !== 'aircraft-carrier'
-}
-
 /** The weapons a nation can arm a unit with. */
 export function weaponsOf(game: GameState, nation: number): WeaponDef[] {
   const known = new Set(scienceOf(game, nation).known)
-  return WEAPONS.filter((weapon) => inPlay(weapon) && (weapon.discovery === null || known.has(weapon.discovery)))
+  return WEAPONS.filter((weapon) => weapon.discovery === null || known.has(weapon.discovery))
 }
 
 /** Does a nation know how to make a weapon? */
 export function hasWeapon(game: GameState, nation: number, weapon: number): boolean {
   const def = WEAPONS[weapon]
-  return def !== undefined && inPlay(def) && knows(game, nation, def.discovery)
+  return def !== undefined && knows(game, nation, def.discovery)
 }
 
-/** The soldier types a nation's science lets it raise. Sailors and aircrew wait for ships and aircraft. */
+/** The soldier types a nation's science lets it raise. */
 export function soldiersOf(game: GameState, nation: number): SoldierDef[] {
-  return SOLDIERS.filter(
-    (soldier) => soldier.id !== Soldier.Aircrew && knows(game, nation, soldier.discovery),
-  )
+  return SOLDIERS.filter((soldier) => knows(game, nation, soldier.discovery))
 }
 
 /** The buildings a nation's science lets it build. */
@@ -132,16 +126,22 @@ export function canImprove(game: GameState, nation: number, improvement: number)
 export function bringsOf(key: string): string[] {
   const brings: string[] = []
   for (const soldier of SOLDIERS) {
-    if (soldier.discovery === key && soldier.id !== Soldier.Aircrew) brings.push(soldier.name)
+    if (soldier.discovery === key) brings.push(soldier.name)
   }
-  for (const weapon of WEAPONS) if (weapon.discovery === key && inPlay(weapon)) brings.push(weapon.name)
+  for (const weapon of WEAPONS) if (weapon.discovery === key) brings.push(weapon.name)
   for (const building of BUILDINGS) if (building.discovery === key) brings.push(building.name)
   for (const wonder of WONDERS) if (wonder.discovery === key) brings.push(`${wonder.name} (a wonder)`)
   for (const government of GOVERNMENTS) if (government.discovery === key) brings.push(`the ${government.name.toLowerCase()} (a government)`)
   for (const improvement of IMPROVEMENTS) {
     if (improvement.discovery === key) brings.push(`Settlers build ${improvement.name.toLowerCase()}s`.replace('farmlands', 'farmland'))
   }
+  if (key === RAILROAD_DISCOVERY) brings.push('Settlers lay railroads')
   return brings
+}
+
+/** Can a nation's Settlers lay a railroad? */
+export function canLayRail(game: GameState, nation: number): boolean {
+  return knows(game, nation, RAILROAD_DISCOVERY)
 }
 
 /** The discoveries that need this one. */

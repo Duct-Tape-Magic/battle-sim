@@ -7,7 +7,7 @@ import { weaponsOf } from '../engine/science/science.ts'
 import { workName } from '../engine/units/settlers.ts'
 import type { Work } from '../engine/units/settlers.ts'
 import type { Errand } from '../engine/units/errands.ts'
-import { carriesOf, isCaravan, isEnvoy, isShip, isUnarmed, numbersOf, unitName, unitWeapon } from '../engine/units/unit.ts'
+import { carriesOf, hangarOf, isAircraft, isCaravan, isEnvoy, isLandUnit, isShip, isUnarmed, numbersOf, unitName, unitWeapon } from '../engine/units/unit.ts'
 import type { Build, Unit } from '../engine/units/unit.ts'
 import { paintUnit } from '../render/unitArt.ts'
 import { trim } from './battleText.ts'
@@ -41,6 +41,9 @@ interface Props {
   /** What the selected caravan or envoy could do where it stands, each with the words for its button. */
   errands: readonly ErrandLine[]
   onErrand: (errand: Errand, city: number) => void
+  /** The cities the selected aircraft could bomb now, each with its name. */
+  bombs: readonly { readonly city: number; readonly name: string }[]
+  onBomb: (city: number) => void
   /** Nothing may be ordered just now: the enemy is moving, or the game is over. */
   locked: boolean
 }
@@ -73,6 +76,8 @@ export function UnitCards({
   onRearm,
   errands,
   onErrand,
+  bombs,
+  onBomb,
   locked,
 }: Props) {
   if (units.length === 0) return null
@@ -151,6 +156,26 @@ export function UnitCards({
           </span>
         </div>
       )}
+      {chosen && isAircraft(chosen) && (
+        <div className="unit-order">
+          {bombs.length > 0 && (
+            <div className="order-buttons">
+              {bombs.map((one) => (
+                <button key={one.city} type="button" className="button" disabled={locked} onClick={() => onBomb(one.city)}>
+                  Bomb {one.name}
+                </button>
+              ))}
+            </div>
+          )}
+          <span className="muted">
+            An aircraft flies once a turn, as far as {numbersOf(chosen).movement} hexes from its base. Click an enemy ringed in red to
+            attack it: win or lose, the aircraft is back at its base, unless it is shot down.{' '}
+            <span className="mouse-only">Right-click</span>
+            <span className="touch-only">Press and hold</span> a city or carrier of yours ringed in green to land there instead.
+            {bombs.length > 0 ? ' Bombing a city is the same fight against its best defender: a win takes one citizen from the city, and a city with one citizen is gone from the map.' : ''}
+          </span>
+        </div>
+      )}
       {mine && wreckLabel !== '' && (
         <div className="unit-order">
           <button type="button" className="button" onClick={onWreck}>
@@ -173,7 +198,7 @@ export function UnitCards({
           </span>
         </div>
       )}
-      {mine && (
+      {mine && !(chosen && isAircraft(chosen)) && (
         <p className="muted unit-help">
           <span className="mouse-only">
             Click a hex with a green dot to move there, or an enemy ringed in red to attack it. Right-click to move in
@@ -197,11 +222,16 @@ export function UnitCards({
  */
 function seaLine(game: GameState, unit: Unit, here: readonly Unit[]): string {
   const atSea = !ownsCity(game, unit.owner, unit.hex) && here.some(isShip)
+  if (isAircraft(unit)) return atSea ? 'On an aircraft carrier: goes where it goes' : ''
   if (!isShip(unit)) return atSea ? 'Aboard a ship: steps off onto land beside it' : ''
+  if (hangarOf(unit) > 0) {
+    const based = here.filter(isAircraft).length
+    return atSea ? `A base for ${hangarOf(unit)} aircraft · ${based} here` : `A base for ${hangarOf(unit)} aircraft at sea`
+  }
   const carries = carriesOf(unit)
   if (carries === 0) return ''
   if (!atSea) return `Carries ${carries} land units`
-  const aboard = here.filter((one) => !isShip(one)).length
+  const aboard = here.filter(isLandUnit).length
   const room = here.filter(isShip).reduce((sum, one) => sum + carriesOf(one), 0)
   return here.filter((one) => isShip(one) && carriesOf(one) > 0).length > 1
     ? `Carries ${carries} land units · ${aboard} of ${room} aboard the ships here`
@@ -270,8 +300,10 @@ function Rearm({
 }) {
   const [picked, setPicked] = useState(-1)
   // Every weapon the nation can make, the unit's own aside, in the order of the weapons table.
-  // A ship is re-armed as a ship, and soldiers with anything else.
-  const weapons = weaponsOf(game, unit.owner).filter((weapon) => weapon.id !== unit.weapon && (weapon.travel === 'sea') === isShip(unit))
+  // A ship is re-armed as a ship, an aircraft as an aircraft, and soldiers with anything else.
+  const weapons = weaponsOf(game, unit.owner).filter(
+    (weapon) => weapon.id !== unit.weapon && (weapon.travel === 'sea') === isShip(unit) && (weapon.travel === 'air') === isAircraft(unit),
+  )
   if (weapons.length === 0) return null
   // The newest weapon is offered first.
   const weapon = weapons.find((one) => one.id === picked) ?? weapons[weapons.length - 1]
@@ -333,7 +365,13 @@ function UnitCard({
           Attack {trim(numbers.attack)} · Defense {trim(numbers.defense)}
         </span>
         <span className={unit.movesLeft > 0 ? 'unit-card-line' : 'unit-card-line muted'}>
-          {unit.movesLeft > 0 ? `Movement ${trim(unit.movesLeft)} of ${numbers.movement} left` : 'No Movement left'}
+          {isAircraft(unit)
+            ? unit.movesLeft > 0
+              ? `Flies ${numbers.movement} hexes from here: not flown this turn`
+              : 'Has flown this turn'
+            : unit.movesLeft > 0
+              ? `Movement ${trim(unit.movesLeft)} of ${numbers.movement} left`
+              : 'No Movement left'}
         </span>
         {command !== '' && <span className="unit-card-line commander">{command}</span>}
         {sea !== '' && <span className="unit-card-line dug-in">{sea}</span>}

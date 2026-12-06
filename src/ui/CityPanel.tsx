@@ -432,9 +432,10 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
   )
   const [pickedWeapon, setPickedWeapon] = useState<number>(() => (town.build?.kind === 'unit' && town.build.weapon !== null ? town.build.weapon : -1))
   const settlers = carriesNoWeapon(soldier)
-  // Sailors are offered ships, and everyone else everything but ships.
+  // Sailors are offered ships, Aircrew aircraft, and everyone else the rest.
   const sailors = soldier === Soldier.Sailors
-  const offered = weapons.filter((one) => (one.travel === 'sea') === sailors)
+  const aircrew = soldier === Soldier.Aircrew
+  const offered = weapons.filter((one) => (one.travel === 'sea') === sailors && (one.travel === 'air') === aircrew)
   const weapon = settlers ? null : (offered.find((one) => one.id === pickedWeapon) ?? usualWeapon(offered, soldier) ?? null)
   const unitOrder: BuildOrder = { kind: 'unit', soldier, weapon: weapon ? weapon.id : null }
   const unitBar = orderBar(game, nation, town.hex, unitOrder)
@@ -484,7 +485,7 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
           ? 'Attack 0 · Defense 1 · Movement 2. Build roads and improvements, and found cities. They take one citizen with them.'
           : settlers
             ? soldierDef(soldier).special
-          : `${trainingDef(training).name}s · Attack ${trim(numbers.attack)} · Defense ${trim(numbers.defense)} · Movement ${numbers.movement}${numbers.trained ? '' : ' · not trained on this weapon'}${weapon && sailors && weapon.special !== '' ? `. ${weapon.special}.` : ''}`}
+          : `${trainingDef(training).name}s · Attack ${trim(numbers.attack)} · Defense ${trim(numbers.defense)} · ${weapon?.travel === 'air' ? `Flies ${numbers.movement} hexes from its base` : `Movement ${numbers.movement}`}${numbers.trained ? '' : ' · not trained on this weapon'}${weapon && weapon.special !== '' ? `. ${weapon.special}.` : ''}`}
       </p>
       <div className="buy-row">
         <button

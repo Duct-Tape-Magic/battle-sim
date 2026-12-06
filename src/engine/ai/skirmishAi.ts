@@ -73,14 +73,16 @@ import { forEachWithin } from '../hex/regions.ts'
 import { attackHex, oddsAgainst, targetsOf } from '../units/battle.ts'
 import type { BattleReport, Odds } from '../units/battle.ts'
 import { isWater, knowledgeOf, moveUnit, pathTo, reachOf, SPENT, stepCost } from '../units/movement.ts'
-import { isCaravan, isEnvoy, isShip, isUnarmed, mobilityOf, numbersOf, unitWeapon } from '../units/unit.ts'
+import { isAircraft, isCaravan, isEnvoy, isFighter, isLandUnit, isShip, isUnarmed, mobilityOf, numbersOf, unitWeapon } from '../units/unit.ts'
 import { wreck } from '../units/wreck.ts'
 import { END_TURN } from '../../data/economy.ts'
 import { personalityDef } from '../../data/nations.ts'
 import { talkFrom } from '../diplomacy/diplomacy.ts'
 import { runDiplomacy, settleMeetings } from './diplomacyAi.ts'
 import { runEconomy, runSettlers } from './economy.ts'
+import { BOMBER_DARES, FIGHTER_DARES, frontDistance } from './air.ts'
 import { isFerry, onOpenSea } from './navy.ts'
+import { basesFor, canFly, flyTo } from '../units/air.ts'
 import { envoyTarget, nearestCityOf, peacePlan, routePartner } from './peace.ts'
 import { errandsOf, runErrand } from '../units/errands.ts'
 import type { Errand } from '../units/errands.ts'
@@ -167,7 +169,7 @@ export function guardsOf(game: GameState, nation: number): number[] {
   const home = game.home[nation]
   if (!ownsCity(game, nation, home)) return []
   const armed = game.units
-    .filter((unit) => unit.owner === nation && !isUnarmed(unit) && !isShip(unit))
+    .filter((unit) => unit.owner === nation && !isUnarmed(unit) && isLandUnit(unit))
     .sort((a, b) => numbersOf(b).defense - numbersOf(a).defense || a.id - b.id)
   const guards = armed.slice(0, HOME_GUARDS)
   const missing = guards.filter((unit) => unit.hex !== home).length
@@ -312,7 +314,7 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
     let best = -1
     let least = Infinity
     for (const hex of game.cities[nation] ?? []) {
-      if (game.units.filter((other) => other.hex === hex && !isShip(other)).length >= STACK_LIMIT) continue
+      if (game.units.filter((other) => other.hex === hex && isLandUnit(other)).length >= STACK_LIMIT) continue
       const far = gridDistance(ground.map, unit.hex, hex)
       if (far < least) {
         least = far
@@ -337,7 +339,7 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
         other.id !== unit.id &&
         other.hex === unit.hex &&
         other.owner === nation &&
-        !isShip(other) &&
+        isLandUnit(other) &&
         numbersOf(other).attack > 0 &&
         (atHome || !guards.includes(other.id)),
     ).length
@@ -417,7 +419,7 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
     forEachWithin(ground.neighbors, hex, BOARDING_REACH, (near) => {
       if (isWater(ground, near)) return
       const here = game.units.filter(
-        (unit) => unit.owner === nation && unit.hex === near && !isShip(unit) && !isUnarmed(unit) && !guards.includes(unit.id),
+        (unit) => unit.owner === nation && unit.hex === near && isLandUnit(unit) && !isUnarmed(unit) && !guards.includes(unit.id),
       ).length
       count += ownsCity(game, nation, near) ? Math.max(0, here - personality.garrison) : here
     })
@@ -520,7 +522,7 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
     if (!unit || mobility === null || unit.movesLeft < SPENT || winnerOf(game) !== null) return
     const sea = costTo(unit.hex, mobility)
     const aboard = isWater(ground, unit.hex)
-      ? game.units.filter((other) => other.owner === nation && other.hex === unit.hex && !isShip(other)).length
+      ? game.units.filter((other) => other.owner === nation && other.hex === unit.hex && isLandUnit(other)).length
       : 0
     if (aboard > 0) {
       const landing = overseas() ? landingFor(unit, sea) : -1
@@ -593,6 +595,49 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
     }
   }
 
+  // -- The air ---------------------------------------------------------------
+
+  // The aircraft fly first, the hardest hitters ahead, so that the ships and the army find the way cleared.
+  const wing = game.units
+    .filter((unit) => unit.owner === nation && isAircraft(unit))
+    .sort((a, b) => numbersOf(b).attack - numbersOf(a).attack || a.id - b.id)
+    .map((unit) => unit.id)
+  for (const id of wing) {
+    const unit = unitById(game, id)
+    if (!unit || !canFly(unit) || winnerOf(game) !== null) continue
+    // Attack the hex it is likeliest to win at, if the odds are good enough.
+    const seen = sightOf(ground, game, nation)
+    let best: Odds | null = null
+    let at = -1
+    for (const hex of targetsOf(ground, game, unit)) {
+      const odds = oddsAgainst(ground, game, unit, hex, seen)
+      if (odds && foe(odds.defender.owner) && (!best || odds.chance > best.chance)) {
+        best = odds
+        at = hex
+      }
+    }
+    if (best && best.chance >= (isFighter(unit) ? FIGHTER_DARES : BOMBER_DARES)) {
+      const battle = attackHex(ground, game, id, at)
+      if (battle) {
+        steps.push({ kind: 'fight', report: battle.report, game: battle.game })
+        game = battle.game
+        continue
+      }
+    }
+    // Nothing to attack: to the base of its side nearest an enemy city, if that is nearer than where it is.
+    let base = -1
+    let least = frontDistance(ground, game, nation, unit.hex)
+    for (const hex of basesFor(ground, game, unit)) {
+      if (!ownsCity(game, nation, hex)) continue
+      const far = frontDistance(ground, game, nation, hex)
+      if (far < least) {
+        least = far
+        base = hex
+      }
+    }
+    if (base >= 0) game = flyTo(ground, game, id, base) ?? game
+  }
+
   const fleet = game.units.filter((unit) => unit.owner === nation && isShip(unit))
   // The warships first, the hardest hitters ahead, so that the ferries find the way cleared.
   for (const ship of fleet.filter((unit) => !isFerry(unit)).sort((a, b) => numbersOf(b).attack - numbersOf(a).attack || a.id - b.id)) cruise(ship.id)
@@ -602,7 +647,9 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
   // -- The land --------------------------------------------------------------
 
   const hunters = game.units
-    .filter((unit) => unit.owner === nation && !guards.includes(unit.id) && !isUnarmed(unit) && !isShip(unit))
+    // An anti-aircraft gun stays in the city it was built for.
+    .filter((unit) => unit.owner === nation && !guards.includes(unit.id) && !isUnarmed(unit) && isLandUnit(unit))
+    .filter((unit) => unitWeapon(unit)?.key !== 'anti-aircraft-gun' || !ownsCity(game, nation, unit.hex))
     // The hardest hitters go first, so the others find the way cleared.
     .sort((a, b) => numbersOf(b).attack - numbersOf(a).attack || a.id - b.id)
     .map((unit) => unit.id)

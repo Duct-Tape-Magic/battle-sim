@@ -245,9 +245,6 @@ function supplyNote(weapon: WeaponDef): string {
   switch (weapon.supply.kind) {
     case 'home':
       return `Home every ${weapon.supply.turns} turns.`
-    case 'attacks':
-      if (weapon.supply.count === 0) return ''
-      return `${weapon.supply.count} ${weapon.supply.count === 1 ? 'attack' : 'attacks'} before resupply.`
     default:
       return ''
   }

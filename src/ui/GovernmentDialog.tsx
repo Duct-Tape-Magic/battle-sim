@@ -46,7 +46,8 @@ export function GovernmentDialog({ game, locked, cityName, onRevolution, onClose
     if (hex < 0) return ''
     const holder = wonderHolder(game, wonder)
     if (holder === player) return `Yours, in ${cityName(hex)}`
-    if (holder < 0) return 'In a free city'
+    // Its city was bombed off the map: nobody has it, and nobody can build it again.
+    if (holder < 0) return 'Lost with its city'
     return hasMet(game, player, holder) ? `Built: ${game.nations[holder].name} has it` : 'Built by a nation you have not met'
   }
 

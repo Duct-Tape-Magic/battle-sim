@@ -47,6 +47,7 @@ import { buildNeighborTable } from '../engine/hex/grid.ts'
 import { generateMap, mapSettings } from '../engine/map/generator.ts'
 import { bringsOf, discoveryCost, openDiscoveries, scienceOf, setResearch } from '../engine/science/science.ts'
 import { attackHex, targetsOf } from '../engine/units/battle.ts'
+import { basesFor, bombCity, bombTargets, flyTo } from '../engine/units/air.ts'
 import type { BattleReport } from '../engine/units/battle.ts'
 import { destinations, isWater, moveUnit, reachOf } from '../engine/units/movement.ts'
 import {
@@ -60,7 +61,7 @@ import {
   worksFor,
 } from '../engine/units/settlers.ts'
 import type { Work } from '../engine/units/settlers.ts'
-import { isCaravan, isEnvoy, isSettlers, isShip, unitName } from '../engine/units/unit.ts'
+import { isAircraft, isCaravan, isEnvoy, isSettlers, isShip, unitName } from '../engine/units/unit.ts'
 import type { Build, Unit } from '../engine/units/unit.ts'
 import { hasBridge, wreck, wreckTarget } from '../engine/units/wreck.ts'
 import { buildMapImage, repaintMapImage } from '../render/mapImage.ts'
@@ -288,7 +289,11 @@ export function App() {
     () => (unit && !over ? reachOf(ground, game, unit, { explored, sight }) : null),
     [ground, game, unit, over, explored, sight],
   )
-  const marks = useMemo(() => (reach ? destinations(reach) : NO_HEXES), [reach])
+  // An aircraft goes nowhere over the map: its marks are the bases it could land at.
+  const marks = useMemo(
+    () => (unit && !over && isAircraft(unit) ? basesFor(ground, game, unit) : reach ? destinations(reach) : NO_HEXES),
+    [ground, game, unit, over, reach],
+  )
   const targets = useMemo(
     () => (unit && !over ? targetsOf(ground, game, unit) : NO_HEXES),
     [ground, game, unit, over],
@@ -367,6 +372,14 @@ export function App() {
   const march = useCallback(
     (index: number): boolean => {
       if (!unit || over || index < 0 || index === unit.hex) return false
+      if (isAircraft(unit)) {
+        const flown = flyTo(ground, game, unit.id, index)
+        if (!flown) return false
+        setGame(flown)
+        clearReport()
+        setSelected(index)
+        return true
+      }
       const move = moveUnit(ground, game, unit.id, index)
       if (!move) return false
       // An enemy nobody had seen barred the very first step: the unit stays, and the click is spent.
@@ -550,6 +563,41 @@ export function App() {
       setUnitId(-1)
       clearReport()
       setNews([{ text, good: errand !== 'steal' || done.stolen !== null }])
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ground, game, unit, over, development, clearReport],
+  )
+
+  /** The cities the selected aircraft could bomb now. */
+  const bombs = useMemo(() => {
+    if (!unit || over || !isAircraft(unit)) return []
+    return bombTargets(ground, game, unit).map((city) => ({ city, name: development.cities[development.cityAt[city]]?.name ?? 'the city' }))
+  }, [ground, game, unit, over, development])
+
+  const handleBomb = useCallback(
+    (city: number) => {
+      if (!unit || !free()) return
+      const bombing = bombCity(ground, game, unit.id, city)
+      if (!bombing) return
+      const name = development.cities[development.cityAt[city]]?.name ?? 'the city'
+      const { report } = bombing
+      const left = townAt(bombing.game, city)?.citizens ?? 0
+      const by = report.odds ? unitName(report.odds.defender) : ''
+      const chance = report.odds ? ` (its chance was ${Math.round(report.odds.chance * 100)}%)` : ''
+      const text = !report.won
+        ? `Your ${unitName(unit)} was shot down over ${name} by ${by}${chance}.`
+        : report.razed
+          ? `Your ${unitName(unit)} bombed ${name}${chance}: its last citizen is gone, and the city with them.`
+          : `Your ${unitName(unit)} bombed ${name}${chance}: it has ${left} ${left === 1 ? 'citizen' : 'citizens'} left.`
+      setGame(bombing.game)
+      clearReport()
+      setNews([{ text, good: report.won }])
+      if (!report.won) {
+        const rest = unitsAt(bombing.game, unit.hex)
+        const next = rest.find((one) => one.movesLeft > 0) ?? rest[0]
+        setUnitId(next ? next.id : -1)
+        if (!next) setSelected(-1)
+      }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [ground, game, unit, over, development, clearReport],
@@ -880,7 +928,7 @@ export function App() {
           play(index + 1)
           return
         }
-        const hex = result.defender.hex
+        const hex = result.hex
         const left = unitsAt(step.game, hex)
         setMarching(result.attacker.id)
         view.playClash(
@@ -1154,6 +1202,7 @@ export function App() {
           selectionStyle={unit ? 'unit' : 'hex'}
           units={mapUnits}
           marks={marks}
+          marksOver={unit !== null && isAircraft(unit)}
           targets={targets}
           explored={explored}
           focus={home}
@@ -1168,7 +1217,7 @@ export function App() {
           reports={reports}
           player={game.player}
           shelterOf={(report) =>
-            development.improvements[report.defender.hex] === Improvement.Fort ? 'fort' : 'city'
+            development.improvements[report.hex] === Improvement.Fort ? 'fort' : 'city'
           }
           nations={nationNames}
           onClose={() => clearReport()}
@@ -1233,6 +1282,8 @@ export function App() {
                 onRearm={handleRearm}
                 errands={errands}
                 onErrand={handleErrand}
+                bombs={bombs}
+                onBomb={handleBomb}
                 locked={enemyMoving || over}
               />
             )

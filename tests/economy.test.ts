@@ -447,7 +447,7 @@ describe('a build order', () => {
     const port = realm({ ...town(HOME), port: true })
     expect(orderBar(port, 0, HOME, { kind: 'unit', soldier: Soldier.Sailors, weapon: galley })).toBe('')
     expect(orderBar(port, 0, HOME, building(Building.Harbor))).toBe('')
-    expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Aircrew, weapon: weaponByKey('bomber').id })).toBe('not yet in the game')
+    expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Aircrew, weapon: weaponByKey('bomber').id })).toBe('not yet discovered')
     expect(orderBar(state, 0, HOME, building(Building.Granary))).toBe('')
     expect(orderBar(state, 0, HOME, building(Building.Factory))).toBe('not yet discovered')
     expect(orderBar(state, 0, HOME, building(Building.Exchange))).toBe('needs a Market hall')
@@ -765,6 +765,9 @@ describe('science', () => {
     const made = startSide(ground, nearly, 0)
     expect(made.events).toContainEqual({ kind: 'discovered', key: 'farming' })
     expect(made.events).toContainEqual({ kind: 'choose' })
+    // With everything discovered there is nothing to choose, and nobody is asked.
+    const all = { ...fresh, science: [{ ...scienceOf(fresh, 0), known: DISCOVERIES.map((one) => one.key) }, startScience()] }
+    expect(startSide(ground, all, 0).events).not.toContainEqual({ kind: 'choose' })
   })
 
   it('brings weapons, soldiers, buildings and things Settlers can build', () => {
@@ -779,13 +782,13 @@ describe('science', () => {
     expect(bringsOf('republic')).toEqual(['the republic (a government)'])
     expect(hasWeapon(state, 0, RIFLE)).toBe(false)
     expect(hasWeapon(learn(state, 0, 'rifling'), 0, RIFLE)).toBe(true)
-    // Ships come with their discoveries; aircraft and the carrier are not in the game yet.
+    // Ships come with their discoveries, and so does the carrier.
     expect(bringsOf('oars')).toEqual(['Sailors', 'Galley', "The Pilots' Tower (a wonder)"])
     expect(bringsOf('compass')).toEqual(['Harbor'])
     expect(bringsOf('naval-gunnery')).toEqual(['Frigate'])
     expect(hasWeapon(learn(state, 0, 'naval-gunnery'), 0, weaponByKey('frigate').id)).toBe(true)
-    expect(bringsOf('naval-aviation')).toEqual([])
-    expect(hasWeapon(learn(state, 0, 'naval-aviation'), 0, weaponByKey('aircraft-carrier').id)).toBe(false)
+    expect(bringsOf('naval-aviation')).toEqual(['Aircraft carrier'])
+    expect(hasWeapon(learn(state, 0, 'naval-aviation'), 0, weaponByKey('aircraft-carrier').id)).toBe(true)
   })
 })
 
@@ -800,6 +803,9 @@ describe('a Fortress', () => {
     const within = oddsBetween(ground, attacker, defender, walled)
     expect(within.bonuses).toContainEqual({ label: 'Fortress', percent: 100 })
     expect(within.defense).toBeCloseTo(without.defense * 2)
+    // A howitzer's shells come down over the walls.
+    const howitzer = unit(0, 1, toward(ground, HOME, 0), Soldier.Gunners, 'howitzer')
+    expect(oddsBetween(ground, howitzer, defender, walled).bonuses.map((bonus) => bonus.label)).not.toContain('Fortress')
   })
 })
 

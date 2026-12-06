@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { CITY_SIZES } from '../data/cities.ts'
-import { unitName } from '../engine/units/unit.ts'
+import { isAircraft, unitName } from '../engine/units/unit.ts'
 import type { Unit } from '../engine/units/unit.ts'
 import { BuildChoices, Buildings, BuildNow, Citizens, CityFacts, LandMap, sizeOf } from './CityPanel.tsx'
 import type { CityProps } from './CityPanel.tsx'
@@ -114,7 +114,7 @@ export function CityDialog(props: Props) {
                       title="Close the city with this unit selected"
                     >
                       {unitName(unit)}
-                      <span className="muted">{unit.movesLeft > 0 ? ' · can move' : ' · has moved'}</span>
+                      <span className="muted">{isAircraft(unit) ? (unit.movesLeft > 0 ? ' · can fly' : ' · has flown') : unit.movesLeft > 0 ? ' · can move' : ' · has moved'}</span>
                     </button>
                   </li>
                 ))}

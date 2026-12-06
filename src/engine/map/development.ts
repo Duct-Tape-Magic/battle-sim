@@ -172,8 +172,9 @@ export function wreckAt(development: Development, neighbors: Int32Array, hex: nu
 }
 
 /**
- * One thing a game has done to the land: a unit wrecked what it stood on, or
- * Settlers finished an improvement or a stretch of road, or founded a city.
+ * One thing a game has done to the land: a unit wrecked what it stood on,
+ * Settlers finished an improvement, a stretch of road or of railroad, or
+ * founded a city, or a city was bombed off the map.
  * A game keeps the list of them in order; the land as it stands is the world
  * it started on with every change carried out (see `landAfter`).
  */
@@ -181,6 +182,8 @@ export type LandChange =
   | { readonly kind: 'wreck'; readonly hex: number }
   | { readonly kind: 'improve'; readonly hex: number; readonly improvement: number }
   | { readonly kind: 'road'; readonly hex: number }
+  | { readonly kind: 'rail'; readonly hex: number }
+  | { readonly kind: 'raze'; readonly hex: number }
   | {
       readonly kind: 'city'
       readonly hex: number
@@ -214,6 +217,53 @@ export function roadAt(development: Development, neighbors: Int32Array, hex: num
     roads[other] |= 1 << ((d + 3) % 6)
   }
   return { ...development, roads }
+}
+
+/**
+ * Can a railroad be laid on a hex? It goes over a road, and like a road it
+ * has to start from a railroad or a city next door.
+ */
+export function canTakeRail(development: Development, neighbors: Int32Array, hex: number): boolean {
+  if (development.cityAt[hex] >= 0 || development.roads[hex] === 0 || development.rails[hex] !== 0) return false
+  for (let d = 0; d < 6; d++) {
+    const other = neighbors[hex * 6 + d]
+    if (other >= 0 && (development.rails[other] !== 0 || development.cityAt[other] >= 0)) return true
+  }
+  return false
+}
+
+/** The world with a railroad on a hex, joined to every railroad and city beside it. */
+export function railAt(development: Development, neighbors: Int32Array, hex: number): Development {
+  const rails = development.rails.slice()
+  for (let d = 0; d < 6; d++) {
+    const other = neighbors[hex * 6 + d]
+    if (other < 0 || (development.rails[other] === 0 && development.cityAt[other] < 0)) continue
+    rails[hex] |= 1 << d
+    rails[other] |= 1 << ((d + 3) % 6)
+  }
+  return { ...development, rails }
+}
+
+/**
+ * The world with the city on a hex gone from the map. Its roads stay. The
+ * cities that are left are numbered afresh, and the land is shared out among
+ * them as if the lost city had never stood.
+ */
+export function razeAt(map: GameMap, development: Development, neighbors: Int32Array, hex: number): Development {
+  const gone = development.cityAt[hex]
+  if (gone < 0) return development
+  const cities = development.cities.filter((city) => city.id !== gone).map((city, id) => ({ ...city, id }))
+  const cityAt = new Int16Array(development.cityAt.length).fill(-1)
+  for (const city of cities) cityAt[city.hex] = city.id
+  const workedBy = new Int16Array(development.workedBy.length).fill(-1)
+  for (const city of cities) {
+    forEachWithin(neighbors, city.hex, CITY_WORK_RADIUS, (j, distance) => {
+      if (cityAt[j] >= 0 && j !== city.hex) return
+      const worker = cities[workedBy[j]]
+      if (!worker || distance < gridDistance(map, j, worker.hex)) workedBy[j] = city.id
+    })
+  }
+  return { ...development, cities, cityAt, workedBy }
 }
 
 /**
@@ -314,6 +364,10 @@ export function changeLand(
     }
     case 'road':
       return canTakeRoad(map, development, neighbors, change.hex) ? roadAt(development, neighbors, change.hex) : development
+    case 'rail':
+      return canTakeRail(development, neighbors, change.hex) ? railAt(development, neighbors, change.hex) : development
+    case 'raze':
+      return razeAt(map, development, neighbors, change.hex)
     case 'city':
       return development.cityAt[change.hex] >= 0
         ? development

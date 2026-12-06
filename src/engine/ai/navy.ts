@@ -85,7 +85,8 @@ export function ferryFor(game: GameState, nation: number): WeaponDef | null {
  * can build none.
  */
 export function warshipFor(game: GameState, nation: number, built = 0): WeaponDef | null {
-  const ships = weaponsOf(game, nation).filter((weapon) => weapon.travel === 'sea' && weapon.carries === 0)
+  // An aircraft carrier is no warship to it: it builds none.
+  const ships = weaponsOf(game, nation).filter((weapon) => weapon.travel === 'sea' && weapon.carries === 0 && weapon.key !== 'aircraft-carrier')
   const best = (list: readonly WeaponDef[]): WeaponDef | null =>
     list.reduce<WeaponDef | null>((top, weapon) => (!top || weapon.attack > top.attack ? weapon : top), null)
   const surface = ships.filter((weapon) => weapon.key !== 'submarine')
@@ -111,7 +112,7 @@ export function betterShip(game: GameState, nation: number, unit: Unit): WeaponD
   }
   if (now.key === 'submarine') return null
   const cheaper = weaponsOf(game, nation)
-    .filter((weapon) => weapon.travel === 'sea' && weapon.carries === 0 && weapon.key !== 'submarine')
+    .filter((weapon) => weapon.travel === 'sea' && weapon.carries === 0 && weapon.key !== 'submarine' && weapon.key !== 'aircraft-carrier')
     .filter((weapon) => weapon.attack > now.attack && weapon.cost <= Math.max(CHEAP_WARSHIP, now.cost))
     .sort((a, b) => b.attack - a.attack)[0]
   return cheaper ?? null

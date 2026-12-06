@@ -31,7 +31,7 @@ import { canRaise } from '../cabinet/cabinet.ts'
 import { holderOf, ownsCity, townAt, unitById, withTown } from '../game/game.ts'
 import type { BuildOrder, GameState, Ground, Town } from '../game/game.ts'
 import { hasWeapon, knows } from '../science/science.ts'
-import { isShip, isUnarmed } from '../units/unit.ts'
+import { isAircraft, isShip, isUnarmed } from '../units/unit.ts'
 import { has, landOf, outputOf } from './city.ts'
 import { governmentOf } from './government.ts'
 import { wonderCity, wonderSum } from './wonders.ts'
@@ -97,7 +97,6 @@ export function orderBar(game: GameState, nation: number, hex: number, order: Bu
     return elsewhere ? 'another of your cities is building it' : ''
   }
   const soldier = soldierDef(order.soldier)
-  if (order.soldier === Soldier.Aircrew) return 'not yet in the game'
   if (!knows(game, nation, soldier.discovery)) return 'not yet discovered'
   if (!canRaise(game, nation, order.soldier)) return 'needs the Ambush tactic'
   if (carriesNoWeapon(order.soldier)) return order.weapon === null ? '' : 'carries no weapon'
@@ -107,6 +106,9 @@ export function orderBar(game: GameState, nation: number, hex: number, order: Bu
   const ship = weaponDef(order.weapon).travel === 'sea'
   if (ship !== (order.soldier === Soldier.Sailors)) return ship ? 'only Sailors crew a ship' : 'Sailors need a ship'
   if (ship && !town.port) return 'needs a city on the coast'
+  // Aircrew fly aircraft, and nobody else does.
+  const aircraft = weaponDef(order.weapon).travel === 'air'
+  if (aircraft !== (order.soldier === Soldier.Aircrew)) return aircraft ? 'only Aircrew fly an aircraft' : 'Aircrew need an aircraft'
   return ''
 }
 
@@ -238,6 +240,7 @@ export function rearmBar(game: GameState, unitId: number, weapon: number): strin
   if (unit.weapon === weapon) return 'carries it already'
   if (!hasWeapon(game, unit.owner, weapon)) return 'not yet discovered'
   if ((weaponDef(weapon).travel === 'sea') !== isShip(unit)) return isShip(unit) ? 'a ship is re-armed as a ship' : 'only Sailors crew a ship'
+  if ((weaponDef(weapon).travel === 'air') !== isAircraft(unit)) return isAircraft(unit) ? 'an aircraft is re-armed as an aircraft' : 'only Aircrew fly an aircraft'
   if ((game.treasury[unit.owner] ?? 0) < rearmPrice(game, unit.owner, weapon)) return 'not enough money'
   return ''
 }

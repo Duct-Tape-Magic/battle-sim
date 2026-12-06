@@ -150,7 +150,7 @@ Each stage ends with a game that plays from turn 1 to turn 600 on the live site,
 | C3 ✓ | The ancient world | The tree extended down to clubs and up in six ages; the weapon list cut to about 38; things Settlers build unlocked by discoveries; the pace of science set for 600 turns; pixel art for every new land unit | The whole game on land, clubs to tanks | L |
 | C4 ✓ | Ships | Galleys to carriers, transports and landings, harbors, fights at sea and against the shore, the computer's navies | Sea power in every age | L |
 | C5 ✓ | The peaceful side | Governments, wonders, caravans and trade routes, envoys and embassies | Every Civ 1 system you chose | L |
-| C6 | Aircraft and the modern end | Aircraft, anti-aircraft guns, jets and missiles, railroads | The full tree | L |
+| C6 ✓ | Aircraft and the modern end | Aircraft, anti-aircraft guns, jets and missiles, railroads | The full tree | L |
 | C7 | Polish and 1.0 | Final art, sound, phone layouts, a manual and tutorial, balance | Version 1.0 | L |
 
 The order can change. Ships come before the peaceful side because you named them first. C5 could move ahead of C4 if you would sooner have governments and wonders.
@@ -312,6 +312,45 @@ You asked for all seven stages in one pass, each published when it plays (5 Dece
 - **Left out for now.** An envoy's work has no cost in diplomacy, and you are not told when a rival steals from you. The rivals' envoys only steal: they open no embassies and stir up no cities. Their trade routes join only their own cities. They hoard money (2,346 in hand at the end, on average). These go to C7.
 - **Saves.** The save version is 9: a nation has a government, a city has trade routes, and the world keeps its wonders and embassies.
 - **The simulator.** 100 games of four nations on small worlds all ran to an end: 90 were won by holding four cities in five, on turn 229 on average, and 10 went to turn 600. 9 of the 18 wonders were built a game: The Standing Stones in 87 games, The Proving Ground in 27. 38 caravans and 1.8 envoys were built a game, 12 trade routes stood at the end, and envoys stole 0.7 discoveries. Of the nations still in play at the end, 72 were chiefdoms, 78 kingdoms, 58 republics, 25 party states and none a democracy, after 2.8 revolutions a game. 0.3 units a game deserted. Cities with nothing to build fell from 77% to 49%. The nation that moves first won 49 games, the second 17, the third 14 and the fourth 10: the first seat's lead grew, and it is the first thing to put right in C7.
+
+**C6, aircraft and the modern end (built).**
+
+- **The aircraft.** Five are in the game. Aircrew fly them and nothing else, and Aircrew come with Flight.
+
+| Aircraft | Attack | Defense | Flies | Cost | Comes with | |
+|---|---|---|---|---|---|---|
+| Biplane | 9 | 6 | 5 hexes | 40 | Flight | Fighter |
+| Fighter | 21 | 14 | 6 | 70 | All-metal aircraft | Fighter |
+| Bomber | 45 | 6 | 8 | 110 | All-metal aircraft | |
+| Jet fighter | 36 | 24 | 8 | 120 | The jet engine | Fighter |
+| Jet bomber | 66 | 10 | 12 | 170 | The jet engine | |
+
+  The dive bomber, the heavy bomber, the attack helicopter, the multirole fighter and the stealth bomber are gone, so the list is 38 weapons, as the outline said: 24 on land, 9 ships and 5 aircraft.
+- **Bases.** An aircraft does not move over the map. It stands in a city of yours, or on an aircraft carrier at sea, three to a base, counted apart from the land units and ships there. Old decision 45 holds: no Airfield building is needed.
+- **Flying.** Once a turn an aircraft flies as far as the number of hexes in the table and does one of three things.
+  - **Attacks** a hex where you can see an enemy. It is the same fight as any other: one roll, win or die. Win or lose it is back at its base afterwards, unless it was shot down.
+  - **Bombs a city** of a nation you are at war with (the buttons on the aircraft's card). The fight is against the city's best defender. A win takes one citizen from the city and leaves the defender alive; a city with nobody defending it is always hit. A city with one citizen is gone from the map (old decision 42): its wonders are lost, its trade routes are cut, and the ships and aircraft in it are lost. A nation that loses its last city this way is out of the game.
+  - **Lands** at another base in range that has room (the bases are ringed in green; right-click one, or press and hold).
+- **Against aircraft.**
+  - An **anti-aircraft gun** (All-metal aircraft; Attack 6, Defense 8, cost 50) has its Defense tripled against an aircraft.
+  - A **fighter** has its Attack doubled against an aircraft that defends, and its Defense doubled against an aircraft that attacks.
+  - **Interception.** When an aircraft attacks a hex or bombs a city, a fighter of the defending nation based within its own range of that hex may be the defender. If it defends better than anything on the hex, the fight is between the two aircraft and nothing on the ground is touched.
+  - An aircraft that defends gets nothing from the land, a fort, a Fortress or digging in. Aircraft hold no zone of control and mind none.
+- **The aircraft carrier** (Naval aviation; Attack 3, Defense 30, Movement 7, cost 180) is a base for three aircraft at sea. They go where it goes. It puts in at a city only if the city has room for them. If it is sunk they are lost with it.
+- **Railroads.** With The railroad, Settlers lay a railroad over a road in 4 turns. It must start from a city or from a railroad on the next hex. A railroad hex costs a tenth of a Movement point to move along, and a hex that gives any Production gives 1 more. Wrecking takes the railroad first and leaves the road. Settlers on auto lay railroads where one brings Production.
+- **Air marshals** now come forward among the candidates for the staff.
+- **Missiles.** The rocket launcher, in the game since C3 with Rocketry, is the missile of this game. There is no separate missile against aircraft: the anti-aircraft gun and the fighter do that work. With the aircraft thinned, Computers brings nothing of its own. Both were my choices, to keep the list short.
+- **Two rules put right.**
+  - The howitzer's card has said since C3 that the defender gets no bonus from a city or fort, and the rule was never applied. It is now: against a howitzer a Fort, a Fortress and The Iron Gate count for nothing.
+  - A nation that had discovered everything was asked every turn to choose a discovery. It is no longer asked.
+- **The rivals in the air.**
+  - Fighters: one for every four cities, and one more once a nation they know has aircraft; two at most. Bombers: one for every three cities, one at most at peace and three at war. A fighter is built first.
+  - A city that an enemy aircraft could reach, and that has no anti-aircraft gun, builds one, and the gun stays there.
+  - Each turn an aircraft attacks the enemy it can see that it is likeliest to beat, if a bomber has at least an even chance and a fighter at least 65 in 100. With nothing worth attacking it moves to the city of theirs nearest an enemy city.
+  - They re-arm an aircraft with a better one of the same job, hire an air marshal once they have two aircraft, and lay railroads with their Settlers.
+- **Left out for now.** The rivals do not bomb cities and build no aircraft carriers. An aircraft attacks only what its nation can see: it does not scout. Tactics for aircraft are still not in the game.
+- **Saves.** The save version stays 9: nothing in a save changed shape.
+- **The simulator.** 100 games of four nations on small worlds all ran to an end: 90 were won by holding four cities in five, on turn 213 on average, and 10 went to turn 600. Most games are over before anyone can fly: The railroad was discovered by 67 of the 400 nations, on turn 260 on average, Flight by 53 on turn 285 and The jet engine by 44 on turn 305. So a game saw 12.5 aircraft built, 34 air attacks (79% won), 3 of them met by a fighter, 3.5 anti-aircraft guns and 66 stretches of railroad. A jet bomber won 78% of its attacks and a bomber 82%. In a trial of 6 games with every discovery known from turn 1, a game saw 97 aircraft, 197 air attacks (75% won), 40 met by a fighter, 45 anti-aircraft guns and 292 stretches of railroad, and ran as cleanly. The slowest turn of one nation took 39 thousandths of a second. The nation that moves first won 45 games, the second 20, the third 15 and the fourth 10; 51% of the rivals' cities had nothing to build when sampled, and a nation still in play had 1,960 in hand. Those three are for C7.
 ---
 
 ## 1. The game in one paragraph

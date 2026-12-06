@@ -10,7 +10,9 @@
  *   where it is.
  * - The defender is the unit on that hex with the best Defense. Its Defense
  *   is raised by the land it stands on, by a fort, by being dug in, and by a
- *   river between it and the attacker. The bonuses are added together.
+ *   river between it and the attacker. The bonuses are added together. A
+ *   fort, a Fortress and a wonder that strengthens cities are no help
+ *   against a howitzer.
  * - If the defender is destroyed, every unit on its hex is destroyed with
  *   it, unless the hex is a city or a fort, where only the defender is lost.
  * - The winner counts the fight. Every second fight won, a unit is promoted
@@ -24,6 +26,13 @@
  *   ship attacks ships beside it and land units on the shore, and stays
  *   where it is. Land units do not attack from aboard a ship, nor attack a
  *   ship at sea. A submarine attacks ships only.
+ * - An aircraft attacks any hex within its Movement of its base that its
+ *   nation can see, once a turn, and is back at its base whoever wins. An
+ *   anti-aircraft gun defends three times as well against it. A fighter of
+ *   the defending nation based within its own Movement of the hex comes up
+ *   to meet it, if it defends better than anything on the hex: then the
+ *   fight is between the two aircraft, and nothing on the hex is touched.
+ *   A fighter's Attack and Defense are doubled against another aircraft.
  */
 
 import { Building, FORTRESS_PERCENT } from '../../data/buildings.ts'
@@ -48,8 +57,12 @@ import { atWar, ownsCity, townAt, unitById, unitsAt } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
 import { routeAt } from '../map/development.ts'
 import { hasRiver } from '../map/types.ts'
+import { ANTI_AIRCRAFT_PERCENT, FIGHTER_PERCENT } from '../../data/weapons.ts'
+import { gridDistance } from '../hex/grid.ts'
+import { seesUnit, sightOf } from '../game/sight.ts'
+import type { Sight } from '../game/sight.ts'
 import { isWater, SPENT } from './movement.ts'
-import { carriesOf, isShip, numbersOf, unitWeapon } from './unit.ts'
+import { carriesOf, hangarOf, isAircraft, isFighter, isLandUnit, isShip, numbersOf, unitWeapon } from './unit.ts'
 import type { Unit } from './unit.ts'
 
 /** The Movement an attack costs. */
@@ -107,12 +120,15 @@ function attackBonusesFor(ground: Ground, attacker: Unit, defender: Unit, game?:
   if (unitWeapon(attacker)?.key === 'destroyer' && unitWeapon(defender)?.key === 'submarine') {
     bonuses.push({ label: 'Destroyer against a submarine', percent: DESTROYER_PERCENT })
   }
+  if (isFighter(attacker) && isAircraft(defender)) bonuses.push({ label: 'Fighter against an aircraft', percent: FIGHTER_PERCENT })
   if (game) {
     const command = commandIn(game, attacker, shelters(ground, defender.hex), rough)
     if (command && command.attackPercent !== 0) bonuses.push({ label: command.label, percent: command.attackPercent })
-    // A wonder of its nation that sharpens every attack.
-    for (const wonder of wondersFor(game, attacker.owner, -1)) {
-      if (wonder.effect === 'attack') bonuses.push({ label: wonder.name, percent: wonder.amount })
+    // A wonder of its nation that sharpens every attack on land.
+    if (isLandUnit(attacker)) {
+      for (const wonder of wondersFor(game, attacker.owner, -1)) {
+        if (wonder.effect === 'attack') bonuses.push({ label: wonder.name, percent: wonder.amount })
+      }
     }
   }
   return bonuses
@@ -123,6 +139,16 @@ function bonusesFor(ground: Ground, attacker: Unit, defender: Unit, game?: GameS
   const { map, development } = ground
   const hex = defender.hex
   const bonuses: Bonus[] = []
+  // An aircraft fights in the air: the land under it and the walls round it are no help.
+  if (isAircraft(defender)) {
+    if (isFighter(defender) && isAircraft(attacker)) bonuses.push({ label: 'Fighter against an aircraft', percent: FIGHTER_PERCENT })
+    const command = game ? commandIn(game, defender, false, false) : null
+    if (command && command.defensePercent !== 0) bonuses.push({ label: command.label, percent: command.defensePercent })
+    return bonuses
+  }
+  if (isAircraft(attacker) && unitWeapon(defender)?.key === 'anti-aircraft-gun') {
+    bonuses.push({ label: 'Anti-aircraft gun against an aircraft', percent: ANTI_AIRCRAFT_PERCENT })
+  }
   const land = terrainDef(map.terrain[hex])
   const has = (unit: Unit, tactic: number): boolean => game !== undefined && hasTactic(game, unit.owner, tactic)
   if (WOODS.includes(map.terrain[hex]) && has(defender, Tactic.WoodsCover)) {
@@ -130,12 +156,14 @@ function bonusesFor(ground: Ground, attacker: Unit, defender: Unit, game?: GameS
   } else if (land.defensePercent !== 0) {
     bonuses.push({ label: land.name, percent: land.defensePercent })
   }
+  // A howitzer's shells come down over the walls: a city or a fort is no help against it.
+  const walls = unitWeapon(attacker)?.key !== 'howitzer'
   const built = improvementDef(development.improvements[hex])
-  if (built.defensePercent !== 0) bonuses.push({ label: built.name, percent: built.defensePercent })
+  if (walls && built.defensePercent !== 0) bonuses.push({ label: built.name, percent: built.defensePercent })
   const fortress = (game && development.cityAt[hex] >= 0 ? townAt(game, hex)?.buildings[Building.Fortress] : 0) ?? 0
-  if (fortress > 0) bonuses.push({ label: 'Fortress', percent: FORTRESS_PERCENT })
+  if (walls && fortress > 0) bonuses.push({ label: 'Fortress', percent: FORTRESS_PERCENT })
   // A wonder of its nation that strengthens every city it holds.
-  if (game && development.cityAt[hex] >= 0 && ownsCity(game, defender.owner, hex)) {
+  if (walls && game && development.cityAt[hex] >= 0 && ownsCity(game, defender.owner, hex)) {
     for (const wonder of wondersFor(game, defender.owner, hex)) {
       if (wonder.effect === 'cityDefense') bonuses.push({ label: wonder.name, percent: wonder.amount })
     }
@@ -186,14 +214,33 @@ export function oddsBetween(ground: Ground, attacker: Unit, defender: Unit, game
   return { attacker, defender, baseAttack, attackBonuses, attack, baseDefense, bonuses, defense, chance }
 }
 
+/** How far an aircraft flies from its base, in hexes: its Movement. */
+export function rangeOf(unit: Unit): number {
+  return isAircraft(unit) ? numbersOf(unit).movement : 0
+}
+
+/** Is a hex within an aircraft's range of where it is based? Never the base itself. */
+export function inRange(ground: Ground, unit: Unit, hex: number): boolean {
+  return hex !== unit.hex && gridDistance(ground.map, unit.hex, hex) <= rangeOf(unit)
+}
+
 /**
  * May this unit attack that hex now? Only a unit of a nation its own is at
  * war with. A ship attacks ships beside it and land units on the shore; a
  * submarine attacks ships only. A land unit attacks over land: not from
- * aboard a ship, and not a ship at sea.
+ * aboard a ship, and not a ship at sea. An aircraft that has not flown this
+ * turn attacks any hex in its range where its nation sees an enemy (`sight`
+ * is what its nation sees, if the caller has it at hand).
  */
-export function canAttack(ground: Ground, game: GameState, unit: Unit, hex: number): boolean {
+export function canAttack(ground: Ground, game: GameState, unit: Unit, hex: number, sight?: Sight): boolean {
   if (unit.movesLeft < SPENT || numbersOf(unit).attack <= 0) return false
+  if (isAircraft(unit)) {
+    if (!inRange(ground, unit, hex)) return false
+    const seen = sight ?? sightOf(ground, game, unit.owner)
+    return game.units.some(
+      (other) => other.hex === hex && other.owner !== unit.owner && atWar(game, unit.owner, other.owner) && seesUnit(ground, seen, other),
+    )
+  }
   if (directionTo(ground, unit.hex, hex) < 0) return false
   const foe = (other: Unit): boolean => other.hex === hex && other.owner !== unit.owner && atWar(game, unit.owner, other.owner)
   if (!isShip(unit)) {
@@ -204,9 +251,18 @@ export function canAttack(ground: Ground, game: GameState, unit: Unit, hex: numb
   return game.units.some(foe)
 }
 
-/** The neighboring hexes this unit may attack now. */
+/** The hexes this unit may attack now: neighbors, or for an aircraft every hex in its range where it sees an enemy. */
 export function targetsOf(ground: Ground, game: GameState, unit: Unit): number[] {
   const list: number[] = []
+  if (isAircraft(unit)) {
+    if (unit.movesLeft < SPENT) return list
+    const sight = sightOf(ground, game, unit.owner)
+    for (const other of game.units) {
+      if (other.owner === unit.owner || list.includes(other.hex) || !inRange(ground, unit, other.hex)) continue
+      if (canAttack(ground, game, unit, other.hex, sight)) list.push(other.hex)
+    }
+    return list
+  }
   for (let d = 0; d < 6; d++) {
     const hex = ground.neighbors[unit.hex * 6 + d]
     if (hex >= 0 && !list.includes(hex) && canAttack(ground, game, unit, hex)) list.push(hex)
@@ -219,21 +275,42 @@ export function targetsOf(ground: Ground, game: GameState, unit: Unit): number[]
  * there with the best Defense (the first to arrive, between equals). Null if
  * it may not attack it.
  */
-export function oddsAgainst(ground: Ground, game: GameState, unit: Unit, hex: number): Odds | null {
-  if (!canAttack(ground, game, unit, hex)) return null
+export function oddsAgainst(ground: Ground, game: GameState, unit: Unit, hex: number, sight?: Sight): Odds | null {
+  if (!canAttack(ground, game, unit, hex, sight)) return null
+  return defenseOf(ground, game, unit, hex)
+}
+
+/**
+ * The fight a unit would have with whatever defends a hex best against it,
+ * or null if nothing does. For an aircraft that counts the fighters of the
+ * defending nation that would come up to meet it.
+ */
+export function defenseOf(ground: Ground, game: GameState, unit: Unit, hex: number): Odds | null {
   let best: Odds | null = null
-  // At sea the ships fight: the land units aboard them do not.
+  // At sea the ships fight: the land units and aircraft aboard them do not.
   const water = isWater(ground, hex)
+  let holder = ground.development.cityAt[hex] >= 0 ? game.cities.findIndex((held) => held.includes(hex)) : -1
   for (const other of unitsAt(game, hex)) {
+    if (other.owner === unit.owner) continue
+    holder = other.owner
     if (water && !isShip(other)) continue
     const odds = oddsBetween(ground, unit, other, game)
     if (!best || odds.defense > best.defense) best = odds
+  }
+  if (isAircraft(unit) && holder >= 0) {
+    for (const other of game.units) {
+      if (other.owner !== holder || other.hex === hex || !isFighter(other) || !inRange(ground, other, hex)) continue
+      const odds = oddsBetween(ground, unit, other, game)
+      if (!best || odds.defense > best.defense) best = odds
+    }
   }
   return best
 }
 
 /** What happened in a fight. */
 export interface BattleReport extends Odds {
+  /** The hex that was attacked. The defender stood there, unless it was a fighter that came up from its base. */
+  readonly hex: number
   /** Did the attacker win? */
   readonly won: boolean
   /** The number rolled, from 0 to 1: the attacker won if it came in under its chance. */
@@ -244,6 +321,8 @@ export interface BattleReport extends Odds {
   readonly stack: readonly Unit[]
   /** The stack stood in a city or a fort, so only its defender could fall. */
   readonly sheltered: boolean
+  /** The defender was a fighter that came up from its base: nothing on the hex was touched. */
+  readonly intercepted: boolean
   /** The winner as it is after the fight, if the win promoted it, or null. */
   readonly promoted: Unit | null
   /** The generals who led a destroyed unit in person, and whether each got away. */
@@ -254,18 +333,24 @@ export interface BattleReport extends Odds {
  * The land units that stand on water with no ship of their side to carry
  * them, once the units in `gone` are taken away: more of them on a hex than
  * the ships left there carry. The last to come aboard are the first lost.
+ * The same for aircraft at sea with no carrier left under them.
  */
 export function adrift(ground: Ground, all: readonly Unit[], gone: ReadonlySet<number>): Unit[] {
   const room = new Map<string, number>()
+  const hangar = new Map<string, number>()
   const key = (unit: Unit): string => `${unit.owner}:${unit.hex}`
   for (const unit of all) {
-    if (!gone.has(unit.id) && isShip(unit)) room.set(key(unit), (room.get(key(unit)) ?? 0) + carriesOf(unit))
+    if (gone.has(unit.id) || !isShip(unit)) continue
+    room.set(key(unit), (room.get(key(unit)) ?? 0) + carriesOf(unit))
+    hangar.set(key(unit), (hangar.get(key(unit)) ?? 0) + hangarOf(unit))
   }
   const lost: Unit[] = []
   for (const unit of all) {
     if (gone.has(unit.id) || isShip(unit) || !isWater(ground, unit.hex)) continue
-    const left = room.get(key(unit)) ?? 0
-    if (left > 0) room.set(key(unit), left - 1)
+    // Soldiers need a ship that carries them, aircraft a carrier.
+    const places = isAircraft(unit) ? hangar : room
+    const left = places.get(key(unit)) ?? 0
+    if (left > 0) places.set(key(unit), left - 1)
     else lost.push(unit)
   }
   return lost
@@ -295,16 +380,18 @@ export function attackHex(ground: Ground, game: GameState, unitId: number, hex: 
   const roll = nextUint32(rng) / 4294967296
   const won = roll < odds.chance
   const stack = unitsAt(game, hex)
+  const intercepted = odds.defender.hex !== hex
   const sheltered = shelters(ground, hex)
   let destroyed: Unit[]
   if (!won) destroyed = [unit]
-  else if (sheltered) destroyed = [odds.defender]
+  else if (sheltered || intercepted) destroyed = [odds.defender]
   else destroyed = [odds.defender, ...stack.filter((other) => other.id !== odds.defender.id)]
 
   // Land units left on the water with no ship under them are lost with it.
   destroyed.push(...adrift(ground, game.units, new Set(destroyed.map((other) => other.id))))
   const gone = new Set(destroyed.map((other) => other.id))
-  const left = unit.movesLeft - ATTACK_COST
+  // An aircraft flies once a turn.
+  const left = isAircraft(unit) ? 0 : unit.movesLeft - ATTACK_COST
   const winner = won ? unit.id : odds.defender.id
   let promoted: Unit | null = null
   const units: Unit[] = []
@@ -331,5 +418,5 @@ export function attackHex(ground: Ground, game: GameState, unitId: number, hex: 
   const victor = won ? unit.owner : odds.defender.owner
   after = creditWin(after, victor)
 
-  return { game: after, report: { ...odds, won, roll, destroyed, stack, sheltered, promoted, generals } }
+  return { game: after, report: { ...odds, hex, won, roll, destroyed, stack, sheltered, intercepted, promoted, generals } }
 }

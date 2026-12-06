@@ -37,7 +37,7 @@ import type { WorldSizeKey } from '../src/engine/map/generator.ts'
 import { shelters } from '../src/engine/units/battle.ts'
 import type { BattleReport } from '../src/engine/units/battle.ts'
 import { isWater } from '../src/engine/units/movement.ts'
-import { isShip, unitName } from '../src/engine/units/unit.ts'
+import { isAircraft, isShip, unitName } from '../src/engine/units/unit.ts'
 import type { Unit } from '../src/engine/units/unit.ts'
 
 /** The little of Node this tool uses. */
@@ -174,6 +174,13 @@ const wonderGames = WONDERS.map(() => 0)
 const governmentsAtEnd = GOVERNMENTS.map(() => 0)
 let revolutions = 0
 let caravansBuilt = 0
+/** Over all games: aircraft built, the attacks they flew, the times a fighter came up to meet one, and stretches of railroad laid. */
+let aircraftBuilt = 0
+let airStrikes = 0
+let airStrikesWon = 0
+let interceptions = 0
+let railsLaid = 0
+let endAircraft = 0
 let envoysBuilt = 0
 let routesAtEnd = 0
 let stolen = 0
@@ -244,6 +251,10 @@ for (let g = 0; g < games; g++) {
     continue
   }
   played++
+  // For trying the last age out: every nation knows every discovery from the first turn.
+  if (process.argv[6] === 'modern') {
+    game = { ...game, science: game.science.map((one) => ({ ...one, known: DISCOVERIES.map((discovery) => discovery.key), researching: null })) }
+  }
   const sides = game.nations.length
   nationsPlayed += sides
   for (const nation of game.nations) seats[nation.personality]++
@@ -272,11 +283,15 @@ for (let g = 0; g < games; g++) {
             if (event.unit) {
               mustered++
               if (event.unit.soldier === Soldier.Caravan) caravansBuilt++
+              if (isAircraft(event.unit)) aircraftBuilt++
               if (event.unit.soldier === Soldier.Envoy) envoysBuilt++
               tallyOf(event.unit).fielded++
             } else if (event.order.kind === 'building') builtCount[event.order.building]++
           } else if (event.kind === 'deserted') deserted++
-          else if (event.kind === 'built') works++
+          else if (event.kind === 'built') {
+            works++
+            if (event.build === 'rail') railsLaid++
+          }
           else if (event.kind === 'retired') retired++
           else if (event.kind === 'resigned') resigned++
           else if (event.kind === 'discovered') {
@@ -332,7 +347,12 @@ for (let g = 0; g < games; g++) {
         }
         if (step.kind !== 'fight') continue
         if (isShip(step.report.attacker)) seaFights++
-        record(step.report, shelters(ground, step.report.defender.hex))
+        if (isAircraft(step.report.attacker)) {
+          airStrikes++
+          if (step.report.won) airStrikesWon++
+          if (step.report.intercepted) interceptions++
+        }
+        record(step.report, shelters(ground, step.report.hex) && !step.report.intercepted)
         if (firstFight < 0) firstFight = turn
         lastFight = turn
       }
@@ -377,6 +397,7 @@ for (let g = 0; g < games; g++) {
   const each = Math.max(1, alive.length)
   endUnits += game.units.length / each
   endShips += game.units.filter(isShip).length / each
+  endAircraft += game.units.filter(isAircraft).length / each
   mostShips = Math.max(mostShips, game.units.filter(isShip).length)
   game.wonders.forEach((hex, id) => {
     if (hex < 0) return
@@ -474,6 +495,11 @@ out.push(`  ${average(mustered, played)} units were built a game, and ${average(
 out.push(`  Settlers finished ${average(works, played)} improvements and roads a game.`)
 out.push(`  A nation still in play had ${average(endShips, played)} ships at the end (the most in one game, all nations together: ${mostShips}).`)
 out.push(`  Ships began ${average(seaFights, played)} fights a game, and soldiers went aboard a ship ${average(boardings, played)} times a game.`)
+out.push(
+  `  ${average(aircraftBuilt, played)} aircraft were built a game, and a nation still in play had ${average(endAircraft, played)} at the end. ` +
+    `They flew ${average(airStrikes, played)} attacks a game and won ${percent(airStrikesWon, airStrikes)} of them; a fighter came up to meet ${average(interceptions, played)}. ` +
+    `Settlers laid ${average(railsLaid, played)} stretches of railroad a game.`,
+)
 out.push(
   `  ${average(wondersBuilt, played)} of the ${WONDERS.length} wonders were built a game. ` +
     `${average(caravansBuilt, played)} caravans and ${average(envoysBuilt, played)} envoys were built a game; ` +

@@ -72,10 +72,16 @@ export const ROUTES: readonly RouteDef[] = [
     workByTerrain: RAIL_WORK,
     bridgeWork: 2,
     notes:
-      'Carries units a tenth of the usual cost per hex between stations you hold, and stretches supply lines. ' +
-      'Also serves as a road. Needs the military railway.',
+      'A tenth of a Movement point to move along, whatever the land. Settlers lay it over a road. ' +
+      'A worked hex with a railroad gives 1 more Production if it gives any.',
   },
 ]
+
+/** The key of the discovery a nation needs before its Settlers can lay a railroad. */
+export const RAILROAD_DISCOVERY = 'railroad'
+
+/** Turns it takes Settlers to lay a railroad over the road on a hex. */
+export const RAIL_TURNS = 4
 
 export function routeDef(id: number): RouteDef {
   const def = ROUTES[id]

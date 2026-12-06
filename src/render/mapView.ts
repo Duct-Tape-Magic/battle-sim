@@ -141,6 +141,8 @@ export class MapView {
   private units: readonly MapUnit[] = []
   /** Hexes marked as places the selected unit may go. */
   private marks: readonly number[] = []
+  /** The marks are drawn over the units: they are bases an aircraft may land at, where units stand already. */
+  private marksOver = false
   /** A unit sliding along its path. */
   private march: {
     picture: HTMLCanvasElement
@@ -202,6 +204,8 @@ export class MapView {
   private readonly hoverRing: HTMLCanvasElement
   private readonly selectRing: HTMLCanvasElement
   private readonly markSprite: HTMLCanvasElement
+  /** The mark for a base an aircraft can land at: a ring, since a base has units standing on it. */
+  private readonly baseRing: HTMLCanvasElement
   /** The ring round a unit that may be attacked, from its dimmest to its brightest. */
   private readonly targetRings: readonly HTMLCanvasElement[]
   private readonly bursts: readonly HTMLCanvasElement[]
@@ -216,6 +220,7 @@ export class MapView {
     this.hoverRing = ringSprite(rgba(0xffffff, 170), rgba(0x0b1220, 70))
     this.selectRing = ringSprite(rgba(0xffffff, 255), rgba(0x0b1220, 200))
     this.markSprite = markSprite()
+    this.baseRing = ringSprite(rgba(0x6ff08f, 255), rgba(0x0b1220, 200))
     this.fogHex = solidHex(rgba(UNEXPLORED, 255))
     this.targetRings = TARGET_OUTER.map((color) => ringSprite(rgba(color, 255), rgba(TARGET_INNER, 235)))
     this.bursts = [burstSprite(0), burstSprite(1)]
@@ -381,10 +386,15 @@ export class MapView {
     this.invalidate()
   }
 
-  /** Mark the hexes the selected unit may move to. An empty list marks none. */
-  setMarks(hexes: readonly number[]): void {
+  /**
+   * Mark the hexes the selected unit may move to. An empty list marks none.
+   * With `over`, the marks are drawn on top of the units there: an aircraft
+   * lands where units of its side already stand.
+   */
+  setMarks(hexes: readonly number[], over = false): void {
     if (this.marks.length === 0 && hexes.length === 0) return
     this.marks = hexes
+    this.marksOver = over
     this.invalidate()
   }
 
@@ -716,12 +726,13 @@ export class MapView {
 
       if (this.fog) for (const x of copies) ctx.drawImage(this.fog, x, oy, mapW, mapH)
 
-      for (const hex of this.marks) this.drawOnHex(this.markSprite, hex, copies, oy, s)
+      if (!this.marksOver) for (const hex of this.marks) this.drawOnHex(this.markSprite, hex, copies, oy, s)
       // While a fight plays, the hex attacked is drawn by the fight.
       const fought = this.clash ? this.clash.to : -1
       for (const unit of this.units) {
         if (unit.hex !== fought) this.drawOnHex(unit.picture, unit.hex, copies, oy, s)
       }
+      if (this.marksOver) for (const hex of this.marks) this.drawOnHex(this.baseRing, hex, copies, oy, s)
       if (this.march) this.drawMarch(copies, oy, s, mapW)
       if (this.clash) this.drawClash(copies, oy, s, mapW)
       if (this.targets.length > 0) {

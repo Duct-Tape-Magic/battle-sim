@@ -6,6 +6,10 @@
  * 3.5). Where a weapon is unusually good or bad against something, `special`
  * says so in words.
  *
+ * An aircraft does not move over the map. It stands in a city of its nation
+ * or on an aircraft carrier, and once a turn flies as far as its Movement:
+ * to attack, or to land at another base (see src/engine/units/air.ts).
+ *
  * Weapons carry no dates. Each comes with a discovery (see
  * src/data/discoveries.ts): a nation that has made it can arm units with the
  * weapon in any of its cities.
@@ -42,12 +46,8 @@ export const TRAVEL_LABELS: Readonly<Record<Travel, string>> = {
  * What the weapon needs to keep going.
  * - none: nothing.
  * - home: it must reach a city of its owner within this many turns or it is destroyed.
- * - attacks: it can attack this many times before it must land again (aircraft).
  */
-export type Supply =
-  | { readonly kind: 'none' }
-  | { readonly kind: 'home'; readonly turns: number }
-  | { readonly kind: 'attacks'; readonly count: number }
+export type Supply = { readonly kind: 'none' } | { readonly kind: 'home'; readonly turns: number }
 
 export type WeaponAge = 0 | 1 | 2 | 3
 
@@ -64,7 +64,7 @@ export interface WeaponDef {
   readonly age: WeaponAge
   readonly attack: number
   readonly defense: number
-  /** Movement points a turn. For aircraft: how far it can fly from its base and return. */
+  /** Movement points a turn. For an aircraft: how many hexes from its base it can fly, to attack or to land at another base. */
   readonly movement: number
   readonly travel: Travel
   readonly supply: Supply
@@ -491,7 +491,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     cost: 50,
     carries: 0,
     deepWater: false,
-    special: 'Defense ×3 against aircraft',
+    special: 'Defense tripled against aircraft',
   },
   {
     id: 23,
@@ -671,100 +671,64 @@ export const WEAPONS: readonly WeaponDef[] = [
     cost: 180,
     carries: 0,
     deepWater: true,
-    special: 'A base for 3 aircraft',
+    special: 'A base for 3 aircraft, which go where it goes',
   },
   {
     id: 33,
-    key: 'biplane-fighter',
-    name: 'Biplane fighter',
+    key: 'biplane',
+    name: 'Biplane',
     kind: 'aircraft',
     art: 'biplane-fighter',
     discovery: 'flight',
     age: 2,
     attack: 9,
     defense: 6,
-    movement: 6,
+    movement: 5,
     travel: 'air',
-    supply: { kind: 'attacks', count: 1 },
+    supply: { kind: 'none' },
     cost: 40,
     carries: 0,
     deepWater: false,
-    special: 'Fighter: can attack aircraft',
+    special: 'Fighter: Attack and Defense doubled against aircraft',
   },
   {
     id: 34,
-    key: 'bomber',
-    name: 'Bomber',
-    kind: 'aircraft',
-    art: 'bomber',
-    discovery: 'flight',
-    age: 2,
-    attack: 21,
-    defense: 2,
-    movement: 8,
-    travel: 'air',
-    supply: { kind: 'attacks', count: 2 },
-    cost: 65,
-    carries: 0,
-    deepWater: false,
-    special: '',
-  },
-  {
-    id: 35,
-    key: 'monoplane-fighter',
-    name: 'Monoplane fighter',
+    key: 'fighter',
+    name: 'Fighter',
     kind: 'aircraft',
     art: 'monoplane-fighter',
     discovery: 'metal-aircraft',
-    age: 3,
+    age: 2,
     attack: 21,
     defense: 14,
-    movement: 8,
+    movement: 6,
     travel: 'air',
-    supply: { kind: 'attacks', count: 2 },
+    supply: { kind: 'none' },
     cost: 70,
     carries: 0,
     deepWater: false,
-    special: 'Fighter: can attack aircraft',
+    special: 'Fighter: Attack and Defense doubled against aircraft',
   },
   {
-    id: 36,
-    key: 'dive-bomber',
-    name: 'Dive bomber',
-    kind: 'aircraft',
-    art: 'dive-bomber',
-    discovery: 'metal-aircraft',
-    age: 3,
-    attack: 30,
-    defense: 6,
-    movement: 7,
-    travel: 'air',
-    supply: { kind: 'attacks', count: 2 },
-    cost: 75,
-    carries: 0,
-    deepWater: false,
-    special: 'Attack ×2 against ships',
-  },
-  {
-    id: 37,
-    key: 'heavy-bomber',
-    name: 'Heavy bomber',
+    id: 35,
+    key: 'bomber',
+    name: 'Bomber',
     kind: 'aircraft',
     art: 'heavy-bomber',
     discovery: 'metal-aircraft',
-    age: 3,
+    age: 2,
     attack: 45,
-    defense: 8,
-    movement: 14,
+    defense: 6,
+    movement: 8,
     travel: 'air',
-    supply: { kind: 'attacks', count: 3 },
-    cost: 130,
+    supply: { kind: 'none' },
+    cost: 110,
     carries: 0,
     deepWater: false,
     special: '',
   },
   {
-    id: 38,
+    id: 36,
     key: 'jet-fighter',
     name: 'Jet fighter',
     kind: 'aircraft',
@@ -773,87 +737,43 @@ export const WEAPONS: readonly WeaponDef[] = [
     age: 3,
     attack: 36,
     defense: 24,
-    movement: 10,
+    movement: 8,
     travel: 'air',
-    supply: { kind: 'attacks', count: 2 },
+    supply: { kind: 'none' },
     cost: 120,
     carries: 0,
     deepWater: false,
-    special: 'Fighter: can attack aircraft',
+    special: 'Fighter: Attack and Defense doubled against aircraft',
   },
   {
-    id: 39,
+    id: 37,
     key: 'jet-bomber',
     name: 'Jet bomber',
     kind: 'aircraft',
     art: 'jet-bomber',
     discovery: 'jet-engine',
     age: 3,
-    attack: 60,
-    defense: 12,
-    movement: 18,
+    attack: 66,
+    defense: 10,
+    movement: 12,
     travel: 'air',
-    supply: { kind: 'attacks', count: 3 },
-    cost: 180,
+    supply: { kind: 'none' },
+    cost: 170,
     carries: 0,
     deepWater: false,
     special: '',
   },
-  {
-    id: 40,
-    key: 'attack-helicopter',
-    name: 'Attack helicopter',
-    kind: 'aircraft',
-    art: 'attack-helicopter',
-    discovery: 'jet-engine',
-    age: 3,
-    attack: 42,
-    defense: 14,
-    movement: 6,
-    travel: 'air',
-    supply: { kind: 'attacks', count: 2 },
-    cost: 120,
-    carries: 0,
-    deepWater: false,
-    special: 'Attack ×2 against vehicles',
-  },
-  {
-    id: 41,
-    key: 'multirole-fighter',
-    name: 'Multirole fighter',
-    kind: 'aircraft',
-    art: 'multirole-fighter',
-    discovery: 'computers',
-    age: 3,
-    attack: 60,
-    defense: 36,
-    movement: 12,
-    travel: 'air',
-    supply: { kind: 'attacks', count: 3 },
-    cost: 260,
-    carries: 0,
-    deepWater: false,
-    special: 'Fighter: can attack aircraft',
-  },
-  {
-    id: 42,
-    key: 'stealth-bomber',
-    name: 'Stealth bomber',
-    kind: 'aircraft',
-    art: 'stealth-bomber',
-    discovery: 'computers',
-    age: 3,
-    attack: 84,
-    defense: 20,
-    movement: 20,
-    travel: 'air',
-    supply: { kind: 'attacks', count: 3 },
-    cost: 400,
-    carries: 0,
-    deepWater: false,
-    special: 'Fighters cannot attack it',
-  },
 ]
+
+/** The aircraft that are fighters: their Attack and Defense are doubled against other aircraft. */
+export const FIGHTERS: readonly string[] = ['biplane', 'fighter', 'jet-fighter']
+
+/** What an anti-aircraft gun adds to its Defense against an aircraft, in percent, and what a fighter adds to its Attack and Defense against one. */
+export const ANTI_AIRCRAFT_PERCENT = 200
+export const FIGHTER_PERCENT = 100
+
+/** The aircraft a carrier is a base for, and the aircraft a city is. */
+export const HANGAR = 3
 
 export function weaponDef(id: number): WeaponDef {
   const def = WEAPONS[id]

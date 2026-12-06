@@ -9,7 +9,7 @@
 import { Soldier, soldierDef, Training, trainingDef } from '../../data/soldiers.ts'
 import type { SoldierId } from '../../data/soldiers.ts'
 import type { MobilityClass } from '../../data/terrain.ts'
-import { weaponDef } from '../../data/weapons.ts'
+import { FIGHTERS, HANGAR, weaponDef } from '../../data/weapons.ts'
 import type { WeaponDef } from '../../data/weapons.ts'
 import { unitNumbers } from './numbers.ts'
 import type { UnitNumbers } from './numbers.ts'
@@ -49,8 +49,8 @@ export interface Unit {
   readonly home: number
 }
 
-/** What Settlers can be set to build: a road, or an improvement by its id. */
-export type Build = 'road' | number
+/** What Settlers can be set to build: a road, a railroad over a road, or an improvement by its id. */
+export type Build = 'road' | 'rail' | number
 
 export interface Job {
   readonly build: Build
@@ -123,6 +123,36 @@ export function isShip(unit: Unit): boolean {
   return unitWeapon(unit)?.travel === 'sea'
 }
 
+/** Is this unit an aircraft? It stands at a base and flies from there (see air.ts). */
+export function isAircraft(unit: Unit): boolean {
+  return unitWeapon(unit)?.travel === 'air'
+}
+
+/** Is this unit a fighter: an aircraft that fights other aircraft twice as well? */
+export function isFighter(unit: Unit): boolean {
+  const weapon = unitWeapon(unit)
+  return weapon !== null && FIGHTERS.includes(weapon.key)
+}
+
+/** How many aircraft this unit is a base for: none, unless it is an aircraft carrier. */
+export function hangarOf(unit: Unit): number {
+  return unitWeapon(unit)?.key === 'aircraft-carrier' ? HANGAR : 0
+}
+
+/**
+ * What a unit counts as where units share a hex: three land units, three
+ * ships and three aircraft stand together, each kind counted apart.
+ */
+export function standsAs(unit: Unit): 'land' | 'ship' | 'aircraft' {
+  const travel = unitWeapon(unit)?.travel
+  return travel === 'sea' ? 'ship' : travel === 'air' ? 'aircraft' : 'land'
+}
+
+/** Does the unit march over land: neither a ship nor an aircraft? */
+export function isLandUnit(unit: Unit): boolean {
+  return standsAs(unit) === 'land'
+}
+
 /** How many land units this unit carries: none, unless it is a ship built to. */
 export function carriesOf(unit: Unit): number {
   return unitWeapon(unit)?.carries ?? 0
@@ -134,7 +164,7 @@ export function carriesOf(unit: Unit): number {
  */
 export type Mobility = MobilityClass | 'sea' | 'coast'
 
-/** How the unit gets about, or null for an aircraft, which does not move over the map at all yet. */
+/** How the unit gets about, or null for an aircraft, which does not move over the map: it flies from base to base (see air.ts). */
 export function mobilityOf(unit: Unit): Mobility | null {
   const weapon = unitWeapon(unit)
   if (!weapon) return 'foot'

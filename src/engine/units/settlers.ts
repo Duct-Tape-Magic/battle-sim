@@ -1,8 +1,8 @@
 /**
  * Settlers: the unit that builds (PLAN.md, section 3.6).
  *
- * - An order sets them to build one thing where they stand: a road, or an
- *   improvement the land can take. It uses up their Movement for the turn
+ * - An order sets them to build one thing where they stand: a road, a
+ *   railroad over a road, or an improvement the land can take. It uses up their Movement for the turn
  *   and takes a fixed number of turns. Marching off abandons the work.
  * - They can found a city where they stand, if the land can hold one and no
  *   other city is too near. The Settlers are used up, and a town of one
@@ -16,17 +16,18 @@ import { BUILDINGS } from '../../data/buildings.ts'
 import { Improvement, improvementDef } from '../../data/improvements.ts'
 import { ROAD_TRADE_LAND } from '../../data/land.ts'
 import { NAME_STYLES } from '../../data/placeNames.ts'
+import { RAIL_TURNS } from '../../data/routes.ts'
 import { Terrain, TERRAIN, terrainDef } from '../../data/terrain.ts'
 import { Rng } from '../core/rng.ts'
 import { groundAfter, unitById } from '../game/game.ts'
 import type { GameState, Ground, Town } from '../game/game.ts'
 import { gridDistance } from '../hex/grid.ts'
 import { HexPathfinder } from '../hex/path.ts'
-import { canTakeRoad, cityBar, possibleImprovements } from '../map/development.ts'
-import { canImprove } from '../science/science.ts'
+import { canTakeRail, canTakeRoad, cityBar, possibleImprovements } from '../map/development.ts'
+import { canImprove, canLayRail } from '../science/science.ts'
 import type { LandChange } from '../map/development.ts'
 import { inventName } from '../map/placeNames.ts'
-import { landOf } from '../city/city.ts'
+import { landOf, yieldOf } from '../city/city.ts'
 import { marchToward, SPENT, stepCost } from './movement.ts'
 import { isSettlers } from './unit.ts'
 import type { Build, Unit } from './unit.ts'
@@ -42,11 +43,11 @@ export interface Work {
 }
 
 export function workName(build: Build): string {
-  return build === 'road' ? 'Road' : improvementDef(build).name
+  return build === 'road' ? 'Road' : build === 'rail' ? 'Railroad' : improvementDef(build).name
 }
 
 export function workTurns(build: Build): number {
-  return build === 'road' ? ROAD_TURNS : improvementDef(build).turns
+  return build === 'road' ? ROAD_TURNS : build === 'rail' ? RAIL_TURNS : improvementDef(build).turns
 }
 
 /**
@@ -60,6 +61,7 @@ export function worksFor(ground: Ground, game: GameState, unit: Unit): Work[] {
   if (!isSettlers(unit) || development.cityAt[unit.hex] >= 0) return []
   const builds: Build[] = []
   if (canTakeRoad(map, development, neighbors, unit.hex)) builds.push('road')
+  if (canLayRail(game, unit.owner) && canTakeRail(development, neighbors, unit.hex)) builds.push('rail')
   if (development.improvements[unit.hex] === Improvement.None) {
     for (const improvement of possibleImprovements(map, development, neighbors, unit.hex)) {
       if (canImprove(game, unit.owner, improvement)) builds.push(improvement)
@@ -137,7 +139,13 @@ export function workOn(
     if (unit.owner !== nation || !unit.job) return unit
     if (unit.job.left > 1) return { ...unit, job: { ...unit.job, left: unit.job.left - 1 } }
     const { build } = unit.job
-    changes.push(build === 'road' ? { kind: 'road', hex: unit.hex } : { kind: 'improve', hex: unit.hex, improvement: build })
+    changes.push(
+      build === 'road'
+        ? { kind: 'road', hex: unit.hex }
+        : build === 'rail'
+          ? { kind: 'rail', hex: unit.hex }
+          : { kind: 'improve', hex: unit.hex, improvement: build },
+    )
     finished.push({ unit, build })
     return { ...unit, job: null }
   })
@@ -240,8 +248,9 @@ export function foundCity(ground: Ground, game: GameState, unitId: number): { ga
 
 /**
  * What a nation's auto Settlers would build on a hex: farmland before a mine
- * before a lumber camp, of those it has discovered, and then a road where a
- * road brings Trade. Null for nothing.
+ * before a lumber camp, of those it has discovered, then a road where a
+ * road brings Trade, and then a railroad where it brings Production. Null
+ * for nothing.
  */
 export function autoBuild(ground: Ground, game: GameState, nation: number, hex: number): Build | null {
   const { map, development, neighbors } = ground
@@ -252,6 +261,15 @@ export function autoBuild(ground: Ground, game: GameState, nation: number, hex: 
     }
   }
   if (ROAD_TRADE_LAND.includes(map.terrain[hex]) && canTakeRoad(map, development, neighbors, hex)) return 'road'
+  // A railroad where it brings Production, and first the road it runs on.
+  if (canLayRail(game, nation) && yieldOf(ground, hex).production > 0) {
+    if (canTakeRail(development, neighbors, hex)) return 'rail'
+    const railNextDoor = [0, 1, 2, 3, 4, 5].some((d) => {
+      const other = neighbors[hex * 6 + d]
+      return other >= 0 && (development.rails[other] !== 0 || development.cityAt[other] >= 0)
+    })
+    if (railNextDoor && canTakeRoad(map, development, neighbors, hex)) return 'road'
+  }
   return null
 }
 

@@ -30,6 +30,9 @@
  *   as it carries. It may put in at a city only if the city has room for
  *   them.
  * - Ships hold no zone of control, and mind none.
+ * - An aircraft does not move over the map: it flies from base to base (see
+ *   air.ts). Three aircraft share a base, counted apart from the land units
+ *   and the ships. A carrier that sails from water takes its aircraft along.
  *
  * And fog of war shapes it too (see sight.ts). A unit is sent only over
  * land its side has seen, and the way is planned round the enemy units its
@@ -47,7 +50,8 @@ import { routeAt } from '../map/development.ts'
 import { explore, seesUnit, sightOf } from '../game/sight.ts'
 import type { Sight } from '../game/sight.ts'
 import { hasRiver } from '../map/types.ts'
-import { carriesOf, isShip, mobilityOf, numbersOf } from './unit.ts'
+import { HANGAR } from '../../data/weapons.ts'
+import { carriesOf, hangarOf, isAircraft, isLandUnit, isShip, mobilityOf, numbersOf, standsAs } from './unit.ts'
 import type { Mobility, Unit } from './unit.ts'
 
 /** Movement smaller than this counts as none: road costs do not add up to round numbers. */
@@ -71,9 +75,9 @@ export function stepCost(ground: Ground, mobility: Mobility, from: number, to: n
     return mobility === 'coast' && map.terrain[to] === Terrain.Ocean ? Infinity : 1
   }
   // A road goes where the land alone would not let wheels or hooves pass, and
-  // bridges any river. Until someone invents the military railway, a railroad
-  // is only a road.
-  if (routeAt(development, from, direction) !== Route.None) return routeDef(Route.Road).moveCost[mobility]
+  // bridges any river. A railroad does the same, and costs far less.
+  const route = routeAt(development, from, direction)
+  if (route !== Route.None) return routeDef(route).moveCost[mobility]
   const cost = terrainDef(map.terrain[to]).moveCost[mobility]
   if (cost === null) return Infinity
   return cost + (hasRiver(map, from, direction) ? RIVER_CROSSING_COST : 0)
@@ -117,6 +121,10 @@ interface Standing {
   readonly zone: Uint8Array
   /** The land units a ship takes with it when it sails. */
   readonly cargo: number
+  /** Aircraft of its own side based there. */
+  readonly aloft: Uint8Array
+  /** The aircraft a carrier takes with it when it sails. */
+  readonly planes: number
 }
 
 function standingFor(ground: Ground, game: GameState, unit: Unit, known?: Knowledge): Standing {
@@ -128,15 +136,19 @@ function standingFor(ground: Ground, game: GameState, unit: Unit, known?: Knowle
   const guests = new Uint8Array(n)
   const closed = new Uint8Array(n)
   const zone = new Uint8Array(n)
+  const aloft = new Uint8Array(n)
   const ship = isShip(unit)
+  const kind = standsAs(unit)
   for (const other of game.units) {
     if (other.owner === unit.owner) {
-      if (isShip(other)) room[other.hex] += carriesOf(other)
+      const as = standsAs(other)
+      if (as === 'ship') room[other.hex] += carriesOf(other)
+      else if (as === 'aircraft') aloft[other.hex]++
       else {
         room[other.hex]--
         if (other.id !== unit.id) ashore[other.hex]++
       }
-      if (other.id !== unit.id && isShip(other) === ship) friends[other.hex]++
+      if (other.id !== unit.id && as === kind) friends[other.hex]++
       continue
     }
     if (known && !seesUnit(ground, known.sight, other)) continue
@@ -145,7 +157,8 @@ function standingFor(ground: Ground, game: GameState, unit: Unit, known?: Knowle
       guests[other.hex] = 1
     } else {
       closed[other.hex] = 1
-      if (ship || isShip(other)) continue
+      // Only land units hold a zone of control, and only land units mind one.
+      if (kind !== 'land' || !isLandUnit(other)) continue
       for (let d = 0; d < 6; d++) {
         const beside = neighbors[other.hex * 6 + d]
         if (beside >= 0) zone[beside] = 1
@@ -156,15 +169,21 @@ function standingFor(ground: Ground, game: GameState, unit: Unit, known?: Knowle
   for (const hex of peacefulCities(game, unit.owner)) closed[hex] = 1
   // A land unit that is aboard already takes up no more room where it stands.
   if (!ship) room[unit.hex]++
-  const cargo = ship && isWater(ground, unit.hex) ? Math.min(carriesOf(unit), ashore[unit.hex]) : 0
-  return { friends, ashore, room, guests, closed, zone, cargo }
+  const atSea = ship && isWater(ground, unit.hex)
+  const cargo = atSea ? Math.min(carriesOf(unit), ashore[unit.hex]) : 0
+  const planes = atSea ? Math.min(hangarOf(unit), aloft[unit.hex]) : 0
+  return { friends, ashore, room, guests, closed, zone, cargo, aloft, planes }
 }
 
 /** May the unit end its move on a hex it can get to? */
 function mayStop(ground: Ground, standing: Standing, unit: Unit, hex: number): boolean {
   if (standing.guests[hex] === 1) return false
   const water = isWater(ground, hex)
-  if (isShip(unit)) return standing.friends[hex] < STACK_LIMIT && (water || standing.ashore[hex] + standing.cargo <= STACK_LIMIT)
+  if (isShip(unit)) {
+    if (standing.friends[hex] >= STACK_LIMIT) return false
+    // Putting in at a city, it needs room there for the soldiers and the aircraft it brings.
+    return water || (standing.ashore[hex] + standing.cargo <= STACK_LIMIT && standing.aloft[hex] + standing.planes <= HANGAR)
+  }
   return water ? standing.room[hex] > 0 : standing.friends[hex] < STACK_LIMIT
 }
 
@@ -320,12 +339,15 @@ export function moveUnit(ground: Ground, game: GameState, unitId: number, hex: n
     // Entering a city of its own, even on the way through, starts a vehicle's count again.
     away: path.some((step) => ownsCity(after, unit.owner, step)) ? 0 : unit.away,
   }
-  // A ship that sails from water takes the land units there with it, as many as it carries.
+  // A ship that sails from water takes the land units there with it, as many as it carries,
+  // and a carrier the aircraft, as many as it is a base for.
   const aboard = new Set<number>()
   if (ship && isWater(ground, unit.hex)) {
+    let soldiers = carriesOf(unit)
+    let planes = hangarOf(unit)
     for (const other of game.units) {
-      if (aboard.size >= carriesOf(unit)) break
-      if (other.owner === unit.owner && other.hex === unit.hex && !isShip(other)) aboard.add(other.id)
+      if (other.owner !== unit.owner || other.hex !== unit.hex || isShip(other)) continue
+      if (isAircraft(other) ? planes-- > 0 : soldiers-- > 0) aboard.add(other.id)
     }
   }
   const seen = explore(ground, game.explored[unit.owner], path)

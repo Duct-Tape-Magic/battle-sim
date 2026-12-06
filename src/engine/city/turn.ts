@@ -29,11 +29,11 @@ import { cabinetOf, ledBy, leave, runCabinet, salariesOf } from '../cabinet/cabi
 import type { CabinetEvent } from '../cabinet/cabinet.ts'
 import { ownsCity, STACK_LIMIT } from '../game/game.ts'
 import type { BuildOrder, GameState, Ground, Town } from '../game/game.ts'
-import { runScience, scienceOf } from '../science/science.ts'
+import { openDiscoveries, runScience, scienceOf } from '../science/science.ts'
 import { adrift } from '../units/battle.ts'
 import { autoSettle, landLeft, workOn } from '../units/settlers.ts'
 import { weaponDef } from '../../data/weapons.ts'
-import { FRESH, isSettlers, isShip, isUnarmed, numbersOf } from '../units/unit.ts'
+import { FRESH, isSettlers, isUnarmed, numbersOf, standsAs } from '../units/unit.ts'
 import type { Build, Unit } from '../units/unit.ts'
 import { canSendSettlers, orderCost, trainingAt } from './build.ts'
 import { canGrow, growthNeed, has, inDisorder, outputOf, townsOf, upkeepOf } from './city.ts'
@@ -168,9 +168,10 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
           town = { ...town, build: null }
         } else {
           const settlers = order.soldier === Soldier.Settlers
-          // Ships and land units are counted apart: three of each to a hex.
-          const ship = order.weapon !== null && weaponDef(order.weapon).travel === 'sea'
-          const room = game.units.filter((unit) => unit.hex === hex && isShip(unit) === ship).length < STACK_LIMIT
+          // Land units, ships and aircraft are counted apart: three of each to a hex.
+          const travel = order.weapon !== null ? weaponDef(order.weapon).travel : 'foot'
+          const as = travel === 'sea' ? 'ship' : travel === 'air' ? 'aircraft' : 'land'
+          const room = game.units.filter((unit) => unit.hex === hex && standsAs(unit) === as).length < STACK_LIMIT
           // Settlers wait for a citizen to take with them; any unit waits for room in the city.
           if (room && (!settlers || canSendSettlers(town))) {
             const made: Unit = {
@@ -234,7 +235,9 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
   const studied = runScience(game, nation, science)
   game = studied.game
   if (studied.discovered !== null) events.push({ kind: 'discovered', key: studied.discovered })
-  if (scienceOf(game, nation).researching === null && (game.cities[nation]?.length ?? 0) > 0) events.push({ kind: 'choose' })
+  if (scienceOf(game, nation).researching === null && (game.cities[nation]?.length ?? 0) > 0 && openDiscoveries(game, nation).length > 0) {
+    events.push({ kind: 'choose' })
+  }
 
   // 4. Settlers at work.
   const worked = workOn(ground, game, nation)
