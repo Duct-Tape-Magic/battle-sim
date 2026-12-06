@@ -7,7 +7,8 @@ import { weaponByKey } from '../src/data/weapons.ts'
 import { seedFromString } from '../src/engine/core/rng.ts'
 import { BUILDINGS } from '../src/data/buildings.ts'
 import { START_RATES } from '../src/data/economy.ts'
-import { startScience } from '../src/engine/science/science.ts'
+import { DISCOVERIES } from '../src/data/discoveries.ts'
+import type { Science } from '../src/engine/game/game.ts'
 import { EMPTY_CABINET } from '../src/engine/cabinet/cabinet.ts'
 import type { Cabinet } from '../src/engine/cabinet/cabinet.ts'
 import { groundOf } from '../src/engine/game/game.ts'
@@ -78,6 +79,17 @@ export function unit(
 /** A cabinet with nobody in it and no candidates on the way. */
 export const NO_CABINET: Cabinet = { ...EMPTY_CABINET, refreshAt: 1_000_000 }
 
+/**
+ * What a nation in a test knows unless the test says otherwise: the first
+ * three ages and the first firearms, so that it can raise muskets, sabres
+ * and cannon. (A real game starts knowing nothing.)
+ */
+export const KNOWN: Science = {
+  known: DISCOVERIES.filter((one) => one.age < 4 || ['gunpowder', 'cannon-founding', 'light-horse'].includes(one.key)).map((one) => one.key),
+  researching: null,
+  beakers: 0,
+}
+
 /** A game on the small world in which both sides know all the land. */
 export function game(...units: Unit[]): GameState {
   const known = new Uint8Array(SIZE * SIZE).fill(1)
@@ -96,7 +108,7 @@ export function game(...units: Unit[]): GameState {
     towns: [],
     treasury: [10000, 10000],
     rates: [START_RATES, START_RATES],
-    science: [startScience(), startScience()],
+    science: [KNOWN, KNOWN],
     changes: [],
     nextId: units.reduce((most, one) => Math.max(most, one.id + 1), 0),
     // Empty cabinets, to which nobody comes forward: a test that wants officials seats them itself.

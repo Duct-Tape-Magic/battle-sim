@@ -10,6 +10,7 @@
 
 import { BUILDINGS } from '../../data/buildings.ts'
 import type { BuildingDef } from '../../data/buildings.ts'
+import { IMPROVEMENTS, improvementDef } from '../../data/improvements.ts'
 import { DISCOVERIES, DISCOVERY_COST, discoveryDef, startingDiscoveries } from '../../data/discoveries.ts'
 import type { DiscoveryDef } from '../../data/discoveries.ts'
 import { difficultyDef } from '../../data/nations.ts'
@@ -99,7 +100,7 @@ function inPlay(weapon: WeaponDef): boolean {
 /** The weapons a nation can arm a unit with. */
 export function weaponsOf(game: GameState, nation: number): WeaponDef[] {
   const known = new Set(scienceOf(game, nation).known)
-  return WEAPONS.filter((weapon) => inPlay(weapon) && known.has(weapon.discovery))
+  return WEAPONS.filter((weapon) => inPlay(weapon) && (weapon.discovery === null || known.has(weapon.discovery)))
 }
 
 /** Does a nation know how to make a weapon? */
@@ -120,7 +121,12 @@ export function buildingsOf(game: GameState, nation: number): BuildingDef[] {
   return BUILDINGS.filter((building) => knows(game, nation, building.discovery))
 }
 
-/** What a discovery brings, in words: "Rifle", "Library", "Infantry". */
+/** Can a nation's Settlers build an improvement? Each waits for a discovery: farmland for farming, a mine for mining. */
+export function canImprove(game: GameState, nation: number, improvement: number): boolean {
+  return knows(game, nation, improvementDef(improvement).discovery)
+}
+
+/** What a discovery brings, in words: "Rifle", "Library", "Infantry", "Settlers build farmland". */
 export function bringsOf(key: string): string[] {
   const brings: string[] = []
   for (const soldier of SOLDIERS) {
@@ -128,6 +134,9 @@ export function bringsOf(key: string): string[] {
   }
   for (const weapon of WEAPONS) if (weapon.discovery === key && inPlay(weapon)) brings.push(weapon.name)
   for (const building of BUILDINGS) if (building.discovery === key) brings.push(building.name)
+  for (const improvement of IMPROVEMENTS) {
+    if (improvement.discovery === key) brings.push(`Settlers build ${improvement.name.toLowerCase()}s`.replace('farmlands', 'farmland'))
+  }
   return brings
 }
 

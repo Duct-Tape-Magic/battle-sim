@@ -48,7 +48,7 @@ export interface UnitPicture {
 /** How soldiers dress: by whether the weapon they carry comes early, in the middle or late in the order of weapons. */
 export type Era = WeaponAge
 
-export const ERA_LABELS: readonly string[] = ['early weapons', 'middle weapons', 'late weapons']
+export const ERA_LABELS: readonly string[] = ['ancient weapons', 'early firearms', 'middle weapons', 'late weapons']
 
 // ---------------------------------------------------------------------------
 // Palette
@@ -116,6 +116,57 @@ function mirrored(top: readonly string[]): Sprite {
 function ship(y: number, rows: readonly string[]): Sprite {
   return sprite(y + 1, rows)
 }
+
+// -- Before gunpowder: a chariot and two engines, seen from the side ----------
+
+/** The driver's head is the crew's badge: the body stands under it. */
+const CHARIOT = sprite(5, [
+  '.tttt...........bb..',
+  '.tttt..........bbbb.',
+  '.ttttpkkkkkkkkbbbBb.',
+  '.tttt.........bb.bb.',
+  'bTtttb....bbbbbb....',
+  'bbbbbbbbbbbbbbbbb...',
+  '..BBB....BbbbbbBb...',
+  '.B.b.B...B.bbbb.....',
+  '.BbybB...bB...bB....',
+  '.B.b.B...b.B..b.B...',
+  '..BBB....k.k..k.k...',
+])
+
+const CATAPULT = sprite(3, [
+  '.............GG.....',
+  '............bGG.....',
+  '...........bb.......',
+  '..........bb........',
+  '.........bb.........',
+  '........bb..B.......',
+  '.......bb..BB.......',
+  '......bb..BbB.......',
+  '..BBBBbBBBBBBBBBBB..',
+  '..BbbbbbbbbbbbbbbB..',
+  '...kkk........kkk...',
+  '..kbBbk......kbBbk..',
+  '...kkk........kkk...',
+])
+
+const TREBUCHET = sprite(1, [
+  '.................GG.',
+  '................bG..',
+  '...............b....',
+  '.............bb.....',
+  '...........bb.......',
+  '.........Bbb........',
+  '.......bbBB.........',
+  '.....bb.B.B.........',
+  '....KKK.B.B.........',
+  '....KKKB...B........',
+  '....KKKB...B........',
+  '......B.....B.......',
+  '......B.....B.......',
+  '.....BBBBBBBBBB.....',
+  '....kBk......kBk....',
+])
 
 // -- Artillery: seen from the side, firing to the right ----------------------
 
@@ -611,6 +662,9 @@ const ATTACK_HELICOPTER = sprite(7, [
 ])
 
 const MACHINES: Readonly<Record<string, Sprite>> = {
+  chariot: CHARIOT,
+  catapult: CATAPULT,
+  trebuchet: TREBUCHET,
   'field-gun': FIELD_GUN,
   'rifled-cannon': RIFLED_CANNON,
   'quick-firing-gun': QUICK_FIRING_GUN,
@@ -655,6 +709,82 @@ const MACHINES: Readonly<Record<string, Sprite>> = {
 // 'p' in a weapon is a hand on it.
 
 const HAND_WEAPONS: Readonly<Record<string, Sprite>> = {
+  club: sprite(3, [
+    '..............BB....',
+    '..............bB....',
+    '.............bb.....',
+    '............bb......',
+    '............p.......',
+    '............b.......',
+  ]),
+  spear: sprite(0, [
+    '............G.......',
+    '...........GGG......',
+    '............G.......',
+    '............b.......',
+    '............b.......',
+    '............b.yyy...',
+    '............byYYYy..',
+    '............pyYyYy..',
+    '............byYYYy..',
+    '............b.yyy...',
+    '............b.......',
+    '............b.......',
+    '............b.......',
+    '............b.......',
+    '............b.......',
+    '............b.......',
+  ]),
+  bow: sprite(3, [
+    '.............b......',
+    '............w.b.....',
+    '............w..b....',
+    '............w..b....',
+    '..........bbpbbbG...',
+    '............w..b....',
+    '............w..b....',
+    '............w.b.....',
+    '.............b......',
+  ]),
+  sword: sprite(2, [
+    '...............w....',
+    '..............wG....',
+    '.............wG.....',
+    '............wG......',
+    '...........yyy......',
+    '............p.......',
+    '.............rrrr...',
+    '.............ryyr...',
+    '.............ryyr...',
+    '.............rrrr...',
+    '..............rr....',
+  ]),
+  pike: sprite(0, [
+    '............w.......',
+    '............G.......',
+    '............G.......',
+    '............b.......',
+    '............b.......',
+    '............b.......',
+    '............b.......',
+    '............p.......',
+    '............b.......',
+    '............b.......',
+    '............b.......',
+    '............p.......',
+    '............b.......',
+    '............b.......',
+    '............b.......',
+    '............b.......',
+    '............b.......',
+  ]),
+  crossbow: sprite(5, [
+    '..............b.....',
+    '...............b....',
+    '..........BBpBBbGw..',
+    '...............b....',
+    '..............b.....',
+  ]),
   musket: sprite(5, [
     '.................Gww',
     '..............GGG...',
@@ -748,6 +878,21 @@ const HORSE = sprite(5, [
 ])
 
 const HORSE_WEAPONS: Readonly<Record<string, Sprite>> = {
+  'horse-and-javelin': sprite(2, [
+    '..................G.',
+    '.................b..',
+    '................b...',
+    '...............b....',
+    '.............bb.....',
+    '............p.......',
+    '..........bb........',
+  ]),
+  lance: sprite(5, [
+    '................GGw.',
+    '.............bbb....',
+    '.........bbbp.......',
+    '.......bb...........',
+  ]),
   'sabre-and-lance': sprite(0, [
     '............w.......',
     '............brr.....',
@@ -792,6 +937,11 @@ const SCARF: Hat = ['......', '.HHH..', 'AHHH..']
 const CRESTED: Hat = ['.AAA..', 'AyHy..', '.yyyk.']
 const PADDED: Hat = ['......', '.HHH..', '.HHH..']
 const BOATER: Hat = ['......', '.AAA..', 'HHHHHH']
+/** A bare head of hair. */
+const HAIR: Hat = ['......', '......', '.HHH..']
+/** A pointed helmet with a band. */
+const CONE: Hat = ['..H...', '.HHH..', '.AAAk.']
+const HOOD: Hat = ['......', '.HHH..', 'HHHH..']
 
 interface HatChoice {
   readonly shape: Hat
@@ -810,8 +960,8 @@ interface Dress {
   readonly boots: number
   /** What the eye pixel shows: skin in shade, or goggles. */
   readonly eye: number
-  /** One hat for each era. */
-  readonly hats: readonly [HatChoice, HatChoice, HatChoice]
+  /** One hat for each era, the ancient one first. */
+  readonly hats: readonly [HatChoice, HatChoice, HatChoice, HatChoice]
 }
 
 const WHITE = 0xe8ecf1
@@ -832,7 +982,7 @@ const DRESS: Readonly<Record<SoldierId, Dress>> = {
     trousers: 0x77726a,
     boots: 0x3a2c22,
     eye: SKIN_SHADE,
-    hats: [hat(FLOPPY, 0x5a4632), hat(KEPI, 0x5e5a55, 0x4a4743), hat(KEPI, 0x5e5a55, 0x4a4743)],
+    hats: [hat(HAIR, 0x4a3524), hat(FLOPPY, 0x5a4632), hat(KEPI, 0x5e5a55, 0x4a4743), hat(KEPI, 0x5e5a55, 0x4a4743)],
   },
   [Soldier.Infantry]: {
     coat: 0x3565b5,
@@ -841,7 +991,7 @@ const DRESS: Readonly<Record<SoldierId, Dress>> = {
     trousers: 0xa9b1c2,
     boots: BLACK,
     eye: SKIN_SHADE,
-    hats: [hat(SHAKO, BLACK, 0xb8402f), hat(KEPI, 0x3565b5, 0xb8402f), hat(HELMET, STEEL)],
+    hats: [hat(HELMET, 0xd8b048), hat(SHAKO, BLACK, 0xb8402f), hat(KEPI, 0x3565b5, 0xb8402f), hat(HELMET, STEEL)],
   },
   [Soldier.Assault]: {
     coat: 0xb53a2e,
@@ -850,7 +1000,7 @@ const DRESS: Readonly<Record<SoldierId, Dress>> = {
     trousers: 0x2e3140,
     boots: BLACK,
     eye: SKIN_SHADE,
-    hats: [hat(MITRE, 0xb53a2e), hat(SPIKED, BLACK), hat(BANDED_HELMET, 0x33363f, 0xb53a2e)],
+    hats: [hat(CRESTED, 0xd8b048, 0xb53a2e), hat(MITRE, 0xb53a2e), hat(SPIKED, BLACK), hat(BANDED_HELMET, 0x33363f, 0xb53a2e)],
   },
   [Soldier.Guards]: {
     coat: 0x1f2f66,
@@ -859,7 +1009,7 @@ const DRESS: Readonly<Record<SoldierId, Dress>> = {
     trousers: 0xe8ecf1,
     boots: BLACK,
     eye: SKIN_SHADE,
-    hats: [hat(BEARSKIN, BLACK), hat(KEPI, 0x1f2f66, 0xd8b048), hat(BANDED_HELMET, 0x1f2f66, 0xd8b048)],
+    hats: [hat(CONE, STEEL, 0xd8b048), hat(BEARSKIN, BLACK), hat(KEPI, 0x1f2f66, 0xd8b048), hat(BANDED_HELMET, 0x1f2f66, 0xd8b048)],
   },
   [Soldier.Scouts]: {
     coat: 0x3f8a46,
@@ -868,7 +1018,7 @@ const DRESS: Readonly<Record<SoldierId, Dress>> = {
     trousers: 0x6b5a3c,
     boots: 0x3a2c22,
     eye: SKIN_SHADE,
-    hats: [hat(FEATHERED, 0x2c5a34, WHITE), hat(FLOPPY, 0xb89e68), hat(BERET, 0x2c5a34)],
+    hats: [hat(HOOD, 0x2c5a34), hat(FEATHERED, 0x2c5a34, WHITE), hat(FLOPPY, 0xb89e68), hat(BERET, 0x2c5a34)],
   },
   [Soldier.Raiders]: {
     coat: 0x7b7446,
@@ -877,7 +1027,7 @@ const DRESS: Readonly<Record<SoldierId, Dress>> = {
     trousers: 0x4a4a32,
     boots: 0x3a2c22,
     eye: SKIN_SHADE,
-    hats: [hat(SCARF, 0x9a3b2e, 0x7c2a22), hat(SCARF, 0x9a3b2e, 0x7c2a22), hat(SCARF, 0x2b2d33, 0x2b2d33)],
+    hats: [hat(SCARF, 0x9a3b2e, 0x7c2a22), hat(SCARF, 0x9a3b2e, 0x7c2a22), hat(SCARF, 0x9a3b2e, 0x7c2a22), hat(SCARF, 0x2b2d33, 0x2b2d33)],
   },
   [Soldier.Cavalry]: {
     coat: 0xd9a938,
@@ -886,7 +1036,7 @@ const DRESS: Readonly<Record<SoldierId, Dress>> = {
     trousers: 0x8a2f2a,
     boots: BLACK,
     eye: SKIN_SHADE,
-    hats: [hat(CRESTED, 0xd8b048, 0xb8402f), hat(KEPI, 0x8a2f2a, 0xd9a938), hat(PADDED, BLACK)],
+    hats: [hat(CONE, 0xd8b048, 0xb8402f), hat(CRESTED, 0xd8b048, 0xb8402f), hat(KEPI, 0x8a2f2a, 0xd9a938), hat(PADDED, BLACK)],
   },
   [Soldier.Gunners]: {
     coat: 0x3a3d48,
@@ -895,7 +1045,7 @@ const DRESS: Readonly<Record<SoldierId, Dress>> = {
     trousers: 0x3a3d48,
     boots: BLACK,
     eye: SKIN_SHADE,
-    hats: [hat(SHAKO, BLACK, 0xd8b048), hat(KEPI, 0x3a3d48, 0xb8402f), hat(HELMET, 0x44522a)],
+    hats: [hat(PADDED, 0x6b4a2a), hat(SHAKO, BLACK, 0xd8b048), hat(KEPI, 0x3a3d48, 0xb8402f), hat(HELMET, 0x44522a)],
   },
   [Soldier.Sailors]: {
     coat: WHITE,
@@ -904,7 +1054,7 @@ const DRESS: Readonly<Record<SoldierId, Dress>> = {
     trousers: 0x27344f,
     boots: BLACK,
     eye: SKIN_SHADE,
-    hats: [hat(BOATER, 0xd8c27a, BLACK), hat(KEPI, WHITE, 0x27344f), hat(PADDED, WHITE)],
+    hats: [hat(SCARF, 0x27344f, 0x27344f), hat(BOATER, 0xd8c27a, BLACK), hat(KEPI, WHITE, 0x27344f), hat(PADDED, WHITE)],
   },
   [Soldier.Aircrew]: {
     coat: 0x7a4a26,
@@ -913,7 +1063,7 @@ const DRESS: Readonly<Record<SoldierId, Dress>> = {
     trousers: 0x55503f,
     boots: BLACK,
     eye: 0x86cde0,
-    hats: [hat(PADDED, 0x5a3418), hat(PADDED, 0x5a3418), hat(HELMET, WHITE)],
+    hats: [hat(PADDED, 0x5a3418), hat(PADDED, 0x5a3418), hat(PADDED, 0x5a3418), hat(HELMET, WHITE)],
   },
   [Soldier.Settlers]: {
     coat: 0xc9b48a,
@@ -922,7 +1072,7 @@ const DRESS: Readonly<Record<SoldierId, Dress>> = {
     trousers: 0x4d5a7a,
     boots: 0x3a2c22,
     eye: SKIN_SHADE,
-    hats: [hat(FLOPPY, 0xd8c27a), hat(FLOPPY, 0xd8c27a), hat(FLOPPY, 0xd8c27a)],
+    hats: [hat(FLOPPY, 0xd8c27a), hat(FLOPPY, 0xd8c27a), hat(FLOPPY, 0xd8c27a), hat(FLOPPY, 0xd8c27a)],
   },
 }
 
@@ -1000,10 +1150,11 @@ function dressInks(dress: Dress, era: Era): Record<string, number> {
     X: dress.strap,
     P: 0x6b5a3c,
     E: dress.belt,
-    // Long coats go out with the musket.
-    L: era === 0 ? dress.coat : dress.trousers,
-    V: dress.trousers,
-    F: dress.boots,
+    // A tunic, then a long coat: both go out with the musket.
+    L: era <= 1 ? dress.coat : dress.trousers,
+    // Bare legs and sandals under a tunic.
+    V: era === 0 ? INK.p : dress.trousers,
+    F: era === 0 ? LEATHER : dress.boots,
     p: INK.p,
     d: INK.d,
     e: dress.eye,

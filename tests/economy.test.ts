@@ -57,6 +57,7 @@ import type { BuildOrder, GameState, Ground, Town } from '../src/engine/game/gam
 import {
   bringsOf,
   discoveryCost,
+  buildingsOf,
   hasWeapon,
   knows,
   learn,
@@ -68,6 +69,7 @@ import {
   startScience,
   weaponsOf,
 } from '../src/engine/science/science.ts'
+import { canRaise } from '../src/engine/cabinet/cabinet.ts'
 import { afterWin, attackHex, oddsBetween } from '../src/engine/units/battle.ts'
 import { numbersOf, unitName } from '../src/engine/units/unit.ts'
 import type { Unit } from '../src/engine/units/unit.ts'
@@ -626,14 +628,34 @@ describe('science', () => {
   const ground = country()
   const state = realm(town(HOME, 3))
 
-  it('starts every nation with the first three ages and the first weapons of gunpowder', () => {
-    const known = startingDiscoveries()
-    expect(known).toHaveLength(34)
-    for (const key of ['farming', 'writing', 'iron-working', 'feudal-levy', 'gunpowder', 'cannon-founding', 'light-horse']) {
-      expect(known, key).toContain(key)
-    }
-    expect(known).not.toContain('rifling')
-    expect(weaponsOf(state, 0).map((weapon) => weapon.key)).toEqual(['musket', 'sabre-and-pistol', 'cannon'])
+  /** The same game as it really starts: nothing discovered. */
+  const fresh: GameState = { ...state, science: [startScience(), startScience()] }
+
+  it('starts every nation knowing nothing: clubs, Militia and Settlers, and no building', () => {
+    expect(startingDiscoveries()).toEqual([])
+    expect(scienceOf(fresh, 0)).toEqual({ known: [], researching: null, beakers: 0 })
+    expect(weaponsOf(fresh, 0).map((weapon) => weapon.key)).toEqual(['club'])
+    // Raiders wait on a tactic, not on a discovery.
+    expect(soldiersOf(fresh, 0).map((soldier) => soldier.name)).toEqual(['Militia', 'Raiders', 'Settlers'])
+    expect(canRaise(fresh, 0, Soldier.Raiders)).toBe(false)
+    expect(buildingsOf(fresh, 0)).toEqual([])
+    // With the first three ages and the first firearms, as the nations of these tests have:
+    expect(weaponsOf(state, 0).map((weapon) => weapon.key)).toEqual([
+      'club',
+      'spear',
+      'bow',
+      'sword',
+      'pike',
+      'crossbow',
+      'musket',
+      'chariot',
+      'horse-and-javelin',
+      'lance',
+      'sabre-and-pistol',
+      'catapult',
+      'trebuchet',
+      'cannon',
+    ])
     expect(soldiersOf(state, 0).map((soldier) => soldier.name)).toEqual([
       'Militia',
       'Infantry',
@@ -660,55 +682,63 @@ describe('science', () => {
   })
 
   it('offers what can be worked toward now: everything it needs is known', () => {
+    const first = openDiscoveries(fresh, 0).map((one) => one.key)
+    expect(first).toEqual(['farming', 'bronze-working', 'bowmaking', 'herding', 'masonry', 'rites', 'writing', 'oars'])
+    expect(setResearch(fresh, 0, 'the-wheel')).toBe(fresh)
+    expect(scienceOf(setResearch(fresh, 0, 'farming'), 0).researching).toBe('farming')
+    expect(openDiscoveries(learn(fresh, 0, 'herding'), 0).map((one) => one.key)).toContain('the-wheel')
     const open = openDiscoveries(state, 0).map((one) => one.key)
     expect(open).toContain('standing-army')
     expect(open).toContain('navigation')
     expect(open).not.toContain('rifling')
     expect(open).not.toContain('gunpowder')
     expect(setResearch(state, 0, 'rifling')).toBe(state)
-    expect(scienceOf(setResearch(state, 0, 'standing-army'), 0).researching).toBe('standing-army')
   })
 
-  it('costs more with every discovery made: 30, then 60, then 90', () => {
-    expect(DISCOVERY_COST).toBe(30)
-    expect(discoveryCost(state, 0)).toBe(30)
-    const one = learn(state, 0, 'standing-army')
-    expect(discoveryCost(one, 0)).toBe(60)
-    expect(discoveryCost(learn(one, 0, 'navigation'), 0)).toBe(90)
+  it(`costs more with every discovery made: ${DISCOVERY_COST}, then twice that, then three times`, () => {
+    expect(discoveryCost(fresh, 0)).toBe(DISCOVERY_COST)
+    const one = learn(fresh, 0, 'farming')
+    expect(discoveryCost(one, 0)).toBe(2 * DISCOVERY_COST)
+    expect(discoveryCost(learn(one, 0, 'writing'), 0)).toBe(3 * DISCOVERY_COST)
     // Dearer or cheaper for a nation the computer plays, by the difficulty level.
     DIFFICULTIES.forEach((level, id) => {
-      expect(discoveryCost({ ...state, difficulty: id }, 1)).toBe(Math.ceil((30 * level.pricePercent) / 100))
-      expect(discoveryCost({ ...state, difficulty: id }, 0)).toBe(30)
+      expect(discoveryCost({ ...fresh, difficulty: id }, 1)).toBe(Math.ceil((DISCOVERY_COST * level.pricePercent) / 100))
+      expect(discoveryCost({ ...fresh, difficulty: id }, 0)).toBe(DISCOVERY_COST)
     })
   })
 
   it('fills a store turn by turn, and a full store makes the discovery', () => {
-    const working = setResearch(state, 0, 'standing-army')
-    const some = runScience(working, 0, 20)
+    const working = setResearch(fresh, 0, 'farming')
+    const some = runScience(working, 0, DISCOVERY_COST - 10)
     expect(some.discovered).toBeNull()
-    expect(scienceOf(some.game, 0)).toMatchObject({ researching: 'standing-army', beakers: 20 })
+    expect(scienceOf(some.game, 0)).toMatchObject({ researching: 'farming', beakers: DISCOVERY_COST - 10 })
     const done = runScience(some.game, 0, 14)
-    expect(done.discovered).toBe('standing-army')
+    expect(done.discovered).toBe('farming')
     // What was over goes toward the next, which the nation has yet to choose.
     expect(scienceOf(done.game, 0)).toMatchObject({ researching: null, beakers: 4 })
-    expect(knows(done.game, 0, 'standing-army')).toBe(true)
+    expect(knows(done.game, 0, 'farming')).toBe(true)
     // With nothing chosen the store still fills.
-    expect(scienceOf(runScience(state, 0, 50).game, 0)).toMatchObject({ researching: null, beakers: 50 })
+    expect(scienceOf(runScience(fresh, 0, 50).game, 0)).toMatchObject({ researching: null, beakers: 50 })
   })
 
   it('is made by the cities at the start of the turn, and the nation is asked to choose when it works toward nothing', () => {
-    const turn = startSide(ground, state, 0)
+    const turn = startSide(ground, fresh, 0)
     expect(scienceOf(turn.game, 0).beakers).toBe(1)
     expect(turn.events).toContainEqual({ kind: 'choose' })
-    const chosen = startSide(ground, setResearch(state, 0, 'standing-army'), 0)
-    expect(chosen.events).not.toContainEqual({ kind: 'choose' })
-    const nearly = { ...setResearch(state, 0, 'standing-army'), science: [{ ...scienceOf(setResearch(state, 0, 'standing-army'), 0), beakers: 29 }, startScience()] }
+    const working = setResearch(fresh, 0, 'farming')
+    expect(startSide(ground, working, 0).events).not.toContainEqual({ kind: 'choose' })
+    const nearly = { ...working, science: [{ ...scienceOf(working, 0), beakers: DISCOVERY_COST - 1 }, startScience()] }
     const made = startSide(ground, nearly, 0)
-    expect(made.events).toContainEqual({ kind: 'discovered', key: 'standing-army' })
+    expect(made.events).toContainEqual({ kind: 'discovered', key: 'farming' })
     expect(made.events).toContainEqual({ kind: 'choose' })
   })
 
-  it('brings weapons, soldiers and buildings', () => {
+  it('brings weapons, soldiers, buildings and things Settlers can build', () => {
+    expect(bringsOf('farming')).toEqual(['Granary', 'Settlers build farmland'])
+    expect(bringsOf('bronze-working')).toEqual(['Spear', 'Settlers build lumber camps'])
+    expect(bringsOf('mining')).toEqual(['Settlers build mines'])
+    expect(bringsOf('masonry')).toEqual(['Fortress', 'Settlers build forts'])
+    expect(bringsOf('the-wheel')).toEqual(['Cavalry', 'Chariot'])
     expect(bringsOf('rifling')).toEqual(['Rifle'])
     expect(bringsOf('standing-army')).toEqual(['Assault troops', 'Academy'])
     expect(bringsOf('factory-system')).toEqual(['Factory'])

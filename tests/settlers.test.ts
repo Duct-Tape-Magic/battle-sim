@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Improvement } from '../src/data/improvements.ts'
+import { Improvement, improvementDef } from '../src/data/improvements.ts'
 import { Terrain } from '../src/data/terrain.ts'
 import { landOf } from '../src/engine/city/city.ts'
 import { startSide } from '../src/engine/city/turn.ts'
@@ -20,7 +20,7 @@ import {
   worksFor,
 } from '../src/engine/units/settlers.ts'
 import type { Unit } from '../src/engine/units/unit.ts'
-import { at, field, game, MIDDLE, settlers, toward, town, unit } from './field.ts'
+import { at, field, game, KNOWN, MIDDLE, settlers, toward, town, unit } from './field.ts'
 
 const HOME = MIDDLE
 
@@ -34,7 +34,9 @@ function realm(...units: Unit[]): GameState {
   return { ...game(...units), home: [HOME, -1], cities: [[HOME], []], towns: [town(HOME)] }
 }
 
-const builds = (ground: Ground, one: Unit) => worksFor(ground, one).map((work) => work.build)
+const builds = (ground: Ground, one: Unit, state: GameState = game(one)) => worksFor(ground, state, one).map((work) => work.build)
+/** A game to ask what a nation of the tests has discovered. */
+const KNOWING = game()
 
 describe('what Settlers can build', () => {
   const ground = country()
@@ -51,6 +53,28 @@ describe('what Settlers can build', () => {
       map.terrain[far] = Terrain.Forest
     })
     expect(builds(woods, settlers(0, 0, far))).toContain(Improvement.LumberCamp)
+  })
+
+  it('waits on discoveries: farmland on farming, a mine on mining, a lumber camp on bronze working, a fort on masonry', () => {
+    const one = settlers(0, 0, beside)
+    const knowing = (...known: string[]): GameState => ({ ...game(one), science: [{ known, researching: null, beakers: 0 }, KNOWN] })
+    // A nation that has discovered nothing can only lay roads.
+    expect(builds(ground, one, knowing())).toEqual(['road'])
+    expect(builds(ground, one, knowing('farming'))).toEqual(['road', Improvement.Farmland])
+    expect(builds(ground, one, knowing('masonry'))).toEqual(['road', Improvement.Fort])
+    expect(orderWork(ground, knowing(), 0, Improvement.Farmland)).toBeNull()
+    expect(orderWork(ground, knowing('farming'), 0, Improvement.Farmland)).not.toBeNull()
+    // Auto Settlers do the same.
+    expect(autoBuild(ground, knowing(), 0, beside)).toBe('road')
+    expect(autoBuild(ground, knowing('farming'), 0, beside)).toBe(Improvement.Farmland)
+    for (const [improvement, key] of [
+      [Improvement.Farmland, 'farming'],
+      [Improvement.Mine, 'mining'],
+      [Improvement.LumberCamp, 'bronze-working'],
+      [Improvement.Fort, 'masonry'],
+    ] as const) {
+      expect(improvementDef(improvement).discovery).toBe(key)
+    }
   })
 
   it('is nothing in a city, nothing on improved land but a road, and nothing for other units', () => {
@@ -204,12 +228,12 @@ describe('Settlers on auto', () => {
   const tending = (id: number, hex: number): Unit => ({ ...settlers(id, 0, hex), tends: HOME })
 
   it('build farmland before a mine before a lumber camp, and then a road where a road brings Trade', () => {
-    expect(autoBuild(ground, beside)).toBe(Improvement.Farmland)
-    expect(autoBuild(ground, at(0, 0))).toBeNull()
+    expect(autoBuild(ground, KNOWING, 0, beside)).toBe(Improvement.Farmland)
+    expect(autoBuild(ground, KNOWING, 0, at(0, 0))).toBeNull()
     const farmed = groundAfter(ground, { kind: 'improve', hex: beside, improvement: Improvement.Farmland })
-    expect(autoBuild(farmed, beside)).toBe('road')
-    expect(autoBuild(groundAfter(farmed, { kind: 'road', hex: beside }), beside)).toBeNull()
-    expect(landLeft(ground, HOME)).toBe(true)
+    expect(autoBuild(farmed, KNOWING, 0, beside)).toBe('road')
+    expect(autoBuild(groundAfter(farmed, { kind: 'road', hex: beside }), KNOWING, 0, beside)).toBeNull()
+    expect(landLeft(ground, KNOWING, 0, HOME)).toBe(true)
   })
 
   it('work for one city: the nearest their nation holds when they are put on auto', () => {
@@ -254,9 +278,9 @@ describe('Settlers on auto', () => {
 
   it('come off auto, and say so, when their city has nothing left to improve', () => {
     let land = ground
-    while (landLeft(land, HOME)) {
-      const hex = landOf(land, HOME).find((one) => autoBuild(land, one) !== null) as number
-      const build = autoBuild(land, hex)
+    while (landLeft(land, KNOWING, 0, HOME)) {
+      const hex = landOf(land, HOME).find((one) => autoBuild(land, KNOWING, 0, one) !== null) as number
+      const build = autoBuild(land, KNOWING, 0, hex)
       land = groundAfter(land, build === 'road' ? { kind: 'road', hex } : { kind: 'improve', hex, improvement: build as number })
     }
     const state = realm(tending(0, beside))

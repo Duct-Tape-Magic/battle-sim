@@ -147,7 +147,7 @@ Each stage ends with a game that plays from turn 1 to turn 600 on the live site,
 |---|---|---|---|---|
 | C1 ✓ | The new frame | Turn 1 to 600 in place of dates. Every nation starts with one Settlers unit on empty land; free cities and the pre-built world are removed. The city pop-up replaces the sidebar panel | Today's game (muskets, markets, cabinet) on an empty world with the new start, the turn count and the pop-up | M |
 | C2 ✓ | Civ 1 cities and science | Food, Production and Trade from the land; build orders and buying them out; the tax, science and luxury split; happy and unhappy citizens and specialists; the new buildings. Science and the choosing of a discovery, with today's land weapons arranged as a first short tree. Markets, industries, inventors and advocates are removed. The staff of generals | A Civ 1 economy from turn 1, still with muskets to tanks only | XL |
-| C3 | The ancient world | The tree extended down to clubs and up in six ages; the weapon list cut to about 38; things Settlers build unlocked by discoveries; the pace of science set for 600 turns; pixel art for every new land unit | The whole game on land, clubs to tanks | L |
+| C3 ✓ | The ancient world | The tree extended down to clubs and up in six ages; the weapon list cut to about 38; things Settlers build unlocked by discoveries; the pace of science set for 600 turns; pixel art for every new land unit | The whole game on land, clubs to tanks | L |
 | C4 | Ships | Galleys to carriers, transports and landings, harbors, fights at sea and against the shore, the computer's navies | Sea power in every age | L |
 | C5 | The peaceful side | Governments, wonders, caravans and trade routes, envoys and embassies | Every Civ 1 system you chose | L |
 | C6 | Aircraft and the modern end | Aircraft, anti-aircraft guns, jets and missiles, railroads | The full tree | L |
@@ -199,6 +199,34 @@ You asked for all seven stages in one pass, each published when it plays (5 Dece
 - **Saves.** The save version is 6; a C1 save is turned away.
 - **Differences from the outline above.** Two units a city are kept for nothing (the outline said every unit is paid for). The city's own hex gives 2 Trade, or a new city would have no science at all. A city with no order stores its Production instead of losing it. Settlers on auto also lay roads where a road brings Trade.
 - **The simulator.** 100 games of four nations on small worlds all ran to an end: 92 were won by holding four cities in five, on turn 272 on average, and 8 went to turn 600. A nation still in play at the end held 22 cities and 118 citizens, took 112 in tax and paid 96 in upkeep, and had made 22 of the 32 discoveries left to it. No city was in disorder when sampled, and 0.3 units a game deserted. Two things to balance later: the nation that moves first won 49 games in 100 and the fourth 8, and more than half the rivals' cities had no order at any moment (they stop building when they cannot pay for more).
+
+**C3, the ancient world (built).**
+
+- **The start.** A nation knows nothing on turn 1. It can raise Militia with clubs and Settlers, and its Settlers can lay roads. Everything else waits on a discovery.
+- **The weapons of the first three ages**, eleven of them, each with its own picture:
+
+| Carried by | Weapon | Attack | Defense | Movement | Cost | Comes with |
+|---|---|---|---|---|---|---|
+| Foot soldiers | Club | 1 | 1 | 2 | 5 | the start |
+| | Spear | 1 | 2 | 2 | 8 | Bronze working |
+| | Bow | 2 | 1 | 2 | 8 | Bowmaking |
+| | Sword | 3 | 2 | 2 | 12 | Iron working |
+| | Pike | 2 | 4 | 2 | 16 | Feudal levy |
+| | Crossbow | 4 | 3 | 2 | 20 | The crossbow |
+| Cavalry | Chariot | 4 | 1 | 3 | 18 | The wheel |
+| | Horse and javelin | 3 | 2 | 4 | 18 | Horse riding |
+| | Lance | 6 | 3 | 4 | 24 | The stirrup |
+| Gunners | Catapult | 6 | 1 | 1 | 26 | Mathematics |
+| | Trebuchet | 9 | 1 | 1 | 34 | Siegecraft |
+
+  The musket (6, 4, 2) follows with Gunpowder. The chariot runs on wheels, so jungle stops it and forest slows it. With these the list is 45 weapons: 24 on land, 11 ships and 10 aircraft. (The outline said about 38; the ships and aircraft are thinned in C4 and C6.)
+- **Soldier types by discovery.** Scouts come with Herding, Cavalry with The wheel, Infantry with Drill, Gunners with Mathematics, Guards with Feudal levy, Assault troops with Standing army. Raiders still wait on the Ambush tactic.
+- **What Settlers build.** Roads from the start; farmland with Farming, lumber camps with Bronze working, mines with Mining, forts with Masonry.
+- **Dress.** Soldiers with a weapon from before gunpowder wear a tunic, bare legs and a bronze helmet or their own hair. Each soldier type now has four kinds of dress.
+- **The pace of science.** The first discovery costs 14 and each one after 14 more. A capital alone makes its first discovery in about 15 turns. In the simulator the leading nations reach the end of the tree around turn 520.
+- **The rivals** pick the oldest discovery open to them, so they take the ages in order, and arm each unit with the best weapon they know for its job.
+- **Saves.** The save version is 7: the weapon list was renumbered.
+- **The simulator.** 100 games of four nations on small worlds all ran to an end: 91 were won by holding four cities in five, on turn 248 on average, and 9 went to turn 600. The first fight came on turn 23. Farming was discovered on turn 19 on average, Iron working on 121, Gunpowder on 264, Flight on 454 and Computers, the last, on 512 by the 12 nations that got there. A nation still in play at the end had made 31 of the 66 discoveries. The nation that moves first won 39 games and the fourth 10.
 
 ---
 

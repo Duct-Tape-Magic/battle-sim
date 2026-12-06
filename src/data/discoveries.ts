@@ -122,17 +122,14 @@ export function discoveryDef(key: string): DiscoveryDef {
 
 /**
  * The age a game starts in. Every discovery of an earlier age is known to
- * every nation from the first turn, and so are the first weapons of
- * gunpowder. (The ancient world, ages 1 to 3, comes with stage C3: until
- * then a game starts with muskets, sabres and cannon.)
+ * every nation from the first turn: in the first age, none.
  */
-export const START_AGE = 4
-const START_BESIDES: readonly string[] = ['gunpowder', 'cannon-founding', 'light-horse']
+export const START_AGE = 1
 
 /** The discoveries every nation knows from the first turn. */
 export function startingDiscoveries(): string[] {
-  return DISCOVERIES.filter((one) => one.age < START_AGE || START_BESIDES.includes(one.key)).map((one) => one.key)
+  return DISCOVERIES.filter((one) => one.age < START_AGE).map((one) => one.key)
 }
 
 /** Science the first discovery costs. Each one after costs this much more than the last. */
-export const DISCOVERY_COST = 30
+export const DISCOVERY_COST = 14

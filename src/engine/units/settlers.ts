@@ -23,6 +23,7 @@ import type { GameState, Ground, Town } from '../game/game.ts'
 import { gridDistance } from '../hex/grid.ts'
 import { HexPathfinder } from '../hex/path.ts'
 import { canTakeRoad, cityBar, possibleImprovements } from '../map/development.ts'
+import { canImprove } from '../science/science.ts'
 import type { LandChange } from '../map/development.ts'
 import { inventName } from '../map/placeNames.ts'
 import { landOf } from '../city/city.ts'
@@ -50,16 +51,19 @@ export function workTurns(build: Build): number {
 
 /**
  * What these Settlers could build on the hex they stand on: a road, if one
- * can start here, and whichever improvements the land takes, if it has none.
- * Nothing for any other unit, and nothing in a city.
+ * can start here, and whichever improvements the land takes that their
+ * nation has discovered, if it has none. Nothing for any other unit, and
+ * nothing in a city.
  */
-export function worksFor(ground: Ground, unit: Unit): Work[] {
+export function worksFor(ground: Ground, game: GameState, unit: Unit): Work[] {
   const { map, development, neighbors } = ground
   if (!isSettlers(unit) || development.cityAt[unit.hex] >= 0) return []
   const builds: Build[] = []
   if (canTakeRoad(map, development, neighbors, unit.hex)) builds.push('road')
   if (development.improvements[unit.hex] === Improvement.None) {
-    builds.push(...possibleImprovements(map, development, neighbors, unit.hex))
+    for (const improvement of possibleImprovements(map, development, neighbors, unit.hex)) {
+      if (canImprove(game, unit.owner, improvement)) builds.push(improvement)
+    }
   }
   return builds.map((build) => ({ build, name: workName(build), turns: workTurns(build) }))
 }
@@ -70,7 +74,7 @@ export function worksFor(ground: Ground, unit: Unit): Work[] {
  */
 export function orderWork(ground: Ground, game: GameState, unitId: number, build: Build): GameState | null {
   const unit = unitById(game, unitId)
-  if (!unit || unit.movesLeft < SPENT || !worksFor(ground, unit).some((work) => work.build === build)) return null
+  if (!unit || unit.movesLeft < SPENT || !worksFor(ground, game, unit).some((work) => work.build === build)) return null
   const job = { build, left: workTurns(build) }
   return {
     ...game,
@@ -108,8 +112,8 @@ export function setAutoSettlers(ground: Ground, game: GameState, unitId: number,
 }
 
 /** Has a city's land a hex left that Settlers on auto would improve? */
-export function landLeft(ground: Ground, city: number): boolean {
-  return landOf(ground, city).some((hex) => autoBuild(ground, hex) !== null)
+export function landLeft(ground: Ground, game: GameState, nation: number, city: number): boolean {
+  return landOf(ground, city).some((hex) => autoBuild(ground, game, nation, hex) !== null)
 }
 
 /** What Settlers finished at the start of a turn. */
@@ -223,15 +227,16 @@ export function foundCity(ground: Ground, game: GameState, unitId: number): { ga
 }
 
 /**
- * What auto Settlers would build on a hex: farmland before a mine before a
- * lumber camp, and then a road where a road brings Trade. Null for nothing.
+ * What a nation's auto Settlers would build on a hex: farmland before a mine
+ * before a lumber camp, of those it has discovered, and then a road where a
+ * road brings Trade. Null for nothing.
  */
-export function autoBuild(ground: Ground, hex: number): Build | null {
+export function autoBuild(ground: Ground, game: GameState, nation: number, hex: number): Build | null {
   const { map, development, neighbors } = ground
   if (development.improvements[hex] === Improvement.None) {
     const possible = possibleImprovements(map, development, neighbors, hex)
     for (const improvement of [Improvement.Farmland, Improvement.Mine, Improvement.LumberCamp]) {
-      if (possible.includes(improvement)) return improvement
+      if (possible.includes(improvement) && canImprove(game, nation, improvement)) return improvement
     }
   }
   if (ROAD_TRADE_LAND.includes(map.terrain[hex]) && canTakeRoad(map, development, neighbors, hex)) return 'road'
@@ -255,9 +260,9 @@ export function autoSettle(
   if (!unit || !isSettlers(unit) || unit.job || unit.movesLeft < SPENT) return game
   const mine = new Set<number>()
   for (const hex of cities ?? (unit.tends >= 0 ? [unit.tends] : [])) for (const land of landOf(ground, hex)) mine.add(land)
-  const wanted = (hex: number): boolean => mine.has(hex) && autoBuild(ground, hex) !== null
+  const wanted = (hex: number): boolean => mine.has(hex) && autoBuild(ground, game, unit.owner, hex) !== null
   if (wanted(unit.hex)) {
-    return orderWork(ground, game, unitId, autoBuild(ground, unit.hex) as Build) ?? game
+    return orderWork(ground, game, unitId, autoBuild(ground, game, unit.owner, unit.hex) as Build) ?? game
   }
   const taken = new Set(game.units.filter((other) => other.id !== unitId && isSettlers(other)).map((other) => other.hex))
   const closed = new Set(game.units.filter((other) => other.owner !== unit.owner).map((other) => other.hex))
@@ -275,7 +280,7 @@ export function autoSettle(
   // Arrived with Movement to spare: start at once.
   const arrived = unitById(move.game, unitId)
   if (arrived && arrived.hex === target && arrived.movesLeft >= SPENT) {
-    return orderWork(ground, move.game, unitId, autoBuild(ground, target) as Build) ?? move.game
+    return orderWork(ground, move.game, unitId, autoBuild(ground, game, unit.owner, target) as Build) ?? move.game
   }
   return move.game
 }

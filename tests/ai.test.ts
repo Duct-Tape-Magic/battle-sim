@@ -10,7 +10,7 @@ import { discoveryDef } from '../src/data/discoveries.ts'
 import { weaponByKey } from '../src/data/weapons.ts'
 import { buyPrice, rearmPrice } from '../src/engine/city/build.ts'
 import { budgetOf, outputOf } from '../src/engine/city/city.ts'
-import { learn, openDiscoveries, scienceOf } from '../src/engine/science/science.ts'
+import { learn, openDiscoveries, scienceOf, startScience } from '../src/engine/science/science.ts'
 import { Improvement } from '../src/data/improvements.ts'
 import { runEconomy, runSettlers, siteNear } from '../src/engine/ai/economy.ts'
 import { END_TURN } from '../src/data/economy.ts'
@@ -212,10 +212,15 @@ describe("the computer's money", () => {
   const build = (state: GameState) => townAt(runEconomy(ground, state, 1), MIDDLE)!.build
 
   it('gives a city with nobody in it a defender before anything else', () => {
-    expect(build(realm(town(MIDDLE, 3), 50))).toEqual({ kind: 'unit', soldier: Soldier.Infantry, weapon: MUSKET })
+    // Of the weapons it knows the pike defends as well as the musket, and costs less.
+    const PIKE = weaponByKey('pike').id
+    expect(build(realm(town(MIDDLE, 3), 50))).toEqual({ kind: 'unit', soldier: Soldier.Infantry, weapon: PIKE })
     // Even with more units in the field than it can pay for.
     const many = [0, 1, 2, 3, 4, 5, 6, 7].map((id) => unit(id, 1, at(id, 0)))
-    expect(build(realm(town(MIDDLE, 3), 50, ...many))).toEqual({ kind: 'unit', soldier: Soldier.Infantry, weapon: MUSKET })
+    expect(build(realm(town(MIDDLE, 3), 50, ...many))).toEqual({ kind: 'unit', soldier: Soldier.Infantry, weapon: PIKE })
+    // A nation that has discovered nothing yet raises Militia with clubs.
+    const bare = { ...realm(town(MIDDLE, 3), 50), science: [startScience(), startScience()] }
+    expect(build(bare)).toEqual({ kind: 'unit', soldier: Soldier.Militia, weapon: weaponByKey('club').id })
   })
 
   it('then sends out Settlers, from a city of three citizens or more, and only one unit of them', () => {

@@ -34,6 +34,8 @@ export interface ImprovementDef {
   readonly builtBy: 'city' | 'engineers'
   /** Turns it takes Settlers to build. */
   readonly turns: number
+  /** The key of the discovery a nation needs before its Settlers can build it, or null for none. */
+  readonly discovery: string | null
   /** Bonus to a defender standing here, in percent, on top of the terrain's own. */
   readonly defensePercent: number
   readonly notes: string
@@ -48,6 +50,7 @@ export const IMPROVEMENTS: readonly ImprovementDef[] = [
     needsWater: false,
     builtBy: 'city',
     turns: 0,
+    discovery: null,
     defensePercent: 0,
     notes: '',
   },
@@ -59,6 +62,7 @@ export const IMPROVEMENTS: readonly ImprovementDef[] = [
     needsWater: true,
     builtBy: 'city',
     turns: 4,
+    discovery: 'farming',
     defensePercent: 0,
     notes: 'Fields and pasture. Feeds the city that works it, which grows the city and its pool of recruits.',
   },
@@ -70,6 +74,7 @@ export const IMPROVEMENTS: readonly ImprovementDef[] = [
     needsWater: false,
     builtBy: 'city',
     turns: 6,
+    discovery: 'mining',
     defensePercent: 0,
     notes: 'Iron and coal for foundries and gunsmiths. The city that works it refills its weapon stocks faster.',
   },
@@ -81,6 +86,7 @@ export const IMPROVEMENTS: readonly ImprovementDef[] = [
     needsWater: false,
     builtBy: 'city',
     turns: 4,
+    discovery: 'bronze-working',
     defensePercent: 0,
     notes: 'Timber for shipyards, wagons and gun stocks. The forest around the camp still hides units.',
   },
@@ -100,6 +106,7 @@ export const IMPROVEMENTS: readonly ImprovementDef[] = [
     needsWater: false,
     builtBy: 'engineers',
     turns: 6,
+    discovery: 'masonry',
     defensePercent: 50,
     notes: 'Walls and gun positions. A strong point to hold a pass, a bridge or a road.',
   },

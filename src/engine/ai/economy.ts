@@ -135,7 +135,7 @@ function unitOrder(game: GameState, nation: number, hex: number, [soldier, want]
 
 /** Is there land of the nation's cities that Settlers could still improve? */
 function landToImprove(ground: Ground, game: GameState, nation: number): boolean {
-  return (game.cities[nation] ?? []).some((hex) => landOf(ground, hex).some((land) => autoBuild(ground, land) !== null))
+  return (game.cities[nation] ?? []).some((hex) => landOf(ground, hex).some((land) => autoBuild(ground, game, nation, land) !== null))
 }
 
 /**

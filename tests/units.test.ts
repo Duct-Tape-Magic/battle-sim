@@ -27,11 +27,13 @@ function differingPixels(a: Uint32Array, b: Uint32Array): number {
 }
 
 describe('the soldier and weapon tables', () => {
-  it('hold the eleven soldier types and the 34 weapons of the shorter list', () => {
+  it('hold the eleven soldier types and 45 weapons, clubs to stealth bombers', () => {
     expect(SOLDIERS).toHaveLength(11)
-    expect(WEAPONS).toHaveLength(34)
+    expect(WEAPONS).toHaveLength(45)
     const perKind = WEAPON_KINDS.map((kind) => WEAPONS.filter((weapon) => weapon.kind === kind).length)
-    expect(perKind).toEqual([4, 1, 5, 3, 11, 10])
+    expect(perKind).toEqual([10, 3, 7, 4, 11, 10])
+    // 24 of them fight on land, and so are in the game before ships and aircraft are.
+    expect(WEAPONS.filter((weapon) => weapon.travel !== 'sea' && weapon.travel !== 'air')).toHaveLength(24)
   })
 
   it('number every row by its place and give every weapon its own key', () => {
@@ -44,7 +46,7 @@ describe('the soldier and weapon tables', () => {
   it('give every weapon a discovery, a cost and a picture of its own, and no dates', () => {
     for (const weapon of WEAPONS) {
       expect(weapon).not.toHaveProperty('year')
-      expect(() => discoveryDef(weapon.discovery), weapon.key).not.toThrow()
+      if (weapon.discovery !== null) expect(() => discoveryDef(weapon.discovery as string), weapon.key).not.toThrow()
       expect(weapon.cost, weapon.key).toBeGreaterThan(0)
     }
     expect(new Set(WEAPONS.map((weapon) => weapon.art)).size).toBe(WEAPONS.length)
@@ -60,16 +62,15 @@ describe('the soldier and weapon tables', () => {
     expect(soldierDef(Soldier.Settlers).discovery).toBeNull()
   })
 
-  it('start the game with muskets, sabres and cannon', () => {
-    const known = new Set(startingDiscoveries())
-    const first = WEAPONS.filter((weapon) => known.has(weapon.discovery)).map((weapon) => weapon.key)
-    expect(first).toEqual(['musket', 'sabre-and-pistol', 'cannon'])
+  it('start the game with clubs, and nothing discovered', () => {
+    expect(startingDiscoveries()).toEqual([])
+    expect(WEAPONS.filter((weapon) => weapon.discovery === null).map((weapon) => weapon.key)).toEqual(['club'])
   })
 
-  it('give land weapons no supply, vehicles a count of turns, and ships and aircraft a count of attacks', () => {
+  it('give land weapons no supply, engine-driven vehicles a count of turns, and ships and aircraft a count of attacks', () => {
     for (const weapon of WEAPONS) {
       if (weapon.kind === 'ship' || weapon.kind === 'aircraft') expect(weapon.supply.kind).toBe('attacks')
-      else if (weapon.kind === 'vehicle') expect(weapon.supply.kind).toBe('home')
+      else if (weapon.kind === 'vehicle' && weapon.key !== 'chariot') expect(weapon.supply.kind).toBe('home')
       else expect(weapon.supply.kind).toBe('none')
     }
     expect(weaponByKey('aircraft-carrier').defense).toBe(30)
@@ -202,12 +203,14 @@ describe('unit pictures', () => {
   })
 
   it('dress soldiers by the age of their weapon', () => {
-    expect(weaponByKey('musket').age).toBe(0)
-    expect(weaponByKey('machine-gun').age).toBe(1)
-    expect(weaponByKey('assault-rifle').age).toBe(2)
-    const early = paintSoldier(Soldier.Infantry, 0, TILE)
-    const late = paintSoldier(Soldier.Infantry, 2, TILE)
-    expect(differingPixels(early.pixels, late.pixels)).toBeGreaterThan(0)
+    expect(weaponByKey('club').age).toBe(0)
+    expect(weaponByKey('musket').age).toBe(1)
+    expect(weaponByKey('machine-gun').age).toBe(2)
+    expect(weaponByKey('assault-rifle').age).toBe(3)
+    const pictures = ([0, 1, 2, 3] as const).map((era) => paintSoldier(Soldier.Infantry, era, TILE))
+    for (let era = 1; era < pictures.length; era++) {
+      expect(differingPixels(pictures[era - 1].pixels, pictures[era].pixels), `era ${era}`).toBeGreaterThan(0)
+    }
   })
 
   it('take the hexagon\'s color from the nation and nothing else', () => {

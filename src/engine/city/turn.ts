@@ -178,7 +178,7 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
   for (const unit of game.units) {
     if (unit.owner !== nation || !isSettlers(unit) || unit.tends < 0) continue
     const city = unit.tends
-    const done = !ownsCity(game, nation, city) || (!unit.job && !landLeft(ground, city))
+    const done = !ownsCity(game, nation, city) || (!unit.job && !landLeft(ground, game, nation, city))
     if (!done) {
       game = autoSettle(ground, game, unit.id)
       continue

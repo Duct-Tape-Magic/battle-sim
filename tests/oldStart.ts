@@ -17,7 +17,6 @@ import type { SoldierId } from '../src/data/soldiers.ts'
 import { terrainDef } from '../src/data/terrain.ts'
 import { weaponByKey } from '../src/data/weapons.ts'
 import { EMPTY_CABINET, freshCandidates } from '../src/engine/cabinet/cabinet.ts'
-import { startScience } from '../src/engine/science/science.ts'
 import { seedFromString } from '../src/engine/core/rng.ts'
 import { gridDistance } from '../src/engine/hex/grid.ts'
 import { HexPathfinder } from '../src/engine/hex/path.ts'
@@ -27,6 +26,7 @@ import type { Unit } from '../src/engine/units/unit.ts'
 import { allRelations, Relation, STACK_LIMIT } from '../src/engine/game/game.ts'
 import type { GameState, Ground, Town } from '../src/engine/game/game.ts'
 import { explore } from '../src/engine/game/sight.ts'
+import { KNOWN } from './field.ts'
 
 /**
  * What each side starts with, all of it weapons a nation has from the start.
@@ -186,7 +186,7 @@ export function startGame(ground: Ground, setup: GameSetup): GameState {
     towns: startingTowns(ground),
     treasury: nations.map(() => START_TREASURY),
     rates: nations.map(() => START_RATES),
-    science: nations.map(() => startScience()),
+    science: nations.map(() => KNOWN),
     changes: [],
     nextId: units.length,
     cabinets: nations.map(() => EMPTY_CABINET),

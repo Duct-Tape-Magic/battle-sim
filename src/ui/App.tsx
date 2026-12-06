@@ -438,8 +438,8 @@ export function App() {
 
   // What the selected Settlers could build where they stand, and whether they could found a city there.
   const works = useMemo(
-    () => (unit && !over && isSettlers(unit) && unit.movesLeft > 0 ? worksFor(ground, unit) : NO_WORKS),
-    [ground, unit, over],
+    () => (unit && !over && isSettlers(unit) && unit.movesLeft > 0 ? worksFor(ground, game, unit) : NO_WORKS),
+    [ground, game, unit, over],
   )
   const cityBar = useMemo(() => {
     if (!unit || !isSettlers(unit)) return null

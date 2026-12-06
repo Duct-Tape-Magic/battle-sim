@@ -35,7 +35,7 @@ const USUAL_CREW: Readonly<Record<WeaponKind, SoldierId>> = {
   aircraft: Soldier.Aircrew,
 }
 
-const ERAS: readonly Era[] = [0, 1, 2]
+const ERAS: readonly Era[] = [0, 1, 2, 3]
 
 export function UnitGallery({ onClose }: Props) {
   const [tile, setTile] = useState(TILE_COLORS[0].color)
@@ -126,7 +126,7 @@ export function UnitGallery({ onClose }: Props) {
         </div>
 
         <h3 className="section-title">Soldiers</h3>
-        <p className="muted gallery-note">Each type is shown in its three uniforms: with {ERA_LABELS.join(', ')}.</p>
+        <p className="muted gallery-note">Each type is shown in its four kinds of dress: with {ERA_LABELS.join(', ')}.</p>
         <div className="cards wide">
           {SOLDIERS.map((def) => (
             <article key={def.id} className="card">
@@ -257,7 +257,7 @@ function weaponNote(weapon: WeaponDef): string {
   const supply = supplyNote(weapon)
   if (supply) parts.push(supply)
   parts.push(`Costs ${weapon.cost} Production.`)
-  parts.push(`Comes with the discovery ${discoveryDef(weapon.discovery).name}.`)
+  parts.push(weapon.discovery === null ? 'Known from the start.' : `Comes with the discovery ${discoveryDef(weapon.discovery).name}.`)
   return parts.join(' ')
 }
 
