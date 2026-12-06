@@ -73,7 +73,7 @@ export const TERRAIN: readonly TerrainDef[] = [
     defensePercent: 0,
     sightBonus: 0,
     hidesUnits: false,
-    notes: 'Shallow water for all ships. Landing zone for attacks from the sea.',
+    notes: 'Shallow water for all ships. A city beside it can build them.',
   },
   {
     id: Terrain.Grassland,

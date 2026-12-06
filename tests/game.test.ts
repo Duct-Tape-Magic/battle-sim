@@ -9,7 +9,7 @@ import { gridDistance } from '../src/engine/hex/grid.ts'
 import { developmentAt, planDevelopment } from '../src/engine/map/developmentPlan.ts'
 import { generateMap, mapSettings } from '../src/engine/map/generator.ts'
 import { destinations, moveUnit, pathTo, reachOf, stepCost } from '../src/engine/units/movement.ts'
-import { FRESH, mobilityOf, numbersOf, unitName } from '../src/engine/units/unit.ts'
+import { FRESH, landMobilityOf, mobilityOf, numbersOf, unitName } from '../src/engine/units/unit.ts'
 import type { Unit } from '../src/engine/units/unit.ts'
 import { inHex } from '../src/render/pixelHex.ts'
 import { paintUnit, UNIT_H, UNIT_W } from '../src/render/unitArt.ts'
@@ -186,7 +186,10 @@ describe('a unit', () => {
     expect(mobilityOf(unit(0, 0, 0))).toBe('foot')
     expect(mobilityOf(unit(0, 0, 0, Soldier.Cavalry, 'sabre-and-pistol'))).toBe('mounted')
     expect(mobilityOf(unit(0, 0, 0, Soldier.Gunners, 'cannon'))).toBe('wheeled')
-    expect(mobilityOf(unit(0, 0, 0, Soldier.Sailors, 'frigate'))).toBeNull()
+    // A ship that can cross the ocean, one that keeps to the coast, and an aircraft, which crosses nothing yet.
+    expect(mobilityOf(unit(0, 0, 0, Soldier.Sailors, 'frigate'))).toBe('sea')
+    expect(mobilityOf(unit(0, 0, 0, Soldier.Sailors, 'galley'))).toBe('coast')
+    expect(mobilityOf(unit(0, 0, 0, Soldier.Aircrew, 'bomber'))).toBeNull()
     const settlers: Unit = { ...FRESH, id: 0, owner: 0, hex: 0, soldier: Soldier.Settlers, weapon: null, movesLeft: 2 }
     expect(unitName(settlers)).toBe('Settlers')
     expect(mobilityOf(settlers)).toBe('foot')
@@ -238,7 +241,7 @@ describe('a skirmish', () => {
   it('stands every unit on land it can cross, never more than three to a hex, with a move to make', () => {
     const perHex = new Map<number, number>()
     for (const one of start.units) {
-      const mobility = mobilityOf(one)
+      const mobility = landMobilityOf(one)
       expect(mobility).not.toBeNull()
       if (mobility) expect(terrainDef(map.terrain[one.hex]).moveCost[mobility]).not.toBeNull()
       perHex.set(one.hex, (perHex.get(one.hex) ?? 0) + 1)

@@ -21,6 +21,7 @@ export const Building = {
   Fortress: 11,
   Workshop: 12,
   Factory: 13,
+  Harbor: 14,
 } as const
 
 export type BuildingId = (typeof Building)[keyof typeof Building]
@@ -82,6 +83,7 @@ export const BUILDINGS: readonly BuildingDef[] = [
   b(Building.Fortress, 'fortress', 'Fortress', 60, 1, 'masonry', '+100% Defense for units in the city'),
   b(Building.Workshop, 'workshop', 'Workshop', 80, 1, 'guilds', '+25% Production'),
   b(Building.Factory, 'factory', 'Factory', 140, 3, 'factory-system', 'Another +50% Production', Building.Workshop),
+  b(Building.Harbor, 'harbor', 'Harbor', 60, 1, 'compass', '+1 Food from every water hex the city works. Only in a city on the coast'),
 ]
 
 export function buildingDef(id: number): BuildingDef {
@@ -89,3 +91,6 @@ export function buildingDef(id: number): BuildingDef {
   if (!def) throw new Error(`Unknown building id ${id}`)
   return def
 }
+
+/** Food a Harbor adds to every water hex its city works. */
+export const HARBOR_FOOD = 1

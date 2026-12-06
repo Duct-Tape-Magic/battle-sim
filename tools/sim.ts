@@ -34,7 +34,8 @@ import { generateMap, mapSettings, WORLD_SIZES } from '../src/engine/map/generat
 import type { WorldSizeKey } from '../src/engine/map/generator.ts'
 import { shelters } from '../src/engine/units/battle.ts'
 import type { BattleReport } from '../src/engine/units/battle.ts'
-import { unitName } from '../src/engine/units/unit.ts'
+import { isWater } from '../src/engine/units/movement.ts'
+import { isShip, unitName } from '../src/engine/units/unit.ts'
 import type { Unit } from '../src/engine/units/unit.ts'
 
 /** The little of Node this tool uses. */
@@ -161,6 +162,11 @@ let endScience = 0
 let endBuildingCost = 0
 /** At the end of all games: each side's units, citizens, income and upkeep, and the turns the games ran. */
 let endUnits = 0
+/** Over all games: the ships a nation had at the end, the fights a ship began, and the times soldiers went aboard one. */
+let endShips = 0
+let seaFights = 0
+let boardings = 0
+let mostShips = 0
 let endCitizens = 0
 let endIncome = 0
 let endUpkeep = 0
@@ -298,6 +304,7 @@ for (let g = 0; g < games; g++) {
       let holders = game
       for (const step of side.steps) {
         if (step.kind === 'move') {
+          if (!isShip(step.unit) && !isWater(ground, step.unit.hex) && isWater(ground, step.path[step.path.length - 1])) boardings++
           for (const hex of step.captured) {
             if (holders.cities.some((held) => held.includes(hex))) takenFromNation++
             else takenFree++
@@ -309,6 +316,7 @@ for (let g = 0; g < games; g++) {
           wreckedHere++
         }
         if (step.kind !== 'fight') continue
+        if (isShip(step.report.attacker)) seaFights++
         record(step.report, shelters(ground, step.report.defender.hex))
         if (firstFight < 0) firstFight = turn
         lastFight = turn
@@ -353,6 +361,8 @@ for (let g = 0; g < games; g++) {
   const alive = game.nations.map((_, nation) => nation).filter((nation) => inPlay(game, nation))
   const each = Math.max(1, alive.length)
   endUnits += game.units.length / each
+  endShips += game.units.filter(isShip).length / each
+  mostShips = Math.max(mostShips, game.units.filter(isShip).length)
   endCitizens += game.towns.filter((town) => game.cities.some((held) => held.includes(town.hex))).reduce((sum, town) => sum + town.citizens, 0) / each
   for (const nation of alive) {
     const budget = budgetOf(ground, game, nation)
@@ -440,6 +450,8 @@ out.push('MONEY')
 out.push(`  A game ran ${average(turnsPlayed, played)} turns on average.`)
 out.push(`  ${average(mustered, played)} units were built a game, and ${average(deserted, played)} deserted for want of pay.`)
 out.push(`  Settlers finished ${average(works, played)} improvements and roads a game.`)
+out.push(`  A nation still in play had ${average(endShips, played)} ships at the end (the most in one game, all nations together: ${mostShips}).`)
+out.push(`  Ships began ${average(seaFights, played)} fights a game, and soldiers went aboard a ship ${average(boardings, played)} times a game.`)
 out.push(`  The armies wrecked ${average(wrecked, played)} improvements a game: some in ${gamesWithWrecks} of the ${played} games.`)
 out.push(
   `  At the end a nation still in play had ${average(endUnits, played)} units and ${average(endCitizens, played)} citizens, ` +

@@ -6,7 +6,7 @@ import type { GameState } from '../engine/game/game.ts'
 import { weaponsOf } from '../engine/science/science.ts'
 import { workName } from '../engine/units/settlers.ts'
 import type { Work } from '../engine/units/settlers.ts'
-import { isSettlers, numbersOf, unitName, unitWeapon } from '../engine/units/unit.ts'
+import { carriesOf, isSettlers, isShip, numbersOf, unitName, unitWeapon } from '../engine/units/unit.ts'
 import type { Build, Unit } from '../engine/units/unit.ts'
 import { paintUnit } from '../render/unitArt.ts'
 import { trim } from './battleText.ts'
@@ -75,6 +75,7 @@ export function UnitCards({
           unit={unit}
           supply={mine ? supplyLine(game, unit) : null}
           command={mine ? commandLine(game, unit) : ''}
+          sea={seaLine(game, unit, units)}
           color={owner.color}
           selected={unit.id === selectedId}
           onSelect={mine ? onSelect : null}
@@ -148,6 +149,25 @@ export function UnitCards({
   )
 }
 
+/**
+ * What a card says of the sea: for a ship that carries soldiers, how many
+ * are aboard; for soldiers on a hex with their ships outside a city, that
+ * they are aboard. Ships stand only on water and in their own cities, so
+ * soldiers beside a ship anywhere else are at sea.
+ */
+function seaLine(game: GameState, unit: Unit, here: readonly Unit[]): string {
+  const atSea = !ownsCity(game, unit.owner, unit.hex) && here.some(isShip)
+  if (!isShip(unit)) return atSea ? 'Aboard a ship: steps off onto land beside it' : ''
+  const carries = carriesOf(unit)
+  if (carries === 0) return ''
+  if (!atSea) return `Carries ${carries} land units`
+  const aboard = here.filter((one) => !isShip(one)).length
+  const room = here.filter(isShip).reduce((sum, one) => sum + carriesOf(one), 0)
+  return here.filter((one) => isShip(one) && carriesOf(one) > 0).length > 1
+    ? `Carries ${carries} land units · ${aboard} of ${room} aboard the ships here`
+    : `${aboard} of ${carries} land units aboard`
+}
+
 /** What a vehicle's card says about getting home, or null for a unit that needs no supply. */
 function supplyLine(game: GameState, unit: Unit): { text: string; urgent: boolean } | null {
   const turns = turnsFromLoss(unit)
@@ -210,7 +230,8 @@ function Rearm({
 }) {
   const [picked, setPicked] = useState(-1)
   // Every weapon the nation can make, the unit's own aside, in the order of the weapons table.
-  const weapons = weaponsOf(game, unit.owner).filter((weapon) => weapon.id !== unit.weapon)
+  // A ship is re-armed as a ship, and soldiers with anything else.
+  const weapons = weaponsOf(game, unit.owner).filter((weapon) => weapon.id !== unit.weapon && (weapon.travel === 'sea') === isShip(unit))
   if (weapons.length === 0) return null
   // The newest weapon is offered first.
   const weapon = weapons.find((one) => one.id === picked) ?? weapons[weapons.length - 1]
@@ -246,11 +267,14 @@ function UnitCard({
   unit,
   supply,
   command,
+  sea,
   color,
   selected,
   onSelect,
 }: {
   unit: Unit
+  /** What the card says of a ship's load, or of soldiers aboard one, or '' for neither. */
+  sea: string
   supply: { text: string; urgent: boolean } | null
   /** Who leads it and what that adds, or '' for a unit with no commander. */
   command: string
@@ -272,7 +296,8 @@ function UnitCard({
           {unit.movesLeft > 0 ? `Movement ${trim(unit.movesLeft)} of ${numbers.movement} left` : 'No Movement left'}
         </span>
         {command !== '' && <span className="unit-card-line commander">{command}</span>}
-        {unit.dugIn && !isSettlers(unit) && <span className="unit-card-line dug-in">Dug in: Defense +{DUG_IN_PERCENT}%</span>}
+        {sea !== '' && <span className="unit-card-line dug-in">{sea}</span>}
+        {unit.dugIn && !isSettlers(unit) && sea === '' && <span className="unit-card-line dug-in">Dug in: Defense +{DUG_IN_PERCENT}%</span>}
         {unit.job && (
           <span className="unit-card-line dug-in">
             Building: {workName(unit.job.build).toLowerCase()}, {unit.job.left === 1 ? '1 turn' : `${unit.job.left} turns`} left

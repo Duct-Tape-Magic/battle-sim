@@ -21,11 +21,12 @@ import { seedFromString } from '../src/engine/core/rng.ts'
 import { gridDistance } from '../src/engine/hex/grid.ts'
 import { HexPathfinder } from '../src/engine/hex/path.ts'
 import { stepCost } from '../src/engine/units/movement.ts'
-import { FRESH, mobilityOf, numbersOf } from '../src/engine/units/unit.ts'
+import { FRESH, landMobilityOf, numbersOf } from '../src/engine/units/unit.ts'
 import type { Unit } from '../src/engine/units/unit.ts'
 import { allRelations, Relation, STACK_LIMIT } from '../src/engine/game/game.ts'
 import type { GameState, Ground, Town } from '../src/engine/game/game.ts'
 import { explore } from '../src/engine/game/sight.ts'
+import { besideWater } from '../src/engine/units/settlers.ts'
 import { KNOWN } from './field.ts'
 
 /**
@@ -87,6 +88,7 @@ export function startingTowns(ground: Ground): Town[] {
     worked: [],
     taxmen: 0,
     scientists: 0,
+    port: besideWater(ground, city.hex),
   }))
 }
 
@@ -231,7 +233,7 @@ function placeArmy(ground: Ground, base: number, owner: number, placed: readonly
       weapon: weaponByKey(weaponKey).id,
       movesLeft: 0,
     }
-    const mobility = mobilityOf(unit)
+    const mobility = landMobilityOf(unit)
     const fits = (hex: number): boolean =>
       mobility !== null && terrainDef(map.terrain[hex]).moveCost[mobility] !== null && !heldByOther(hex)
     // Three in the base; after that, a hex of its own if there is one, or else any hex with room.

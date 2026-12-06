@@ -16,8 +16,10 @@ import type { GameState } from './game.ts'
  * changes. Version 5 is the first of the civilization game, which starts
  * on an empty world: a save from the game of 1800 (versions 1 to 4) was
  * played on a world with its cities already built, and cannot be read.
+ * Version 8 came with ships: the weapons were renumbered, and a city knows
+ * whether it stands beside water.
  */
-export const SAVE_VERSION = 7
+export const SAVE_VERSION = 8
 
 /** A game as it is written down: everything in it is plain JSON. */
 export interface SavedGame {

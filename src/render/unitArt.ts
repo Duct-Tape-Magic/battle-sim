@@ -391,6 +391,34 @@ const MODERN_TANK = sprite(6, [
 
 // -- Ships: seen from the side, sailing to the right -------------------------
 
+const GALLEY = ship(5, [
+  '.........B..........',
+  '.....sssssssss......',
+  '.....sSsSsSsSs......',
+  '.....sssssssss......',
+  '.........B.......bb.',
+  'b........B......bb..',
+  'bbbbbbbbbbbbbbbbbb..',
+  '.bBBBBBBBBBBBBBBb...',
+  '..B.B.B.B.B.B.B.....',
+  '.B.B.B.B.B.B.B......',
+])
+
+const SAILING_SHIP = ship(3, [
+  '..........B.........',
+  '........sssss.......',
+  '........sSsSs.......',
+  '.......sssssss......',
+  '.......sSsSsSs......',
+  '.......sssssss......',
+  '....s.....B.........',
+  '...ss.....B.....b...',
+  '..sss.....B....bb...',
+  '..bbbbbbbbbbbbbbb...',
+  '...bBBBBBBBBBBBb....',
+  '....xxxxxxxxxxx.....',
+])
+
 const TRANSPORT = ship(3, [
   '........B.....B.....',
   '.......sss...sss....',
@@ -421,23 +449,6 @@ const FRIGATE = ship(2, [
   '....xxxxxxxxxxxx....',
 ])
 
-const SHIP_OF_THE_LINE = ship(1, [
-  '.......B...B...B....',
-  '......sss.sss.sss...',
-  '......sSs.sSs.sSs...',
-  '.....ssssSsssSssss..',
-  '.....ssssSsssSssss..',
-  '.....ssssSsssSssss..',
-  '.....ssssSsssSssss..',
-  '.kk....B...B...B..b.',
-  '.kkkkkkkkkkkkkkkkkk.',
-  '.kykykykykykykykyk..',
-  '.kkkkkkkkkkkkkkkkk..',
-  '..kykykykykykykyk...',
-  '..kkkkkkkkkkkkkkk...',
-  '...xxxxxxxxxxxxx....',
-])
-
 const IRONCLAD = ship(3, [
   '.......mm...........',
   '........mmm.........',
@@ -462,18 +473,6 @@ const DESTROYER = ship(6, [
   '.ggggggggggggggggggg',
   '..gggggggggggggggg..',
   '...xxxxxxxxxxxxxxx..',
-])
-
-const CRUISER = ship(5, [
-  '.....K..........K...',
-  '.....K.KK.KK.KK.K...',
-  '.....K.gg.gg.gg.K...',
-  '....GKGggGggGggGKG..',
-  '.KccGGGGGGGGGGGGGccK',
-  'GGGGGGGGGGGGGGGGGGGG',
-  'gggggggggggggggggggg',
-  '.gggggggggggggggggg.',
-  '..xxxxxxxxxxxxxxxx..',
 ])
 
 const BATTLESHIP = ship(2, [
@@ -512,30 +511,6 @@ const AIRCRAFT_CARRIER = ship(5, [
   '.gggggggggggggggggg.',
   '..gggggggggggggggg..',
   '...xxxxxxxxxxxxxx...',
-])
-
-const MISSILE_DESTROYER = ship(4, [
-  '..........K.........',
-  '.........cKc........',
-  '..........K.........',
-  '.........gKg.KK.....',
-  '........GGGGGGK.....',
-  '.......GGGaaGGG..ww.',
-  '...GGGGGGGGGGGGGGKK.',
-  '.ggggggggggggggggggg',
-  '..gggggggggggggggg..',
-  '...xxxxxxxxxxxxxxx..',
-])
-
-const ATTACK_SUBMARINE = ship(6, [
-  '.............G......',
-  '............KKK.....',
-  '..........GKKKKKG...',
-  '............KKK.....',
-  'k..ggggggggggggggg..',
-  'kKKKKKKKKKKKKKKKKKK.',
-  '.KKKKKKKKKKKKKKKKKKK',
-  '..KKKKKKKKKKKKKKKK..',
 ])
 
 // -- Aircraft: seen from above, flying to the right --------------------------
@@ -680,17 +655,15 @@ const MACHINES: Readonly<Record<string, Sprite>> = {
   'heavy-tank': HEAVY_TANK,
   'main-battle-tank': MAIN_BATTLE_TANK,
   'modern-tank': MODERN_TANK,
+  galley: GALLEY,
+  'sailing-ship': SAILING_SHIP,
   transport: TRANSPORT,
   frigate: FRIGATE,
-  'ship-of-the-line': SHIP_OF_THE_LINE,
   ironclad: IRONCLAD,
   destroyer: DESTROYER,
-  cruiser: CRUISER,
   battleship: BATTLESHIP,
   submarine: SUBMARINE,
   'aircraft-carrier': AIRCRAFT_CARRIER,
-  'missile-destroyer': MISSILE_DESTROYER,
-  'attack-submarine': ATTACK_SUBMARINE,
   'biplane-fighter': BIPLANE_FIGHTER,
   bomber: BOMBER,
   'monoplane-fighter': MONOPLANE_FIGHTER,

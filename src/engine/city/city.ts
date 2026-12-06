@@ -25,6 +25,7 @@ import {
   LIBRARY_PERCENT,
   MARKET_PERCENT,
   WORKSHOP_PERCENT,
+  HARBOR_FOOD,
 } from '../../data/buildings.ts'
 import { CITY_WORK_RADIUS } from '../../data/cities.ts'
 import {
@@ -52,6 +53,7 @@ import {
 } from '../../data/land.ts'
 import type { Yield } from '../../data/land.ts'
 import { difficultyDef } from '../../data/nations.ts'
+import { terrainDef } from '../../data/terrain.ts'
 import { salariesOf } from '../cabinet/cabinet.ts'
 import { holderOf } from '../game/game.ts'
 import type { GameState, Ground, Town } from '../game/game.ts'
@@ -91,6 +93,13 @@ export function yieldOf(ground: Ground, hex: number): Yield {
     production: bare.production + (built?.production ?? 0),
     trade,
   }
+}
+
+/** What a hex gives the city that works it: what it yields, and 1 Food more from water for a city with a Harbor. */
+export function yieldFor(ground: Ground, town: Town, hex: number): Yield {
+  const gives = yieldOf(ground, hex)
+  if (!has(town, Building.Harbor) || !terrainDef(ground.map.terrain[hex]).water) return gives
+  return { ...gives, food: gives.food + HARBOR_FOOD }
 }
 
 /**
@@ -174,7 +183,7 @@ function tally(
   let production = centre.production
   let trade = centre.trade
   for (const hex of worked) {
-    const gives = yieldOf(ground, hex)
+    const gives = yieldFor(ground, town, hex)
     food += gives.food
     production += gives.production
     trade += gives.trade
@@ -266,7 +275,7 @@ function tally(
  * entertainers that the city stays in order.
  */
 function autoPlaced(ground: Ground, game: GameState, town: Town): Output {
-  const land = landOf(ground, town.hex).map((hex, order) => ({ hex, order, ...yieldOf(ground, hex) }))
+  const land = landOf(ground, town.hex).map((hex, order) => ({ hex, order, ...yieldFor(ground, town, hex) }))
   const pick = (foodWeight: number): number[] => {
     const worth = (one: Yield): number => one.food * foodWeight + one.production * 2 + one.trade
     return [...land]

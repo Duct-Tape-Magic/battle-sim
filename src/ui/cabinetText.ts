@@ -13,6 +13,7 @@ import {
   experienceToGo,
   freeToLead,
   generalsOf,
+  ledAs,
   rankOf,
 } from '../engine/cabinet/cabinet.ts'
 import type { CabinetEvent, Official } from '../engine/cabinet/cabinet.ts'
@@ -59,7 +60,8 @@ export function commandChoices(game: GameState, nation: number, unit?: Unit): Co
   const choices: CommandChoice[] = [{ value: 'none', label: 'No commander', general: -1, inPerson: false, busy: false }]
   for (const general of generalsOf(game, nation)) {
     const type = GENERAL_TYPES[general.specialty]
-    if (!type || type.leads !== 'land') continue
+    // An admiral is offered to a ship, the others to soldiers on land.
+    if (!type || type.leads !== (unit ? ledAs(unit) : 'land')) continue
     const rank = rankOf(general)
     const bonus = (share: number): string => {
       const parts: string[] = []

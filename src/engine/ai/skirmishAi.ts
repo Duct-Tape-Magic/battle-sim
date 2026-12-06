@@ -27,6 +27,16 @@
  *   While it holds it wrecks the farmland, mine or lumber camp it stands on,
  *   if that land feeds a city of another nation. It leaves forts and roads
  *   alone: it shelters in the one and marches on the other.
+ * - Its ships are no guards and no hunters. A warship attacks an enemy
+ *   beside it as a hunter would. Otherwise it makes for the nearest enemy
+ *   ship or enemy unit on the shore that it sees; seeing none, it lies off
+ *   the nearest enemy city on the coast; and at peace it stays in port.
+ * - A ship that carries soldiers is its ferry. While all the cities it
+ *   could take lie over the sea, its hunters gather at a port and board
+ *   the ferry there. The ferry sails when it is full, when nobody else is
+ *   waiting, or every sixth turn regardless, to the shore nearest such a
+ *   city, and the hunters step off and hunt. With nobody to carry, it
+ *   sails to the coast of a nation it has not met, and then home.
  *
  * It plays by the same rules through the same actions as the player. It
  * knows the land from the start, but sees your units only by sight.
@@ -34,17 +44,19 @@
 
 import { Improvement } from '../../data/improvements.ts'
 import { terrainDef } from '../../data/terrain.ts'
-import type { MobilityClass } from '../../data/terrain.ts'
 import { nextUint32 } from '../core/rng.ts'
 import { startSide } from '../city/turn.ts'
 import type { TurnEvent } from '../city/turn.ts'
 import {
   atWar,
   groundAfter,
+  hasMet,
   holderOf,
+  inPlay,
   ownsCity,
   peacefulCities,
   restSide,
+  roomAboard,
   STACK_LIMIT,
   townAt,
   turnsFromLoss,
@@ -52,20 +64,22 @@ import {
   winnerOf,
 } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
-import { nearestSeen, sightOf, wouldSeeEnemy } from '../game/sight.ts'
+import { seesUnit, sightOf, wouldSeeEnemy } from '../game/sight.ts'
 import { gridDistance } from '../hex/grid.ts'
 import { HexPathfinder } from '../hex/path.ts'
+import { forEachWithin } from '../hex/regions.ts'
 import { attackHex, oddsAgainst, targetsOf } from '../units/battle.ts'
 import type { BattleReport, Odds } from '../units/battle.ts'
-import { knowledgeOf, moveUnit, pathTo, reachOf, SPENT, stepCost } from '../units/movement.ts'
-import { isSettlers, mobilityOf, numbersOf } from '../units/unit.ts'
+import { isWater, knowledgeOf, moveUnit, pathTo, reachOf, SPENT, stepCost } from '../units/movement.ts'
+import { isSettlers, isShip, mobilityOf, numbersOf, unitWeapon } from '../units/unit.ts'
 import { wreck } from '../units/wreck.ts'
 import { END_TURN } from '../../data/economy.ts'
 import { personalityDef } from '../../data/nations.ts'
 import { talkFrom } from '../diplomacy/diplomacy.ts'
 import { runDiplomacy, settleMeetings } from './diplomacyAi.ts'
 import { runEconomy, runSettlers } from './economy.ts'
-import type { Unit } from '../units/unit.ts'
+import { isFerry, onOpenSea } from './navy.ts'
+import type { Mobility, Unit } from '../units/unit.ts'
 
 /** A hunter always attacks when its chance to win is at least this. */
 export const FAIR_CHANCE = 0.5
@@ -91,6 +105,12 @@ export type Will = (chance: number, fair: number) => number
 export const HOME_GUARDS = 2
 /** No unit is given more orders than this in one turn. */
 const MOST_ORDERS = 12
+/** A ferry that waits for more to board sails anyway every this many turns. */
+const FERRY_PATIENCE = 6
+/** Hunters this near a ferry, in hexes, are on their way to board it. */
+const BOARDING_REACH = 2
+/** A ferry lands its soldiers no further than this from the city they are to take. */
+const LANDING_REACH = 3
 /** What a hunter wrecks: the land a city lives on. */
 const RAIDED: readonly number[] = [Improvement.Farmland, Improvement.Mine, Improvement.LumberCamp]
 
@@ -142,7 +162,7 @@ export function guardsOf(game: GameState, nation: number): number[] {
   const home = game.home[nation]
   if (!ownsCity(game, nation, home)) return []
   const armed = game.units
-    .filter((unit) => unit.owner === nation && !isSettlers(unit))
+    .filter((unit) => unit.owner === nation && !isSettlers(unit) && !isShip(unit))
     .sort((a, b) => numbersOf(b).defense - numbersOf(a).defense || a.id - b.id)
   const guards = armed.slice(0, HOME_GUARDS)
   const missing = guards.filter((unit) => unit.hex !== home).length
@@ -172,16 +192,33 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
    */
   const shut = new Set(peacefulCities(game, nation))
   const costs = new Map<string, Float64Array>()
-  const costTo = (target: number, mobility: MobilityClass): Float64Array => {
+  const costTo = (target: number, mobility: Mobility): Float64Array => {
     const key = `${mobility} ${target}`
     let cost = costs.get(key)
     if (!cost) {
+      const ship = mobility === 'sea' || mobility === 'coast'
+      // A ship puts in only at a city of its own nation.
+      const foreign = (hex: number): boolean => ship && ground.development.cityAt[hex] >= 0 && !ownsCity(game, nation, hex)
       cost = finder.spread(target, (from, to, direction) =>
-        shut.has(from) || shut.has(to) ? Infinity : stepCost(ground, mobility, from, to, direction),
+        shut.has(from) || shut.has(to) || foreign(from) || foreign(to) ? Infinity : stepCost(ground, mobility, from, to, direction),
       )
       costs.set(key, cost)
     }
     return cost
+  }
+
+  /**
+   * What it costs a unit to get where `cost` leads from where it is. For
+   * soldiers aboard a ship, from the shore beside it: they step off first.
+   */
+  const costFor = (unit: Unit, cost: Float64Array): number => {
+    if (isShip(unit) || !isWater(ground, unit.hex)) return cost[unit.hex]
+    let least = Infinity
+    for (let d = 0; d < 6; d++) {
+      const beside = ground.neighbors[unit.hex * 6 + d]
+      if (beside >= 0 && !isWater(ground, beside)) least = Math.min(least, cost[beside] + 1)
+    }
+    return least
   }
 
   /**
@@ -199,10 +236,11 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
     const mobility = mobilityOf(unit)
     if (mobility === null || unit.movesLeft < SPENT || unit.hex === target) return false
     const cost = costTo(target, mobility)
+    const from = costFor(unit, cost)
     const reach = reachOf(ground, game, unit, knowledgeOf(ground, game, nation))
     let best = -1
     for (let hex = 0; hex < reach.canStop.length; hex++) {
-      if (reach.canStop[hex] !== 1 || !(cost[hex] < cost[unit.hex])) continue
+      if (reach.canStop[hex] !== 1 || !(cost[hex] < from)) continue
       if (best < 0 || better(hex, best)) best = hex
     }
     if (best < 0) return false
@@ -255,7 +293,7 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
         return holder < 0 || foe(holder)
       })
       .sort((a, b) => gridDistance(ground.map, unit.hex, a) - gridDistance(ground.map, unit.hex, b) || a - b)
-    for (const hex of others) if (costTo(hex, mobility)[unit.hex] < Infinity) return hex
+    for (const hex of others) if (costFor(unit, costTo(hex, mobility)) < Infinity) return hex
     return -1
   }
 
@@ -269,7 +307,7 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
     let best = -1
     let least = Infinity
     for (const hex of game.cities[nation] ?? []) {
-      if (game.units.filter((other) => other.hex === hex).length >= STACK_LIMIT) continue
+      if (game.units.filter((other) => other.hex === hex && !isShip(other)).length >= STACK_LIMIT) continue
       const far = gridDistance(ground.map, unit.hex, hex)
       if (far < least) {
         least = far
@@ -294,6 +332,7 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
         other.id !== unit.id &&
         other.hex === unit.hex &&
         other.owner === nation &&
+        !isShip(other) &&
         numbersOf(other).attack > 0 &&
         (atHome || !guards.includes(other.id)),
     ).length
@@ -318,8 +357,247 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
     return true
   }
 
+  /** The nearest enemy unit on land that the side sees and the unit can get to, or null. */
+  const enemyFor = (unit: Unit): Unit | null => {
+    const mobility = mobilityOf(unit)
+    if (mobility === null) return null
+    const sight = sightOf(ground, game, nation)
+    const seen = game.units
+      .filter((other) => foe(other.owner) && !isWater(ground, other.hex) && seesUnit(ground, sight, other))
+      .sort((a, b) => gridDistance(ground.map, unit.hex, a.hex) - gridDistance(ground.map, unit.hex, b.hex) || a.id - b.id)
+    for (const other of seen.slice(0, 3)) if (costFor(unit, costTo(other.hex, mobility)) < Infinity) return other
+    return null
+  }
+
+  // -- The sea ---------------------------------------------------------------
+
+  /** The cities, free or an enemy's, nearest a hex first. */
+  const prizes = (from: number): number[] =>
+    ground.development.cities
+      .map((city) => city.hex)
+      .filter((hex) => {
+        const holder = holderOf(game, hex)
+        return holder < 0 || foe(holder)
+      })
+      .sort((a, b) => gridDistance(ground.map, from, a) - gridDistance(ground.map, from, b) || a - b)
+
+  /**
+   * Do all the cities the nation could take lie over the sea from its first
+   * city? Then its hunters wait for a ship. Worked out once a turn.
+   */
+  let overseasKnown: boolean | null = null
+  const overseas = (): boolean => {
+    if (overseasKnown === null) {
+      const from = ownsCity(game, nation, game.home[nation]) ? game.home[nation] : (game.cities[nation]?.[0] ?? -1)
+      const all = from >= 0 ? prizes(from) : []
+      overseasKnown = all.length > 0 && all.every((hex) => costTo(hex, 'foot')[from] === Infinity)
+    }
+    return overseasKnown
+  }
+
+  /** The water beside a hex that a ship can get to soonest, or -1. `sea` is what it costs the ship to sail everywhere. */
+  const berthBeside = (hex: number, sea: Float64Array): number => {
+    let best = -1
+    for (let d = 0; d < 6; d++) {
+      const beside = ground.neighbors[hex * 6 + d]
+      if (beside < 0 || !isWater(ground, beside) || sea[beside] === Infinity) continue
+      if (best < 0 || sea[beside] < sea[best]) best = beside
+    }
+    return best
+  }
+
+  /** Field units that wait near a hex for a ship: those on land within two hexes, beyond what the cities there keep. */
+  const waitingNear = (hex: number): number => {
+    let count = 0
+    forEachWithin(ground.neighbors, hex, BOARDING_REACH, (near) => {
+      if (isWater(ground, near)) return
+      const here = game.units.filter(
+        (unit) => unit.owner === nation && unit.hex === near && !isShip(unit) && !isSettlers(unit) && !guards.includes(unit.id),
+      ).length
+      count += ownsCity(game, nation, near) ? Math.max(0, here - personality.garrison) : here
+    })
+    return count
+  }
+
+  /** The ports of the nation on open sea. */
+  const ports = (): number[] => (game.cities[nation] ?? []).filter((hex) => townAt(game, hex)?.port && onOpenSea(ground, hex))
+
+  /** Send a ship to the nearest port of its nation with room for it. */
+  const makePort = (unit: Unit, sea: Float64Array): void => {
+    if (ownsCity(game, nation, unit.hex)) return
+    let best = -1
+    for (const hex of ports()) {
+      if (sea[hex] === Infinity || game.units.filter((other) => other.hex === hex && isShip(other)).length >= STACK_LIMIT) continue
+      if (best < 0 || sea[hex] < sea[best]) best = hex
+    }
+    if (best >= 0) approach(unit, best, false)
+  }
+
+  /**
+   * Where a warship goes: beside the nearest enemy it sees and can fire on
+   * (`chase`), or off the nearest enemy city on the coast. -1 for nowhere.
+   */
+  const stationFor = (unit: Unit, sea: Float64Array): { hex: number; chase: boolean } => {
+    const submarine = unitWeapon(unit)?.key === 'submarine'
+    const sight = sightOf(ground, game, nation)
+    const seen = game.units
+      .filter((other) => foe(other.owner) && seesUnit(ground, sight, other) && (!submarine || isShip(other)))
+      .sort((a, b) => gridDistance(ground.map, unit.hex, a.hex) - gridDistance(ground.map, unit.hex, b.hex) || a.id - b.id)
+    for (const other of seen.slice(0, 4)) {
+      const berth = berthBeside(other.hex, sea)
+      if (berth >= 0 && berth !== unit.hex) return { hex: berth, chase: true }
+    }
+    for (const hex of prizes(unit.hex).filter((city) => holderOf(game, city) >= 0).slice(0, 3)) {
+      const berth = berthBeside(hex, sea)
+      if (berth === unit.hex) break
+      if (berth >= 0) return { hex: berth, chase: false }
+    }
+    return { hex: -1, chase: false }
+  }
+
+  /** A warship's turn. */
+  const cruise = (id: number): void => {
+    for (let order = 0; order < MOST_ORDERS; order++) {
+      const unit = unitById(game, id)
+      const mobility = unit ? mobilityOf(unit) : null
+      if (!unit || mobility === null || winnerOf(game) !== null) return
+      let best: Odds | null = null
+      for (const hex of targetsOf(ground, game, unit)) {
+        const odds = oddsAgainst(ground, game, unit, hex)
+        if (odds && foe(odds.defender.owner) && (!best || odds.chance > best.chance)) best = odds
+      }
+      if (best && dares(will(best.chance, personality.fairChance))) {
+        const battle = attackHex(ground, game, id, best.defender.hex)
+        if (!battle) return
+        steps.push({ kind: 'fight', report: battle.report, game: battle.game })
+        game = battle.game
+        continue
+      }
+      if (best || unit.movesLeft < SPENT) return
+      const sea = costTo(unit.hex, mobility)
+      const station = stationFor(unit, sea)
+      if (station.hex < 0) {
+        // Nobody to fight: at peace it goes home, at war it holds its station.
+        if (!game.nations.some((_, other) => foe(other) && inPlay(game, other))) makePort(unit, sea)
+        return
+      }
+      // On its way to a station it halts when an enemy comes in sight, and thinks again.
+      if (!approach(unit, station.hex, !station.chase)) return
+    }
+  }
+
+  /** Where a ferry lands the soldiers it carries: the shore nearest a city they can take, or -1. */
+  const landingFor = (unit: Unit, sea: Float64Array): number => {
+    const held = new Set(game.units.filter((other) => other.owner !== nation).map((other) => other.hex))
+    let best = -1
+    let least = Infinity
+    for (const city of prizes(unit.hex).slice(0, 4)) {
+      const walk = costTo(city, 'foot')
+      forEachWithin(ground.neighbors, city, LANDING_REACH, (land) => {
+        if (isWater(ground, land) || walk[land] === Infinity || ground.development.cityAt[land] >= 0 || held.has(land)) return
+        const berth = berthBeside(land, sea)
+        if (berth < 0) return
+        const cost = sea[berth] + 3 * walk[land]
+        if (cost < least) {
+          least = cost
+          best = berth
+        }
+      })
+      if (best >= 0) break
+    }
+    return best
+  }
+
+  /** A ferry's turn. */
+  const ferry = (id: number): void => {
+    const unit = unitById(game, id)
+    const mobility = unit ? mobilityOf(unit) : null
+    if (!unit || mobility === null || unit.movesLeft < SPENT || winnerOf(game) !== null) return
+    const sea = costTo(unit.hex, mobility)
+    const aboard = isWater(ground, unit.hex)
+      ? game.units.filter((other) => other.owner === nation && other.hex === unit.hex && !isShip(other)).length
+      : 0
+    if (aboard > 0) {
+      const landing = overseas() ? landingFor(unit, sea) : -1
+      // Nowhere to land them: back to port, where they step off.
+      if (landing < 0) return makePort(unit, sea)
+      // There already: they land this turn.
+      if (landing === unit.hex) return
+      // Beside its own shore with room to spare, it waits for those still on their way, but not for ever.
+      const atHome = ports().some((hex) => gridDistance(ground.map, unit.hex, hex) === 1)
+      const waits =
+        atHome && roomAboard(game, nation, unit.hex) > 0 && waitingNear(unit.hex) > 0 && (game.turn + unit.id) % FERRY_PATIENCE !== 0
+      if (!waits) approach(unit, landing, false)
+      return
+    }
+    // Empty. To the port where the most hunters wait, if any do.
+    if (overseas()) {
+      let muster = -1
+      let most = 0
+      for (const hex of ports()) {
+        const waiting = waitingNear(hex)
+        const berth = waiting > most ? berthBeside(hex, sea) : -1
+        if (berth >= 0) {
+          most = waiting
+          muster = berth
+        }
+      }
+      if (muster >= 0) {
+        if (unit.hex !== muster) approach(unit, muster, false)
+        return
+      }
+    }
+    // Nobody to carry: to the coast of the nearest nation it has not met.
+    const strangers = ground.development.cities
+      .map((city) => city.hex)
+      .filter((hex) => {
+        const holder = holderOf(game, hex)
+        return holder >= 0 && holder !== nation && inPlay(game, holder) && !hasMet(game, nation, holder)
+      })
+      .sort((a, b) => gridDistance(ground.map, unit.hex, a) - gridDistance(ground.map, unit.hex, b) || a - b)
+    for (const hex of strangers.slice(0, 4)) {
+      const berth = berthBeside(hex, sea)
+      if (berth >= 0) {
+        approach(unit, berth, false)
+        return
+      }
+    }
+    makePort(unit, sea)
+  }
+
+  /** Put a hunter that waits for a ship aboard one beside it, or send it toward the nearest port it can walk to. */
+  const embark = (unit: Unit): void => {
+    for (let d = 0; d < 6; d++) {
+      const beside = ground.neighbors[unit.hex * 6 + d]
+      if (beside < 0 || !isWater(ground, beside) || roomAboard(game, nation, beside) <= 0) continue
+      const move = moveUnit(ground, game, unit.id, beside)
+      if (!move || move.path.length < 2) continue
+      game = move.game
+      steps.push({ kind: 'move', unit, path: move.path, captured: move.captured, game })
+      return
+    }
+    const mobility = mobilityOf(unit)
+    if (mobility === null) return
+    const near = ports().sort((a, b) => gridDistance(ground.map, unit.hex, a) - gridDistance(ground.map, unit.hex, b) || a - b)
+    for (const hex of near.slice(0, 3)) {
+      if (hex === unit.hex) return
+      if (costTo(hex, mobility)[unit.hex] < Infinity) {
+        approach(unit, hex, false)
+        return
+      }
+    }
+  }
+
+  const fleet = game.units.filter((unit) => unit.owner === nation && isShip(unit))
+  // The warships first, the hardest hitters ahead, so that the ferries find the way cleared.
+  for (const ship of fleet.filter((unit) => !isFerry(unit)).sort((a, b) => numbersOf(b).attack - numbersOf(a).attack || a.id - b.id)) cruise(ship.id)
+  for (const ship of fleet.filter(isFerry)) ferry(ship.id)
+  const hasFerry = fleet.some(isFerry)
+
+  // -- The land --------------------------------------------------------------
+
   const hunters = game.units
-    .filter((unit) => unit.owner === nation && !guards.includes(unit.id) && !isSettlers(unit))
+    .filter((unit) => unit.owner === nation && !guards.includes(unit.id) && !isSettlers(unit) && !isShip(unit))
     // The hardest hitters go first, so the others find the way cleared.
     .sort((a, b) => numbersOf(b).attack - numbersOf(a).attack || a.id - b.id)
     .map((unit) => unit.id)
@@ -347,11 +625,13 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
         raid(unit)
         break
       }
-      if (garrisons(unit)) break
+      // Aboard a ship it holds nothing, and goes where the ship goes until there is somewhere to land.
+      const afloat = isWater(ground, unit.hex)
+      if (!afloat && garrisons(unit)) break
 
       // A vehicle that will soon be lost for want of supply turns for home.
       const left = turnsFromLoss(unit)
-      if (left !== null && !ownsCity(game, nation, unit.hex)) {
+      if (left !== null && !afloat && !ownsCity(game, nation, unit.hex)) {
         const quarters = quartersFor(unit)
         const mobility = mobilityOf(unit)
         const far = quarters >= 0 && mobility !== null ? costTo(quarters, mobility)[unit.hex] / Math.max(1, numbersOf(unit).movement) : Infinity
@@ -361,9 +641,14 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
         }
       }
 
-      const enemy = nearestSeen(ground, game, sightOf(ground, game, nation), unit.hex, foe)
+      const enemy = enemyFor(unit)
       const target = enemy ? enemy.hex : cityFor(unit)
       if (target < 0) {
+        // Everything it could take lies over the sea: it waits for a ship, or stays aboard the one it is on.
+        if (hasFerry && overseas()) {
+          if (!afloat) embark(unit)
+          break
+        }
         // Nothing to hunt: off the roads and into the nearest city of its side with room for it.
         const quarters = quartersFor(unit)
         if (quarters >= 0) approach(unit, quarters, false)
@@ -372,7 +657,7 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
       if (!approach(unit, target, !enemy)) {
         // The way is blocked, and it has not moved all turn: it gives way, back toward a city of its side,
         // so that two columns that have met head-on in a narrow place can get past one another.
-        if (order === 0 && unit.movesLeft >= numbersOf(unit).movement) {
+        if (!afloat && order === 0 && unit.movesLeft >= numbersOf(unit).movement) {
           const quarters = quartersFor(unit)
           if (quarters >= 0) approach(unit, quarters, false)
         }

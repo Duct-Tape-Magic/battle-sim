@@ -27,13 +27,24 @@ function differingPixels(a: Uint32Array, b: Uint32Array): number {
 }
 
 describe('the soldier and weapon tables', () => {
-  it('hold the eleven soldier types and 45 weapons, clubs to stealth bombers', () => {
+  it('hold the eleven soldier types and 43 weapons, clubs to stealth bombers', () => {
     expect(SOLDIERS).toHaveLength(11)
-    expect(WEAPONS).toHaveLength(45)
+    expect(WEAPONS).toHaveLength(43)
     const perKind = WEAPON_KINDS.map((kind) => WEAPONS.filter((weapon) => weapon.kind === kind).length)
-    expect(perKind).toEqual([10, 3, 7, 4, 11, 10])
-    // 24 of them fight on land, and so are in the game before ships and aircraft are.
+    expect(perKind).toEqual([10, 3, 7, 4, 9, 10])
+    // 24 of them fight on land, and nine are ships.
     expect(WEAPONS.filter((weapon) => weapon.travel !== 'sea' && weapon.travel !== 'air')).toHaveLength(24)
+    expect(WEAPONS.filter((weapon) => weapon.travel === 'sea').map((weapon) => weapon.key)).toEqual([
+      'galley',
+      'sailing-ship',
+      'frigate',
+      'transport',
+      'ironclad',
+      'destroyer',
+      'battleship',
+      'submarine',
+      'aircraft-carrier',
+    ])
   })
 
   it('number every row by its place and give every weapon its own key', () => {
@@ -67,9 +78,9 @@ describe('the soldier and weapon tables', () => {
     expect(WEAPONS.filter((weapon) => weapon.discovery === null).map((weapon) => weapon.key)).toEqual(['club'])
   })
 
-  it('give land weapons no supply, engine-driven vehicles a count of turns, and ships and aircraft a count of attacks', () => {
+  it('give land weapons and ships no supply, engine-driven vehicles a count of turns, and aircraft a count of attacks', () => {
     for (const weapon of WEAPONS) {
-      if (weapon.kind === 'ship' || weapon.kind === 'aircraft') expect(weapon.supply.kind).toBe('attacks')
+      if (weapon.kind === 'aircraft') expect(weapon.supply.kind).toBe('attacks')
       else if (weapon.kind === 'vehicle' && weapon.key !== 'chariot') expect(weapon.supply.kind).toBe('home')
       else expect(weapon.supply.kind).toBe('none')
     }

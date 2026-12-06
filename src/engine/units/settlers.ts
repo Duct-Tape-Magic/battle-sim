@@ -16,7 +16,7 @@ import { BUILDINGS } from '../../data/buildings.ts'
 import { Improvement, improvementDef } from '../../data/improvements.ts'
 import { ROAD_TRADE_LAND } from '../../data/land.ts'
 import { NAME_STYLES } from '../../data/placeNames.ts'
-import { Terrain, TERRAIN } from '../../data/terrain.ts'
+import { Terrain, TERRAIN, terrainDef } from '../../data/terrain.ts'
 import { Rng } from '../core/rng.ts'
 import { groundAfter, unitById } from '../game/game.ts'
 import type { GameState, Ground, Town } from '../game/game.ts'
@@ -179,8 +179,17 @@ export function nameFor(ground: Ground, hex: number, nation = 0): string {
   return `New town ${development.cities.length + 1}`
 }
 
+/** Does a hex have water beside it? A city there is a port. */
+export function besideWater(ground: Ground, hex: number): boolean {
+  for (let d = 0; d < 6; d++) {
+    const other = ground.neighbors[hex * 6 + d]
+    if (other >= 0 && terrainDef(ground.map.terrain[other]).water) return true
+  }
+  return false
+}
+
 /** A town as it is on the day it is founded. */
-export function newTown(hex: number): Town {
+export function newTown(ground: Ground, hex: number): Town {
   return {
     hex,
     citizens: FOUNDING_CITIZENS,
@@ -192,6 +201,7 @@ export function newTown(hex: number): Town {
     worked: [],
     taxmen: 0,
     scientists: 0,
+    port: besideWater(ground, hex),
   }
 }
 
@@ -217,7 +227,7 @@ export function foundCity(ground: Ground, game: GameState, unitId: number): { ga
     game: {
       ...game,
       units: game.units.filter((other) => other.id !== unitId),
-      towns: [...game.towns, newTown(unit.hex)],
+      towns: [...game.towns, newTown(ground, unit.hex)],
       cities: game.cities.map((held, owner) => (owner === nation ? [...held, unit.hex] : held)),
       home: first ? game.home.map((hex, owner) => (owner === nation ? unit.hex : hex)) : game.home,
       changes: [...game.changes, change],

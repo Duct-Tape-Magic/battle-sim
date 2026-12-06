@@ -74,13 +74,14 @@ export const GENERAL_TYPES: readonly GeneralTypeDef[] = [
   { id: GeneralType.AirMarshal, name: 'Air marshal', leads: 'aircraft', attackPercent: 5, defensePercent: 5, when: 'always', text: 'Aircraft: Attack and Defense +5% per level' },
 ]
 
-/** The types that come forward as candidates now. Admirals and air marshals wait for ships and aircraft. */
+/** The types that come forward as candidates now. Air marshals wait for aircraft. */
 export const GENERALS_NOW: readonly number[] = [
   GeneralType.Attacker,
   GeneralType.Defender,
   GeneralType.AllRounder,
   GeneralType.Besieger,
   GeneralType.Raider,
+  GeneralType.Admiral,
 ]
 
 /** The highest level a general reaches. At it, the general develops their tactic. */

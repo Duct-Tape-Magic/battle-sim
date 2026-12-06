@@ -227,7 +227,9 @@ function lower(name: string): string {
 function pairingNote(soldier: SoldierDef, weapon: WeaponDef | null, trained: boolean): string {
   if (!weapon) return soldier.special
   const parts = [TRAVEL_LABELS[weapon.travel] + '.']
-  if (!trained) {
+  if (weapon.travel === 'sea' && soldier.id !== Soldier.Sailors) parts.push('Only Sailors crew a ship.')
+  else if (soldier.id === Soldier.Sailors && weapon.travel !== 'sea') parts.push('Sailors need a ship.')
+  else if (!trained) {
     parts.push(
       `${soldier.name} are not trained on ${lower(WEAPON_KIND_LABELS[weapon.kind])}: ${UNTRAINED_CUT[weapon.kind]}% off Attack and Defense.`,
     )

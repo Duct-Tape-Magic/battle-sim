@@ -11,6 +11,7 @@
 
 import { terrainDef } from '../../data/terrain.ts'
 import { gridDistance } from '../hex/grid.ts'
+import { unitWeapon } from '../units/unit.ts'
 import type { Unit } from '../units/unit.ts'
 import { atWar } from './game.ts'
 import type { GameState, Ground } from './game.ts'
@@ -82,7 +83,10 @@ export function seesHex(ground: Ground, sight: Sight, hex: number): boolean {
 
 /** Can the side see this unit? Its own, always. */
 export function seesUnit(ground: Ground, sight: Sight, unit: Unit): boolean {
-  return unit.owner === sight.nation || seesHex(ground, sight, unit.hex)
+  if (unit.owner === sight.nation) return true
+  // A submarine is seen only from the next hex.
+  if (unitWeapon(unit)?.key === 'submarine') return sight.near[unit.hex] === 1
+  return seesHex(ground, sight, unit.hex)
 }
 
 /**

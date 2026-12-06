@@ -40,6 +40,7 @@ import { Soldier } from '../../data/soldiers.ts'
 import { nextUint32 } from '../core/rng.ts'
 import type { RngState } from '../core/rng.ts'
 import type { GameState } from '../game/game.ts'
+import { unitWeapon } from '../units/unit.ts'
 import type { Unit } from '../units/unit.ts'
 
 /** One general: a candidate waiting to be hired, or one in a seat. */
@@ -243,6 +244,12 @@ export interface Command {
   readonly defensePercent: number
 }
 
+/** What kind of general leads a unit: an admiral leads ships, the others lead soldiers on land. */
+export function ledAs(unit: Unit): 'land' | 'ships' | 'aircraft' {
+  const travel = unitWeapon(unit)?.travel
+  return travel === 'sea' ? 'ships' : travel === 'air' ? 'aircraft' : 'land'
+}
+
 /**
  * What a unit's commander is worth to it at full strength: the bonus of the
  * general's type for each level, halved under a subordinate. Soldiers who
@@ -252,7 +259,7 @@ export function commandOf(game: GameState, unit: Unit): Command | null {
   const general = generalOf(game, unit)
   if (!general || unit.weapon === null) return null
   const type = GENERAL_TYPES[general.specialty]
-  if (!type || type.leads !== 'land') return null
+  if (!type || type.leads !== ledAs(unit)) return null
   const share = (rankOf(general) * (unit.inPerson ? 100 : SUBORDINATE_PERCENT)) / 100
   return {
     general,
@@ -296,7 +303,8 @@ export function commandBar(game: GameState, unit: Unit, general: number): string
   if (general < 0) return ''
   const found = generalsOf(game, unit.owner).find((one) => one.id === general)
   if (!found) return 'no such general'
-  if (GENERAL_TYPES[found.specialty]?.leads !== 'land') return 'leads no land units'
+  const leads = GENERAL_TYPES[found.specialty]?.leads
+  if (leads !== ledAs(unit)) return leads === 'ships' ? 'an admiral leads only ships' : ledAs(unit) === 'ships' ? 'only an admiral leads a ship' : 'leads no such units'
   return ''
 }
 

@@ -434,7 +434,17 @@ describe('a build order', () => {
     expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Raiders, weapon: MUSKET })).toBe('needs the Ambush tactic')
     expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Infantry, weapon: null })).toBe('needs a weapon')
     expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Settlers, weapon: MUSKET })).toBe('Settlers carry no weapon')
-    expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Sailors, weapon: weaponByKey('frigate').id })).toBe('not yet in the game')
+    // Ships: only Sailors crew them, Sailors crew nothing else, and they are built only on the coast.
+    const galley = weaponByKey('galley').id
+    expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Sailors, weapon: weaponByKey('frigate').id })).toBe('not yet discovered')
+    expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Sailors, weapon: galley })).toBe('needs a city on the coast')
+    expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Infantry, weapon: galley })).toBe('only Sailors crew a ship')
+    expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Sailors, weapon: MUSKET })).toBe('Sailors need a ship')
+    expect(orderBar(state, 0, HOME, building(Building.Harbor))).toBe('needs a city on the coast')
+    const port = realm({ ...town(HOME), port: true })
+    expect(orderBar(port, 0, HOME, { kind: 'unit', soldier: Soldier.Sailors, weapon: galley })).toBe('')
+    expect(orderBar(port, 0, HOME, building(Building.Harbor))).toBe('')
+    expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Aircrew, weapon: weaponByKey('bomber').id })).toBe('not yet in the game')
     expect(orderBar(state, 0, HOME, building(Building.Granary))).toBe('')
     expect(orderBar(state, 0, HOME, building(Building.Factory))).toBe('not yet discovered')
     expect(orderBar(state, 0, HOME, building(Building.Exchange))).toBe('needs a Market hall')
@@ -655,6 +665,8 @@ describe('science', () => {
       'catapult',
       'trebuchet',
       'cannon',
+      'galley',
+      'sailing-ship',
     ])
     expect(soldiersOf(state, 0).map((soldier) => soldier.name)).toEqual([
       'Militia',
@@ -664,6 +676,7 @@ describe('science', () => {
       'Raiders',
       'Cavalry',
       'Gunners',
+      'Sailors',
       'Settlers',
     ])
   })
@@ -744,9 +757,13 @@ describe('science', () => {
     expect(bringsOf('factory-system')).toEqual(['Factory'])
     expect(hasWeapon(state, 0, RIFLE)).toBe(false)
     expect(hasWeapon(learn(state, 0, 'rifling'), 0, RIFLE)).toBe(true)
-    // Ships and aircraft are not in the game yet.
-    expect(bringsOf('naval-gunnery')).toEqual([])
-    expect(hasWeapon(learn(state, 0, 'naval-gunnery'), 0, weaponByKey('frigate').id)).toBe(false)
+    // Ships come with their discoveries; aircraft and the carrier are not in the game yet.
+    expect(bringsOf('oars')).toEqual(['Sailors', 'Galley'])
+    expect(bringsOf('compass')).toEqual(['Harbor'])
+    expect(bringsOf('naval-gunnery')).toEqual(['Frigate'])
+    expect(hasWeapon(learn(state, 0, 'naval-gunnery'), 0, weaponByKey('frigate').id)).toBe(true)
+    expect(bringsOf('naval-aviation')).toEqual([])
+    expect(hasWeapon(learn(state, 0, 'naval-aviation'), 0, weaponByKey('aircraft-carrier').id)).toBe(false)
   })
 })
 

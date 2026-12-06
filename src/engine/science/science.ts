@@ -94,7 +94,7 @@ export function runScience(game: GameState, nation: number, made: number): { gam
 
 /** Ships and aircraft are not in the game yet: they come with stages C4 and C6. */
 function inPlay(weapon: WeaponDef): boolean {
-  return weapon.travel !== 'sea' && weapon.travel !== 'air'
+  return weapon.travel !== 'air' && weapon.key !== 'aircraft-carrier'
 }
 
 /** The weapons a nation can arm a unit with. */
@@ -112,7 +112,7 @@ export function hasWeapon(game: GameState, nation: number, weapon: number): bool
 /** The soldier types a nation's science lets it raise. Sailors and aircrew wait for ships and aircraft. */
 export function soldiersOf(game: GameState, nation: number): SoldierDef[] {
   return SOLDIERS.filter(
-    (soldier) => soldier.id !== Soldier.Sailors && soldier.id !== Soldier.Aircrew && knows(game, nation, soldier.discovery),
+    (soldier) => soldier.id !== Soldier.Aircrew && knows(game, nation, soldier.discovery),
   )
 }
 
@@ -130,7 +130,7 @@ export function canImprove(game: GameState, nation: number, improvement: number)
 export function bringsOf(key: string): string[] {
   const brings: string[] = []
   for (const soldier of SOLDIERS) {
-    if (soldier.discovery === key && soldier.id !== Soldier.Sailors && soldier.id !== Soldier.Aircrew) brings.push(soldier.name)
+    if (soldier.discovery === key && soldier.id !== Soldier.Aircrew) brings.push(soldier.name)
   }
   for (const weapon of WEAPONS) if (weapon.discovery === key && inPlay(weapon)) brings.push(weapon.name)
   for (const building of BUILDINGS) if (building.discovery === key) brings.push(building.name)

@@ -38,7 +38,7 @@ import { generateMap, mapSettings } from '../engine/map/generator.ts'
 import { bringsOf, discoveryCost, openDiscoveries, scienceOf, setResearch } from '../engine/science/science.ts'
 import { attackHex, targetsOf } from '../engine/units/battle.ts'
 import type { BattleReport } from '../engine/units/battle.ts'
-import { destinations, moveUnit, reachOf } from '../engine/units/movement.ts'
+import { destinations, isWater, moveUnit, reachOf } from '../engine/units/movement.ts'
 import {
   autoCityFor,
   autoSettle,
@@ -50,7 +50,7 @@ import {
   worksFor,
 } from '../engine/units/settlers.ts'
 import type { Work } from '../engine/units/settlers.ts'
-import { isSettlers, unitName } from '../engine/units/unit.ts'
+import { isSettlers, isShip, unitName } from '../engine/units/unit.ts'
 import type { Build, Unit } from '../engine/units/unit.ts'
 import { hasBridge, wreck, wreckTarget } from '../engine/units/wreck.ts'
 import { buildMapImage, repaintMapImage } from '../render/mapImage.ts'
@@ -307,7 +307,8 @@ export function App() {
     }
     const list: MapUnit[] = []
     for (const [hex, stack] of stacks) {
-      const top = stack.find((one) => one.id === unitId) ?? stack[0]
+      // At sea the ship is shown, not the soldiers aboard it.
+      const top = stack.find((one) => one.id === unitId) ?? (isWater(ground, hex) ? stack.find(isShip) : undefined) ?? stack[0]
       list.push({ hex, picture: unitSprite(top.soldier, top.weapon, game.nations[top.owner].color, stack.length) })
     }
     return list

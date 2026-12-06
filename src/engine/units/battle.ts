@@ -20,8 +20,10 @@
  *   and 3.10). Every general of the winning nation gains experience.
  * - A general who leads a destroyed unit in person escapes half the time,
  *   and is lost otherwise.
- * - Half the time the winner takes the loser's weapons. They are laid in the
- *   depot of the winner's nearest city, to issue or to sell.
+ * - At sea the ships fight, and what they carry goes down with them: a
+ *   ship attacks ships beside it and land units on the shore, and stays
+ *   where it is. Land units do not attack from aboard a ship, nor attack a
+ *   ship at sea. A submarine attacks ships only.
  */
 
 import { Building, FORTRESS_PERCENT } from '../../data/buildings.ts'
@@ -45,12 +47,15 @@ import { atWar, ownsCity, townAt, unitById, unitsAt } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
 import { routeAt } from '../map/development.ts'
 import { hasRiver } from '../map/types.ts'
-import { SPENT } from './movement.ts'
-import { numbersOf } from './unit.ts'
+import { isWater, SPENT } from './movement.ts'
+import { carriesOf, isShip, numbersOf, unitWeapon } from './unit.ts'
 import type { Unit } from './unit.ts'
 
 /** The Movement an attack costs. */
 export const ATTACK_COST = 1
+
+/** What a destroyer adds to its Attack against a submarine, in percent. */
+export const DESTROYER_PERCENT = 100
 
 /** One thing that raises the defender's Defense, or the attacker's Attack: "Hills", 50. */
 export interface Bonus {
@@ -98,6 +103,9 @@ function attackBonusesFor(ground: Ground, attacker: Unit, defender: Unit, game?:
   const bonuses: Bonus[] = []
   const rough = ROUGH.includes(ground.map.terrain[attacker.hex])
   if (attacker.soldier === Soldier.Raiders && rough) bonuses.push({ label: 'Ambush', percent: AMBUSH_PERCENT })
+  if (unitWeapon(attacker)?.key === 'destroyer' && unitWeapon(defender)?.key === 'submarine') {
+    bonuses.push({ label: 'Destroyer against a submarine', percent: DESTROYER_PERCENT })
+  }
   if (game) {
     const command = commandIn(game, attacker, shelters(ground, defender.hex), rough)
     if (command && command.attackPercent !== 0) bonuses.push({ label: command.label, percent: command.attackPercent })
@@ -167,11 +175,22 @@ export function oddsBetween(ground: Ground, attacker: Unit, defender: Unit, game
   return { attacker, defender, baseAttack, attackBonuses, attack, baseDefense, bonuses, defense, chance }
 }
 
-/** May this unit attack that hex now? Only a unit of a nation its own is at war with. */
+/**
+ * May this unit attack that hex now? Only a unit of a nation its own is at
+ * war with. A ship attacks ships beside it and land units on the shore; a
+ * submarine attacks ships only. A land unit attacks over land: not from
+ * aboard a ship, and not a ship at sea.
+ */
 export function canAttack(ground: Ground, game: GameState, unit: Unit, hex: number): boolean {
   if (unit.movesLeft < SPENT || numbersOf(unit).attack <= 0) return false
   if (directionTo(ground, unit.hex, hex) < 0) return false
-  return game.units.some((other) => other.hex === hex && other.owner !== unit.owner && atWar(game, unit.owner, other.owner))
+  const foe = (other: Unit): boolean => other.hex === hex && other.owner !== unit.owner && atWar(game, unit.owner, other.owner)
+  if (!isShip(unit)) {
+    if (isWater(ground, unit.hex) || isWater(ground, hex)) return false
+  } else if (unitWeapon(unit)?.key === 'submarine') {
+    return game.units.some((other) => foe(other) && isShip(other))
+  }
+  return game.units.some(foe)
 }
 
 /** The neighboring hexes this unit may attack now. */
@@ -192,7 +211,10 @@ export function targetsOf(ground: Ground, game: GameState, unit: Unit): number[]
 export function oddsAgainst(ground: Ground, game: GameState, unit: Unit, hex: number): Odds | null {
   if (!canAttack(ground, game, unit, hex)) return null
   let best: Odds | null = null
+  // At sea the ships fight: the land units aboard them do not.
+  const water = isWater(ground, hex)
   for (const other of unitsAt(game, hex)) {
+    if (water && !isShip(other)) continue
     const odds = oddsBetween(ground, unit, other, game)
     if (!best || odds.defense > best.defense) best = odds
   }
@@ -215,6 +237,27 @@ export interface BattleReport extends Odds {
   readonly promoted: Unit | null
   /** The generals who led a destroyed unit in person, and whether each got away. */
   readonly generals: readonly { readonly official: Official; readonly escaped: boolean }[]
+}
+
+/**
+ * The land units that stand on water with no ship of their side to carry
+ * them, once the units in `gone` are taken away: more of them on a hex than
+ * the ships left there carry. The last to come aboard are the first lost.
+ */
+export function adrift(ground: Ground, all: readonly Unit[], gone: ReadonlySet<number>): Unit[] {
+  const room = new Map<string, number>()
+  const key = (unit: Unit): string => `${unit.owner}:${unit.hex}`
+  for (const unit of all) {
+    if (!gone.has(unit.id) && isShip(unit)) room.set(key(unit), (room.get(key(unit)) ?? 0) + carriesOf(unit))
+  }
+  const lost: Unit[] = []
+  for (const unit of all) {
+    if (gone.has(unit.id) || isShip(unit) || !isWater(ground, unit.hex)) continue
+    const left = room.get(key(unit)) ?? 0
+    if (left > 0) room.set(key(unit), left - 1)
+    else lost.push(unit)
+  }
+  return lost
 }
 
 /** A unit after a fight it won: one more win to its name, and promoted if that makes enough. */
@@ -247,6 +290,8 @@ export function attackHex(ground: Ground, game: GameState, unitId: number, hex: 
   else if (sheltered) destroyed = [odds.defender]
   else destroyed = [odds.defender, ...stack.filter((other) => other.id !== odds.defender.id)]
 
+  // Land units left on the water with no ship under them are lost with it.
+  destroyed.push(...adrift(ground, game.units, new Set(destroyed.map((other) => other.id))))
   const gone = new Set(destroyed.map((other) => other.id))
   const left = unit.movesLeft - ATTACK_COST
   const winner = won ? unit.id : odds.defender.id

@@ -141,6 +141,7 @@ export function town(hex: number, citizens = 3): Town {
     worked: [],
     taxmen: 0,
     scientists: 0,
+    port: false,
   }
 }
 

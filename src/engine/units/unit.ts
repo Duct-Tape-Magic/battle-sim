@@ -102,12 +102,32 @@ export function isSettlers(unit: Unit): boolean {
   return unit.weapon === null
 }
 
+/** Is this unit a ship? */
+export function isShip(unit: Unit): boolean {
+  return unitWeapon(unit)?.travel === 'sea'
+}
+
+/** How many land units this unit carries: none, unless it is a ship built to. */
+export function carriesOf(unit: Unit): number {
+  return unitWeapon(unit)?.carries ?? 0
+}
+
 /**
- * How the unit crosses land, or null for a ship or an aircraft, which do not
- * move over land at all (they arrive in later milestones).
+ * How a unit gets about: one of the four ways over land, 'sea' for a ship
+ * that crosses the ocean, 'coast' for one that keeps to coastal water.
  */
-export function mobilityOf(unit: Unit): MobilityClass | null {
+export type Mobility = MobilityClass | 'sea' | 'coast'
+
+/** How the unit gets about, or null for an aircraft, which does not move over the map at all yet. */
+export function mobilityOf(unit: Unit): Mobility | null {
   const weapon = unitWeapon(unit)
   if (!weapon) return 'foot'
-  return weapon.travel === 'sea' || weapon.travel === 'air' ? null : weapon.travel
+  if (weapon.travel === 'sea') return weapon.deepWater ? 'sea' : 'coast'
+  return weapon.travel === 'air' ? null : weapon.travel
+}
+
+/** How the unit crosses land, or null for a ship or an aircraft, which do not. */
+export function landMobilityOf(unit: Unit): MobilityClass | null {
+  const mobility = mobilityOf(unit)
+  return mobility === 'sea' || mobility === 'coast' ? null : mobility
 }

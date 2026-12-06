@@ -29,7 +29,7 @@ import { canRaise } from '../cabinet/cabinet.ts'
 import { ownsCity, townAt, unitById, withTown } from '../game/game.ts'
 import type { BuildOrder, GameState, Ground, Town } from '../game/game.ts'
 import { hasWeapon, knows } from '../science/science.ts'
-import { isSettlers } from '../units/unit.ts'
+import { isSettlers, isShip } from '../units/unit.ts'
 import { has, landOf, outputOf } from './city.ts'
 
 /** The Production a unit takes: its soldiers and its weapon. */
@@ -71,15 +71,20 @@ export function orderBar(game: GameState, nation: number, hex: number, order: Bu
     if (has(town, def.id)) return 'already built'
     if (!knows(game, nation, def.discovery)) return 'not yet discovered'
     if (def.needs !== null && !has(town, def.needs)) return `needs a ${buildingDef(def.needs).name}`
+    if (def.id === Building.Harbor && !town.port) return 'needs a city on the coast'
     return ''
   }
   const soldier = soldierDef(order.soldier)
-  if (order.soldier === Soldier.Sailors || order.soldier === Soldier.Aircrew) return 'not yet in the game'
+  if (order.soldier === Soldier.Aircrew) return 'not yet in the game'
   if (!knows(game, nation, soldier.discovery)) return 'not yet discovered'
   if (!canRaise(game, nation, order.soldier)) return 'needs the Ambush tactic'
   if (order.soldier === Soldier.Settlers) return order.weapon === null ? '' : 'Settlers carry no weapon'
   if (order.weapon === null) return 'needs a weapon'
   if (!hasWeapon(game, nation, order.weapon)) return 'not yet discovered'
+  // Sailors crew ships, and nobody else does.
+  const ship = weaponDef(order.weapon).travel === 'sea'
+  if (ship !== (order.soldier === Soldier.Sailors)) return ship ? 'only Sailors crew a ship' : 'Sailors need a ship'
+  if (ship && !town.port) return 'needs a city on the coast'
   return ''
 }
 
@@ -203,6 +208,7 @@ export function rearmBar(game: GameState, unitId: number, weapon: number): strin
   if (!ownsCity(game, unit.owner, unit.hex)) return 'must stand in a city of its own'
   if (unit.weapon === weapon) return 'carries it already'
   if (!hasWeapon(game, unit.owner, weapon)) return 'not yet discovered'
+  if ((weaponDef(weapon).travel === 'sea') !== isShip(unit)) return isShip(unit) ? 'a ship is re-armed as a ship' : 'only Sailors crew a ship'
   if ((game.treasury[unit.owner] ?? 0) < rearmPrice(game, unit.owner, weapon)) return 'not enough money'
   return ''
 }

@@ -19,6 +19,18 @@
  *   are closed to a unit. That nation's units hold no zone of control, and
  *   it may march through the hexes they stand on, but not stop on one.
  *
+ * Ships and the sea:
+ * - A ship keeps to the water and may put in at a city of its own nation
+ *   that stands beside it. A galley keeps to coastal water. Up to three
+ *   ships share a hex, counted apart from the land units there.
+ * - A land unit steps onto water only to board a ship of its side that has
+ *   room for it, which ends its move. Aboard, it goes wherever the ship
+ *   goes, and steps off onto land as it would step anywhere.
+ * - A ship that sails from water takes the land units there with it, as many
+ *   as it carries. It may put in at a city only if the city has room for
+ *   them.
+ * - Ships hold no zone of control, and mind none.
+ *
  * And fog of war shapes it too (see sight.ts). A unit is sent only over
  * land its side has seen, and the way is planned round the enemy units its
  * side can see. If an enemy it could not see turns out to bar the way, the
@@ -26,8 +38,7 @@
  */
 
 import { Route, routeDef } from '../../data/routes.ts'
-import { RIVER_CROSSING_COST, terrainDef } from '../../data/terrain.ts'
-import type { MobilityClass } from '../../data/terrain.ts'
+import { RIVER_CROSSING_COST, Terrain, terrainDef } from '../../data/terrain.ts'
 import { MinHeap } from '../core/heap.ts'
 import { HexPathfinder } from '../hex/path.ts'
 import { atWar, ownsCity, peacefulCities, STACK_LIMIT, takeCity, unitById } from '../game/game.ts'
@@ -36,18 +47,29 @@ import { routeAt } from '../map/development.ts'
 import { explore, seesUnit, sightOf } from '../game/sight.ts'
 import type { Sight } from '../game/sight.ts'
 import { hasRiver } from '../map/types.ts'
-import { mobilityOf, numbersOf } from './unit.ts'
-import type { Unit } from './unit.ts'
+import { carriesOf, isShip, mobilityOf, numbersOf } from './unit.ts'
+import type { Mobility, Unit } from './unit.ts'
 
 /** Movement smaller than this counts as none: road costs do not add up to round numbers. */
 export const SPENT = 0.01
 
+/** Is a hex water? */
+export function isWater(ground: Ground, hex: number): boolean {
+  return terrainDef(ground.map.terrain[hex]).water
+}
+
 /**
  * What it costs a kind of unit to step from a hex to its neighbor in a
- * direction, or Infinity if it cannot.
+ * direction, or Infinity if it cannot. A ship steps from water to water, and
+ * in and out of a city beside the water (whose city, the caller must mind).
  */
-export function stepCost(ground: Ground, mobility: MobilityClass, from: number, to: number, direction: number): number {
+export function stepCost(ground: Ground, mobility: Mobility, from: number, to: number, direction: number): number {
   const { map, development } = ground
+  if (mobility === 'sea' || mobility === 'coast') {
+    if (development.cityAt[to] >= 0) return isWater(ground, from) ? 1 : Infinity
+    if (!isWater(ground, to)) return Infinity
+    return mobility === 'coast' && map.terrain[to] === Terrain.Ocean ? Infinity : 1
+  }
   // A road goes where the land alone would not let wheels or hooves pass, and
   // bridges any river. Until someone invents the military railway, a railroad
   // is only a road.
@@ -79,6 +101,73 @@ export function knowledgeOf(ground: Ground, game: GameState, nation: number): Kn
   return { explored: game.explored[nation], sight: sightOf(ground, game, nation) }
 }
 
+/** Who stands where, as it matters to one unit's move. Arrays have one entry per hex. */
+interface Standing {
+  /** Units of its own side of its own kind: ships for a ship, land units for a land unit. Three fill a hex. */
+  readonly friends: Uint8Array
+  /** Land units of its own side, whatever it is itself. */
+  readonly ashore: Uint8Array
+  /** How many more land units its side's ships there can take aboard. */
+  readonly room: Int16Array
+  /** 1 where units of a nation at peace stand: the unit may pass, and may not stop. */
+  readonly guests: Uint8Array
+  /** 1 where it may not go at all: an enemy unit stands there, or it is a city of a nation at peace. */
+  readonly closed: Uint8Array
+  /** 1 where an enemy land unit stands on a neighboring hex: its zone of control. */
+  readonly zone: Uint8Array
+  /** The land units a ship takes with it when it sails. */
+  readonly cargo: number
+}
+
+function standingFor(ground: Ground, game: GameState, unit: Unit, known?: Knowledge): Standing {
+  const { neighbors } = ground
+  const n = ground.map.width * ground.map.height
+  const friends = new Uint8Array(n)
+  const ashore = new Uint8Array(n)
+  const room = new Int16Array(n)
+  const guests = new Uint8Array(n)
+  const closed = new Uint8Array(n)
+  const zone = new Uint8Array(n)
+  const ship = isShip(unit)
+  for (const other of game.units) {
+    if (other.owner === unit.owner) {
+      if (isShip(other)) room[other.hex] += carriesOf(other)
+      else {
+        room[other.hex]--
+        if (other.id !== unit.id) ashore[other.hex]++
+      }
+      if (other.id !== unit.id && isShip(other) === ship) friends[other.hex]++
+      continue
+    }
+    if (known && !seesUnit(ground, known.sight, other)) continue
+    if (!atWar(game, unit.owner, other.owner)) {
+      // A unit of a nation at peace holds no ground: it may be passed, though not stopped beside on its hex.
+      guests[other.hex] = 1
+    } else {
+      closed[other.hex] = 1
+      if (ship || isShip(other)) continue
+      for (let d = 0; d < 6; d++) {
+        const beside = neighbors[other.hex * 6 + d]
+        if (beside >= 0) zone[beside] = 1
+      }
+    }
+  }
+  // The cities of a nation at peace are closed to it.
+  for (const hex of peacefulCities(game, unit.owner)) closed[hex] = 1
+  // A land unit that is aboard already takes up no more room where it stands.
+  if (!ship) room[unit.hex]++
+  const cargo = ship && isWater(ground, unit.hex) ? Math.min(carriesOf(unit), ashore[unit.hex]) : 0
+  return { friends, ashore, room, guests, closed, zone, cargo }
+}
+
+/** May the unit end its move on a hex it can get to? */
+function mayStop(ground: Ground, standing: Standing, unit: Unit, hex: number): boolean {
+  if (standing.guests[hex] === 1) return false
+  const water = isWater(ground, hex)
+  if (isShip(unit)) return standing.friends[hex] < STACK_LIMIT && (water || standing.ashore[hex] + standing.cargo <= STACK_LIMIT)
+  return water ? standing.room[hex] > 0 : standing.friends[hex] < STACK_LIMIT
+}
+
 /**
  * Everywhere a unit can get to this turn. With `known`, only over land its
  * side has seen, and taking account only of the units its side can see;
@@ -92,32 +181,9 @@ export function reachOf(ground: Ground, game: GameState, unit: Unit, known?: Kno
   const canStop = new Uint8Array(n)
   const mobility = mobilityOf(unit)
   if (mobility === null || unit.movesLeft < SPENT) return { unit, left, from, canStop }
-
-  // Who stands where: enemies close a hex, and three friends fill it.
-  const friends = new Uint8Array(n)
-  /** 1 where units of a nation at peace stand: the unit may pass, and may not stop. */
-  const guests = new Uint8Array(n)
-  const closed = new Uint8Array(n)
-  /** 1 where an enemy unit stands on a neighboring hex: its zone of control. */
-  const zone = new Uint8Array(n)
-  for (const other of game.units) {
-    if (other.id === unit.id) continue
-    if (known && !seesUnit(ground, known.sight, other)) continue
-    if (other.owner === unit.owner) {
-      friends[other.hex]++
-    } else if (!atWar(game, unit.owner, other.owner)) {
-      // A unit of a nation at peace holds no ground: it may be marched past, though not stopped beside on its hex.
-      guests[other.hex] = 1
-    } else if (closed[other.hex] === 0) {
-      closed[other.hex] = 1
-      for (let d = 0; d < 6; d++) {
-        const beside = neighbors[other.hex * 6 + d]
-        if (beside >= 0) zone[beside] = 1
-      }
-    }
-  }
-  // The cities of a nation at peace are closed to it.
-  for (const hex of peacefulCities(game, unit.owner)) closed[hex] = 1
+  const ship = isShip(unit)
+  const standing = standingFor(ground, game, unit, known)
+  const { friends, closed, zone } = standing
 
   // Cheapest first: the hex reached with the most Movement left is settled next.
   const done = new Uint8Array(n)
@@ -134,14 +200,24 @@ export function reachOf(ground: Ground, game: GameState, unit: Unit, known?: Kno
       const next = neighbors[here * 6 + d]
       if (next < 0 || done[next] === 1 || closed[next] === 1) continue
       if (known && known.explored[next] !== 1) continue
-      // Out of one enemy zone straight into another: only to join its own side, or into a city of its own.
-      if (zone[here] === 1 && zone[next] === 1 && friends[next] === 0 && !ownsCity(game, unit.owner, next)) continue
-      const cost = stepCost(ground, mobility, here, next, d)
+      let cost: number
+      if (ship) {
+        // A ship puts in only at a city of its own.
+        if (!isWater(ground, next) && !ownsCity(game, unit.owner, next)) continue
+        cost = stepCost(ground, mobility, here, next, d)
+      } else if (isWater(ground, next)) {
+        // Onto a ship of its side that has room: boarding takes whatever Movement it had left.
+        if (standing.room[next] <= 0) continue
+        cost = have
+      } else {
+        // Out of one enemy zone straight into another: only to join its own side, or into a city of its own.
+        if (zone[here] === 1 && zone[next] === 1 && friends[next] === 0 && !ownsCity(game, unit.owner, next)) continue
+        cost = stepCost(ground, mobility, here, next, d)
+      }
       if (cost === Infinity) continue
       const remaining = Math.max(0, have - cost)
-      const full = friends[next] >= STACK_LIMIT || guests[next] === 1
-      // Arriving spent on a full hex, or one another nation's units stand on, would mean stopping there.
-      if (full && remaining < SPENT) continue
+      // Arriving spent on a hex it may not stop on would mean stopping there.
+      if (remaining < SPENT && !mayStop(ground, standing, unit, next)) continue
       if (remaining > left[next]) {
         left[next] = remaining
         from[next] = here
@@ -150,7 +226,7 @@ export function reachOf(ground: Ground, game: GameState, unit: Unit, known?: Kno
     }
   }
   for (let hex = 0; hex < n; hex++) {
-    if (hex !== unit.hex && left[hex] >= 0 && friends[hex] < STACK_LIMIT && guests[hex] === 0) canStop[hex] = 1
+    if (hex !== unit.hex && left[hex] >= 0 && mayStop(ground, standing, unit, hex)) canStop[hex] = 1
   }
   return { unit, left, from, canStop }
 }
@@ -204,39 +280,19 @@ export function moveUnit(ground: Ground, game: GameState, unitId: number, hex: n
   const planned = pathTo(plan, hex)
 
   // Walk it against what is really there.
-  const { neighbors } = ground
-  const friends = new Uint8Array(n)
-  /** 1 where units of a nation at peace stand: the unit may pass, and may not stop. */
-  const guests = new Uint8Array(n)
-  const closed = new Uint8Array(n)
-  const zone = new Uint8Array(n)
-  for (const other of game.units) {
-    if (other.id === unit.id) continue
-    if (other.owner === unit.owner) {
-      friends[other.hex]++
-    } else if (!atWar(game, unit.owner, other.owner)) {
-      // A unit of a nation at peace holds no ground: it may be marched past, though not stopped beside on its hex.
-      guests[other.hex] = 1
-    } else if (closed[other.hex] === 0) {
-      closed[other.hex] = 1
-      for (let d = 0; d < 6; d++) {
-        const beside = neighbors[other.hex * 6 + d]
-        if (beside >= 0) zone[beside] = 1
-      }
-    }
-  }
-  // The cities of a nation at peace are closed to it.
-  for (const hex of peacefulCities(game, unit.owner)) closed[hex] = 1
+  const standing = standingFor(ground, game, unit)
+  const { friends, closed, zone } = standing
+  const ship = isShip(unit)
   let reached = 0
   for (let k = 1; k < planned.length; k++) {
     const here = planned[k - 1]
     const next = planned[k]
     if (closed[next] === 1) break
-    if (zone[here] === 1 && zone[next] === 1 && friends[next] === 0 && !ownsCity(game, unit.owner, next)) break
+    if (!ship && zone[here] === 1 && zone[next] === 1 && friends[next] === 0 && !ownsCity(game, unit.owner, next)) break
     reached = k
   }
-  // Stopped short on a hex its own side has filled, or another nation's units stand on: back to the last one with room.
-  while (reached > 0 && (friends[planned[reached]] >= STACK_LIMIT || guests[planned[reached]] === 1)) reached--
+  // Stopped short on a hex it may not stop on: back to the last one where it may.
+  while (reached > 0 && !mayStop(ground, standing, unit, planned[reached])) reached--
   const path = planned.slice(0, reached + 1)
   const stoppedShort = reached < planned.length - 1
   if (reached === 0) return { game, path, stoppedShort, captured: [] }
@@ -264,11 +320,21 @@ export function moveUnit(ground: Ground, game: GameState, unitId: number, hex: n
     // Entering a city of its own, even on the way through, starts a vehicle's count again.
     away: path.some((step) => ownsCity(after, unit.owner, step)) ? 0 : unit.away,
   }
+  // A ship that sails from water takes the land units there with it, as many as it carries.
+  const aboard = new Set<number>()
+  if (ship && isWater(ground, unit.hex)) {
+    for (const other of game.units) {
+      if (aboard.size >= carriesOf(unit)) break
+      if (other.owner === unit.owner && other.hex === unit.hex && !isShip(other)) aboard.add(other.id)
+    }
+  }
   const seen = explore(ground, game.explored[unit.owner], path)
   return {
     game: {
       ...after,
-      units: after.units.map((other) => (other.id === unitId ? moved : other)),
+      units: after.units.map((other) =>
+        other.id === unitId ? moved : aboard.has(other.id) ? { ...other, hex: moved.hex, dugIn: false, job: null } : other,
+      ),
       explored:
         seen === game.explored[unit.owner]
           ? game.explored

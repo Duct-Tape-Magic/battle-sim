@@ -25,8 +25,10 @@ import type { CabinetEvent } from '../cabinet/cabinet.ts'
 import { ownsCity, STACK_LIMIT } from '../game/game.ts'
 import type { BuildOrder, GameState, Ground, Town } from '../game/game.ts'
 import { runScience, scienceOf } from '../science/science.ts'
+import { adrift } from '../units/battle.ts'
 import { autoSettle, landLeft, workOn } from '../units/settlers.ts'
-import { FRESH, isSettlers, numbersOf } from '../units/unit.ts'
+import { weaponDef } from '../../data/weapons.ts'
+import { FRESH, isSettlers, isShip, numbersOf } from '../units/unit.ts'
 import type { Build, Unit } from '../units/unit.ts'
 import { canSendSettlers, orderCost, trainingAt } from './build.ts'
 import { canGrow, growthNeed, has, inDisorder, outputOf, townsOf, upkeepOf } from './city.ts'
@@ -118,7 +120,9 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
           town = { ...town, build: null }
         } else {
           const settlers = order.soldier === Soldier.Settlers
-          const room = game.units.filter((unit) => unit.hex === hex).length < STACK_LIMIT
+          // Ships and land units are counted apart: three of each to a hex.
+          const ship = order.weapon !== null && weaponDef(order.weapon).travel === 'sea'
+          const room = game.units.filter((unit) => unit.hex === hex && isShip(unit) === ship).length < STACK_LIMIT
           // Settlers wait for a citizen to take with them; any unit waits for room in the city.
           if (room && (!settlers || canSendSettlers(town))) {
             const made: Unit = {
@@ -161,6 +165,9 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
     }
   }
   game = { ...game, treasury: game.treasury.map((had, owner) => (owner === nation ? money : had)) }
+  // Land units left on the water with no ship under them (their ship deserted, or was disbanded) are lost.
+  const lost = adrift(ground, game.units, new Set())
+  if (lost.length > 0) game = { ...game, units: game.units.filter((unit) => !lost.includes(unit)) }
 
   // 3. Science.
   const studied = runScience(game, nation, science)

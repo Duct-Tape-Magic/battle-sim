@@ -406,7 +406,10 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
   )
   const [pickedWeapon, setPickedWeapon] = useState<number>(() => (town.build?.kind === 'unit' && town.build.weapon !== null ? town.build.weapon : -1))
   const settlers = soldier === Soldier.Settlers
-  const weapon = settlers ? null : (weapons.find((one) => one.id === pickedWeapon) ?? usualWeapon(weapons, soldier) ?? null)
+  // Sailors are offered ships, and everyone else everything but ships.
+  const sailors = soldier === Soldier.Sailors
+  const offered = weapons.filter((one) => (one.travel === 'sea') === sailors)
+  const weapon = settlers ? null : (offered.find((one) => one.id === pickedWeapon) ?? usualWeapon(offered, soldier) ?? null)
   const unitOrder: BuildOrder = { kind: 'unit', soldier, weapon: weapon ? weapon.id : null }
   const unitBar = orderBar(game, nation, town.hex, unitOrder)
   const training = trainingAt(town)
@@ -440,7 +443,7 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
         </select>
         {!settlers && weapon && (
           <select value={weapon.id} onChange={(e) => setPickedWeapon(Number(e.target.value))} aria-label="Weapon">
-            {weapons.map((one) => (
+            {offered.map((one) => (
               <option key={one.id} value={one.id}>
                 {one.name} ({one.cost})
               </option>
@@ -451,7 +454,7 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
       <p className="buy-numbers">
         {settlers
           ? 'Attack 0 · Defense 1 · Movement 2. Build roads and improvements, and found cities. They take one citizen with them.'
-          : `${trainingDef(training).name}s · Attack ${trim(numbers.attack)} · Defense ${trim(numbers.defense)} · Movement ${numbers.movement}${numbers.trained ? '' : ' · not trained on this weapon'}`}
+          : `${trainingDef(training).name}s · Attack ${trim(numbers.attack)} · Defense ${trim(numbers.defense)} · Movement ${numbers.movement}${numbers.trained ? '' : ' · not trained on this weapon'}${weapon && sailors && weapon.special !== '' ? `. ${weapon.special}.` : ''}`}
       </p>
       <div className="buy-row">
         <button
@@ -468,7 +471,7 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
       </div>
       <p className="muted">
         A city keeps building the same unit until you change its order. Your cities keep two units each for nothing;
-        every unit beyond costs 1 money a turn.
+        every unit beyond costs 1 money a turn.{town.port ? '' : ' Ships are built only in a city beside water.'}
       </p>
 
       <h3 className="section-title">Build a building</h3>

@@ -22,7 +22,7 @@ import { buildNeighborTable } from '../hex/grid.ts'
 import { changeLand } from '../map/development.ts'
 import type { Development, LandChange } from '../map/development.ts'
 import type { GameMap } from '../map/types.ts'
-import { homeLimit, numbersOf } from '../units/unit.ts'
+import { carriesOf, homeLimit, isShip, numbersOf } from '../units/unit.ts'
 import type { Unit } from '../units/unit.ts'
 
 /** How many land units may share a hex (PLAN.md, section 3.4). */
@@ -92,6 +92,8 @@ export interface Town {
   /** Of its citizens who work no land when it is not on auto, how many collect tax and how many study. The rest entertain. */
   readonly taxmen: number
   readonly scientists: number
+  /** The city stands beside water: it can build ships and a Harbor, and ships can put in. */
+  readonly port: boolean
 }
 
 /** What a nation knows, and what it is finding out. */
@@ -223,6 +225,20 @@ export function unitsAt(game: GameState, hex: number): Unit[] {
   return game.units.filter((unit) => unit.hex === hex)
 }
 
+/**
+ * How many more land units a nation's ships on a hex can take aboard: what
+ * they carry between them, less the land units already there. Land units
+ * stand on water only aboard a ship.
+ */
+export function roomAboard(game: GameState, nation: number, hex: number): number {
+  let room = 0
+  for (const unit of game.units) {
+    if (unit.hex !== hex || unit.owner !== nation) continue
+    room += isShip(unit) ? carriesOf(unit) : -1
+  }
+  return room
+}
+
 /** Is this hex a city the nation holds? */
 export function ownsCity(game: GameState, nation: number, hex: number): boolean {
   return game.cities[nation]?.includes(hex) ?? false
@@ -295,7 +311,7 @@ export function restSide(game: GameState, nation: number): GameState {
     if (runsOut(game, unit)) continue
     const movement = numbersOf(unit).movement
     const away = homeLimit(unit) === null || ownsCity(game, nation, unit.hex) ? 0 : unit.away + 1
-    units.push({ ...unit, movesLeft: movement, dugIn: unit.movesLeft >= movement, away })
+    units.push({ ...unit, movesLeft: movement, dugIn: unit.movesLeft >= movement && !isShip(unit), away })
   }
   return { ...game, units }
 }

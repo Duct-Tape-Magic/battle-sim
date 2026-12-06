@@ -148,7 +148,7 @@ Each stage ends with a game that plays from turn 1 to turn 600 on the live site,
 | C1 ✓ | The new frame | Turn 1 to 600 in place of dates. Every nation starts with one Settlers unit on empty land; free cities and the pre-built world are removed. The city pop-up replaces the sidebar panel | Today's game (muskets, markets, cabinet) on an empty world with the new start, the turn count and the pop-up | M |
 | C2 ✓ | Civ 1 cities and science | Food, Production and Trade from the land; build orders and buying them out; the tax, science and luxury split; happy and unhappy citizens and specialists; the new buildings. Science and the choosing of a discovery, with today's land weapons arranged as a first short tree. Markets, industries, inventors and advocates are removed. The staff of generals | A Civ 1 economy from turn 1, still with muskets to tanks only | XL |
 | C3 ✓ | The ancient world | The tree extended down to clubs and up in six ages; the weapon list cut to about 38; things Settlers build unlocked by discoveries; the pace of science set for 600 turns; pixel art for every new land unit | The whole game on land, clubs to tanks | L |
-| C4 | Ships | Galleys to carriers, transports and landings, harbors, fights at sea and against the shore, the computer's navies | Sea power in every age | L |
+| C4 ✓ | Ships | Galleys to carriers, transports and landings, harbors, fights at sea and against the shore, the computer's navies | Sea power in every age | L |
 | C5 | The peaceful side | Governments, wonders, caravans and trade routes, envoys and embassies | Every Civ 1 system you chose | L |
 | C6 | Aircraft and the modern end | Aircraft, anti-aircraft guns, jets and missiles, railroads | The full tree | L |
 | C7 | Polish and 1.0 | Final art, sound, phone layouts, a manual and tutorial, balance | Version 1.0 | L |
@@ -228,6 +228,37 @@ You asked for all seven stages in one pass, each published when it plays (5 Dece
 - **Saves.** The save version is 7: the weapon list was renumbered.
 - **The simulator.** 100 games of four nations on small worlds all ran to an end: 91 were won by holding four cities in five, on turn 248 on average, and 9 went to turn 600. The first fight came on turn 23. Farming was discovered on turn 19 on average, Iron working on 121, Gunpowder on 264, Flight on 454 and Computers, the last, on 512 by the 12 nations that got there. A nation still in play at the end had made 31 of the 66 discoveries. The nation that moves first won 39 games and the fourth 10.
 
+
+**C4, ships (built).**
+
+- **The ships.** Eight are in the game. Sailors crew them, and Sailors come with Oars and rafts.
+
+| Ship | Attack | Defense | Movement | Cost | Carries | Comes with | |
+|---|---|---|---|---|---|---|---|
+| Galley | 1 | 1 | 3 | 20 | 2 | Oars and rafts | Keeps to coastal water |
+| Sailing ship | 2 | 2 | 4 | 30 | 3 | Sail and rudder | |
+| Frigate | 6 | 4 | 6 | 45 | 0 | Naval gunnery | |
+| Transport | 0 | 4 | 6 | 50 | 4 | The steam engine | |
+| Ironclad | 18 | 14 | 4 | 80 | 0 | Ironclads | |
+| Destroyer | 15 | 8 | 8 | 60 | 0 | Steel hulls | Attack doubled against a submarine |
+| Battleship | 45 | 28 | 6 | 200 | 0 | Steel hulls | |
+| Submarine | 30 | 4 | 5 | 60 | 0 | Submarines | Attacks ships only. Seen only from the next hex |
+
+  The aircraft carrier waits for the aircraft in C6. The ship of the line, the cruiser, the missile destroyer and the attack submarine are gone, so the list is 43 weapons: 24 on land, 9 ships and 10 aircraft.
+- **Building one.** Only Sailors crew a ship, and Sailors crew nothing else. A ship is built in a city that stands beside water, and re-armed there as a newer ship.
+- **Sailing.** A water hex costs a ship 1 Movement. A galley cannot enter Ocean. A ship may put in at a city of its own nation beside the water, and at no other land. Three ships share a hex, counted apart from the three land units there. Ships hold no zone of control and mind none, do not dig in, and need no supply.
+- **Carrying.** A land unit steps onto a water hex where a ship of its nation has room. That takes all the Movement it had left. (On the map this is the move onto your own units: right-click, or press and hold.) When the ship sails it takes the units with it, as many as it carries. They step off onto land beside the ship with their own Movement. A loaded ship may put in at its city only if the city has room for those aboard. A vehicle aboard still counts its turns away from home.
+- **Fights.** A ship attacks a ship beside it, or the land units on a shore hex beside it, and stays where it is whoever wins. At sea only ships defend, and when the defender is sunk everything on its hex goes down with it, the soldiers aboard included. A ship in port is defended like anything else in the city. Land units cannot attack from aboard a ship and cannot attack a ship at sea. Soldiers left on the water with no ship to carry them are lost.
+- **The Harbor.** A new building, with The compass: 60 Production, 1 money a turn, and 1 Food more from every water hex the city works. Only in a city beside water. That makes 15 buildings.
+- **Admirals.** An admiral now comes forward among the candidates for the staff. An admiral leads ships and nothing else (Attack and Defense +5% a level), and the other generals lead no ships.
+- **The rivals at sea.**
+  - They build ships only in a city on water of 30 hexes or more, and only once they hold two cities.
+  - Warships (ships that carry nobody): one for every two such cities, three at most, and one more while at war. A warship attacks an enemy beside it as their land units do, makes for the nearest enemy ship or shore unit it sees, lies off the nearest enemy city on the coast when it sees none, and stays in port at peace.
+  - One ferry (a ship that carries soldiers) while there is a nation they have not met or one they are at war with and cannot march to. With nobody to carry, it sails to the coast of a nation they have not met, so that nations over the sea come to know each other. When every city they could take lies over the sea, their field units gather at a port, board the ferry, are landed on the shore nearest such a city, and go on from there.
+  - They build Harbors, and hire an admiral once they have two ships.
+- **Left out for now.** The rivals do not send Settlers over the sea, and still make no war on a nation they cannot march to: they carry an army over only when such a war is made on them. A unit cannot go aboard inside a city: the ship waits on the water beside it.
+- **Saves.** The save version is 8: the weapons were renumbered again, and a city knows whether it stands beside water.
+- **The simulator.** 100 games of four nations on small worlds all ran to an end: 87 were won by holding four cities in five, on turn 258 on average, and 13 went to turn 600. Ships began 31 fights a game. Frigates, ironclads and battleships did most of it: a frigate won 52% of its attacks, an ironclad 65%, a battleship 78%, and nine ships in ten that were built were lost. A nation still in play ended with 0.7 ships. Hardly any soldiers went aboard, because the rivals share one landmass in most small worlds and make war only where they can march. Oars and rafts was discovered on turn 95 on average and Sail and rudder on turn 223. The nation that moves first won 35 games, the second 30, the third 13 and the fourth 9.
 ---
 
 ## 1. The game in one paragraph

@@ -16,6 +16,7 @@ import type { Rates } from '../../data/economy.ts'
 import { personalityDef } from '../../data/nations.ts'
 import type { PersonalityDef, Shopping } from '../../data/nations.ts'
 import { Soldier, soldierDef } from '../../data/soldiers.ts'
+import { weaponDef } from '../../data/weapons.ts'
 import type { WeaponDef } from '../../data/weapons.ts'
 import {
   cabinetOf,
@@ -24,6 +25,7 @@ import {
   hire,
   hireBar,
   ledInPerson,
+  ledAs,
   rankOf,
   salariesOf,
   salaryOf,
@@ -33,7 +35,7 @@ import type { Official } from '../cabinet/cabinet.ts'
 import { autoBuild, autoSettle, foundBar, foundCity } from '../units/settlers.ts'
 import { budgetOf, landOf, outputOf, ratesOf, townsOf } from '../city/city.ts'
 import { buy, buyPrice, disband, orderBar, rearm, rearmBar, rearmPrice, sameOrder, setBuild, setRates } from '../city/build.ts'
-import { inPlay, Relation, relationOf, unitById } from '../game/game.ts'
+import { hasMet, inPlay, Relation, relationOf, unitById } from '../game/game.ts'
 import { siteWorth } from '../game/start.ts'
 import type { BuildOrder, GameState, Ground, Town } from '../game/game.ts'
 import { gridDistance } from '../hex/grid.ts'
@@ -42,8 +44,10 @@ import { forEachWithin } from '../hex/regions.ts'
 import { cityBar } from '../map/development.ts'
 import { bringsOf, openDiscoveries, scienceOf, setResearch, weaponsOf } from '../science/science.ts'
 import { marchToward, SPENT, stepCost } from '../units/movement.ts'
-import { isSettlers, numbersOf } from '../units/unit.ts'
+import { isSettlers, isShip, numbersOf } from '../units/unit.ts'
 import type { Unit } from '../units/unit.ts'
+import { marchFrom } from './diplomacyAi.ts'
+import { betterShip, ferryFor, isFerry, isWarship, MOST_WARSHIPS, onOpenSea, warshipFor } from './navy.ts'
 
 /** It keeps this many armed units for the field for each of its cities, over those its personality keeps in each, and this many besides. */
 const FIELD_PER_CITY = 1
@@ -60,17 +64,17 @@ const SETTLERS_FROM = 3
 const RESERVE = 40
 
 /** How much a general adds to a unit, for choosing between them: a bonus that counts only sometimes counts half. */
-function worthOf(general: Official): number {
+function worthOf(general: Official, leads: 'land' | 'ships' | 'aircraft' = 'land'): number {
   const type = GENERAL_TYPES[general.specialty]
-  if (!type || type.leads !== 'land') return 0
+  if (!type || type.leads !== leads) return 0
   return rankOf(general) * (type.attackPercent + type.defensePercent) * (type.when === 'always' ? 2 : 1)
 }
 
-/** The general whose subordinates the nation's units get, or -1 with no general. */
-export function bestGeneral(game: GameState, nation: number): number {
+/** The general whose subordinates the nation's land units get (or its ships, for `leads` 'ships'), or -1 with none. */
+export function bestGeneral(game: GameState, nation: number, leads: 'land' | 'ships' | 'aircraft' = 'land'): number {
   let best: Official | null = null
   for (const general of generalsOf(game, nation)) {
-    if (worthOf(general) > 0 && (!best || worthOf(general) > worthOf(best))) best = general
+    if (worthOf(general, leads) > 0 && (!best || worthOf(general, leads) > worthOf(best, leads))) best = general
   }
   return best ? best.id : -1
 }
@@ -78,7 +82,8 @@ export function bestGeneral(game: GameState, nation: number): number {
 /**
  * The nation's staff for this turn: one candidate hired if it can pay for
  * one, and a commander for every unit with none. Its best general leads its
- * hardest hitter in person.
+ * hardest hitter in person. It hires an admiral only when it has two ships
+ * or more and no admiral, and its admiral's subordinates lead its ships.
  */
 export function runCabinetAi(ground: Ground, start: GameState, nation: number): GameState {
   let game = start
@@ -86,7 +91,10 @@ export function runCabinetAi(ground: Ground, start: GameState, nation: number): 
   const cabinet = cabinetOf(game, nation)
   if (cabinet.officials.length < SEATS && cabinet.candidates.length > 0) {
     const budget = budgetOf(ground, game, nation)
+    const ships = game.units.filter((unit) => unit.owner === nation && isShip(unit)).length
+    const wantsAdmiral = ships >= 2 && bestGeneral(game, nation, 'ships') < 0
     const wanted = cabinet.candidates
+      .filter((one) => GENERAL_TYPES[one.specialty]?.leads === 'land' || (GENERAL_TYPES[one.specialty]?.leads === 'ships' && wantsAdmiral))
       .filter((one) => (salariesOf(game, nation) + salaryOf(one)) * 100 <= budget.tax * personality.salaryShare)
       .filter((one) => budget.net - salaryOf(one) >= 0)
       .filter((one) => (game.treasury[nation] ?? 0) >= feeOf(one) + RESERVE && hireBar(game, nation, one.id) === '')
@@ -94,13 +102,16 @@ export function runCabinetAi(ground: Ground, start: GameState, nation: number): 
     if (wanted) game = hire(game, nation, wanted.id) ?? game
   }
   const general = bestGeneral(game, nation)
-  if (general < 0) return game
+  const admiral = bestGeneral(game, nation, 'ships')
   for (const unit of game.units) {
-    if (unit.owner === nation && unit.weapon !== null && unit.commander < 0) game = setCommander(game, unit.id, general, false)
+    if (unit.owner !== nation || unit.weapon === null || unit.commander >= 0) continue
+    const leader = ledAs(unit) === 'ships' ? admiral : ledAs(unit) === 'land' ? general : -1
+    if (leader >= 0) game = setCommander(game, unit.id, leader, false)
   }
+  if (general < 0) return game
   if (ledInPerson(game, nation, general) === null) {
     const hitter = game.units
-      .filter((unit) => unit.owner === nation && unit.weapon !== null)
+      .filter((unit) => unit.owner === nation && unit.weapon !== null && !isShip(unit))
       .sort((a, b) => numbersOf(b).attack - numbersOf(a).attack || a.id - b.id)[0]
     if (hitter) game = setCommander(game, hitter.id, general, true)
   }
@@ -165,9 +176,60 @@ export function siteNear(ground: Ground, game: GameState, nation: number, from: 
   return best
 }
 
-/** The armed units a nation has in a city. */
+/** The armed land units a nation has in a city. A ship in port holds nothing. */
 function heldBy(game: GameState, nation: number, hex: number): number {
-  return game.units.filter((unit) => unit.owner === nation && unit.hex === hex && unit.weapon !== null).length
+  return game.units.filter((unit) => unit.owner === nation && unit.hex === hex && unit.weapon !== null && !isShip(unit)).length
+}
+
+/** What a nation's navy should be now. */
+interface NavyPlan {
+  /** How many warships it wants, and how many ferries. */
+  readonly warships: number
+  readonly ferries: number
+}
+
+/**
+ * The navy a nation wants: a warship for every two of its cities on open
+ * sea, three at most, and one more at war; and a ferry while there is a
+ * nation it has not met, or one it is at war with and cannot march to. A
+ * nation with one city builds no ships.
+ */
+export function navyPlan(ground: Ground, game: GameState, nation: number): NavyPlan {
+  const cities = game.cities[nation] ?? []
+  const ports = townsOf(game, nation).filter((town) => town.port && onOpenSea(ground, town.hex)).length
+  if (ports === 0 || cities.length < 2) return { warships: 0, ferries: 0 }
+  const rivals = game.nations.map((_, other) => other).filter((other) => other !== nation && inPlay(game, other))
+  const foes = rivals.filter((other) => relationOf(game, nation, other) === Relation.War)
+  const warships = Math.min(MOST_WARSHIPS, Math.ceil(ports / 2)) + (foes.length > 0 ? 1 : 0)
+  let ferries = rivals.some((other) => !hasMet(game, nation, other)) ? 1 : 0
+  if (ferries === 0 && foes.length > 0) {
+    const march = marchFrom(ground, game, nation)
+    const reached = (other: number): boolean => (game.cities[other] ?? []).some((hex) => march !== null && march[hex] < Infinity)
+    if (foes.some((other) => (game.cities[other]?.length ?? 0) > 0 && !reached(other))) ferries = 1
+  }
+  return { warships, ferries }
+}
+
+/** The ship a city of the nation should build now, or null if its navy is what it wants. */
+export function shipOrder(game: GameState, nation: number, town: Town, plan: NavyPlan): BuildOrder | null {
+  const fleet = game.units.filter((unit) => unit.owner === nation && isShip(unit))
+  // What its other cities are building already counts as built.
+  const ordered = townsOf(game, nation)
+    .filter((other) => other.hex !== town.hex && other.build?.kind === 'unit' && other.build.weapon !== null)
+    .map((other) => weaponDef((other.build as { weapon: number }).weapon))
+    .filter((weapon) => weapon.travel === 'sea')
+  const ferries = fleet.filter(isFerry).length + ordered.filter((weapon) => weapon.carries > 0).length
+  const warships = fleet.filter(isWarship).length + ordered.filter((weapon) => weapon.carries === 0).length
+  const ship = (weapon: WeaponDef | null): BuildOrder | null => {
+    const order: BuildOrder | null = weapon ? { kind: 'unit', soldier: Soldier.Sailors, weapon: weapon.id } : null
+    return order && orderBar(game, nation, town.hex, order) === '' ? order : null
+  }
+  if (ferries < plan.ferries) {
+    const order = ship(ferryFor(game, nation))
+    if (order) return order
+  }
+  if (warships < plan.warships) return ship(warshipFor(game, nation, warships))
+  return null
 }
 
 /** Set the rates the nation's personality likes, with as much moved from science to tax as keeps it from running out of money. */
@@ -206,9 +268,10 @@ function orderFor(
   wantsSettlers: boolean,
   /** What the nation has left over each turn for the keep of new buildings, or less than nothing if it should put up none. */
   spare: number,
+  navy: NavyPlan,
 ): BuildOrder | null {
   const can = (order: BuildOrder): boolean => orderBar(game, nation, town.hex, order) === ''
-  const armed = game.units.filter((unit) => unit.owner === nation && !isSettlers(unit)).length
+  const armed = game.units.filter((unit) => unit.owner === nation && !isSettlers(unit) && !isShip(unit)).length
   const cities = game.cities[nation]?.length ?? 0
 
   // A city with nobody in it gets a defender first.
@@ -229,6 +292,11 @@ function orderFor(
   if (heldBy(game, nation, town.hex) < personality.garrison) {
     const guard = unitOrder(game, nation, town.hex, [Soldier.Infantry, 'defense'])
     if (guard) return guard
+  }
+  // The ships its navy is short of, from a city on open sea.
+  if (spare >= 0 && town.port && (navy.warships > 0 || navy.ferries > 0) && onOpenSea(ground, town.hex)) {
+    const ship = shipOrder(game, nation, town, navy)
+    if (ship) return ship
   }
   // Buildings and units for the field, turn about: a building while it can pay for its keep, a unit while it has too few.
   // At war with a nation it has met, it keeps one more for each city.
@@ -265,8 +333,9 @@ export function runEconomy(ground: Ground, start: GameState, nation: number): Ga
   // Every city is told afresh each turn what the nation needs of it most: what it has stored goes into whatever that is.
   // It puts up buildings only while its science has not had to give way to tax, and only as many as it can keep.
   let spare = ratesOf(game, nation).science >= personality.rates.science ? budgetOf(ground, game, nation).net : -1
+  const navy = navyPlan(ground, game, nation)
   for (const town of townsOf(game, nation)) {
-    const order = orderFor(ground, game, nation, town, personality, wanted && town.hex === source?.hex, spare)
+    const order = orderFor(ground, game, nation, town, personality, wanted && town.hex === source?.hex, spare, navy)
     if (order?.kind === 'building') spare -= buildingDef(order.building).upkeep
     if (order && !sameOrder(order, town.build)) game = setBuild(game, nation, town.hex, order) ?? game
     else if (!order && town.build?.kind === 'unit') game = { ...game, towns: game.towns.map((one) => (one.hex === town.hex ? { ...one, build: null } : one)) }
@@ -289,10 +358,10 @@ export function runEconomy(ground: Ground, start: GameState, nation: number): Ga
     if (unit.owner !== nation || unit.weapon === null) continue
     const now = numbersOf(unit)
     const want = now.attack >= now.defense ? 'attack' : 'defense'
-    const better = weaponFor(game, nation, unit.soldier, want)
+    const better = isShip(unit) ? betterShip(game, nation, unit) : weaponFor(game, nation, unit.soldier, want)
     if (!better || better.id === unit.weapon) continue
     const old = weaponsOf(game, nation).find((weapon) => weapon.id === unit.weapon)
-    if (old && old[want] >= better[want]) continue
+    if (!isShip(unit) && old && old[want] >= better[want]) continue
     if (rearmBar(game, unit.id, better.id) !== '' || money() < rearmPrice(game, nation, better.id) + RESERVE) continue
     game = rearm(game, unit.id, better.id) ?? game
     break

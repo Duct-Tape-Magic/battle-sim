@@ -64,7 +64,7 @@ export const IMPROVEMENTS: readonly ImprovementDef[] = [
     turns: 4,
     discovery: 'farming',
     defensePercent: 0,
-    notes: 'Fields and pasture. Feeds the city that works it, which grows the city and its pool of recruits.',
+    notes: 'Fields and pasture. More Food for the city that works it, which lets it grow.',
   },
   {
     id: Improvement.Mine,
@@ -76,7 +76,7 @@ export const IMPROVEMENTS: readonly ImprovementDef[] = [
     turns: 6,
     discovery: 'mining',
     defensePercent: 0,
-    notes: 'Iron and coal for foundries and gunsmiths. The city that works it refills its weapon stocks faster.',
+    notes: 'Iron, coal and stone. More Production for the city that works it.',
   },
   {
     id: Improvement.LumberCamp,
@@ -88,7 +88,7 @@ export const IMPROVEMENTS: readonly ImprovementDef[] = [
     turns: 4,
     discovery: 'bronze-working',
     defensePercent: 0,
-    notes: 'Timber for shipyards, wagons and gun stocks. The forest around the camp still hides units.',
+    notes: 'Timber for building and for shipyards. More Production for the city that works it. The forest around the camp still hides units.',
   },
   {
     id: Improvement.Fort,
