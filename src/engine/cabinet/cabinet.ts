@@ -49,11 +49,12 @@ import {
   STARTING_ABILITY,
   SUBORDINATE_PERCENT,
   TACTICS_NOW,
+  TURNS_PER_YEAR,
   YOUNGEST,
 } from '../../data/cabinet.ts'
 import type { InventionDef } from '../../data/cabinet.ts'
 import { FIRST_YEAR } from '../../data/cities.ts'
-import { CAPTURE_UNREST_TURNS, SAMPLE_WORK_PERCENT, TURNS_PER_YEAR } from '../../data/economy.ts'
+import { CAPTURE_UNREST_TURNS, SAMPLE_WORK_PERCENT } from '../../data/economy.ts'
 import { Soldier } from '../../data/soldiers.ts'
 import { startingWeapons, weaponByKey, WEAPONS } from '../../data/weapons.ts'
 import type { WeaponDef } from '../../data/weapons.ts'
@@ -152,7 +153,7 @@ export function experienceToGo(general: Official): number {
   return EXPERIENCE_PER_LEVEL - (general.experience % EXPERIENCE_PER_LEVEL)
 }
 
-/** May this official retire at the turn of the year? */
+/** May this official retire soon? */
 export function nearRetiring(official: Official, turn: number): boolean {
   return ageOf(official, turn) >= RETIRING_AGE - 1
 }
@@ -625,7 +626,7 @@ export function runCabinet(before: GameState, nation: number): { game: GameState
   }
   game = withCabinet(game, nation, cabinet)
 
-  // Retirement, at the turn of the year.
+  // Retirement, every fourth turn.
   if (game.turn > 0 && game.turn % TURNS_PER_YEAR === 0) {
     const rng = { ...game.rng }
     const leaving: Official[] = []

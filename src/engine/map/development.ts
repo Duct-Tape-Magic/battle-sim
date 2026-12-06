@@ -2,8 +2,10 @@
  * What people have built on a world: its cities, roads, railroads and
  * improved land.
  *
- * A `Development` is a snapshot for one year. It sits beside the `GameMap`
- * and never changes it: the land is the land, and this is what stands on it.
+ * A game starts on a world with nothing built on it (`emptyDevelopment`),
+ * and everything here is put there in play. A `Development` sits beside the
+ * `GameMap` and never changes it: the land is the land, and this is what
+ * stands on it.
  * Arrays have one entry per hex, in index order (row * width + col).
  */
 
@@ -179,7 +181,15 @@ export type LandChange =
   | { readonly kind: 'wreck'; readonly hex: number }
   | { readonly kind: 'improve'; readonly hex: number; readonly improvement: number }
   | { readonly kind: 'road'; readonly hex: number }
-  | { readonly kind: 'city'; readonly hex: number; readonly name: string }
+  | {
+      readonly kind: 'city'
+      readonly hex: number
+      readonly name: string
+      /** The first city of its nation. */
+      readonly capital?: boolean
+      /** The nation that founded it: its cities are named and roofed alike. */
+      readonly region?: number
+    }
 
 /**
  * Can a road be laid on a hex? A road is its links to the roads beside it,
@@ -236,15 +246,19 @@ export function foundAt(
   neighbors: Int32Array,
   hex: number,
   name: string,
+  capital = false,
+  founder = -1,
 ): Development {
   const id = development.cities.length
-  let region = 0
-  let nearest = Infinity
-  for (const other of development.cities) {
-    const distance = gridDistance(map, hex, other.hex)
-    if (distance < nearest) {
-      nearest = distance
-      region = other.region
+  let region = Math.max(0, founder)
+  if (founder < 0) {
+    let nearest = Infinity
+    for (const other of development.cities) {
+      const distance = gridDistance(map, hex, other.hex)
+      if (distance < nearest) {
+        nearest = distance
+        region = other.region
+      }
     }
   }
   let harbor = -1
@@ -256,7 +270,7 @@ export function foundAt(
     id,
     name,
     hex,
-    capital: false,
+    capital,
     region,
     population: 5,
     size: CitySize.Town,
@@ -301,7 +315,9 @@ export function changeLand(
     case 'road':
       return canTakeRoad(map, development, neighbors, change.hex) ? roadAt(development, neighbors, change.hex) : development
     case 'city':
-      return development.cityAt[change.hex] >= 0 ? development : foundAt(map, development, neighbors, change.hex, change.name)
+      return development.cityAt[change.hex] >= 0
+        ? development
+        : foundAt(map, development, neighbors, change.hex, change.name, change.capital ?? false, change.region ?? -1)
   }
 }
 

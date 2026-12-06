@@ -24,10 +24,6 @@ export const TAX_PER_STEP = 2
 /** What every unit costs its nation each turn. */
 export const UNIT_UPKEEP = 6
 
-/** A turn is three months. */
-export const TURNS_PER_YEAR = 4
-export const SEASONS: readonly string[] = ['Winter', 'Spring', 'Summer', 'Autumn']
-
 /** Food from the city's own hex, which is worked for free. */
 export const CITY_FOOD = 2
 /** What a worked hex with no improvement gives, of Food or of Materials by its land. */
@@ -68,11 +64,13 @@ export const WINS_PER_PROMOTION = 2
 export const SUPERPOWER_SHARE = 0.8
 
 /**
- * The game ends when the calendar reaches the year 2000: 200 years of four
- * turns. The last turn played is Autumn 1999, and the nation with the
- * highest score then has won (PLAN.md, section 3.13).
+ * The game is 600 turns long, numbered 1 to 600: there are no years or
+ * dates. When turn 600 ends, the nation with the highest score has won
+ * (PLAN.md, section 0.3).
  */
-export const END_TURN = 800
+export const END_TURN = 600
+/** The player is warned this many turns before the end. */
+export const END_WARNINGS: readonly number[] = [50, 10]
 /** The score: this much for each city held, each invention made and each tactic developed. */
 export const SCORE_PER_CITY = 10
 export const SCORE_PER_INVENTION = 10
@@ -131,15 +129,15 @@ export const LOOT_PERCENT = 50
 /** The work an invention takes, in percent, for a nation that holds a sample of the weapon. */
 export const SAMPLE_WORK_PERCENT = 50
 
-/** At the turn of each year, the chance in percent that mercenaries offer themselves to a nation. */
+/** Every this many turns mercenaries may offer themselves to a nation, with this chance in percent. */
+export const MERCENARY_EVERY = 4
 export const MERCENARY_CHANCE_PERCENT = 25
 /** What mercenaries cost, in percent of the price of the same unit raised at home. */
 export const MERCENARY_PRICE_PERCENT = 150
 /** How many turns an offer stands. */
 export const MERCENARY_TURNS = 4
 
-/** "Spring 1803": the date of a turn, counting from 0. */
-export function dateOf(turn: number, firstYear = 1800): string {
-  const season = ((turn % TURNS_PER_YEAR) + TURNS_PER_YEAR) % TURNS_PER_YEAR
-  return `${SEASONS[season]} ${firstYear + Math.floor(turn / TURNS_PER_YEAR)}`
+/** "Turn 37": a turn as the player counts it, from 1. `turn` counts from 0. */
+export function turnName(turn: number): string {
+  return `Turn ${turn + 1}`
 }

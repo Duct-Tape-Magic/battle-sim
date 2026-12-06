@@ -401,8 +401,8 @@ export interface TurnEnd {
  * the start of its turn (tax, upkeep, cities, Settlers, new units), plays,
  * and rests; the count of turns goes up by one; and the player's next turn
  * starts the same way. Nobody moves once the game is won, and the count of
- * turns stops there. When the year 2000 comes the count goes up for the
- * last time and no turn begins: the scores decide it.
+ * turns stops there. When turn 600 ends the count goes up for the last
+ * time and no turn begins: the scores decide it.
  */
 export function endPlayerTurn(land: Ground, start: GameState): TurnEnd {
   const rested = restSide(start, start.player)
@@ -423,7 +423,7 @@ export function endPlayerTurn(land: Ground, start: GameState): TurnEnd {
   }
   // A game that has just ended stays on the turn it ended in.
   if (winnerOf(game) !== null) return { rested, steps, game, ground, events: [], income: 0, upkeep: 0 }
-  // The year 2000 has come: the scores are counted, and no turn begins.
+  // Turn 600 has ended: the scores are counted, and no turn begins.
   if (start.turn + 1 >= END_TURN) {
     return { rested, steps, game: { ...game, turn: start.turn + 1 }, ground, events: [], income: 0, upkeep: 0 }
   }

@@ -31,7 +31,7 @@ import {
   unitPrice,
 } from '../src/engine/city/market.ts'
 import { startSide } from '../src/engine/city/turn.ts'
-import { dateOf, END_TURN } from '../src/data/economy.ts'
+import { turnName, END_TURN } from '../src/data/economy.ts'
 import {
   groundAfter,
   inPlay,
@@ -497,10 +497,11 @@ describe('winning', () => {
     expect(scoreOf(state, 1)).toBe(10 + 3 + 1)
   })
 
-  it('comes to the highest score when the year 2000 comes, and not a turn sooner', () => {
+  it('comes to the highest score when turn 600 ends, and not a turn sooner', () => {
     const state = world([five[0], five[1]], [five[4]], unit(0, 0, five[0]), unit(1, 1, five[4]))
-    expect(END_TURN).toBe(800)
-    expect(dateOf(END_TURN - 1)).toBe('Autumn 1999')
+    expect(END_TURN).toBe(600)
+    expect(turnName(END_TURN - 1)).toBe('Turn 600')
+    expect(turnName(0)).toBe('Turn 1')
     const last = { ...state, turn: END_TURN - 1 }
     expect(timeUp(last)).toBe(false)
     expect(winnerOf(last)).toBeNull()
@@ -514,11 +515,23 @@ describe('winning', () => {
     expect(winnerOf(theirs)).toBe(1)
     // Equal scores go to the nation that moves first.
     expect(winnerOf({ ...world([five[0]], [five[4]], unit(0, 0, five[0]), unit(1, 1, five[4])), turn: END_TURN })).toBe(0)
-    // A game saved after 2000 is over as well.
+    // A game saved after the end is over as well.
     expect(winnerOf({ ...theirs, turn: END_TURN + 48 })).toBe(1)
   })
 
-  it('still calls a Dominant Superpower or a last nation left what it is in 2000', () => {
+  it('names no Dominant Superpower while a nation in play has yet to found its first city', () => {
+    // One nation has a city and the other only its Settlers: one city of one is not four in five of the world.
+    const early = { ...world([five[0]], [], unit(0, 0, five[0]), unit(1, 1, five[4])), towns: [town(five[0])] }
+    expect(winnerOf(early)).toBeNull()
+    // The same city would be the whole world's if the other nation were gone.
+    expect(winnerOf({ ...early, units: early.units.filter((one) => one.owner === 0) })).toBe(0)
+    // Once the other has founded, the share counts: four of five wins.
+    expect(winnerOf(world(five.slice(0, 4), [five[4]], unit(0, 0, five[0]), unit(1, 1, five[4])))).toBe(0)
+    // A nation that is out of the game does not hold the count up.
+    expect(winnerOf(world([five[0]], [], unit(0, 0, five[0])))).toBe(0)
+  })
+
+  it('still calls a Dominant Superpower or a last nation left what it is when turn 600 ends', () => {
     const super4 = { ...world(five.slice(0, 4), [five[4]], unit(0, 0, five[0]), unit(1, 1, five[4])), turn: END_TURN }
     expect(winnerOf(super4)).toBe(0)
     expect(wonAsSuperpower(super4)).toBe(true)

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Building, BUILDINGS } from '../data/buildings.ts'
 import { quirkDef } from '../data/cabinet.ts'
 import { CITY_SIZES, CitySize, industryDef } from '../data/cities.ts'
-import { dateOf, EXCHANGE_SELL_PERCENT, SECOND_INDUSTRY, SELL_PERCENT, WATERWORKS_LIMIT } from '../data/economy.ts'
+import { EXCHANGE_SELL_PERCENT, SECOND_INDUSTRY, SELL_PERCENT, turnName, WATERWORKS_LIMIT } from '../data/economy.ts'
 import { Soldier, soldierDef, Training, trainingDef } from '../data/soldiers.ts'
 import type { SoldierId } from '../data/soldiers.ts'
 import { weaponDef } from '../data/weapons.ts'
@@ -14,6 +14,7 @@ import {
   landOf,
   levelOf,
   MOOD_NAMES,
+  moodOf,
   taxOf,
   unrestOf,
   workedOf,
@@ -67,12 +68,12 @@ export interface Design {
   readonly inPerson: boolean
 }
 
-interface Props {
+export interface CityProps {
   ground: Ground
   game: GameState
   image: MapImage
   town: Town
-  /** Who holds the city, in words: "You", "The enemy", "Nobody: a free city". */
+  /** Who holds the city, in words: "You", or the name of a rival. */
   holder: string
   /** The player holds it and may give it orders now. */
   mine: boolean
@@ -90,25 +91,52 @@ interface Props {
   onToggleWork: (land: number) => void
 }
 
-/** Everything about the city on the selected hex, and for a city of the player's own, what to do with it. */
-export function CityPanel(props: Props) {
-  const { ground, game, town, holder, mine } = props
+type Props = CityProps
+
+/**
+ * The few lines the sidebar shows about the city on the selected hex. A
+ * city of the player's own has a button that opens its window (see
+ * CityDialog.tsx), where everything is done.
+ */
+export function CityPanel({ game, town, holder, mine, onOpen }: Pick<Props, 'game' | 'town' | 'holder' | 'mine'> & { onOpen: () => void }) {
   const size = CITY_SIZES[sizeOf(town.citizens)].name
-  if (!mine) {
-    return (
-      <>
-        <h3 className="section-title">City</h3>
-        <dl className="facts">
-          <dt>Held by</dt>
-          <dd>{holder}</dd>
-          <dt>Citizens</dt>
-          <dd>
-            {town.citizens} ({size})
-          </dd>
-        </dl>
-      </>
-    )
-  }
+  return (
+    <>
+      <h3 className="section-title">{mine ? 'Your city' : 'City'}</h3>
+      <dl className="facts">
+        {!mine && (
+          <>
+            <dt>Held by</dt>
+            <dd>{holder}</dd>
+          </>
+        )}
+        <dt>Citizens</dt>
+        <dd>
+          {town.citizens} ({size})
+        </dd>
+        {mine && (
+          <>
+            <dt>Mood</dt>
+            <dd className={moodOf(game, town) === 'calm' ? undefined : 'is-bad'}>{MOOD_NAMES[moodOf(game, town)]}</dd>
+            <dt>Tax</dt>
+            <dd>{taxOf(game, town)} a turn</dd>
+          </>
+        )}
+      </dl>
+      {mine && (
+        <div className="buy-row">
+          <button type="button" className="button" onClick={onOpen}>
+            Open the city
+          </button>
+        </div>
+      )}
+    </>
+  )
+}
+
+/** The figures of a city of the player's own: its mood, its tax, its Food and Materials, its industry and its recruits. */
+export function CityFacts(props: Props) {
+  const { ground, game, town } = props
   const unrest = unrestOf(game, town)
   const harvest = harvestOf(ground, town)
   const need = growthNeed(town)
@@ -135,12 +163,7 @@ export function CityPanel(props: Props) {
   }
   return (
     <>
-      <h3 className="section-title">Your city</h3>
       <dl className="facts">
-        <dt>Citizens</dt>
-        <dd>
-          {town.citizens} ({size})
-        </dd>
         <dt>Mood</dt>
         <dd className={unrest.mood === 'calm' ? undefined : 'is-bad'}>
           {MOOD_NAMES[unrest.mood]}
@@ -188,17 +211,12 @@ export function CityPanel(props: Props) {
           {back !== null && ` · one more ${back === 1 ? 'next turn' : `in ${back} turns`}`}
         </dd>
       </dl>
-
-      <LandMap {...props} />
-      <Recruiting {...props} />
-      <Market {...props} />
-      <Buildings {...props} />
     </>
   )
 }
 
 /** The city's land, two hexes around it, with a mark on every hex a citizen works. Click a hex to move a citizen. */
-function LandMap({ ground, image, town, locked, onAuto, onToggleWork }: Props) {
+export function LandMap({ ground, image, town, locked, onAuto, onToggleWork }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const width = 5 * HEX_W
   const height = 4 * ROW_STEP + HEX_H
@@ -328,7 +346,7 @@ function designsAt(game: GameState, town: Town): Arms[] {
 }
 
 /** Buying a unit: soldiers, a weapon, a commander, and what they make together. */
-function Recruiting({ game, town, locked, last, onBuyUnit }: Props) {
+export function Recruiting({ game, town, locked, last, onBuyUnit }: Props) {
   const nation = game.player
   const designs = designsAt(game, town)
   const [soldier, setSoldier] = useState<number>(Soldier.Infantry)
@@ -440,7 +458,7 @@ export function designName(design: { readonly soldier: number; readonly weapon: 
  * weapon and asks for the next one, what lies in the depot and what the
  * market would pay for it, and any mercenaries waiting to be hired here.
  */
-function Market({ ground, game, town, locked, onBuyArms, onSellArms, onHireMercenaries }: Props) {
+export function Market({ ground, game, town, locked, onBuyArms, onSellArms, onHireMercenaries }: Props) {
   const nation = game.player
   const designs = designsAt(game, town)
   const offer = offerTo(game, nation)
@@ -498,7 +516,7 @@ function Market({ ground, game, town, locked, onBuyArms, onSellArms, onHireMerce
         <div className="mercenaries">
           <p>
             <strong>Mercenaries for hire:</strong> {trainingDef(Training.Veteran).name} {designName(here).replace(/^./, (c) => c.toLowerCase())}
-            {here.quirk === 0 ? '' : ` (${quirkDef(here.quirk).name})`}, until {dateOf(here.until)}. They bring their own
+            {here.quirk === 0 ? '' : ` (${quirkDef(here.quirk).name})`}, until {turnName(here.until).toLowerCase()}. They bring their own
             weapons and take no recruit.
           </p>
           <div className="buy-row">
@@ -514,7 +532,7 @@ function Market({ ground, game, town, locked, onBuyArms, onSellArms, onHireMerce
 }
 
 /** The buildings of the city, and the ones it could be given. */
-function Buildings({ ground, game, town, locked, onBuyBuilding }: Props) {
+export function Buildings({ ground, game, town, locked, onBuyBuilding }: Props) {
   // A Factory gives the city the industry that goes with the one it has.
   const first = ground.development.cities[ground.development.cityAt[town.hex]]?.industry ?? 0
   const second = industryDef(SECOND_INDUSTRY[first] ?? first).name

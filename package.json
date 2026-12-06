@@ -2,7 +2,7 @@
   "name": "battle-sim",
   "private": true,
   "version": "0.1.0",
-  "description": "A turn-based military strategy game on a hex map, 1800 to 2000.",
+  "description": "A turn-based civilization game on a hex map, played in 600 turns.",
   "type": "module",
   "engines": {
     "node": ">=22.18"

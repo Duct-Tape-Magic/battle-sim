@@ -1,52 +1,32 @@
 /**
- * Setting up a game: two to eight nations on a generated world, each with
- * its capital, a small army and a little money.
- *
- * The first two start at the two capitals that are the shortest march
- * apart, so they share a landmass and meet quickly; each nation after them
- * starts at the capital nearest those already taken. Every other city is
- * free. Everything here follows from the world and the nations alone: the
- * same world and the same setup always give the same start.
+ * The start of the game as it was before the civilization course: a world
+ * with its cities already built, each nation in a capital with a small army
+ * and three officials, and every other city free. The game itself no longer
+ * starts this way (see src/engine/game/start.ts); the tests of marching,
+ * fighting, the cabinet and diplomacy still play on it, because it puts
+ * armies and cities next to one another from the first turn.
  */
 
-import { BUILDINGS } from '../../data/buildings.ts'
-import { START_TAX, START_TREASURY } from '../../data/economy.ts'
-import { EVEN_DIFFICULTY, MOST_NATIONS, Personality } from '../../data/nations.ts'
-import { Soldier } from '../../data/soldiers.ts'
-import type { SoldierId } from '../../data/soldiers.ts'
-import { terrainDef } from '../../data/terrain.ts'
-import { weaponByKey } from '../../data/weapons.ts'
-import { EMPTY_CABINET, startCabinet } from '../cabinet/cabinet.ts'
-import { openMarket } from '../city/market.ts'
-import { seedFromString } from '../core/rng.ts'
-import { gridDistance } from '../hex/grid.ts'
-import { HexPathfinder } from '../hex/path.ts'
-import { stepCost } from '../units/movement.ts'
-import { FRESH, mobilityOf, numbersOf } from '../units/unit.ts'
-import type { Unit } from '../units/unit.ts'
-import { allRelations, EMPTY_MARKET, LONG_AGO, Relation, STACK_LIMIT } from './game.ts'
-import type { GameState, Ground, Nation, Town } from './game.ts'
-import { explore } from './sight.ts'
-
-export const SKIRMISH_NATIONS: readonly Nation[] = [
-  { name: 'Your army', color: 0x2e6fd6, leader: '', personality: Personality.Trader },
-  { name: 'Enemy army', color: 0xc0392b, leader: '', personality: Personality.Trader },
-]
-
-/** Who plays a game, and how hard it is. */
-export interface GameSetup {
-  /** The nations, in the order they are given their capitals. */
-  readonly nations: readonly Nation[]
-  /** The nation the person at the screen plays, or -1 when the computer plays them all. */
-  readonly player: number
-  /** The difficulty level (see DIFFICULTIES). */
-  readonly difficulty: number
-  /** Every nation has met every other and is at war with it from the first turn, as in a plain skirmish. */
-  readonly war?: boolean
-}
-
-/** A skirmish: you against one rival, at war from the first turn. */
-export const SKIRMISH_SETUP: GameSetup = { nations: SKIRMISH_NATIONS, player: 0, difficulty: EVEN_DIFFICULTY, war: true }
+import { BUILDINGS } from '../src/data/buildings.ts'
+import { START_TAX, START_TREASURY } from '../src/data/economy.ts'
+import { MOST_NATIONS } from '../src/data/nations.ts'
+import { SKIRMISH_SETUP } from '../src/engine/game/start.ts'
+import type { GameSetup } from '../src/engine/game/start.ts'
+import { Soldier } from '../src/data/soldiers.ts'
+import type { SoldierId } from '../src/data/soldiers.ts'
+import { terrainDef } from '../src/data/terrain.ts'
+import { weaponByKey } from '../src/data/weapons.ts'
+import { EMPTY_CABINET, startCabinet } from '../src/engine/cabinet/cabinet.ts'
+import { openMarket } from '../src/engine/city/market.ts'
+import { seedFromString } from '../src/engine/core/rng.ts'
+import { gridDistance } from '../src/engine/hex/grid.ts'
+import { HexPathfinder } from '../src/engine/hex/path.ts'
+import { stepCost } from '../src/engine/units/movement.ts'
+import { FRESH, mobilityOf, numbersOf } from '../src/engine/units/unit.ts'
+import type { Unit } from '../src/engine/units/unit.ts'
+import { allRelations, EMPTY_MARKET, LONG_AGO, Relation, STACK_LIMIT } from '../src/engine/game/game.ts'
+import type { GameState, Ground, Town } from '../src/engine/game/game.ts'
+import { explore } from '../src/engine/game/sight.ts'
 
 /**
  * What each side starts with, all of it weapons a nation has from the start.

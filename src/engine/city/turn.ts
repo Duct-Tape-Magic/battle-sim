@@ -15,7 +15,7 @@
  *    at their city, or the city lost, they come off auto.
  * 6. The cabinet: generals gain experience, inventors work, the old retire
  *    and new candidates come forward (see cabinet.ts).
- * 7. At the turn of the year, mercenaries may offer themselves for hire in
+ * 7. Every fourth turn, mercenaries may offer themselves for hire in
  *    one of the nation's cities.
  */
 
@@ -23,7 +23,7 @@ import {
   FOUNDING_CITIZENS,
   MERCENARY_CHANCE_PERCENT,
   MERCENARY_TURNS,
-  TURNS_PER_YEAR,
+  MERCENARY_EVERY,
 } from '../../data/economy.ts'
 import { Soldier } from '../../data/soldiers.ts'
 import {
@@ -196,7 +196,7 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
   // 7. Mercenaries.
   game = { ...game, offers: game.offers.filter((offer) => game.turn < offer.until && ownsCity(game, offer.nation, offer.hex)) }
   const held = game.cities[nation] ?? []
-  if (game.turn > 0 && game.turn % TURNS_PER_YEAR === 0 && held.length > 0 && !game.offers.some((offer) => offer.nation === nation)) {
+  if (game.turn > 0 && game.turn % MERCENARY_EVERY === 0 && held.length > 0 && !game.offers.some((offer) => offer.nation === nation)) {
     // Their coming is luck of its own, so that it does not shift the luck of the fights.
     const rng = new Rng(`${ground.map.seed}/mercenaries/${game.turn}/${nation}`)
     if (rng.int(100) < MERCENARY_CHANCE_PERCENT) {

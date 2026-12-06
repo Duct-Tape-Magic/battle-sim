@@ -1,0 +1,180 @@
+/**
+ * Setting up a game: two to eight nations on an empty world, each with one
+ * unit of Settlers, a little money and nothing else (PLAN.md, section 0.3).
+ *
+ * Nothing is built on the world: no cities, no roads, no farmland. The
+ * first city a nation's Settlers found is its capital. Everything here
+ * follows from the world and the nations alone: the same world and the same
+ * setup always give the same start.
+ */
+
+import { SITE_NEAR, SITE_ON } from '../../data/cities.ts'
+import { START_TAX, START_TREASURY } from '../../data/economy.ts'
+import { EVEN_DIFFICULTY, MOST_NATIONS, Personality } from '../../data/nations.ts'
+import { Soldier } from '../../data/soldiers.ts'
+import { terrainDef } from '../../data/terrain.ts'
+import { EMPTY_CABINET, freshCandidates } from '../cabinet/cabinet.ts'
+import { seedFromString } from '../core/rng.ts'
+import { gridDistance } from '../hex/grid.ts'
+import { forEachWithin, labelRegions } from '../hex/regions.ts'
+import { FRESH, numbersOf } from '../units/unit.ts'
+import type { Unit } from '../units/unit.ts'
+import { allRelations, Relation } from './game.ts'
+import type { GameState, Ground, Nation } from './game.ts'
+import { explore } from './sight.ts'
+
+export const SKIRMISH_NATIONS: readonly Nation[] = [
+  { name: 'Your nation', color: 0x2e6fd6, leader: '', personality: Personality.Trader },
+  { name: 'Rival nation', color: 0xc0392b, leader: '', personality: Personality.Trader },
+]
+
+/** Who plays a game, and how hard it is. */
+export interface GameSetup {
+  /** The nations, in the order they are given their places. */
+  readonly nations: readonly Nation[]
+  /** The nation the person at the screen plays, or -1 when the computer plays them all. */
+  readonly player: number
+  /** The difficulty level (see DIFFICULTIES). */
+  readonly difficulty: number
+  /** Every nation has met every other and is at war with it from the first turn. */
+  readonly war?: boolean
+}
+
+/** You against one rival, at war from the first turn. */
+export const SKIRMISH_SETUP: GameSetup = { nations: SKIRMISH_NATIONS, player: 0, difficulty: EVEN_DIFFICULTY, war: true }
+
+/** No two nations start nearer than this many hexes. */
+export const START_GAP = 6
+/** A landmass takes one nation for about this many hexes of land, while there is room elsewhere. */
+export const LAND_PER_NATION = 70
+
+/** How good a place a hex is for a city: the land it stands on and the land within two hexes of it. */
+export function siteWorth(ground: Ground, hex: number): number {
+  let worth = SITE_ON[ground.map.terrain[hex]]
+  forEachWithin(ground.neighbors, hex, 2, (other, distance) => {
+    if (distance > 0) worth += SITE_NEAR[ground.map.terrain[other]]
+  })
+  return worth
+}
+
+/**
+ * Where the nations of a game start, in order: good land for a city, well
+ * apart. The first nations share the biggest landmass, so that they can
+ * march to one another; a smaller landmass is used when the bigger ones are
+ * full. There may be fewer places than were asked for: a world has only so
+ * much land.
+ */
+export function startSites(ground: Ground, count: number): number[] {
+  const { map, neighbors } = ground
+  const n = map.width * map.height
+  const { label, sizes } = labelRegions(n, neighbors, (hex) => terrainDef(map.terrain[hex]).moveCost.foot !== null)
+  const worth = new Float32Array(n)
+  const sites: number[][] = sizes.map(() => [])
+  for (let hex = 0; hex < n; hex++) {
+    if (label[hex] < 0 || !(SITE_ON[map.terrain[hex]] > 0)) continue
+    worth[hex] = siteWorth(ground, hex)
+    sites[label[hex]].push(hex)
+  }
+  const lands = sizes.map((size, id) => ({ size, id })).sort((a, b) => b.size - a.size || a.id - b.id)
+  const chosen: number[] = []
+  const placed = sizes.map(() => 0)
+
+  /** The best place left on a landmass, at least the gap from every place taken: far from them first, then good land. */
+  const pick = (land: number, spacing: number): number => {
+    let best = -1
+    let bestFar = -1
+    for (const hex of sites[land]) {
+      let far = Infinity
+      for (const other of chosen) far = Math.min(far, gridDistance(map, hex, other))
+      if (far < START_GAP) continue
+      far = Math.min(far, spacing)
+      if (far > bestFar || (far === bestFar && worth[hex] > worth[best])) {
+        best = hex
+        bestFar = far
+      }
+    }
+    return best
+  }
+
+  // First a nation for every stretch of land big enough for one, the biggest landmass first; then wherever there is room.
+  for (const roomy of [true, false]) {
+    for (const land of lands) {
+      const room = roomy ? Math.floor(land.size / LAND_PER_NATION) : Infinity
+      while (chosen.length < count && placed[land.id] < room) {
+        const sharing = roomy ? Math.min(room, count - chosen.length + placed[land.id]) : placed[land.id] + 1
+        const spacing = Math.max(START_GAP, Math.round(1.07 * Math.sqrt(land.size / Math.max(1, sharing))))
+        const next = pick(land.id, spacing)
+        if (next < 0) break
+        chosen.push(next)
+        placed[land.id]++
+      }
+    }
+  }
+  return chosen
+}
+
+/** How many nations a world has room for: at least two, at most the roster. */
+export function mostNations(ground: Ground): number {
+  return Math.max(2, Math.min(MOST_NATIONS, startSites(ground, MOST_NATIONS).length))
+}
+
+/** Two nations in place and at war, the player to move. */
+export function startSkirmish(ground: Ground): GameState {
+  return startGame(ground, SKIRMISH_SETUP)
+}
+
+/**
+ * A new game: every nation's Settlers in place, the player to move. A
+ * nation the world has no room for is left out, the last of the list first.
+ */
+export function startGame(ground: Ground, setup: GameSetup): GameState {
+  const sites = startSites(ground, setup.nations.length)
+  // A world with room for one nation or none still gets its two, the second with nothing: there is no game on it.
+  const nations = sites.length >= 2 ? setup.nations.slice(0, sites.length) : setup.nations.slice(0, 2)
+  const units: Unit[] = []
+  sites.slice(0, nations.length).forEach((hex, owner) => {
+    const settlers: Unit = { ...FRESH, id: units.length, owner, hex, soldier: Soldier.Settlers, weapon: null, movesLeft: 0 }
+    units.push({ ...settlers, movesLeft: numbersOf(settlers).movement })
+  })
+  const n = ground.map.width * ground.map.height
+  // You find the land as you go. The computer's nations know the land from the
+  // start, as they did in Civilization; they still see your units only by sight.
+  const explored = nations.map((_, nation) =>
+    nation === setup.player
+      ? explore(
+          ground,
+          new Uint8Array(n),
+          units.filter((unit) => unit.owner === nation).map((unit) => unit.hex),
+        )
+      : new Uint8Array(n).fill(1),
+  )
+  const game: GameState = {
+    nations,
+    player: setup.player,
+    units,
+    turn: 0,
+    rng: seedFromString(`${ground.map.seed}/skirmish`),
+    explored,
+    // A nation has no home until it founds its first city.
+    home: nations.map(() => -1),
+    cities: nations.map(() => []),
+    towns: [],
+    treasury: nations.map(() => START_TREASURY),
+    tax: nations.map(() => START_TAX),
+    orders: [],
+    changes: [],
+    nextId: units.length,
+    cabinets: nations.map(() => EMPTY_CABINET),
+    nextOfficial: 0,
+    offers: [],
+    relations: allRelations(nations.length, setup.war ? Relation.War : Relation.Unmet),
+    spoke: allRelations(nations.length, 0),
+    talks: [],
+    difficulty: setup.difficulty,
+  }
+  // Nobody is in office yet: candidates wait to be hired when there is money for them.
+  // Who they are comes from luck of its own, so that it does not shift the luck of the fights.
+  const people = { ...game, rng: seedFromString(`${ground.map.seed}/cabinet`) }
+  const staffed = nations.reduce((now, _, nation) => freshCandidates(now, nation), people)
+  return { ...staffed, rng: game.rng }
+}

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { FIRST_YEAR } from '../src/data/cities.ts'
 import { Building, buildingDef } from '../src/data/buildings.ts'
 import { Improvement } from '../src/data/improvements.ts'
 import {
@@ -16,6 +15,7 @@ import {
 import { Soldier } from '../src/data/soldiers.ts'
 import { askPeace, eagerness, peaceBar, runDiplomacy, settleMeetings, stanceOf } from '../src/engine/ai/diplomacyAi.ts'
 import { endPlayerTurn, playSide } from '../src/engine/ai/skirmishAi.ts'
+import { cabinetOf } from '../src/engine/cabinet/cabinet.ts'
 import { taxOf } from '../src/engine/city/city.ts'
 import { buildingPrice, priceTo } from '../src/engine/city/market.ts'
 import {
@@ -30,9 +30,9 @@ import {
 } from '../src/engine/diplomacy/diplomacy.ts'
 import { atWar, groundAfter, groundOf, hasMet, inPlay, Relation, relationOf, unitById, winnerOf } from '../src/engine/game/game.ts'
 import type { GameState, Ground } from '../src/engine/game/game.ts'
-import { loadGame, SAVE_VERSION, saveGame } from '../src/engine/game/save.ts'
-import { basesFor, mostNations, startGame, startSkirmish } from '../src/engine/game/skirmish.ts'
-import { developmentAt, planDevelopment } from '../src/engine/map/developmentPlan.ts'
+import { mostNations, START_GAP, startGame, startSites, startSkirmish } from '../src/engine/game/start.ts'
+import { gridDistance } from '../src/engine/hex/grid.ts'
+import { cityBar, emptyDevelopment } from '../src/engine/map/development.ts'
 import { generateMap, mapSettings } from '../src/engine/map/generator.ts'
 import { attackHex, canAttack } from '../src/engine/units/battle.ts'
 import { moveUnit, reachOf } from '../src/engine/units/movement.ts'
@@ -423,7 +423,7 @@ describe('the difficulty level', () => {
 
 describe('a new game', () => {
   const map = generateMap(mapSettings('lost-garrison-63', 'small'))
-  const ground = groundOf(map, developmentAt(planDevelopment(map), FIRST_YEAR))
+  const ground = groundOf(map, emptyDevelopment(map))
   const roster = (count: number) =>
     NATIONS.slice(0, count).map((nation) => ({
       name: nation.name,
@@ -442,15 +442,32 @@ describe('a new game', () => {
     }
   })
 
-  it('puts each nation in a capital of its own, none of them having met', () => {
+  it('gives each nation one unit of Settlers on empty land, well apart, none of them having met', () => {
     const most = mostNations(ground)
     expect(most).toBeGreaterThanOrEqual(2)
     const count = Math.min(4, most)
     const state = startGame(ground, { nations: roster(count), player: 0, difficulty: 3 })
     expect(state.nations).toHaveLength(count)
-    expect(new Set(state.home).size).toBe(count)
-    expect(state.home).toEqual(basesFor(ground, count))
-    expect(state.cities).toEqual(state.home.map((hex) => [hex]))
+    // Nothing is built, and nobody has a city or a home yet.
+    expect(ground.development.cities).toEqual([])
+    expect(state.towns).toEqual([])
+    expect(state.cities).toEqual(state.nations.map(() => []))
+    expect(state.home).toEqual(state.nations.map(() => -1))
+    expect(state.units.map((one) => [one.owner, one.soldier, one.weapon])).toEqual(
+      state.nations.map((_, nation) => [nation, Soldier.Settlers, null]),
+    )
+    const sites = startSites(ground, count)
+    expect(state.units.map((one) => one.hex)).toEqual(sites)
+    for (const site of sites) {
+      // Each stands where a city can be founded at once.
+      expect(cityBar(map, ground.development, site)).toBe('')
+      for (const other of sites) if (other !== site) expect(gridDistance(map, site, other)).toBeGreaterThanOrEqual(START_GAP)
+    }
+    // Nobody is in office yet: candidates wait.
+    for (let nation = 0; nation < count; nation++) {
+      expect(cabinetOf(state, nation).officials).toEqual([])
+      expect(cabinetOf(state, nation).candidates.length).toBeGreaterThan(0)
+    }
     expect(state.difficulty).toBe(3)
     expect(state.talks).toEqual([])
     for (let a = 0; a < count; a++) {
@@ -460,15 +477,17 @@ describe('a new game', () => {
     // The player finds the land as they go; the computer knows it.
     expect(state.explored[0].includes(0)).toBe(true)
     expect(state.explored[1].includes(0)).toBe(false)
-    // The first two capitals are the ones a skirmish starts from.
-    expect(startSkirmish(ground).home).toEqual(state.home.slice(0, 2))
+    // The same world gives the same start, and a skirmish starts at war.
+    expect(startGame(ground, { nations: roster(count), player: 0, difficulty: 3 })).toEqual(state)
     expect(relationOf(startSkirmish(ground), 0, 1)).toBe(Relation.War)
+    // Nobody has won on the first turn, though no city stands.
+    expect(winnerOf(state)).toBeNull()
   })
 
-  it('leaves out the nations the world has no capital for', () => {
+  it('leaves out the nations the world has no room for', () => {
     const state = startGame(ground, { nations: roster(8), player: 0, difficulty: EVEN_DIFFICULTY })
     expect(state.nations.length).toBeLessThanOrEqual(mostNations(ground))
-    expect(state.nations.length).toBe(basesFor(ground, 8).length)
+    expect(state.nations.length).toBe(Math.max(2, startSites(ground, 8).length))
   })
 
   it('is set up from what the player chose: the same world brings the same rivals', () => {
@@ -510,44 +529,13 @@ describe('a new game', () => {
     expect(state.turn).toBe(12)
     const held = state.cities.flat()
     expect(new Set(held).size).toBe(held.length)
+    // Every rival has founded its capital, and it is its home. The player, who gave no order, has not.
+    for (let nation = 1; nation < state.nations.length; nation++) {
+      expect(state.cities[nation].length).toBeGreaterThanOrEqual(1)
+      expect(state.home[nation]).toBe(state.cities[nation][0])
+    }
+    expect(state.cities[0]).toEqual([])
+    expect(winnerOf(state)).toBeNull()
     expect(play()).toEqual(state)
-  })
-})
-
-describe('a game saved before there were rival nations', () => {
-  it('loads with its two nations met and at war, on the even level', () => {
-    const now = { ...game(unit(0, 0, MIDDLE), unit(1, 1, at(7, 7))), towns: [town(MIDDLE)] }
-    const saved = saveGame(now, 'old-1', 'small')
-    const { relations, spoke, talks, difficulty, ...rest } = saved.game
-    void [relations, spoke, talks, difficulty]
-    const old = {
-      ...saved,
-      version: 3,
-      game: { ...rest, nations: rest.nations.map(({ name, color }) => ({ name, color })) },
-    }
-    const loaded = loadGame(JSON.parse(JSON.stringify(old)))!
-    expect(loaded.nations).toEqual([
-      { name: 'A', color: 0x2e6fd6, leader: '', personality: Personality.Trader },
-      { name: 'B', color: 0xc0392b, leader: '', personality: Personality.Trader },
-    ])
-    expect(loaded.relations).toEqual([
-      [Relation.War, Relation.War],
-      [Relation.War, Relation.War],
-    ])
-    expect(loaded.talks).toEqual([])
-    expect(loaded.difficulty).toBe(EVEN_DIFFICULTY)
-    expect(SAVE_VERSION).toBe(4)
-  })
-
-  it('keeps its talks and treaties through a save of today', () => {
-    const state: GameState = {
-      ...makePeace({ ...game(unit(0, 0, MIDDLE)), turn: 7 }, 0, 1),
-      talks: [{ from: 1, kind: 'tribute', money: 120 }],
-      difficulty: 4,
-    }
-    const loaded = loadGame(JSON.parse(JSON.stringify(saveGame(state, 'new-1', 'small'))))
-    expect(loaded).toEqual(state)
-    const saved = saveGame(state, 'new-1', 'small')
-    expect(loadGame({ ...saved, game: { ...saved.game, relations: undefined } })).toBeNull()
   })
 })

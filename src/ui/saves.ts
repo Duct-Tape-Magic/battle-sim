@@ -7,7 +7,7 @@
  * to move a game to another device.
  */
 
-import { dateOf } from '../data/economy.ts'
+import { turnName } from '../data/economy.ts'
 import type { GameState } from '../engine/game/game.ts'
 import { loadGame, saveGame } from '../engine/game/save.ts'
 import type { SavedGame } from '../engine/game/save.ts'
@@ -25,7 +25,7 @@ export interface SaveEntry {
   readonly name: string
   /** When it was saved, in milliseconds since 1970. */
   readonly when: number
-  /** The date in the game: "Spring 1803". */
+  /** The turn of the game: "Turn 37". */
   readonly date: string
   readonly saved: SavedGame
 }
@@ -61,7 +61,7 @@ function entry(name: string, world: WorldChoice, game: GameState): SaveEntry {
     id: `${when}-${Math.floor(Math.random() * 1e6)}`,
     name,
     when,
-    date: dateOf(game.turn),
+    date: turnName(game.turn),
     saved: saveGame(game, world.seed, world.size),
   }
 }
@@ -120,7 +120,7 @@ export function downloadSave(world: WorldChoice, game: GameState): void {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = `battle-sim-${world.seed}-${dateOf(game.turn).toLowerCase().replace(' ', '-')}.json`
+  link.download = `battle-sim-${world.seed}-${turnName(game.turn).toLowerCase().replace(' ', '-')}.json`
   link.click()
   URL.revokeObjectURL(url)
 }

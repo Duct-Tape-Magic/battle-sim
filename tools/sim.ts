@@ -14,7 +14,6 @@
  */
 
 import { INVENTIONS, TACTICS } from '../src/data/cabinet.ts'
-import { FIRST_YEAR } from '../src/data/cities.ts'
 import { EVEN_DIFFICULTY, NATIONS, PERSONALITIES } from '../src/data/nations.ts'
 import { SOLDIERS, Training } from '../src/data/soldiers.ts'
 import { attackWill, FAIR_CHANCE, HOME_GUARDS, playSide } from '../src/engine/ai/skirmishAi.ts'
@@ -25,9 +24,10 @@ import { incomeOf, townsOf, upkeepOf } from '../src/engine/city/city.ts'
 import { buyArms, ladderPercent, offerTo, sellArms } from '../src/engine/city/market.ts'
 import { countIn, groundOf, inPlay, Relation, relationOf, restSide, winnerOf, wonAsSuperpower } from '../src/engine/game/game.ts'
 import type { GameState, Ground } from '../src/engine/game/game.ts'
-import { startGame } from '../src/engine/game/skirmish.ts'
+import { startGame } from '../src/engine/game/start.ts'
+import { END_TURN } from '../src/data/economy.ts'
 import { gridDistance } from '../src/engine/hex/grid.ts'
-import { developmentAt, planDevelopment } from '../src/engine/map/developmentPlan.ts'
+import { emptyDevelopment } from '../src/engine/map/development.ts'
 import { generateMap, mapSettings, WORLD_SIZES } from '../src/engine/map/generator.ts'
 import type { WorldSizeKey } from '../src/engine/map/generator.ts'
 import { shelters } from '../src/engine/units/battle.ts'
@@ -39,7 +39,7 @@ import type { Unit } from '../src/engine/units/unit.ts'
 declare const process: { readonly argv: readonly string[]; exit(code: number): never }
 
 /** A game with no winner by this turn is called off. */
-const MOST_TURNS = 200
+const MOST_TURNS = END_TURN
 
 const games = Math.max(1, Math.floor(Number(process.argv[2] ?? 100)) || 100)
 const sizeArg = process.argv[3] ?? 'small'
@@ -260,7 +260,7 @@ function greedyTrader(ground: Ground, start: GameState): number {
 
 for (let g = 0; g < games; g++) {
   const map = generateMap(mapSettings(`sim-${g}`, size))
-  let ground = groundOf(map, developmentAt(planDevelopment(map), FIRST_YEAR))
+  let ground = groundOf(map, emptyDevelopment(map))
   const citiesAtStart = ground.development.cities.length
   // Every nation is the computer, which knows the land from the start. The roster starts one further on each game.
   const roster = Array.from({ length: nationCount }, (_, seat) => NATIONS[(g + seat) % NATIONS.length])
@@ -284,7 +284,7 @@ for (let g = 0; g < games; g++) {
     traderLoss += loss
     traderBest = Math.max(traderBest, -loss)
   }
-  apart += gridDistance(map, game.home[0], game.home[1])
+  apart += gridDistance(map, game.units[0].hex, game.units[1].hex)
   for (const unit of game.units) tallyOf(unit).fielded++
 
   let firstFight = -1

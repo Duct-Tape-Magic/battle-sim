@@ -2,7 +2,9 @@
 
 *Working title. Written 3 December 2026. This is a living document: section 2 records the decisions made so far, and section 7 lists the assumptions still waiting for a yes or no.*
 
-**Contents:** 1. The game · 2. Decisions · 3. How it plays · 4. How it is built · 5. Roadmap · 6. Risks · 7. Assumptions to confirm
+**Change of course (5 December 2026):** the game is to become a full civilization game played over 600 turns. The plan for that is section 0. Sections 1 to 7 describe the game as it is built today.
+
+**Contents:** 0. The new course · 1. The game · 2. Decisions · 3. How it plays · 4. How it is built · 5. Roadmap · 6. Risks · 7. Assumptions to confirm
 
 **Progress** (updated 4 December 2026)
 
@@ -28,6 +30,156 @@ Play the current build at <https://duct-tape-magic.github.io/battle-sim/>. What 
 - **What people built is kept apart from the land.** The land (`GameMap`) never changes. Cities, roads, railroads and improved land are a separate layer (`Development`): a picture of one year, cut from a plan that holds the world's whole history of building. In play that layer becomes part of the game state, where armies can change it.
 - **Nothing natural is ever drawn over anything built.** Trees, rocks and hill shading step aside for rivers, roads, fields and buildings, so a road never vanishes into a forest.
 - **A world is named by its seed**, which is kept in the page address with its size, so a link always opens the same world. (The year was part of the address until the date replaced the Year control: decision 67.)
+
+---
+
+## 0. The new course: a civilization game in 600 turns
+
+*Written 5 December 2026. This is the plan for changing the game. What is built so far is listed in section 0.6. Sections 1 to 7 below describe the game of 1800 that this replaces; where they differ from section 0, section 0 holds.*
+
+You asked for the game to change from a battle simulator that starts in 1800 into a full civilization game, in which you run every side of a nation from its first settlers to the present day. The model is Civilization (1991): its rules for cities, science and trade. The fights stay as they are.
+
+### 0.1 What you decided
+
+| # | Topic | Decision |
+|---|---|---|
+| 84 | The game | A full civilization game from the first settlers to today, in place of a battle simulator from 1800 |
+| 85 | Time | 600 turns, numbered 1 to 600. No years, seasons or dates anywhere |
+| 86 | Science | A tree of discoveries paid for by science from Trade, as Civ 1. It replaces the inventors |
+| 87 | The tree | It runs down to clubs, spears, bows, swords and chariots, and up through ships and aircraft to today. No nuclear weapons |
+| 88 | Weapons | Slightly fewer than now, though the tree is far longer |
+| 89 | Units | Still a soldier type and a weapon, with shorter lists. Fights are unchanged |
+| 90 | Cities | Civ 1 production: one build order at a time, filled by Production from the land, and money can finish it early. The weapon markets, stocks, depots, recruits and mercenaries go |
+| 91 | City screen | A pop-up when you open a city, in place of the sidebar panel |
+| 92 | The cabinet | Generals only. Science replaces the inventors and buildings replace the advocates |
+| 93 | The start | Every nation starts with one Settlers unit on empty land. No free cities |
+| 94 | Peaceful systems | Governments, wonders (our own list) and caravans and envoys are in. Barbarians and tribal villages are not |
+| 95 | Winning | As now: four cities in five at any time, or the highest score when turn 600 ends |
+| 96 | Rollout | In stages, each published to the live site when it plays from turn 1 to the end |
+
+These change earlier decisions: no science slider and no wonders (the "deliberately not in the game" list), markets instead of build queues (pillar 4), people as the tech tree (pillar 3), the 1800 to 2000 calendar (decisions 14, 67 and 83), and the trading economy of milestone 6.
+
+### 0.2 What stays, what changes, what goes
+
+| Stays as it is | Changes | Goes |
+|---|---|---|
+| The hex map, terrain, rivers and the world generator's land | The calendar becomes a turn count | Years, seasons and dates |
+| Stacks, movement, zones of control | A city's yield becomes Food, Production and Trade | Free cities |
+| Fights: one Attack against one Defense, win or die, with a report | Buying at once becomes a build order | The cities, roads, railroads, farmland and forts the generator places |
+| Digging in, training levels, the turns-away-from-home count | The sidebar city panel becomes a pop-up | City industries (gunsmiths, foundries, shipyards) |
+| Fog of war | One tax rate becomes a three-way split: tax, science, luxury | Weapon markets, moving prices, stocks, depots, loot, recruits |
+| Settlers founding cities and improving land | The list of buildings is redone, each unlocked by a discovery | Mercenaries and the Exchange |
+| War and peace, the Civ 1 way | The weapon list is cut and extended down to clubs | Inventors, designs and quirks |
+| Personalities, five difficulty levels, the roster of nations, New game | The cabinet becomes a small staff of generals | Advocates |
+| The rivals' turn in a background worker | The score counts discoveries and wonders | Saved games from the 1800 game |
+| Saves in the browser, the simulator, the publish run | The computer's nations learn all of the above | |
+
+### 0.3 The new rules in outline
+
+Each part is settled in detail in the stage that builds it. Where I chose something you did not state, it is an assumption (148 to 163, section 7).
+
+**Time.** The top bar shows "Turn 37 of 600". The game ends when turn 600 ends, and a message warns you 50 turns and 10 turns ahead. Everything now counted in years is counted in turns.
+
+**The start.** Each nation has one Settlers unit, placed on good land well apart from the others. The first city it founds is the capital. City names come from the nation's own list.
+
+**A city.**
+
+- Each citizen works one hex within two of the city, as now. A hex yields **Food**, **Production** and **Trade**, by its terrain and what Settlers have built on it. Rivers, coasts and roads give Trade.
+- **Food** feeds the citizens (2 each). What is left fills the food box, and a full box adds a citizen.
+- **Production** fills the build order: a unit, a building or a wonder. You can pay money to finish it this turn.
+- **Trade** is split by one setting for the whole nation, in steps of 10%, into **tax** (money), **science** and **luxury**.
+- **Mood.** Each citizen is happy, content or unhappy, as in Civ 1. Bigger cities have more unhappy citizens. Luxury, some buildings and units inside the walls calm them. A city with more unhappy than happy citizens is in disorder and makes nothing. This replaces today's Unrest number.
+- **Specialists.** A citizen taken off the land becomes an entertainer, a tax collector or a scientist.
+- **Buildings** are built once per city, cost Production, and cost a little money each turn to keep. About 20, such as barracks, granary, temple, marketplace, library, city walls, courthouse, aqueduct, harbor, university, bank, factory.
+
+**The city pop-up.** Clicking a city of yours opens one window over the map, laid out like Civ 1's city screen:
+
+- the land around the city, where you click a hex to put a citizen on it or take one off;
+- the row of citizens, with their moods and specialists;
+- Food, Production and Trade, each with what comes in, what goes out and what is left;
+- the build order, with Change and Buy;
+- the buildings it has;
+- the units standing in it.
+
+Arrows step to your next and previous city, and Esc closes it. The sidebar keeps only the hex inspector.
+
+**Science.** Every city's science adds up each turn toward one discovery you have chosen. Each discovery needs one or two earlier ones and costs more than the last. A discovery unlocks weapons, soldier types, buildings, wonders, governments or things Settlers can build. The tree is our own, drawn from real history: about 60 discoveries in six ages, paced so that a nation of average size reaches the end near turn 600.
+
+| Age | What fights in it |
+|---|---|
+| 1. Stone and bronze | Clubs, spears, bows, chariots, galleys |
+| 2. Iron | Swords, horsemen, catapults |
+| 3. Castles | Pikes, crossbows, lancers, trebuchets, sailing ships |
+| 4. Gunpowder | Muskets, cannon, sabres, frigates |
+| 5. Steam and steel | Rifles, machine guns, field guns, ironclads, battleships |
+| 6. Engines and flight | Tanks, aircraft, submarines, carriers, jets, missiles |
+
+**Units.** A unit is still a soldier type with a weapon, and a general may lead it. A city builds it for the Production cost of the two together. An old unit is re-armed in a city for money.
+
+- **Soldier types** stay close to today's: Militia, Infantry, Assault troops, Guards, Scouts, Raiders, Cavalry, Gunners, Sailors, Aircrew, and the unarmed Settlers, Caravan and Envoy. Some come with a discovery instead of from the start.
+- **Weapons**, about 38 where there are 42 now (the 42 cover only 1800 to today):
+
+| Carried by | Weapons, oldest first |
+|---|---|
+| Foot soldiers | Club, spear, bow, sword, pike, crossbow, musket, rifle, machine gun, assault rifle |
+| Cavalry | Chariot, horse and javelin, lance, sabre and pistol, armored car, tank, modern tank |
+| Gunners | Catapult, trebuchet, cannon, field gun, howitzer, anti-aircraft gun, rocket launcher |
+| Sailors | Galley, sailing ship, frigate, ironclad, destroyer, battleship, submarine, carrier, and a transport in each age |
+| Aircrew | Biplane, fighter, bomber, jet fighter, jet bomber |
+
+**Generals.** The War Cabinet becomes a general staff. You hire generals from candidates for money and a salary, as now. They lead units, gain levels by winning, and develop tactics. A general serves a number of turns and then retires.
+
+**Governments.** You start under the simplest one and discover about four more. Each changes what the land yields, how much war upsets your people, and what units cost to keep. Changing government costs a few turns of disorder.
+
+**Wonders.** About 18, three for each age, each built once in the whole world and each with one strong effect. The names and effects are our own.
+
+**Caravans and envoys.** A caravan adds its Production to a wonder, or opens a trade route between two cities that adds Trade to both. An envoy opens an embassy (you see that nation's figures in the Nations screen), steals a discovery, or stirs a rival city into disorder.
+
+**War and peace** stay as built in milestone 7.
+
+**Winning** stays as decided. The score keeps its form: discoveries take the place of inventions, and wonders are added.
+
+### 0.4 The stages
+
+Each stage ends with a game that plays from turn 1 to turn 600 on the live site, with the computer's nations taught everything in it and 100 simulated games finishing cleanly. They replace milestones 8 to 11 of the old roadmap (section 5).
+
+| # | Stage | What gets built | What you can play when it is live | Size |
+|---|---|---|---|---|
+| C1 ✓ | The new frame | Turn 1 to 600 in place of dates. Every nation starts with one Settlers unit on empty land; free cities and the pre-built world are removed. The city pop-up replaces the sidebar panel | Today's game (muskets, markets, cabinet) on an empty world with the new start, the turn count and the pop-up | M |
+| C2 | Civ 1 cities and science | Food, Production and Trade from the land; build orders and buying them out; the tax, science and luxury split; happy and unhappy citizens and specialists; the new buildings. Science and the choosing of a discovery, with today's land weapons arranged as a first short tree. Markets, industries, inventors and advocates are removed. The staff of generals | A Civ 1 economy from turn 1, still with muskets to tanks only | XL |
+| C3 | The ancient world | The tree extended down to clubs and up in six ages; the weapon list cut to about 38; things Settlers build unlocked by discoveries; the pace of science set for 600 turns; pixel art for every new land unit | The whole game on land, clubs to tanks | L |
+| C4 | Ships | Galleys to carriers, transports and landings, harbors, fights at sea and against the shore, the computer's navies | Sea power in every age | L |
+| C5 | The peaceful side | Governments, wonders, caravans and trade routes, envoys and embassies | Every Civ 1 system you chose | L |
+| C6 | Aircraft and the modern end | Aircraft, anti-aircraft guns, jets and missiles, railroads | The full tree | L |
+| C7 | Polish and 1.0 | Final art, sound, phone layouts, a manual and tutorial, balance | Version 1.0 | L |
+
+The order can change. Ships come before the peaceful side because you named them first. C5 could move ahead of C4 if you would sooner have governments and wonders.
+
+### 0.5 What to know before starting
+
+- **Stage C2 is the big one.** It replaces the whole economy at once, because production, markets and science cannot be half-changed and still play.
+- **Between C2 and C3 the game starts on turn 1 with muskets.** That is the cost of publishing in stages.
+- **Saved games stop loading at C1.** A save from the 1800 game cannot be carried over.
+- **The economy must be rebalanced from nothing.** Your 849-turn game ended with over two million in the treasury, so today's figures do not hold over a long game.
+- **The simulator gets three times slower.** It plays 200 turns a game now and will play 600.
+- **There is a lot of new art:** every ancient weapon, every ship and every aircraft needs a sprite.
+- **Originality.** Civ 1 is the model for the rules. The tree, the wonders, the nations, the names, the art and the text stay our own (section 1, Originality).
+- **The name.** "Battle Sim" was always a working title (assumption 8) and fits the new game less well. It is yours to change at any stage.
+
+### 0.6 What is built
+
+You asked for all seven stages in one pass, each published when it plays (5 December 2026).
+
+**C1, the new frame (built).**
+
+- **Time.** The top bar reads "Turn 1 of 600". The game ends when turn 600 ends, with a warning 50 and 10 turns ahead. No date is shown anywhere. (Officials still have an age; they go with the cabinet in C2.)
+- **The start.** The world has nothing built on it. Each nation has one Settlers unit and 300 in money, and nobody in its cabinet: candidates wait to be hired. The places are chosen for good city land, at least 6 hexes apart and usually far more; the first nations share the biggest landmass, so they can march to one another.
+- **The capital.** The first city a nation founds is its capital (★) and its home. A nation's cities are named in its own style and roofed alike.
+- **The rivals** found their capital on their first turn.
+- **Winning.** A nation is not the Dominant Superpower while another nation still in the game has yet to found its first city. Without this, the first city founded would win the game.
+- **The city window.** Clicking a city of yours opens it: land and citizens on the left, figures and buildings in the middle, units, recruiting and the market on the right. Arrows and the arrow keys step through your cities; Esc closes it. Founding a city opens its window. The sidebar keeps a short summary with an "Open the city" button.
+- **Saves.** A save from the 1800 game is turned away with a message; the save version is 5.
+- The simulator plays the new start to turn 600.
 
 ---
 
@@ -181,8 +333,9 @@ From finishing cities and money on 4 December 2026:
 | 81 | How many nations | You choose | "The new-game screen lets you pick 1 to 7 rivals, as Civ 1 did, up to the number of capitals the world has." |
 | 82 | Difficulty | Five levels, as Civ 1 | Each level changes only the computer nations' income and prices, never what they can see. The middle level is even. *(The names and figures are mine: assumption 134.)* |
 | 83 | The end in 2000 | A mixed score | You reported that the game ran on past 2000, and chose the mixed score over "most cities" and "most citizens". The game ends when the calendar reaches the year 2000, and the nation with the highest score wins. Built now, ahead of milestone 8. *(The points are mine: assumption 147.)* |
+| 84 to 96 | The new course | A civilization game in 600 turns | Your answers of 5 December 2026. They are listed in section 0.1 and change the decisions named there. |
 
-**Deliberately not in the game:** wonders, a science slider, nuclear and biological weapons, online multiplayer.
+**Deliberately not in the game:** wonders, a science slider, nuclear and biological weapons, online multiplayer. *(Wonders and a science setting come in with the new course: decisions 86 and 94. Nuclear weapons stay out: decision 87.)*
 
 ---
 
@@ -1110,6 +1263,8 @@ Nothing in this plan needs one. Supabase would only be worth adding for cloud sa
 
 ## 5. Roadmap
 
+*Milestones 8 to 11 below are replaced by stages C1 to C7 of the new course (section 0.4).*
+
 | # | Milestone | What gets built | Done when | Size |
 |---|---|---|---|---|
 | M0 | Foundations | Repository; Vite + TypeScript + React project; tests; automatic publishing to GitHub Pages; hex math library; seeded random numbers | The live URL shows a hex grid you can move around on a laptop and a phone | S |
@@ -1285,6 +1440,27 @@ Added with money, citizens, Settlers and saving (milestone 4, steps 2 to 5). You
 | 116 | A captured city's market keeps the designs it had, and never makes more of one its new holder has not invented | It goes on making them |
 | 117 | How the enemy trades: see the list at the top of section 3.7. It never buys weapons ahead for its depots | Hoarding when prices are low |
 | 118 | Screens: the city panel shows the city's industry, its recruits and what its Materials are making; the weapon list in "Buy a unit" says how many are left or lie in the depot, and a line under the button says what the next ones will cost; a "Market and depot" list has a Buy and a Sell button for each weapon; an offer of mercenaries shows in its city and in the news | A separate market screen |
+
+Added with the new course (section 0, 5 December 2026). You set the direction (decisions 84 to 96); these are the gaps I filled in the outline. Each is settled for good in the stage that builds it.
+
+| # | Assumption | Alternative |
+|---|---|---|
+| 148 | A nation starts with one Settlers unit and nothing else, as you chose | A second unit to guard it |
+| 149 | A city still works the land within two hexes | Civ 1's fatter cross of 20 hexes |
+| 150 | Mood follows Civ 1: happy, content and unhappy citizens, and disorder. Today's Unrest number goes | Keep the one Unrest number, fed by size and calmed by luxury |
+| 151 | Citizens taken off the land become entertainers, tax collectors or scientists | No specialists |
+| 152 | Units are still paid for in money each turn, as now | Civ 1's way: each unit takes Production from its home city |
+| 153 | Buildings cost money each turn to keep | No upkeep on buildings |
+| 154 | One discovery is researched at a time, each costing more than the last | A fixed cost for each discovery |
+| 155 | About 60 discoveries in six ages, and about 38 weapons | A longer or shorter tree |
+| 156 | Soldier types stay as they are, and Caravan and Envoy are added as unarmed types | A shorter list of soldier types |
+| 157 | An old unit is re-armed in a city for money | It must be disbanded and built again |
+| 158 | Generals are hired from candidates for money and a salary, as now, and retire after a number of turns | A general appears when your units have won enough fights |
+| 159 | Tactics are still developed by generals | Tactics become discoveries in the tree |
+| 160 | About five governments and about 18 wonders, with names and effects of our own | More or fewer |
+| 161 | Discoveries are not traded or demanded in talks. An envoy can steal one | Trading discoveries when making peace |
+| 162 | No pollution and no spaceship | Either, as Civ 1 had |
+| 163 | The stages come in the order C1 to C7 of section 0.4 | The peaceful side before ships |
 
 Added with rival nations (milestone 7). You chose war and peace the Civ 1 way, one to seven rivals, and five difficulty levels that change only income and prices (decisions 80 to 82). These are the gaps I filled.
 

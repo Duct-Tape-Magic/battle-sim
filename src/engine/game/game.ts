@@ -158,11 +158,11 @@ export interface GameState {
   readonly rng: RngState
   /** For each nation, the land it has seen: 1 on every hex one of its units has ever seen (see sight.ts). */
   readonly explored: readonly Uint8Array[]
-  /** For each nation, the hex of the city it started from, or -1. */
+  /** For each nation, the hex of its capital, the first city it founded, or -1 before it has founded one. */
   readonly home: readonly number[]
   /**
    * For each nation, the hexes of the cities it holds, in the order it came
-   * by them. A city in nobody's list is a free city.
+   * by them.
    */
   readonly cities: readonly (readonly number[])[]
   /** Every city in the world, held or free, in the order of the land's own list. Cities founded in play follow. */
@@ -363,17 +363,22 @@ export function endTurn(game: GameState): GameState {
   return { ...next, turn: game.turn + 1 }
 }
 
-/** Is a nation still in the game? It is while it holds a city, or, in a game with no cities to hold, has a unit. */
+/** Is a nation still in the game? It is while it holds a city or has a unit: Settlers who have yet to found one count. */
 export function inPlay(game: GameState, nation: number): boolean {
   return (game.cities[nation]?.length ?? 0) > 0 || game.units.some((unit) => unit.owner === nation)
 }
 
-/** Does a nation hold four cities in five of all the cities in the world? */
+/**
+ * Does a nation hold four cities in five of all the cities in the world?
+ * Not while a nation still in the game has yet to found its first city:
+ * the world's cities are not all there to be counted.
+ */
 function isSuperpower(game: GameState, nation: number): boolean {
-  return game.towns.length > 0 && (game.cities[nation]?.length ?? 0) >= SUPERPOWER_SHARE * game.towns.length
+  if (game.towns.length === 0 || (game.cities[nation]?.length ?? 0) < SUPERPOWER_SHARE * game.towns.length) return false
+  return game.nations.every((_, other) => (game.cities[other]?.length ?? 0) > 0 || !inPlay(game, other))
 }
 
-/** Has the calendar reached the year 2000? No turn is played from then on. */
+/** Has turn 600 ended? No turn is played from then on. */
 export function timeUp(game: GameState): boolean {
   return game.turn >= END_TURN
 }
@@ -399,8 +404,8 @@ export function scorePartsOf(game: GameState, nation: number): ScoreParts {
 
 /**
  * A nation's score: 10 for each city, invention and tactic, and 1 for each
- * citizen and each armed unit. The highest score wins when the year 2000
- * comes (PLAN.md, section 3.13).
+ * citizen and each armed unit. The highest score wins when turn 600 ends
+ * (PLAN.md, section 3.13).
  */
 export function scoreOf(game: GameState, nation: number): number {
   const parts = scorePartsOf(game, nation)
@@ -416,8 +421,8 @@ export function scoreOf(game: GameState, nation: number): number {
 /**
  * The winner, or null while the game goes on. A nation wins when it is the
  * only one left in play, or the moment it holds four cities in five of all
- * the cities in the world: the Dominant Superpower. When the year 2000
- * comes with neither, the nation in play with the highest score has won
+ * the cities in the world: the Dominant Superpower. When turn 600 ends
+ * with neither, the nation in play with the highest score has won
  * (PLAN.md, section 3.13): between equal scores, the one that moves first.
  * (A game with nobody in it has no winner.)
  */
@@ -451,7 +456,7 @@ export function wonAsSuperpower(game: GameState): boolean {
   return winner !== null && isSuperpower(game, winner) && game.nations.some((_, nation) => nation !== winner && inPlay(game, nation))
 }
 
-/** Did the winner win on its score in the year 2000, with another nation still in play? */
+/** Did the winner win on its score when turn 600 ended, with another nation still in play? */
 export function wonOnScore(game: GameState): boolean {
   const winner = winnerOf(game)
   return (

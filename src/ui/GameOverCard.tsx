@@ -1,5 +1,6 @@
+import { END_TURN } from '../data/economy.ts'
 /**
- * How a game ended: one nation held four cities in five, the year 2000 came
+ * How a game ended: one nation held four cities in five, turn 600 ended
  * and the scores were counted, the last city of a nation fell, or its last
  * unit was destroyed.
  */
@@ -19,8 +20,6 @@ interface Props {
   how: Ending
   /** The nation that won, by name, or '' while the rivals that are left fight on. */
   winner: string
-  /** The date the game ended on: "Spring 1803". */
-  date: string
   /** Turns played, counting the one the game ended in. */
   turns: number
   /** Every nation still in the game and its score, the highest first: shown when the scores decided it. */
@@ -30,7 +29,7 @@ interface Props {
 }
 
 /** The end of a game: who won, and what to do next. */
-export function GameOverCard({ won, how, winner, date, turns, scores, onPlayAgain, onNewWorld }: Props) {
+export function GameOverCard({ won, how, winner, turns, scores, onPlayAgain, onNewWorld }: Props) {
   const count = turns === 1 ? '1 turn' : `${turns} turns`
   const lines: Record<Ending, readonly [string, string]> = {
     superpower: [
@@ -38,17 +37,17 @@ export function GameOverCard({ won, how, winner, date, turns, scores, onPlayAgai
       `${winner === '' ? 'A rival' : winner} holds four cities in five: it is the Dominant Superpower.`,
     ],
     score: [
-      'The year 2000 has come, and your nation has the highest score.',
-      `The year 2000 has come, and ${winner === '' ? 'a rival' : winner} has the highest score.`,
+      `Turn ${END_TURN} has ended, and your nation has the highest score.`,
+      `Turn ${END_TURN} has ended, and ${winner === '' ? 'a rival' : winner} has the highest score.`,
     ],
     city: ['You took the last city of your last rival.', 'Your last city has fallen.'],
-    army: ['You destroyed the last rival army.', 'Your army was destroyed.'],
+    army: ['Your last rival is no more.', 'Your nation is no more: its last unit is lost, and it holds no city.'],
   }
   return (
     <section className={won ? 'panel game-over is-won' : 'panel game-over is-lost'} aria-label="The game is over">
       <h2 className="game-over-title">{won ? 'Victory' : 'Defeat'}</h2>
       <p className="game-over-line">
-        {lines[how][won ? 0 : 1]} {date}, after {count}.
+        {lines[how][won ? 0 : 1]} {how === 'score' ? '' : `The game lasted ${count}.`}
       </p>
       {how === 'score' && (
         <ol className="game-over-scores">

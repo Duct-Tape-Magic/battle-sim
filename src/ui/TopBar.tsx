@@ -1,10 +1,9 @@
 import { TAX_RATES } from '../data/economy.ts'
+import { END_TURN } from '../data/economy.ts'
 import type { WorldChoice } from './world.ts'
 
 interface Props {
   world: WorldChoice
-  /** The date in the game: "Spring 1803". */
-  date: string
   /** The player's treasury, and what it gains or loses each turn as things stand: tax less upkeep and salaries. */
   money: number
   net: number
@@ -68,8 +67,11 @@ export function TopBar(props: Props) {
         New world
       </button>
 
-      <span className="year-value" title={`Turn ${props.turn + 1}. Each turn is three months, and every unit can spend its Movement once. The game ends when the year 2000 comes: the highest score wins.`}>
-        {props.date}
+      <span
+        className="year-value"
+        title={`The game is ${END_TURN} turns long. Every unit can spend its Movement once a turn. When turn ${END_TURN} ends, the highest score wins.`}
+      >
+        Turn {Math.min(props.turn + 1, END_TURN)} of {END_TURN}
       </span>
 
       <div className="spacer" />

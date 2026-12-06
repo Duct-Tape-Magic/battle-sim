@@ -9,21 +9,15 @@
  * rules change.
  */
 
-import { NORMAL_STOCK } from '../../data/economy.ts'
-import { EVEN_DIFFICULTY, Personality } from '../../data/nations.ts'
-import { startingWeapons } from '../../data/weapons.ts'
-import { EMPTY_CABINET } from '../cabinet/cabinet.ts'
-import { FRESH } from '../units/unit.ts'
-import { allRelations, EMPTY_MARKET, Relation } from './game.ts'
 import type { GameState } from './game.ts'
 
 /**
  * The version of the save format. Raise it whenever the shape of a game
- * changes. Version 2 added the War Cabinet, version 3 the markets and
- * version 4 rival nations and their war and peace; an older save is brought
- * up to date as it is read (see `loadGame`).
+ * changes. Version 5 is the first of the civilization game, which starts
+ * on an empty world: a save from the game of 1800 (versions 1 to 4) was
+ * played on a world with its cities already built, and cannot be read.
  */
-export const SAVE_VERSION = 4
+export const SAVE_VERSION = 5
 
 /** A game as it is written down: everything in it is plain JSON. */
 export interface SavedGame {
@@ -72,60 +66,6 @@ export function unpack(runs: readonly number[]): Uint8Array {
   return bits
 }
 
-/**
- * A game saved before there was a War Cabinet, as a game of today: its
- * nations have empty cabinets, to which candidates come forward at the start
- * of their next turn, and its units have no commanders.
- */
-function fromVersion1(old: SavedGame['game']): SavedGame['game'] {
-  const nations = Array.isArray(old.nations) ? old.nations : []
-  return {
-    ...old,
-    units: (Array.isArray(old.units) ? old.units : []).map((unit) => ({ ...FRESH, ...unit })),
-    orders: (Array.isArray(old.orders) ? old.orders : []).map((order) => ({ ...order, quirk: 0, commander: -1, inPerson: false })),
-    cabinets: nations.map(() => EMPTY_CABINET),
-    nextOfficial: 0,
-  }
-}
-
-/**
- * A game saved before there were markets, as a game of today: every city
- * has as many recruits as citizens, a few of each weapon every nation
- * starts with in its market, and an empty depot. Weapons a nation has
- * invented since come into its markets as its cities make them.
- */
-function fromVersion2(old: SavedGame['game']): SavedGame['game'] {
-  const stock = startingWeapons()
-    .filter((weapon) => weapon.travel !== 'sea' && weapon.travel !== 'air')
-    .map((weapon) => ({ weapon: weapon.id, quirk: 0, count: NORMAL_STOCK }))
-  return {
-    ...old,
-    towns: (Array.isArray(old.towns) ? old.towns : []).map((town) => ({ ...EMPTY_MARKET, recruits: town.citizens, stock, ...town })),
-    offers: [],
-  }
-}
-
-/**
- * A game saved before there were rival nations, as a game of today: its two
- * nations have met and are at war, as they always were, and the computer
- * has neither help nor handicap.
- */
-function fromVersion3(old: SavedGame['game']): SavedGame['game'] {
-  const nations = (Array.isArray(old.nations) ? old.nations : []).map((nation) => ({
-    leader: '',
-    personality: Personality.Trader,
-    ...nation,
-  }))
-  return {
-    ...old,
-    nations,
-    relations: allRelations(nations.length, Relation.War),
-    spoke: allRelations(nations.length, 0),
-    talks: [],
-    difficulty: EVEN_DIFFICULTY,
-  }
-}
-
 /** A game as it is written down. */
 export function saveGame(game: GameState, seed: string, size: string): SavedGame {
   return { app: 'battle-sim', version: SAVE_VERSION, seed, size, game: { ...game, explored: game.explored.map(pack) } }
@@ -140,11 +80,8 @@ export function loadGame(saved: unknown, hexes?: number): GameState | null {
   if (typeof saved !== 'object' || saved === null) return null
   const file = saved as Partial<SavedGame>
   if (file.app !== 'battle-sim' || typeof file.game !== 'object' || file.game === null) return null
-  if (file.version !== SAVE_VERSION && file.version !== 3 && file.version !== 2 && file.version !== 1) return null
-  let game = file.game
-  if (file.version === 1) game = fromVersion1(game)
-  if (file.version <= 2) game = fromVersion2(game)
-  if (file.version <= 3) game = fromVersion3(game)
+  if (file.version !== SAVE_VERSION) return null
+  const game = file.game
   const lists: unknown[] = [
     game.nations,
     game.units,

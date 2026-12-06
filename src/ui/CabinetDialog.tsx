@@ -11,7 +11,7 @@ import {
   TACTICS,
   TACTICS_NOW,
 } from '../data/cabinet.ts'
-import { dateOf } from '../data/economy.ts'
+import { turnName } from '../data/economy.ts'
 import {
   advocateBonus,
   ageOf,
@@ -128,7 +128,7 @@ export function CabinetDialog({ game, locked, onHire, onDismiss, onProject, onCl
         <h2 className="panel-title">War Cabinet</h2>
         <p className="muted">
           {cabinet.officials.length} of {SEATS} seats filled · salaries {salariesOf(game, nation)} a turn · new candidates
-          in {dateOf(cabinet.refreshAt)}. Inventors make new weapons, generals lead units and develop tactics, advocates
+          on {turnName(cabinet.refreshAt).toLowerCase()}. Inventors make new weapons, generals lead units and develop tactics, advocates
           help the whole nation.
         </p>
 
@@ -147,7 +147,7 @@ export function CabinetDialog({ game, locked, onHire, onDismiss, onProject, onCl
               {work(official)}
               {nearRetiring(official, game.turn) && (
                 <span className="is-warning">
-                  {ageOf(official, game.turn) >= 55 ? 'May retire' : 'May retire from next year'} at the turn of the year.
+                  {ageOf(official, game.turn) >= 55 ? 'May retire at any time.' : 'May retire soon.'}
                 </span>
               )}
               {leaving === official.id ? (
@@ -187,7 +187,7 @@ export function CabinetDialog({ game, locked, onHire, onDismiss, onProject, onCl
         </p>
 
         <h3 className="section-title">Candidates</h3>
-        {cabinet.candidates.length === 0 && <p className="muted">Nobody is waiting. New candidates come in {dateOf(cabinet.refreshAt)}.</p>}
+        {cabinet.candidates.length === 0 && <p className="muted">Nobody is waiting. New candidates come on {turnName(cabinet.refreshAt).toLowerCase()}.</p>}
         <ul className="official-list">
           {cabinet.candidates.map((candidate) => {
             const bar = hireBar(game, nation, candidate.id)

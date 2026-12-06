@@ -7,8 +7,8 @@
 import { DIFFICULTIES, EVEN_DIFFICULTY, MOST_NATIONS, NATIONS, Personality } from '../data/nations.ts'
 import { Rng } from '../engine/core/rng.ts'
 import type { Ground, Nation } from '../engine/game/game.ts'
-import { mostNations } from '../engine/game/skirmish.ts'
-import type { GameSetup } from '../engine/game/skirmish.ts'
+import { mostNations } from '../engine/game/start.ts'
+import type { GameSetup } from '../engine/game/start.ts'
 
 export interface SetupChoice {
   /** The roster nation the player plays, by its place in NATIONS, or -1 for a nation of the player's own. */

@@ -129,6 +129,23 @@ describe('founding a city', () => {
     expect(cityBar(peak.map, peak.development, site)).toBe('no city can stand on this land')
   })
 
+  it('makes the first city a nation founds its capital and its home, named in the nation\'s own style', () => {
+    const empty = field()
+    const state = game(settlers(0, 0, site), settlers(1, 1, at(7, 7)))
+    expect(state.home).toEqual([-1, -1])
+    const first = foundCity(empty, state, 0)!
+    const capital = first.ground.development.cities[0]
+    expect(capital).toMatchObject({ hex: site, capital: true, region: 0, name: nameFor(empty, site, 0) })
+    expect(first.game.home).toEqual([site, -1])
+    expect(first.game.changes).toEqual([{ kind: 'city', hex: site, name: capital.name, capital: true, region: 0 }])
+    // The other nation's first city is its own capital, in its own region.
+    const second = foundCity(first.ground, first.game, 1)!
+    expect(second.ground.development.cities[1]).toMatchObject({ hex: at(7, 7), capital: true, region: 1 })
+    expect(second.game.home).toEqual([site, at(7, 7)])
+    // The land as a saved game rebuilds it is the same.
+    expect(landAfter(empty.map, empty.development, empty.neighbors, second.game.changes)).toEqual(second.ground.development)
+  })
+
   it('uses up the Settlers and leaves a town of one citizen that their nation holds', () => {
     const state = realm(settlers(0, 0, site), unit(1, 0, HOME))
     const founded = foundCity(ground, state, 0)!
@@ -139,7 +156,9 @@ describe('founding a city', () => {
     expect(city).toMatchObject({ hex: site, capital: false, name: nameFor(ground, site) })
     expect(city.name).not.toBe('Home')
     expect(landOf(founded.ground, site).length).toBeGreaterThan(0)
-    expect(founded.game.changes).toEqual([{ kind: 'city', hex: site, name: city.name }])
+    expect(founded.game.changes).toEqual([{ kind: 'city', hex: site, name: city.name, region: 0 }])
+    // It is not the capital: the nation has a home already.
+    expect(founded.game.home).toEqual([HOME, -1])
     // Nothing changed in the game it came from, and Settlers that cannot found a city do nothing.
     expect(state.towns).toHaveLength(1)
     expect(foundCity(ground, realm(settlers(0, 0, at(1, 4))), 0)).toBeNull()

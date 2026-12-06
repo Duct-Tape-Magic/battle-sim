@@ -8,8 +8,10 @@
  *   Stadium, as it can afford them.
  * - Its capital gets a Barracks, so that the units it buys there are Regulars,
  *   and after it the buildings its personality likes, one at a time.
- * - It keeps one unit of Settlers at work. They found a city if a good site
- *   is near; otherwise they improve the land of its cities.
+ * - Its first Settlers found its capital where they stand, on the first
+ *   turn. After that it keeps one unit of Settlers at work. They found a
+ *   city if a good site is near; otherwise they improve the land of its
+ *   cities.
  * - Its cabinet: every inventor with nothing to do is put on an invention,
  *   one in their own field if there is one. It hires one candidate a turn,
  *   of the kind it has fewest of (its personality's favorite kind first),
@@ -38,7 +40,6 @@
  */
 
 import { Building } from '../../data/buildings.ts'
-import { SITE_NEAR, SITE_ON } from '../../data/cities.ts'
 import { UNIT_UPKEEP } from '../../data/economy.ts'
 import { GENERAL_TYPES, OFFICIAL_KINDS, OfficialKind, SEATS } from '../../data/cabinet.ts'
 import { personalityDef } from '../../data/nations.ts'
@@ -80,6 +81,7 @@ import {
   unitBar,
 } from '../city/market.ts'
 import { unitById } from '../game/game.ts'
+import { siteWorth } from '../game/start.ts'
 import type { GameState, Ground, Town } from '../game/game.ts'
 import { gridDistance } from '../hex/grid.ts'
 import { HexPathfinder } from '../hex/path.ts'
@@ -253,15 +255,6 @@ function landToImprove(ground: Ground, game: GameState, nation: number): boolean
   return (game.cities[nation] ?? []).some((hex) => landOf(ground, hex).some((land) => autoBuild(ground, land) !== null))
 }
 
-/** How good a place a hex is for a city: the land it stands on and the land around it. */
-function siteWorth(ground: Ground, hex: number): number {
-  let worth = SITE_ON[ground.map.terrain[hex]]
-  forEachWithin(ground.neighbors, hex, 2, (other, distance) => {
-    if (distance > 0) worth += SITE_NEAR[ground.map.terrain[other]]
-  })
-  return worth
-}
-
 /**
  * The best place within reach of a hex to found a city, or -1: land a city
  * can stand on, far enough from every other city, with nobody else's unit
@@ -405,6 +398,21 @@ export function runSettlers(start: Ground, before: GameState, nation: number): {
   for (const id of ids) {
     let unit: Unit | null = unitById(game, id)
     if (!unit || unit.job || unit.movesLeft < SPENT) continue
+    // A nation with no city yet founds its capital where its Settlers stand, or on the nearest land that will take one.
+    if ((game.cities[nation] ?? []).length === 0) {
+      if (foundBar(ground, unit) !== '') {
+        const near = nearestSite(ground, game, unit)
+        const move = near >= 0 ? marchToward(ground, game, unit, near) : null
+        if (move) game = move.game
+        unit = unitById(game, id)
+      }
+      const founded = unit && foundBar(ground, unit) === '' ? foundCity(ground, game, id) : null
+      if (founded) {
+        game = founded.game
+        ground = founded.ground
+      }
+      continue
+    }
     const site = siteNear(ground, game, nation, unit.hex)
     if (site >= 0) {
       if (unit.hex !== site) {
@@ -432,6 +440,20 @@ export function runSettlers(start: Ground, before: GameState, nation: number): {
     }
   }
   return { game, ground }
+}
+
+/** The nearest hex a unit can walk to on which a city can be founded, or -1. */
+function nearestSite(ground: Ground, game: GameState, unit: Unit): number {
+  const closed = new Set(game.units.filter((other) => other.owner !== unit.owner).map((other) => other.hex))
+  const cost = new HexPathfinder(ground.map, ground.neighbors).spread(unit.hex, (a, b, direction) =>
+    stepCost(ground, 'foot', a, b, direction),
+  )
+  let best = -1
+  for (let hex = 0; hex < cost.length; hex++) {
+    if (cost[hex] === Infinity || closed.has(hex) || cityBar(ground.map, ground.development, hex) !== '') continue
+    if (best < 0 || cost[hex] < cost[best]) best = hex
+  }
+  return best
 }
 
 /** How far a hex is from the nearest city its nation holds. */

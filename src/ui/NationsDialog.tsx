@@ -59,7 +59,7 @@ export function NationsDialog({ game, locked, onDeclareWar, onAskPeace, onClose 
           and Defense of every unit, and 5 for each city.{level ? ` Difficulty: ${level.name}.` : ''}
         </p>
         <p className="muted">
-          The game ends when the year 2000 comes, and the highest score wins: 10 for each city, invention and tactic, and
+          The game ends when turn 600 ends, and the highest score wins: 10 for each city, invention and tactic, and
           1 for each citizen and armed unit.
         </p>
 

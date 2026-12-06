@@ -42,6 +42,8 @@ export const CANDIDATE_TURNS = 12
 export const MOST_CANDIDATE_ABILITY = 4
 /** The ability of the three officials a nation starts with. */
 export const STARTING_ABILITY = 1
+/** An official is a year older every this many turns: ages are the only years left in the game. */
+export const TURNS_PER_YEAR = 4
 /** Candidates are this old, in years. */
 export const YOUNGEST = 30
 export const OLDEST = 50

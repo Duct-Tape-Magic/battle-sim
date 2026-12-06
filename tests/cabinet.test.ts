@@ -22,7 +22,6 @@ import {
   cabinetOf,
   commandOf,
   dismiss,
-  EMPTY_CABINET,
   feeOf,
   freshCandidates,
   hire,
@@ -49,7 +48,7 @@ import { seedFromString } from '../src/engine/core/rng.ts'
 import { groundAfter, unitById } from '../src/engine/game/game.ts'
 import type { GameState, Ground } from '../src/engine/game/game.ts'
 import { loadGame, saveGame } from '../src/engine/game/save.ts'
-import { startSkirmish } from '../src/engine/game/skirmish.ts'
+import { startSkirmish } from './oldStart.ts'
 import { developmentAt, planDevelopment } from '../src/engine/map/developmentPlan.ts'
 import { generateMap, mapSettings } from '../src/engine/map/generator.ts'
 import { groundOf } from '../src/engine/game/game.ts'
@@ -705,26 +704,10 @@ describe('saving a cabinet', () => {
     expect(back).toEqual(state)
   })
 
-  it('reads a save from before there was a cabinet: empty seats, and candidates on the next turn', () => {
-    const old = realm(unit(0, 0, HOME))
-    const written = JSON.parse(JSON.stringify(saveGame(old, 'seed', 'small')))
-    written.version = 1
-    delete written.game.cabinets
-    delete written.game.nextOfficial
-    for (const one of written.game.units) {
-      delete one.quirk
-      delete one.commander
-      delete one.inPerson
-      delete one.commandSince
-    }
-    written.game.orders = [{ nation: 0, hex: HOME, soldier: Soldier.Infantry, weapon: MUSKET, training: 0 }]
-    const back = loadGame(written) as GameState
-    expect(back.cabinets).toEqual([EMPTY_CABINET, EMPTY_CABINET])
-    expect(back.units[0]).toMatchObject({ quirk: 0, commander: -1, inPerson: false })
-    expect(back.orders[0]).toMatchObject({ quirk: 0, commander: -1, inPerson: false })
-    const turn = startSide(country(), back, 0)
-    expect(turn.events).toContainEqual({ kind: 'candidates' })
-    expect(cabinetOf(turn.game, 0).candidates).toHaveLength(CANDIDATES)
+  it('turns away a save from the game of 1800, and any version it does not know', () => {
+    const written = JSON.parse(JSON.stringify(saveGame(realm(unit(0, 0, HOME)), 'seed', 'small')))
+    expect(loadGame(written)).not.toBeNull()
+    expect(loadGame({ ...written, version: 4 })).toBeNull()
     // A save from a version this game does not know is turned away.
     expect(loadGame({ ...written, version: 3 })).toBeNull()
   })

@@ -149,10 +149,12 @@ export function foundBar(ground: Ground, unit: Unit): string {
   return cityBar(ground.map, ground.development, unit.hex)
 }
 
-/** A name for a city founded on a hex: in the style of its part of the world, and not one already on the map. */
-export function nameFor(ground: Ground, hex: number): string {
+/**
+ * A name for a city a nation founds on a hex: in the nation's own style, by
+ * the land around it, and not one already on the map.
+ */
+export function nameFor(ground: Ground, hex: number, nation = 0): string {
   const { map, development, neighbors } = ground
-  let region = 0
   let woods = false
   let coast = false
   for (let d = 0; d < 6; d++) {
@@ -161,15 +163,7 @@ export function nameFor(ground: Ground, hex: number): string {
     if (TERRAIN[map.terrain[other]].water) coast = true
     if (map.terrain[other] === Terrain.Forest) woods = true
   }
-  let nearest = Infinity
-  for (const city of development.cities) {
-    const far = gridDistance(map, hex, city.hex)
-    if (far < nearest) {
-      nearest = far
-      region = city.region
-    }
-  }
-  const style = NAME_STYLES[region % NAME_STYLES.length]
+  const style = NAME_STYLES[Math.max(0, nation) % NAME_STYLES.length]
   const kind = { coast, river: map.rivers[hex] !== 0, high: map.terrain[hex] === Terrain.Hills, woods }
   const taken = new Set(development.cities.map((city) => city.name))
   const rng = new Rng(`${map.seed}/founded/${hex}/${development.cities.length}`)
@@ -198,19 +192,29 @@ export function newTown(hex: number): Town {
 
 /**
  * Found a city where the Settlers stand. They are used up, and a town of
- * one citizen appears that their nation holds. The land changes, so the new
- * ground comes back with the game. Null, and nothing changes, if they cannot.
+ * one citizen appears that their nation holds. A nation's first city is its
+ * capital, and its home from then on. The land changes, so the new ground
+ * comes back with the game. Null, and nothing changes, if they cannot.
  */
 export function foundCity(ground: Ground, game: GameState, unitId: number): { game: GameState; ground: Ground } | null {
   const unit = unitById(game, unitId)
   if (!unit || foundBar(ground, unit) !== '') return null
-  const change: LandChange = { kind: 'city', hex: unit.hex, name: nameFor(ground, unit.hex) }
+  const nation = unit.owner
+  const first = (game.home[nation] ?? -1) < 0
+  const change: LandChange = {
+    kind: 'city',
+    hex: unit.hex,
+    name: nameFor(ground, unit.hex, nation),
+    ...(first ? { capital: true } : {}),
+    region: nation,
+  }
   return {
     game: {
       ...game,
       units: game.units.filter((other) => other.id !== unitId),
       towns: [...game.towns, newTown(unit.hex)],
-      cities: game.cities.map((held, nation) => (nation === unit.owner ? [...held, unit.hex] : held)),
+      cities: game.cities.map((held, owner) => (owner === nation ? [...held, unit.hex] : held)),
+      home: first ? game.home.map((hex, owner) => (owner === nation ? unit.hex : hex)) : game.home,
       changes: [...game.changes, change],
     },
     ground: groundAfter(ground, change),

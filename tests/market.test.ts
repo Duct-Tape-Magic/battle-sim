@@ -39,7 +39,7 @@ import {
 } from '../src/engine/city/market.ts'
 import { startSide } from '../src/engine/city/turn.ts'
 import { Rng, seedFromString } from '../src/engine/core/rng.ts'
-import { countIn, groundAfter, takeCity, townAt, unitById, withLots } from '../src/engine/game/game.ts'
+import { countIn, groundAfter, takeCity, townAt, unitById } from '../src/engine/game/game.ts'
 import type { GameState, Ground, Lot, Offer, Town } from '../src/engine/game/game.ts'
 import { loadGame, saveGame, SAVE_VERSION } from '../src/engine/game/save.ts'
 import { attackHex } from '../src/engine/units/battle.ts'
@@ -517,21 +517,5 @@ describe('saving a market', () => {
     const saved = saveGame(state, 'seed', 'small')
     expect(saved.version).toBe(SAVE_VERSION)
     expect(loadGame(JSON.parse(JSON.stringify(saved)))).toEqual(state)
-  })
-
-  it('reads a save from before there were markets: a recruit for each citizen, and a few of each first weapon', () => {
-    const state = realm(town(HOME, 4))
-    const { recruits: _recruits, materials: _materials, stock: _stock, depot: _depot, ...oldTown } = state.towns[0]
-    const { offers: _offers, ...oldGame } = state
-    const old = { ...saveGame(state, 'seed', 'small'), version: 2, game: { ...oldGame, towns: [oldTown], explored: [[81], [81]] } }
-    const back = loadGame(JSON.parse(JSON.stringify(old))) as GameState
-    expect(back.offers).toEqual([])
-    expect(back.towns[0]).toMatchObject({ citizens: 4, recruits: 4, materials: 0, depot: [] })
-    expect(back.towns[0].stock.map((lot) => [lot.weapon, lot.count])).toEqual([
-      [MUSKET, 4],
-      [SABRE, 4],
-      [FIELD_GUN, 4],
-    ])
-    expect(withLots(back.towns[0].stock, MUSKET, 0, -4).some((lot) => lot.weapon === MUSKET)).toBe(false)
   })
 })
