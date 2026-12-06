@@ -10,6 +10,13 @@ interface Props {
   /** How the player splits the Trade of its cities: tax, science and Luxury, in percent. */
   rates: Rates
   onRates: (rates: Rates) => void
+  /** The player's government: its name, the most any one rate may be, and the units each city keeps for nothing. */
+  government: string
+  mostRate: number
+  freeUnits: number
+  /** A revolution is under way. */
+  revolution: boolean
+  onOpenGovernment: () => void
   /** What the player's scholars work toward: "Rifling 34 of 120, 6 turns", or "Choose a discovery". */
   research: string
   /** Nothing is chosen: the science the cities make is stored, but leads nowhere yet. */
@@ -43,11 +50,22 @@ interface Props {
 
 export function TopBar(props: Props) {
   const { tax, science, luxury } = props.rates
-  // Science is what tax and Luxury leave: a step up in either comes out of it.
+  const most = props.mostRate
+  // Science is what tax and Luxury leave: a step up in either comes out of it. What science may not take, under
+  // this government, goes to the third.
   const step = (to: 'tax' | 'luxury', by: number): void => {
     const next = { tax, science: science - by, luxury, [to]: props.rates[to] + by }
+    if (next.science > most) {
+      const over = next.science - most
+      next.science = most
+      if (to === 'tax') next.luxury += over
+      else next.tax += over
+    }
     props.onRates(next)
   }
+  const keep =
+    props.freeUnits === 0 ? '1 for every unit' : `1 for every unit beyond ${props.freeUnits === 1 ? 'one' : props.freeUnits === 2 ? 'two' : 'three'} a city`
+  const limit = most < 100 ? ` A ${props.government.toLowerCase()} puts no more than ${most}% into one of the three.` : ''
   return (
     <header className="topbar">
       <div className="brand">
@@ -88,7 +106,7 @@ export function TopBar(props: Props) {
 
       <span
         className={props.net < 0 ? 'turn-value money is-losing' : 'turn-value money'}
-        title="Your treasury, and what it gains or loses each turn: the tax your cities pay, less the upkeep of their buildings, 1 for every unit beyond two a city, and the salaries of your generals."
+        title={`Your treasury, and what it gains or loses each turn: the tax your cities pay, less the upkeep of their buildings, ${keep}, and the salaries of your generals.`}
       >
         <span className="turn-label">Money</span> {props.money}{' '}
         <span className="money-net">
@@ -108,20 +126,20 @@ export function TopBar(props: Props) {
         >
           ‹
         </button>
-        <span className="rate" title="The share of your cities' Trade that comes to the treasury as money.">
+        <span className="rate" title={`The share of your cities' Trade that comes to the treasury as money.${limit}`}>
           <span className="rate-label">Tax</span> {tax}%
         </span>
         <button
           type="button"
           className="button square"
-          disabled={props.over || science < RATE_STEP}
+          disabled={props.over || science < RATE_STEP || tax >= most}
           onClick={() => step('tax', RATE_STEP)}
           title="Raise the tax: less science"
           aria-label="Raise the tax"
         >
           ›
         </button>
-        <span className="rate" title="The share of your cities' Trade that goes to discoveries: what tax and Luxury leave.">
+        <span className="rate" title={`The share of your cities' Trade that goes to discoveries: what tax and Luxury leave.${limit}`}>
           <span className="rate-label">
             Sci<span className="rate-rest">ence</span>
           </span> {science}%
@@ -144,7 +162,7 @@ export function TopBar(props: Props) {
         <button
           type="button"
           className="button square"
-          disabled={props.over || science < RATE_STEP}
+          disabled={props.over || science < RATE_STEP || luxury >= most}
           onClick={() => step('luxury', RATE_STEP)}
           title="Raise the Luxury: less science"
           aria-label="Raise the Luxury"
@@ -184,6 +202,19 @@ export function TopBar(props: Props) {
         title="Your general staff: the generals you have hired, and those you could (C)"
       >
         Generals
+      </button>
+
+      <button
+        type="button"
+        className={props.revolution ? 'button second-row government-button has-alert' : 'button second-row government-button'}
+        onClick={props.onOpenGovernment}
+        title={
+          props.revolution
+            ? 'A revolution is under way: your nation makes no science until it is over (V)'
+            : 'How your nation is ruled, the governments you could change to, and the wonders of the world (V)'
+        }
+      >
+        {props.revolution ? 'Revolution' : props.government}
       </button>
 
       <button

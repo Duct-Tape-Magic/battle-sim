@@ -3,7 +3,7 @@
  * outright, which land to work, and how to split its Trade (PLAN.md,
  * section 0.3).
  *
- * - A city builds one thing at a time, a unit or a building. Its Production
+ * - A city builds one thing at a time: a unit, a building or a wonder. Its Production
  *   fills the order turn by turn. Money can finish it at once: the price
  *   falls as the Production already put in rises.
  * - A unit costs its soldiers and its weapon. A nation can build what its
@@ -17,20 +17,24 @@ import {
   BUY_BUILDING,
   BUY_FROM_NOTHING_TIMES,
   BUY_UNIT,
+  BUY_WONDER,
   RATE_STEP,
   REARM_MONEY,
   SETTLERS_MIN_CITIZENS,
 } from '../../data/economy.ts'
 import type { Rates } from '../../data/economy.ts'
 import { difficultyDef } from '../../data/nations.ts'
-import { Soldier, soldierDef, Training } from '../../data/soldiers.ts'
+import { carriesNoWeapon, Soldier, soldierDef, Training } from '../../data/soldiers.ts'
+import { wonderDef, WONDERS } from '../../data/wonders.ts'
 import { weaponDef } from '../../data/weapons.ts'
 import { canRaise } from '../cabinet/cabinet.ts'
-import { ownsCity, townAt, unitById, withTown } from '../game/game.ts'
+import { holderOf, ownsCity, townAt, unitById, withTown } from '../game/game.ts'
 import type { BuildOrder, GameState, Ground, Town } from '../game/game.ts'
 import { hasWeapon, knows } from '../science/science.ts'
-import { isSettlers, isShip } from '../units/unit.ts'
+import { isShip, isUnarmed } from '../units/unit.ts'
 import { has, landOf, outputOf } from './city.ts'
+import { governmentOf } from './government.ts'
+import { wonderCity, wonderSum } from './wonders.ts'
 
 /** The Production a unit takes: its soldiers and its weapon. */
 export function unitCost(soldier: number, weapon: number | null): number {
@@ -45,13 +49,19 @@ function costTo(game: GameState, nation: number, cost: number): number {
 
 /** The Production a build order takes. */
 export function orderCost(game: GameState, nation: number, order: BuildOrder): number {
-  const cost = order.kind === 'unit' ? unitCost(order.soldier, order.weapon) : buildingDef(order.building).cost
+  const cost =
+    order.kind === 'unit'
+      ? unitCost(order.soldier, order.weapon)
+      : order.kind === 'building'
+        ? buildingDef(order.building).cost
+        : wonderDef(order.wonder).cost
   return costTo(game, nation, cost)
 }
 
-/** "Infantry with musket", "Settlers", "Granary". */
+/** "Infantry with musket", "Settlers", "Granary", "Royal Road". */
 export function orderName(order: BuildOrder): string {
   if (order.kind === 'building') return buildingDef(order.building).name
+  if (order.kind === 'wonder') return wonderDef(order.wonder).name
   const soldiers = soldierDef(order.soldier).name
   return order.weapon === null ? soldiers : `${soldiers} with ${weaponDef(order.weapon).name.toLowerCase()}`
 }
@@ -59,6 +69,7 @@ export function orderName(order: BuildOrder): string {
 export function sameOrder(a: BuildOrder | null, b: BuildOrder | null): boolean {
   if (a === null || b === null) return a === b
   if (a.kind === 'unit') return b.kind === 'unit' && a.soldier === b.soldier && a.weapon === b.weapon
+  if (a.kind === 'wonder') return b.kind === 'wonder' && a.wonder === b.wonder
   return b.kind === 'building' && a.building === b.building
 }
 
@@ -74,11 +85,22 @@ export function orderBar(game: GameState, nation: number, hex: number, order: Bu
     if (def.id === Building.Harbor && !town.port) return 'needs a city on the coast'
     return ''
   }
+  if (order.kind === 'wonder') {
+    const def = WONDERS[order.wonder]
+    if (!def) return 'no such wonder'
+    if (wonderCity(game, def.id) >= 0) return 'already built'
+    if (!knows(game, nation, def.discovery)) return 'not yet discovered'
+    // One city of a nation builds a wonder; its caravans help.
+    const elsewhere = game.towns.some(
+      (other) => other.hex !== hex && other.build?.kind === 'wonder' && other.build.wonder === def.id && ownsCity(game, nation, other.hex),
+    )
+    return elsewhere ? 'another of your cities is building it' : ''
+  }
   const soldier = soldierDef(order.soldier)
   if (order.soldier === Soldier.Aircrew) return 'not yet in the game'
   if (!knows(game, nation, soldier.discovery)) return 'not yet discovered'
   if (!canRaise(game, nation, order.soldier)) return 'needs the Ambush tactic'
-  if (order.soldier === Soldier.Settlers) return order.weapon === null ? '' : 'Settlers carry no weapon'
+  if (carriesNoWeapon(order.soldier)) return order.weapon === null ? '' : 'carries no weapon'
   if (order.weapon === null) return 'needs a weapon'
   if (!hasWeapon(game, nation, order.weapon)) return 'not yet discovered'
   // Sailors crew ships, and nobody else does.
@@ -95,10 +117,15 @@ export function setBuild(game: GameState, nation: number, hex: number, order: Bu
   return withTown(game, { ...town, build: order })
 }
 
+/** Does a city train its units as one with a Barracks does? It has one, or a wonder of its nation stands in for it. */
+export function hasBarracks(game: GameState, town: Town): boolean {
+  return has(town, Building.Barracks) || wonderSum(game, holderOf(game, town.hex), town.hex, 'barracks') > 0
+}
+
 /** How well trained a city's new units are: Conscripts, Regulars with a Barracks, Veterans with an Academy. */
-export function trainingAt(town: Town): number {
+export function trainingAt(game: GameState, town: Town): number {
   if (has(town, Building.Academy)) return Training.Veteran
-  return has(town, Building.Barracks) ? Training.Regular : Training.Conscript
+  return hasBarracks(game, town) ? Training.Regular : Training.Conscript
 }
 
 /** The Production a city's order still lacks, or 0 with no order. */
@@ -109,13 +136,14 @@ export function missingOf(game: GameState, nation: number, town: Town): number {
 
 /**
  * What it costs to finish a city's order at once: 3 money for each point of
- * Production a unit still lacks, 2 for a building, and double when nothing
- * has gone into it yet. Null with no order, or nothing missing.
+ * Production a unit still lacks, 2 for a building, 4 for a wonder, and
+ * double when nothing has gone into it yet. Null with no order, or nothing
+ * missing.
  */
 export function buyPrice(game: GameState, nation: number, town: Town): number | null {
   const missing = missingOf(game, nation, town)
   if (!town.build || missing <= 0) return null
-  const rate = town.build.kind === 'unit' ? BUY_UNIT : BUY_BUILDING
+  const rate = town.build.kind === 'unit' ? BUY_UNIT : town.build.kind === 'building' ? BUY_BUILDING : BUY_WONDER
   return missing * rate * (town.shields <= 0 ? BUY_FROM_NOTHING_TIMES : 1)
 }
 
@@ -148,10 +176,11 @@ export function turnsLeft(ground: Ground, game: GameState, nation: number, town:
   return production <= 0 ? null : Math.ceil(missing / production)
 }
 
-/** Set how a nation splits its Trade. The three must be steps of ten that add up to a hundred. */
+/** Set how a nation splits its Trade. The three must be steps of ten that add up to a hundred, none above what its government allows. */
 export function setRates(game: GameState, nation: number, rates: Rates): GameState {
   const parts = [rates.tax, rates.science, rates.luxury]
-  if (parts.some((part) => part < 0 || part % RATE_STEP !== 0) || rates.tax + rates.science + rates.luxury !== 100) return game
+  const most = governmentOf(game, nation).mostRate
+  if (parts.some((part) => part < 0 || part > most || part % RATE_STEP !== 0) || rates.tax + rates.science + rates.luxury !== 100) return game
   return { ...game, rates: game.nations.map((_, owner) => (owner === nation ? rates : (game.rates[owner] ?? rates))) }
 }
 
@@ -204,7 +233,7 @@ export function changeTrade(ground: Ground, game: GameState, nation: number, hex
 export function rearmBar(game: GameState, unitId: number, weapon: number): string {
   const unit = unitById(game, unitId)
   if (!unit) return 'no such unit'
-  if (isSettlers(unit)) return 'Settlers carry no weapon'
+  if (isUnarmed(unit)) return 'carries no weapon'
   if (!ownsCity(game, unit.owner, unit.hex)) return 'must stand in a city of its own'
   if (unit.weapon === weapon) return 'carries it already'
   if (!hasWeapon(game, unit.owner, weapon)) return 'not yet discovered'

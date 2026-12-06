@@ -23,7 +23,7 @@ import { HexPathfinder } from '../src/engine/hex/path.ts'
 import { stepCost } from '../src/engine/units/movement.ts'
 import { FRESH, landMobilityOf, numbersOf } from '../src/engine/units/unit.ts'
 import type { Unit } from '../src/engine/units/unit.ts'
-import { allRelations, Relation, STACK_LIMIT } from '../src/engine/game/game.ts'
+import { allRelations, freshRule, Relation, STACK_LIMIT } from '../src/engine/game/game.ts'
 import type { GameState, Ground, Town } from '../src/engine/game/game.ts'
 import { explore } from '../src/engine/game/sight.ts'
 import { besideWater } from '../src/engine/units/settlers.ts'
@@ -89,6 +89,8 @@ export function startingTowns(ground: Ground): Town[] {
     taxmen: 0,
     scientists: 0,
     port: besideWater(ground, city.hex),
+    routes: [],
+    stirred: 0,
   }))
 }
 
@@ -197,6 +199,7 @@ export function startGame(ground: Ground, setup: GameSetup): GameState {
     spoke: allRelations(nations.length, 0),
     talks: [],
     difficulty: setup.difficulty,
+    ...freshRule(nations.length),
   }
   // Nobody is in office: candidates wait to be hired.
   // Who they are comes from luck of its own, so that it does not shift the luck of the fights.

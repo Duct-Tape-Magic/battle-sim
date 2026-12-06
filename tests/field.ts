@@ -11,7 +11,7 @@ import { DISCOVERIES } from '../src/data/discoveries.ts'
 import type { Science } from '../src/engine/game/game.ts'
 import { EMPTY_CABINET } from '../src/engine/cabinet/cabinet.ts'
 import type { Cabinet } from '../src/engine/cabinet/cabinet.ts'
-import { groundOf } from '../src/engine/game/game.ts'
+import { freshRule, groundOf } from '../src/engine/game/game.ts'
 import type { GameState, Ground, Town } from '../src/engine/game/game.ts'
 import { emptyDevelopment } from '../src/engine/map/development.ts'
 import type { City } from '../src/engine/map/development.ts'
@@ -125,6 +125,7 @@ export function game(...units: Unit[]): GameState {
     ],
     talks: [],
     difficulty: 2,
+    ...freshRule(2),
   }
 }
 
@@ -142,6 +143,8 @@ export function town(hex: number, citizens = 3): Town {
     taxmen: 0,
     scientists: 0,
     port: false,
+    routes: [],
+    stirred: 0,
   }
 }
 

@@ -40,6 +40,7 @@ import { Improvement, improvementDef } from '../../data/improvements.ts'
 import { Soldier, Training } from '../../data/soldiers.ts'
 import { Route } from '../../data/routes.ts'
 import { DUG_IN_PERCENT, RIVER_DEFENSE_PERCENT, Terrain, terrainDef } from '../../data/terrain.ts'
+import { wondersFor } from '../city/wonders.ts'
 import { nextUint32 } from '../core/rng.ts'
 import { commandIn, creditWin, generalOf, hasTactic, leave } from '../cabinet/cabinet.ts'
 import type { Official } from '../cabinet/cabinet.ts'
@@ -109,6 +110,10 @@ function attackBonusesFor(ground: Ground, attacker: Unit, defender: Unit, game?:
   if (game) {
     const command = commandIn(game, attacker, shelters(ground, defender.hex), rough)
     if (command && command.attackPercent !== 0) bonuses.push({ label: command.label, percent: command.attackPercent })
+    // A wonder of its nation that sharpens every attack.
+    for (const wonder of wondersFor(game, attacker.owner, -1)) {
+      if (wonder.effect === 'attack') bonuses.push({ label: wonder.name, percent: wonder.amount })
+    }
   }
   return bonuses
 }
@@ -129,6 +134,12 @@ function bonusesFor(ground: Ground, attacker: Unit, defender: Unit, game?: GameS
   if (built.defensePercent !== 0) bonuses.push({ label: built.name, percent: built.defensePercent })
   const fortress = (game && development.cityAt[hex] >= 0 ? townAt(game, hex)?.buildings[Building.Fortress] : 0) ?? 0
   if (fortress > 0) bonuses.push({ label: 'Fortress', percent: FORTRESS_PERCENT })
+  // A wonder of its nation that strengthens every city it holds.
+  if (game && development.cityAt[hex] >= 0 && ownsCity(game, defender.owner, hex)) {
+    for (const wonder of wondersFor(game, defender.owner, hex)) {
+      if (wonder.effect === 'cityDefense') bonuses.push({ label: wonder.name, percent: wonder.amount })
+    }
+  }
   if (defender.dugIn) {
     if (has(defender, Tactic.DeepTrenches)) bonuses.push({ label: 'Dug in (deep trenches)', percent: DEEP_TRENCHES_PERCENT })
     else bonuses.push({ label: 'Dug in', percent: DUG_IN_PERCENT })

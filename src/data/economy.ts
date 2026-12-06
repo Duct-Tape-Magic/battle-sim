@@ -20,10 +20,21 @@ export interface Rates {
 export const RATE_STEP = 10
 export const START_RATES: Rates = { tax: 50, science: 50, luxury: 0 }
 
-/** What a unit costs its nation each turn, beyond the ones its cities keep for nothing. */
+/** What a unit costs its nation each turn, beyond the ones its cities keep for nothing (how many, its government says). */
 export const UNIT_UPKEEP = 1
-/** The units a nation keeps for nothing, for each city it holds. */
-export const FREE_UNITS_PER_CITY = 2
+
+/** A trade route gives each of its two cities this much Trade, and this much between cities of two nations. */
+export const ROUTE_TRADE = 2
+export const ROUTE_TRADE_ABROAD = 3
+/** A city has no more trade routes than this, and the two cities of one must be at least this many hexes apart. */
+export const MOST_ROUTES = 3
+export const ROUTE_DISTANCE = 6
+
+/** An envoy steals a discovery this often, in percent. Otherwise it is caught, and lost for nothing. */
+export const STEAL_PERCENT = 60
+/** Stirring up a city costs this much money for each of its citizens, and puts it in disorder this many turns. */
+export const STIR_MONEY_PER_CITIZEN = 15
+export const STIR_TURNS = 3
 
 /** Food each citizen eats a turn. */
 export const FOOD_PER_CITIZEN = 2
@@ -72,6 +83,8 @@ export const END_WARNINGS: readonly number[] = [50, 10]
 /** The score: this much for each city held and each tactic developed. */
 export const SCORE_PER_CITY = 10
 export const SCORE_PER_TACTIC = 10
+/** And this much for each wonder that stands in a city it holds. */
+export const SCORE_PER_WONDER = 20
 /** This much for each discovery made. */
 export const SCORE_PER_DISCOVERY = 5
 /** And this much for each citizen in those cities, and each armed unit. */

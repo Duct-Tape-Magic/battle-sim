@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { BUILDINGS, buildingDef } from '../data/buildings.ts'
 import { CITY_SIZES, CitySize } from '../data/cities.ts'
 import { WATERWORKS_LIMIT } from '../data/economy.ts'
-import { Soldier, soldierDef, trainingDef } from '../data/soldiers.ts'
+import { carriesNoWeapon, Soldier, soldierDef, trainingDef } from '../data/soldiers.ts'
+import { WONDERS } from '../data/wonders.ts'
 import type { WeaponDef } from '../data/weapons.ts'
 import {
   buyBar,
@@ -17,11 +18,13 @@ import {
 } from '../engine/city/build.ts'
 import type { Trade } from '../engine/city/build.ts'
 import { canRaise } from '../engine/cabinet/cabinet.ts'
-import { canGrow, centerYield, growthNeed, has, landOf, outputOf, yieldOf } from '../engine/city/city.ts'
+import { canGrow, centerYield, growthNeed, has, landOf, outputOf, routeTrade, yieldOf } from '../engine/city/city.ts'
+import { governmentOf } from '../engine/city/government.ts'
+import { wonderCity, wondersIn } from '../engine/city/wonders.ts'
 import type { Output } from '../engine/city/city.ts'
 import type { BuildOrder, GameState, Ground, Town } from '../engine/game/game.ts'
 import { DIRECTION_VECTORS } from '../engine/hex/hex.ts'
-import { buildingsOf, soldiersOf, weaponsOf } from '../engine/science/science.ts'
+import { buildingsOf, knows, soldiersOf, weaponsOf } from '../engine/science/science.ts'
 import { unitNumbers } from '../engine/units/numbers.ts'
 import { hexPixels } from '../render/mapImage.ts'
 import type { MapImage } from '../render/mapImage.ts'
@@ -144,7 +147,13 @@ export function CityFacts({ ground, game, town }: Props) {
   const need = growthNeed(town)
   return (
     <>
-      {mood.disorder && (
+      {mood.disorder && town.stirred > 0 && (
+        <p className="city-disorder">
+          In disorder: an envoy has stirred the city up. It makes no Production and no Trade for{' '}
+          {town.stirred === 1 ? '1 more turn' : `${town.stirred} more turns`}.
+        </p>
+      )}
+      {mood.disorder && town.stirred <= 0 && (
         <p className="city-disorder">
           In disorder: more citizens are unhappy than happy. The city makes no Production and no Trade until order is
           back. Raise the Luxury rate, take citizens off the land to entertain, station units here, or build a Temple.
@@ -172,7 +181,23 @@ export function CityFacts({ ground, game, town }: Props) {
               Made content: {mood.calmed.map((part) => `${part.citizens} by ${calmer(part.label)}`).join(', ')}.
             </span>
           )}
+          {mood.war > 0 && (
+            <span className="muted city-unrest">
+              {mood.war} unhappy because of the war: a {governmentOf(game, game.player).name.toLowerCase()} bears war badly.
+            </span>
+          )}
         </dd>
+        {town.routes.length > 0 && (
+          <>
+            <dt>Routes</dt>
+            <dd>
+              {town.routes
+                .map((other) => `${ground.development.cities[ground.development.cityAt[other]]?.name ?? 'a city'} +${routeTrade(game, game.player, other)}`)
+                .join(' · ')}{' '}
+              Trade
+            </dd>
+          </>
+        )}
         <dt>Upkeep</dt>
         <dd>{output.upkeep} a turn for its buildings</dd>
       </dl>
@@ -182,6 +207,7 @@ export function CityFacts({ ground, game, town }: Props) {
 
 /** "the Temple", "2 units stationed": what made unhappy citizens content, as it reads in a sentence. */
 function calmer(label: string): string {
+  if (label.startsWith('The ')) return `the ${label.slice(4)}`
   return /^\d/.test(label) ? label : `the ${label}`
 }
 
@@ -405,14 +431,14 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
     town.build?.kind === 'unit' ? town.build.soldier : soldiers.some((one) => one.id === Soldier.Infantry) ? Soldier.Infantry : Soldier.Militia,
   )
   const [pickedWeapon, setPickedWeapon] = useState<number>(() => (town.build?.kind === 'unit' && town.build.weapon !== null ? town.build.weapon : -1))
-  const settlers = soldier === Soldier.Settlers
+  const settlers = carriesNoWeapon(soldier)
   // Sailors are offered ships, and everyone else everything but ships.
   const sailors = soldier === Soldier.Sailors
   const offered = weapons.filter((one) => (one.travel === 'sea') === sailors)
   const weapon = settlers ? null : (offered.find((one) => one.id === pickedWeapon) ?? usualWeapon(offered, soldier) ?? null)
   const unitOrder: BuildOrder = { kind: 'unit', soldier, weapon: weapon ? weapon.id : null }
   const unitBar = orderBar(game, nation, town.hex, unitOrder)
-  const training = trainingAt(town)
+  const training = trainingAt(game, town)
   const numbers = unitNumbers(soldier, weapon, training)
   const timeFor = (order: BuildOrder): string => {
     const missing = Math.max(0, orderCost(game, nation, order) - town.shields)
@@ -422,6 +448,8 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
 
   const order = town.build
   const toBuild = buildingsOf(game, nation).filter((building) => !has(town, building.id))
+  const free = governmentOf(game, nation).freeUnits
+  const wonders = WONDERS.filter((wonder) => knows(game, nation, wonder.discovery) && wonderCity(game, wonder.id) < 0)
   return (
     <>
       <h3 className="section-title">Build a unit</h3>
@@ -452,8 +480,10 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
         )}
       </div>
       <p className="buy-numbers">
-        {settlers
+        {soldier === Soldier.Settlers
           ? 'Attack 0 · Defense 1 · Movement 2. Build roads and improvements, and found cities. They take one citizen with them.'
+          : settlers
+            ? soldierDef(soldier).special
           : `${trainingDef(training).name}s · Attack ${trim(numbers.attack)} · Defense ${trim(numbers.defense)} · Movement ${numbers.movement}${numbers.trained ? '' : ' · not trained on this weapon'}${weapon && sailors && weapon.special !== '' ? `. ${weapon.special}.` : ''}`}
       </p>
       <div className="buy-row">
@@ -470,8 +500,10 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
         </span>
       </div>
       <p className="muted">
-        A city keeps building the same unit until you change its order. Your cities keep two units each for nothing;
-        every unit beyond costs 1 money a turn.{town.port ? '' : ' Ships are built only in a city beside water.'}
+        A city keeps building the same unit until you change its order.{' '}
+        {free === 0
+          ? 'Under your government every unit costs 1 money a turn.'
+          : `Under your government each city keeps ${free === 1 ? '1 unit' : `${free} units`} for nothing; every unit beyond costs 1 money a turn.`}{town.port ? '' : ' Ships are built only in a city beside water.'}
       </p>
 
       <h3 className="section-title">Build a building</h3>
@@ -502,15 +534,61 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
         })}
       </ul>
       <p className="muted">What is stored carries over when you change the order. More buildings come with discoveries.</p>
+
+      <h3 className="section-title">Build a wonder</h3>
+      {wonders.length === 0 && <p className="muted">No wonder you know how to build is left to build.</p>}
+      <ul className="building-list">
+        {wonders.map((wonder) => {
+          const one: BuildOrder = { kind: 'wonder', wonder: wonder.id }
+          const bar = orderBar(game, nation, town.hex, one)
+          const current = sameOrder(order, one)
+          return (
+            <li key={wonder.id} className={current ? 'is-current' : undefined}>
+              <span className="building-name">
+                {wonder.name}
+                <span className="muted">
+                  {' '}
+                  {orderCost(game, nation, one)} Production · {timeFor(one)} · no upkeep
+                </span>
+              </span>
+              <span className="muted building-effect">
+                {wonder.text}
+                {bar !== '' && `. Cannot: ${bar}`}
+              </span>
+              <button type="button" className="button" disabled={locked || bar !== '' || current} onClick={() => onSetBuild(one)}>
+                {current ? 'In work' : 'Build'}
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+      <p className="muted">
+        A wonder is built once in the world: the first nation to finish it has it, and it goes with its city. Caravans
+        from your other cities can add their Production to it.
+      </p>
     </>
   )
 }
 
 /** The buildings the city has. */
-export function Buildings({ town }: Props) {
+export function Buildings({ game, town }: Props) {
   const built = BUILDINGS.filter((building) => has(town, building.id))
+  const wonders = wondersIn(game, town.hex)
   return (
     <>
+      {wonders.length > 0 && (
+        <>
+          <h3 className="section-title">Wonders</h3>
+          <ul className="building-list">
+            {wonders.map((wonder) => (
+              <li key={wonder.id} className="is-built">
+                <span className="building-name">{wonder.name}</span>
+                <span className="muted building-effect">{wonder.text}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       <h3 className="section-title">Buildings</h3>
       {built.length === 0 ? (
         <p className="muted">None yet.</p>

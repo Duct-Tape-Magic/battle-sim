@@ -834,6 +834,33 @@ const SHOVEL = sprite(3, [
   '............G.......',
 ])
 
+/** What a caravan brings: a sack on a chest of goods, set down beside it. */
+const GOODS = sprite(9, [
+  '............ttt.....',
+  '...........tTttt....',
+  '...........tttTt....',
+  '...........BbbbbB...',
+  '...........BbybbB...',
+  '...........BbbbbB...',
+  '...........BBBBBB...',
+])
+
+/** What an envoy carries: a letter under seal. */
+const LETTER = sprite(5, [
+  '...........yww......',
+  '............www.....',
+  '...........pwrw.....',
+  '............www.....',
+  '...........yww......',
+])
+
+/** What soldiers with no weapon hold in place of one. */
+const CARRIED: Readonly<Record<number, Sprite>> = {
+  [Soldier.Settlers]: SHOVEL,
+  [Soldier.Caravan]: GOODS,
+  [Soldier.Envoy]: LETTER,
+}
+
 /** A mounted figure keeps its upper half and sits on this. */
 const HORSE = sprite(5, [
   '...............bb...',
@@ -1047,6 +1074,24 @@ const DRESS: Readonly<Record<SoldierId, Dress>> = {
     eye: SKIN_SHADE,
     hats: [hat(FLOPPY, 0xd8c27a), hat(FLOPPY, 0xd8c27a), hat(FLOPPY, 0xd8c27a), hat(FLOPPY, 0xd8c27a)],
   },
+  [Soldier.Caravan]: {
+    coat: 0xa8552e,
+    strap: 0xd8b048,
+    belt: LEATHER,
+    trousers: 0xd9cfae,
+    boots: 0x3a2c22,
+    eye: SKIN_SHADE,
+    hats: [hat(PADDED, 0xe8ecf1), hat(PADDED, 0xe8ecf1), hat(PADDED, 0xe8ecf1), hat(PADDED, 0xe8ecf1)],
+  },
+  [Soldier.Envoy]: {
+    coat: 0x5a3a78,
+    strap: 0xd8b048,
+    belt: BLACK,
+    trousers: 0x2e3140,
+    boots: BLACK,
+    eye: SKIN_SHADE,
+    hats: [hat(FLOPPY, 0x2e3140), hat(FLOPPY, 0x2e3140), hat(FLOPPY, 0x2e3140), hat(FLOPPY, 0x2e3140)],
+  },
 }
 
 /**
@@ -1210,7 +1255,7 @@ export function paintUnit(soldier: SoldierId, weapon: WeaponDef | null, nation: 
 
   if (!weapon) {
     stampFigure(layer, soldier, era, false)
-    if (soldier === Soldier.Settlers) stampSprite(layer, SHOVEL)
+    if (CARRIED[soldier]) stampSprite(layer, CARRIED[soldier])
     composite(pixels, layer)
   } else if (weapon.kind === 'hand') {
     stampFigure(layer, soldier, era, false)
@@ -1238,7 +1283,7 @@ export function paintSoldier(soldier: SoldierId, era: Era, nation: number): Unit
   paintTile(pixels, nation)
   const layer = newLayer()
   stampFigure(layer, soldier, era, false)
-  if (soldier === Soldier.Settlers) stampSprite(layer, SHOVEL)
+  if (CARRIED[soldier]) stampSprite(layer, CARRIED[soldier])
   composite(pixels, layer)
   return { width: UNIT_W, height: UNIT_H, pixels }
 }

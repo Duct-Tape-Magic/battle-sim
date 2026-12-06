@@ -32,6 +32,7 @@ import {
   canGrow,
   centerYield,
   growthNeed,
+  has,
   inDisorder,
   landOf,
   outputOf,
@@ -231,8 +232,10 @@ describe('what a city makes', () => {
     const state = realm(working)
     // 2 Trade from its own hex and 2 from each of three hexes of sea.
     expect(outputOf(coast, state, working)).toMatchObject({ trade: 8, tax: 4, science: 4, luxury: 0 })
-    const rich = setRates(state, 0, { tax: 70, science: 30, luxury: 0 })
-    expect(outputOf(coast, rich, working)).toMatchObject({ tax: 6, science: 2, luxury: 0 })
+    const rich = setRates(state, 0, { tax: 60, science: 40, luxury: 0 })
+    expect(outputOf(coast, rich, working)).toMatchObject({ tax: 5, science: 3, luxury: 0 })
+    // A chiefdom puts no more than 60 percent into one thing.
+    expect(setRates(state, 0, { tax: 70, science: 30, luxury: 0 })).toBe(state)
     const merry = setRates(state, 0, { tax: 30, science: 30, luxury: 40 })
     expect(outputOf(coast, merry, working)).toMatchObject({ tax: 3, science: 2, luxury: 3 })
     // Rates that are not steps of ten, or do not add up to a hundred, are refused.
@@ -352,7 +355,7 @@ describe('the mood of a city', () => {
       for (const hex of landOf(ground, HOME).slice(0, 5)) map.terrain[hex] = Terrain.Ocean
     })
     // 12 Trade, all of it Luxury: six steps. Four make the content happy, one makes the unhappy one content, and the last makes that one happy too.
-    const merry = setRates(realm(five), 0, { tax: 0, science: 0, luxury: 100 })
+    const merry = { ...realm(five), rates: [{ tax: 0, science: 0, luxury: 100 }, START_RATES] }
     expect(outputOf(coast, merry, five).mood).toMatchObject({ happy: 5, content: 0, unhappy: 0, disorder: false })
   })
 
@@ -433,7 +436,7 @@ describe('a build order', () => {
     expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Assault, weapon: MUSKET })).toBe('not yet discovered')
     expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Raiders, weapon: MUSKET })).toBe('needs the Ambush tactic')
     expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Infantry, weapon: null })).toBe('needs a weapon')
-    expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Settlers, weapon: MUSKET })).toBe('Settlers carry no weapon')
+    expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Settlers, weapon: MUSKET })).toBe('carries no weapon')
     // Ships: only Sailors crew them, Sailors crew nothing else, and they are built only on the coast.
     const galley = weaponByKey('galley').id
     expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Sailors, weapon: weaponByKey('frigate').id })).toBe('not yet discovered')
@@ -493,9 +496,9 @@ describe('a build order', () => {
   })
 
   it('turns out Conscripts, Regulars with a Barracks and Veterans with an Academy', () => {
-    expect(trainingAt(town(HOME))).toBe(Training.Conscript)
-    expect(trainingAt(built(town(HOME), Building.Barracks))).toBe(Training.Regular)
-    expect(trainingAt(built(town(HOME), Building.Barracks, Building.Academy))).toBe(Training.Veteran)
+    expect(trainingAt(game(), town(HOME))).toBe(Training.Conscript)
+    expect(trainingAt(game(), built(town(HOME), Building.Barracks))).toBe(Training.Regular)
+    expect(trainingAt(game(), built(town(HOME), Building.Barracks, Building.Academy))).toBe(Training.Veteran)
   })
 })
 
@@ -512,7 +515,7 @@ describe('a new weapon for a unit', () => {
   it('needs the unit in a city of its own, the discovery and the money', () => {
     expect(rearmBar(armed, 0, RIFLE)).toBe('')
     expect(rearmBar(armed, 1, RIFLE)).toBe('must stand in a city of its own')
-    expect(rearmBar(armed, 2, RIFLE)).toBe('Settlers carry no weapon')
+    expect(rearmBar(armed, 2, RIFLE)).toBe('carries no weapon')
     expect(rearmBar(armed, 0, MUSKET)).toBe('carries it already')
     expect(rearmBar(armed, 0, weaponByKey('machine-gun').id)).toBe('not yet discovered')
     expect(rearmBar({ ...armed, treasury: [69, 0] }, 0, RIFLE)).toBe('not enough money')
@@ -541,6 +544,22 @@ describe('the start of a turn', () => {
     expect(turn.game.treasury[0]).toBe(0)
     expect(turn.game.units.map((one) => one.id)).toEqual([0, 1, 2])
     expect(turn.events).toContainEqual({ kind: 'deserted', unit: units[3] })
+  })
+
+  it('takes from a nation that cannot pay only what it pays for: a unit, then a general, then a building', () => {
+    // Two units are kept for nothing: with a Temple and a Market hall it cannot pay for, the dearer building goes.
+    const units = [0, 1].map((id) => unit(id, 0, at(id, 0)))
+    const poor = { ...realm(built(town(HOME, 3), Building.Temple, Building.MarketHall), ...units), treasury: [0, 0] }
+    const turn = startSide(ground, poor, 0)
+    expect(turn.game.units).toHaveLength(2)
+    expect(turn.events.filter((event) => event.kind === 'ruined')).toHaveLength(1)
+    const left = townAt(turn.game, HOME)!
+    expect(has(left, Building.Temple) !== has(left, Building.MarketHall)).toBe(true)
+    // A building another one needs stays while that one stands.
+    const learned = { ...realm(built(town(HOME, 3), Building.Library, Building.University), ...units), treasury: [0, 0] }
+    const after = townAt(startSide(ground, learned, 0).game, HOME)!
+    expect(has(after, Building.Library)).toBe(true)
+    expect(has(after, Building.University)).toBe(false)
   })
 
   it("never takes a nation's last Settlers before it has founded a city", () => {
@@ -678,6 +697,8 @@ describe('science', () => {
       'Gunners',
       'Sailors',
       'Settlers',
+      'Caravan',
+      'Envoy',
     ])
   })
 
@@ -750,15 +771,16 @@ describe('science', () => {
     expect(bringsOf('farming')).toEqual(['Granary', 'Settlers build farmland'])
     expect(bringsOf('bronze-working')).toEqual(['Spear', 'Settlers build lumber camps'])
     expect(bringsOf('mining')).toEqual(['Settlers build mines'])
-    expect(bringsOf('masonry')).toEqual(['Fortress', 'Settlers build forts'])
+    expect(bringsOf('masonry')).toEqual(['Fortress', 'The Great Storehouse (a wonder)', 'Settlers build forts'])
     expect(bringsOf('the-wheel')).toEqual(['Cavalry', 'Chariot'])
     expect(bringsOf('rifling')).toEqual(['Rifle'])
     expect(bringsOf('standing-army')).toEqual(['Assault troops', 'Academy'])
-    expect(bringsOf('factory-system')).toEqual(['Factory'])
+    expect(bringsOf('factory-system')).toEqual(['Factory', 'The Great Exhibition (a wonder)'])
+    expect(bringsOf('republic')).toEqual(['the republic (a government)'])
     expect(hasWeapon(state, 0, RIFLE)).toBe(false)
     expect(hasWeapon(learn(state, 0, 'rifling'), 0, RIFLE)).toBe(true)
     // Ships come with their discoveries; aircraft and the carrier are not in the game yet.
-    expect(bringsOf('oars')).toEqual(['Sailors', 'Galley'])
+    expect(bringsOf('oars')).toEqual(['Sailors', 'Galley', "The Pilots' Tower (a wonder)"])
     expect(bringsOf('compass')).toEqual(['Harbor'])
     expect(bringsOf('naval-gunnery')).toEqual(['Frigate'])
     expect(hasWeapon(learn(state, 0, 'naval-gunnery'), 0, weaponByKey('frigate').id)).toBe(true)
@@ -864,7 +886,7 @@ describe('winning', () => {
     }
     const known = startingDiscoveries().length
     // Settlers are not part of the army.
-    expect(scorePartsOf(state, 0)).toEqual({ cities: 2, citizens: 10, units: 2, discoveries: known + 1, tactics: 2 })
+    expect(scorePartsOf(state, 0)).toEqual({ cities: 2, citizens: 10, units: 2, discoveries: known + 1, tactics: 2, wonders: 0 })
     expect(scoreOf(state, 0)).toBe(20 + 10 + 2 + 5 * (known + 1) + 20)
     expect(scoreOf(state, 1)).toBe(10 + 3 + 1 + 5 * known)
   })

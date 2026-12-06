@@ -6,6 +6,7 @@
  * save, replay and hand to the computer player.
  */
 
+import { WONDERS } from '../../data/wonders.ts'
 import {
   END_TURN,
   SCORE_PER_CITIZEN,
@@ -13,6 +14,7 @@ import {
   SCORE_PER_DISCOVERY,
   SCORE_PER_TACTIC,
   SCORE_PER_UNIT,
+  SCORE_PER_WONDER,
   SUPERPOWER_SHARE,
 } from '../../data/economy.ts'
 import type { Rates } from '../../data/economy.ts'
@@ -38,6 +40,16 @@ export interface Nation {
   readonly personality: number
 }
 
+/** The peaceful side of a new game: every nation a chiefdom, no wonder built, no embassy anywhere. */
+export function freshRule(count: number): Pick<GameState, 'government' | 'revolution' | 'wonders' | 'embassies'> {
+  return {
+    government: Array.from({ length: count }, () => 0),
+    revolution: Array.from({ length: count }, () => null),
+    wonders: WONDERS.map(() => -1),
+    embassies: Array.from({ length: count }, () => Array.from({ length: count }, () => 0)),
+  }
+}
+
 /** How two nations stand with one another. */
 export const Relation = {
   /** They have never met. They are at war, though neither knows where the other is. */
@@ -61,11 +73,12 @@ export interface Talk {
 
 /**
  * What a city is building: a unit, by its soldiers and their weapon (null
- * for Settlers), or a building.
+ * for Settlers, a caravan or an envoy), a building, or a wonder.
  */
 export type BuildOrder =
   | { readonly kind: 'unit'; readonly soldier: number; readonly weapon: number | null }
   | { readonly kind: 'building'; readonly building: number }
+  | { readonly kind: 'wonder'; readonly wonder: number }
 
 /**
  * A city as the game knows it: how many people it has, what they have
@@ -94,6 +107,16 @@ export interface Town {
   readonly scientists: number
   /** The city stands beside water: it can build ships and a Harbor, and ships can put in. */
   readonly port: boolean
+  /** The hexes of the cities it has a trade route with. */
+  readonly routes: readonly number[]
+  /** Turns of disorder still to come that an envoy stirred up, or 0. */
+  readonly stirred: number
+}
+
+/** A nation's revolution: the government it is changing to, and the turns until that begins. */
+export interface Revolution {
+  readonly to: number
+  readonly left: number
 }
 
 /** What a nation knows, and what it is finding out. */
@@ -156,6 +179,14 @@ export interface GameState {
   readonly talks: readonly Talk[]
   /** The difficulty level (see DIFFICULTIES in src/data/nations.ts). */
   readonly difficulty: number
+  /** For each nation, its government (see GOVERNMENTS). */
+  readonly government: readonly number[]
+  /** For each nation, the revolution it is in the middle of, or null. */
+  readonly revolution: readonly (Revolution | null)[]
+  /** For each wonder, the hex of the city it stands in, or -1 while nobody has built it. */
+  readonly wonders: readonly number[]
+  /** `embassies[a][b]` is 1 when nation a has an embassy with nation b. */
+  readonly embassies: readonly (readonly number[])[]
 }
 
 /** Every pair of this many nations standing the same way with one another. */
@@ -350,6 +381,7 @@ export interface ScoreParts {
   readonly units: number
   readonly discoveries: number
   readonly tactics: number
+  readonly wonders: number
 }
 
 export function scorePartsOf(game: GameState, nation: number): ScoreParts {
@@ -360,12 +392,13 @@ export function scorePartsOf(game: GameState, nation: number): ScoreParts {
   for (const unit of game.units) if (unit.owner === nation && unit.weapon !== null) units++
   const cabinet = game.cabinets?.[nation]
   const discoveries = game.science?.[nation]?.known.length ?? 0
-  return { cities: held.length, citizens, units, discoveries, tactics: cabinet?.tactics.length ?? 0 }
+  const wonders = (game.wonders ?? []).filter((hex) => hex >= 0 && held.includes(hex)).length
+  return { cities: held.length, citizens, units, discoveries, tactics: cabinet?.tactics.length ?? 0, wonders }
 }
 
 /**
- * A nation's score: 10 for each city and tactic, 5 for each discovery, and
- * 1 for each citizen and each armed unit. The highest score wins when turn 600 ends
+ * A nation's score: 20 for each wonder, 10 for each city and tactic, 5 for
+ * each discovery, and 1 for each citizen and each armed unit. The highest score wins when turn 600 ends
  * (PLAN.md, section 3.13).
  */
 export function scoreOf(game: GameState, nation: number): number {
@@ -375,7 +408,8 @@ export function scoreOf(game: GameState, nation: number): number {
     parts.citizens * SCORE_PER_CITIZEN +
     parts.units * SCORE_PER_UNIT +
     parts.discoveries * SCORE_PER_DISCOVERY +
-    parts.tactics * SCORE_PER_TACTIC
+    parts.tactics * SCORE_PER_TACTIC +
+    parts.wonders * SCORE_PER_WONDER
   )
 }
 

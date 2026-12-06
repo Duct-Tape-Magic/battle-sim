@@ -14,7 +14,7 @@
 import { CITY_POWER, LEAST_TRIBUTE, TRIBUTE_PERCENT } from '../../data/nations.ts'
 import { hasMet, holderOf, inPlay, Relation, relationOf } from '../game/game.ts'
 import type { GameState, Ground, Talk } from '../game/game.ts'
-import { isSettlers, numbersOf } from '../units/unit.ts'
+import { isUnarmed, numbersOf } from '../units/unit.ts'
 
 /** The game with two nations standing a new way with one another, as of this turn. */
 export function withRelation(game: GameState, a: number, b: number, relation: number): GameState {
@@ -64,7 +64,7 @@ export function makePeace(game: GameState, a: number, b: number): GameState {
 export function powerOf(game: GameState, nation: number): number {
   let power = (game.cities[nation]?.length ?? 0) * CITY_POWER
   for (const unit of game.units) {
-    if (unit.owner !== nation || isSettlers(unit)) continue
+    if (unit.owner !== nation || isUnarmed(unit)) continue
     const numbers = numbersOf(unit)
     power += numbers.attack + numbers.defense
   }

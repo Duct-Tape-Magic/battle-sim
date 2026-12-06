@@ -202,6 +202,8 @@ export function newTown(ground: Ground, hex: number): Town {
     taxmen: 0,
     scientists: 0,
     port: besideWater(ground, hex),
+    routes: [],
+    stirred: 0,
   }
 }
 

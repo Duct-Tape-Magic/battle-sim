@@ -6,7 +6,8 @@ import type { GameState } from '../engine/game/game.ts'
 import { weaponsOf } from '../engine/science/science.ts'
 import { workName } from '../engine/units/settlers.ts'
 import type { Work } from '../engine/units/settlers.ts'
-import { carriesOf, isSettlers, isShip, numbersOf, unitName, unitWeapon } from '../engine/units/unit.ts'
+import type { Errand } from '../engine/units/errands.ts'
+import { carriesOf, isCaravan, isEnvoy, isShip, isUnarmed, numbersOf, unitName, unitWeapon } from '../engine/units/unit.ts'
 import type { Build, Unit } from '../engine/units/unit.ts'
 import { paintUnit } from '../render/unitArt.ts'
 import { trim } from './battleText.ts'
@@ -37,8 +38,20 @@ interface Props {
   onCommand: (general: number, inPerson: boolean) => void
   /** Give the selected unit, which stands in a city of yours, another weapon you know how to make. */
   onRearm: (weapon: number) => void
+  /** What the selected caravan or envoy could do where it stands, each with the words for its button. */
+  errands: readonly ErrandLine[]
+  onErrand: (errand: Errand, city: number) => void
   /** Nothing may be ordered just now: the enemy is moving, or the game is over. */
   locked: boolean
+}
+
+/** Something a caravan or an envoy could do, with the words for its button. */
+export interface ErrandLine {
+  readonly errand: Errand
+  readonly city: number
+  readonly label: string
+  /** Why it cannot be done, or ''. */
+  readonly bar: string
 }
 
 /** The units on the selected hex, one card each. Click one of your own to select it. */
@@ -58,6 +71,8 @@ export function UnitCards({
   onDisband,
   onCommand,
   onRearm,
+  errands,
+  onErrand,
   locked,
 }: Props) {
   if (units.length === 0) return null
@@ -111,6 +126,31 @@ export function UnitCards({
           </label>
         </div>
       )}
+      {chosen && (isCaravan(chosen) || isEnvoy(chosen)) && (
+        <div className="unit-order">
+          <div className="order-buttons">
+            {errands.map((one) => (
+              <button
+                key={`${one.errand} ${one.city}`}
+                type="button"
+                className="button"
+                disabled={locked || one.bar !== ''}
+                title={one.bar === '' ? undefined : `Cannot: ${one.bar}`}
+                onClick={() => onErrand(one.errand, one.city)}
+              >
+                {one.label}
+              </button>
+            ))}
+          </div>
+          <span className="muted">
+            {errands.length === 0
+              ? isCaravan(chosen)
+                ? 'A caravan acts on a city it stands in or beside: it helps build a wonder there, or opens a trade route to it from the city that built it.'
+                : 'An envoy acts on a city of another nation it stands beside: it opens an embassy, steals a discovery, or stirs the city up.'
+              : `Each of these uses the unit up.${errands.some((one) => one.bar !== '') ? ` ${errands.filter((one) => one.bar !== '').map((one) => `${one.label}: ${one.bar}`).join('. ')}.` : ''}`}
+          </span>
+        </div>
+      )}
       {mine && wreckLabel !== '' && (
         <div className="unit-order">
           <button type="button" className="button" onClick={onWreck}>
@@ -119,8 +159,8 @@ export function UnitCards({
           <span className="muted">Uses up the unit's Movement for this turn.</span>
         </div>
       )}
-      {chosen && !isSettlers(chosen) && <Command game={game} unit={chosen} locked={locked} onCommand={onCommand} />}
-      {chosen && !isSettlers(chosen) && ownsCity(game, chosen.owner, chosen.hex) && (
+      {chosen && !isUnarmed(chosen) && <Command game={game} unit={chosen} locked={locked} onCommand={onCommand} />}
+      {chosen && !isUnarmed(chosen) && ownsCity(game, chosen.owner, chosen.hex) && (
         <Rearm key={chosen.id} game={game} unit={chosen} locked={locked} onRearm={onRearm} />
       )}
       {chosen && (
@@ -297,7 +337,7 @@ function UnitCard({
         </span>
         {command !== '' && <span className="unit-card-line commander">{command}</span>}
         {sea !== '' && <span className="unit-card-line dug-in">{sea}</span>}
-        {unit.dugIn && !isSettlers(unit) && sea === '' && <span className="unit-card-line dug-in">Dug in: Defense +{DUG_IN_PERCENT}%</span>}
+        {unit.dugIn && !isUnarmed(unit) && sea === '' && <span className="unit-card-line dug-in">Dug in: Defense +{DUG_IN_PERCENT}%</span>}
         {unit.job && (
           <span className="unit-card-line dug-in">
             Building: {workName(unit.job.build).toLowerCase()}, {unit.job.left === 1 ? '1 turn' : `${unit.job.left} turns`} left

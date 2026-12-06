@@ -8,6 +8,8 @@
  * the last.
  */
 
+import { GOVERNMENTS } from '../../data/governments.ts'
+import { WONDERS } from '../../data/wonders.ts'
 import { BUILDINGS } from '../../data/buildings.ts'
 import type { BuildingDef } from '../../data/buildings.ts'
 import { IMPROVEMENTS, improvementDef } from '../../data/improvements.ts'
@@ -134,6 +136,8 @@ export function bringsOf(key: string): string[] {
   }
   for (const weapon of WEAPONS) if (weapon.discovery === key && inPlay(weapon)) brings.push(weapon.name)
   for (const building of BUILDINGS) if (building.discovery === key) brings.push(building.name)
+  for (const wonder of WONDERS) if (wonder.discovery === key) brings.push(`${wonder.name} (a wonder)`)
+  for (const government of GOVERNMENTS) if (government.discovery === key) brings.push(`the ${government.name.toLowerCase()} (a government)`)
   for (const improvement of IMPROVEMENTS) {
     if (improvement.discovery === key) brings.push(`Settlers build ${improvement.name.toLowerCase()}s`.replace('farmlands', 'farmland'))
   }

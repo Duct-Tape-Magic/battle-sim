@@ -20,7 +20,7 @@ import { gridDistance } from '../hex/grid.ts'
 import { forEachWithin, labelRegions } from '../hex/regions.ts'
 import { FRESH, numbersOf } from '../units/unit.ts'
 import type { Unit } from '../units/unit.ts'
-import { allRelations, Relation } from './game.ts'
+import { allRelations, freshRule, Relation } from './game.ts'
 import type { GameState, Ground, Nation } from './game.ts'
 import { explore } from './sight.ts'
 
@@ -171,6 +171,7 @@ export function startGame(ground: Ground, setup: GameSetup): GameState {
     spoke: allRelations(nations.length, 0),
     talks: [],
     difficulty: setup.difficulty,
+    ...freshRule(nations.length),
   }
   // Nobody is in office yet: candidates wait to be hired when there is money for them.
   // Who they are comes from luck of its own, so that it does not shift the luck of the fights.

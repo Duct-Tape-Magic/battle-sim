@@ -17,7 +17,9 @@ import { BUILDINGS } from '../src/data/buildings.ts'
 import { TACTICS } from '../src/data/cabinet.ts'
 import { DISCOVERIES, startingDiscoveries } from '../src/data/discoveries.ts'
 import { EVEN_DIFFICULTY, NATIONS, PERSONALITIES } from '../src/data/nations.ts'
-import { SOLDIERS, Training } from '../src/data/soldiers.ts'
+import { Soldier, SOLDIERS, Training } from '../src/data/soldiers.ts'
+import { GOVERNMENTS } from '../src/data/governments.ts'
+import { WONDERS } from '../src/data/wonders.ts'
 import { attackWill, FAIR_CHANCE, HOME_GUARDS, playSide } from '../src/engine/ai/skirmishAi.ts'
 import type { Will } from '../src/engine/ai/skirmishAi.ts'
 import { cabinetOf, salariesOf } from '../src/engine/cabinet/cabinet.ts'
@@ -167,6 +169,14 @@ let endShips = 0
 let seaFights = 0
 let boardings = 0
 let mostShips = 0
+let wondersBuilt = 0
+const wonderGames = WONDERS.map(() => 0)
+const governmentsAtEnd = GOVERNMENTS.map(() => 0)
+let revolutions = 0
+let caravansBuilt = 0
+let envoysBuilt = 0
+let routesAtEnd = 0
+let stolen = 0
 let endCitizens = 0
 let endIncome = 0
 let endUpkeep = 0
@@ -261,6 +271,8 @@ for (let g = 0; g < games; g++) {
           if (event.kind === 'completed') {
             if (event.unit) {
               mustered++
+              if (event.unit.soldier === Soldier.Caravan) caravansBuilt++
+              if (event.unit.soldier === Soldier.Envoy) envoysBuilt++
               tallyOf(event.unit).fielded++
             } else if (event.order.kind === 'building') builtCount[event.order.building]++
           } else if (event.kind === 'deserted') deserted++
@@ -285,6 +297,9 @@ for (let g = 0; g < games; g++) {
       }
       const seatedBefore = new Set(cabinetOf(game, nation).officials.map((one) => one.id))
       const side = playSide(ground, game, nation, will)
+      // Science comes at the start of a turn: what a nation learns while it moves, its envoy stole.
+      stolen += scienceOf(side.game, nation).known.length - scienceOf(game, nation).known.length
+      if (game.revolution[nation] === null && side.game.revolution[nation] !== null) revolutions++
       for (let a = 0; a < sides; a++) {
         for (let b = a + 1; b < sides; b++) {
           const was = relationOf(game, a, b)
@@ -363,6 +378,13 @@ for (let g = 0; g < games; g++) {
   endUnits += game.units.length / each
   endShips += game.units.filter(isShip).length / each
   mostShips = Math.max(mostShips, game.units.filter(isShip).length)
+  game.wonders.forEach((hex, id) => {
+    if (hex < 0) return
+    wondersBuilt++
+    wonderGames[id]++
+  })
+  for (const nation of alive) governmentsAtEnd[game.government[nation]]++
+  routesAtEnd += game.towns.reduce((sum, town) => sum + town.routes.length, 0) / 2
   endCitizens += game.towns.filter((town) => game.cities.some((held) => held.includes(town.hex))).reduce((sum, town) => sum + town.citizens, 0) / each
   for (const nation of alive) {
     const budget = budgetOf(ground, game, nation)
@@ -452,6 +474,16 @@ out.push(`  ${average(mustered, played)} units were built a game, and ${average(
 out.push(`  Settlers finished ${average(works, played)} improvements and roads a game.`)
 out.push(`  A nation still in play had ${average(endShips, played)} ships at the end (the most in one game, all nations together: ${mostShips}).`)
 out.push(`  Ships began ${average(seaFights, played)} fights a game, and soldiers went aboard a ship ${average(boardings, played)} times a game.`)
+out.push(
+  `  ${average(wondersBuilt, played)} of the ${WONDERS.length} wonders were built a game. ` +
+    `${average(caravansBuilt, played)} caravans and ${average(envoysBuilt, played)} envoys were built a game; ` +
+    `${average(routesAtEnd, played)} trade routes stood at the end, and envoys stole ${average(stolen, played)} discoveries a game.`,
+)
+out.push(`  Wonders, by the games they were built in: ${WONDERS.map((one, id) => `${one.name} ${wonderGames[id]}`).join(', ')}.`)
+out.push(
+  `  Governments of the nations still in play at the end: ${GOVERNMENTS.map((one, id) => `${one.name} ${governmentsAtEnd[id]}`).join(', ')}. ` +
+    `${average(revolutions, played)} revolutions a game.`,
+)
 out.push(`  The armies wrecked ${average(wrecked, played)} improvements a game: some in ${gamesWithWrecks} of the ${played} games.`)
 out.push(
   `  At the end a nation still in play had ${average(endUnits, played)} units and ${average(endCitizens, played)} citizens, ` +

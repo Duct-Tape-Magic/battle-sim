@@ -1,14 +1,19 @@
 /**
  * The start of a nation's turn (PLAN.md, sections 0.3 and 3.1).
  *
+ * 0. A revolution moves on a turn, and at its end the new government begins.
  * 1. Cities: citizens bring in Food and eat. What is left over is stored,
  *    and a full store makes a new citizen. A city short of Food empties its
  *    store and then loses a citizen. Production goes into what the city is
- *    building, and a full order is done: a unit musters, a building stands.
+ *    building, and a full order is done: a unit musters, a building or a
+ *    wonder stands. A wonder is built once in the world: when it stands,
+ *    every other city working on it is left without an order.
  * 2. Money: the tax of the cities comes in; buildings, units and generals
- *    are paid. A nation that cannot pay has an empty treasury and loses a
- *    unit: the newest one deserts. With no unit to lose, the general hired
- *    last resigns.
+ *    are paid. A nation that cannot pay has an empty treasury and loses
+ *    something it pays for: its newest unit deserts, if it has more units
+ *    than its cities keep for nothing; if not, the general hired last
+ *    resigns; and with no general, the building that costs most to keep
+ *    falls into ruin.
  * 3. Science: what the cities made goes toward the next discovery.
  * 4. Settlers carry on with their work, and what they finish changes the land.
  * 5. Settlers on auto go about their business. With nothing left to improve
@@ -17,7 +22,7 @@
  *    come forward (see cabinet.ts).
  */
 
-import { Building, GRANARY_PERCENT } from '../../data/buildings.ts'
+import { Building, BUILDINGS, GRANARY_PERCENT } from '../../data/buildings.ts'
 import { FOUNDING_CITIZENS } from '../../data/economy.ts'
 import { Soldier } from '../../data/soldiers.ts'
 import { cabinetOf, ledBy, leave, runCabinet, salariesOf } from '../cabinet/cabinet.ts'
@@ -28,20 +33,26 @@ import { runScience, scienceOf } from '../science/science.ts'
 import { adrift } from '../units/battle.ts'
 import { autoSettle, landLeft, workOn } from '../units/settlers.ts'
 import { weaponDef } from '../../data/weapons.ts'
-import { FRESH, isSettlers, isShip, numbersOf } from '../units/unit.ts'
+import { FRESH, isSettlers, isShip, isUnarmed, numbersOf } from '../units/unit.ts'
 import type { Build, Unit } from '../units/unit.ts'
 import { canSendSettlers, orderCost, trainingAt } from './build.ts'
 import { canGrow, growthNeed, has, inDisorder, outputOf, townsOf, upkeepOf } from './city.ts'
+import { runRevolution } from './government.ts'
+import { wonderCity, wonderSum } from './wonders.ts'
 
 /** Something that happened at the start of a turn, for the screen to tell the player. */
 export type TurnEvent =
   | { readonly kind: 'deserted'; readonly unit: Unit }
+  /** A building the nation could not pay for is lost. */
+  | { readonly kind: 'ruined'; readonly hex: number; readonly building: number }
   | { readonly kind: 'starved'; readonly hex: number; readonly citizens: number }
   | { readonly kind: 'grew'; readonly hex: number; readonly citizens: number }
   /** A city has fallen into disorder, or come back to order. */
   | { readonly kind: 'disorder'; readonly hex: number; readonly on: boolean }
   /** A city has finished what it was building. `unit` is the unit, for a unit. */
   | { readonly kind: 'completed'; readonly hex: number; readonly order: BuildOrder; readonly unit: Unit | null }
+  /** The revolution is over: a new government begins. */
+  | { readonly kind: 'government'; readonly government: number }
   /** A city has nothing to build and waits for an order. */
   | { readonly kind: 'waiting'; readonly hex: number }
   | { readonly kind: 'built'; readonly unit: Unit; readonly build: Build }
@@ -65,7 +76,7 @@ export interface SideStart {
 }
 
 /** A city after a turn of eating and storing. */
-function fed(town: Town, surplus: number): { town: Town; event: 'grew' | 'starved' | null } {
+function fed(town: Town, surplus: number, granary: boolean): { town: Town; event: 'grew' | 'starved' | null } {
   const food = town.food + surplus
   if (food < 0) {
     // The store is empty and there is still not enough: a citizen is lost, though never the last.
@@ -78,8 +89,23 @@ function fed(town: Town, surplus: number): { town: Town; event: 'grew' | 'starve
   if (!canGrow(town)) return { town: { ...town, food: need }, event: null }
   const grown = { ...town, citizens: town.citizens + 1 }
   // A Granary keeps half of what the bigger city will need.
-  const kept = has(town, Building.Granary) ? Math.floor((growthNeed(grown) * GRANARY_PERCENT) / 100) : 0
+  const kept = granary ? Math.floor((growthNeed(grown) * GRANARY_PERCENT) / 100) : 0
   return { town: { ...grown, food: kept }, event: 'grew' }
+}
+
+/** The building a nation pays most to keep, among those no other building of its city needs. Null with nothing to pay for. */
+function costliest(game: GameState, nation: number): { hex: number; building: number } | null {
+  let best: { hex: number; building: number } | null = null
+  let most = 0
+  for (const town of townsOf(game, nation)) {
+    for (const building of BUILDINGS) {
+      if (!has(town, building.id) || building.upkeep < most || building.upkeep <= 0) continue
+      if (BUILDINGS.some((other) => other.needs === building.id && has(town, other.id))) continue
+      most = building.upkeep
+      best = { hex: town.hex, building: building.id }
+    }
+  }
+  return best
 }
 
 /** Run the start of a nation's turn. */
@@ -87,6 +113,9 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
   let ground = start
   let game = before
   const events: TurnEvent[] = []
+  const turned = runRevolution(game, nation)
+  game = turned.game
+  if (turned.began !== null) events.push({ kind: 'government', government: turned.began })
   const troubled = new Map(townsOf(game, nation).map((town) => [town.hex, inDisorder(ground, game, town)]))
 
   // 1. Cities. What each makes is reckoned on the game as the turn found it.
@@ -100,9 +129,14 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
     income += output.tax
     science += output.science
     upkeep += output.upkeep
-    const result = fed(was, output.surplus)
+    const granary = has(was, Building.Granary) || wonderSum(game, nation, hex, 'granary') > 0
+    const result = fed(was, output.surplus, granary)
     if (result.event) events.push({ kind: result.event, hex, citizens: result.town.citizens })
-    let town: Town = { ...result.town, shields: result.town.shields + output.production }
+    let town: Town = {
+      ...result.town,
+      shields: result.town.shields + output.production,
+      stirred: Math.max(0, (result.town.stirred ?? 0) - 1),
+    }
     // A citizen lost may have been one who worked the land.
     if (!town.auto && town.worked.length > town.citizens) town = { ...town, worked: town.worked.slice(0, town.citizens) }
     const order = town.build
@@ -115,6 +149,20 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
           if (!has(town, order.building)) {
             const buildings = town.buildings.map((had, id) => (id === order.building ? 1 : had))
             town = { ...town, buildings, shields: town.shields - cost }
+            events.push({ kind: 'completed', hex, order, unit: null })
+          }
+          town = { ...town, build: null }
+        } else if (order.kind === 'wonder') {
+          if (wonderCity(game, order.wonder) < 0) {
+            town = { ...town, shields: town.shields - cost }
+            // Every other city working on it stops. What it had stored stays for its next order.
+            game = {
+              ...game,
+              wonders: game.wonders.map((at, id) => (id === order.wonder ? hex : at)),
+              towns: game.towns.map((other) =>
+                other.hex !== hex && other.build?.kind === 'wonder' && other.build.wonder === order.wonder ? { ...other, build: null } : other,
+              ),
+            }
             events.push({ kind: 'completed', hex, order, unit: null })
           }
           town = { ...town, build: null }
@@ -132,8 +180,9 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
               hex,
               soldier: order.soldier as Unit['soldier'],
               weapon: order.weapon,
-              training: trainingAt(town),
+              training: trainingAt(game, town),
               movesLeft: 0,
+              home: hex,
             }
             const unit = { ...made, movesLeft: numbersOf(made).movement }
             game = { ...game, units: [...game.units, unit], nextId: game.nextId + 1 }
@@ -154,14 +203,26 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
     const deserter = mine[mine.length - 1]
     const officials = cabinetOf(game, nation).officials
     const unpaid = officials[officials.length - 1]
-    // A nation's last Settlers, with no city yet, stay whatever it owes.
-    const last = deserter && isSettlers(deserter) && (game.cities[nation]?.length ?? 0) === 0
-    if (deserter && !last) {
+    // Only a unit the nation pays for deserts: those its cities keep for nothing stay whatever it owes.
+    // So do a nation's last Settlers, with no city yet.
+    const last = deserter && isUnarmed(deserter) && (game.cities[nation]?.length ?? 0) === 0
+    if (deserter && !last && upkeepOf(game, nation) > 0) {
       game = { ...game, units: game.units.filter((unit) => unit.id !== deserter.id) }
       events.push({ kind: 'deserted', unit: deserter })
     } else if (unpaid) {
       events.push({ kind: 'resigned', official: unpaid, units: ledBy(game, nation, unpaid.id) })
       game = leave(game, nation, unpaid.id)
+    } else {
+      const ruin = costliest(game, nation)
+      if (ruin) {
+        game = {
+          ...game,
+          towns: game.towns.map((town) =>
+            town.hex === ruin.hex ? { ...town, buildings: town.buildings.map((had, id) => (id === ruin.building ? 0 : had)) } : town,
+          ),
+        }
+        events.push({ kind: 'ruined', hex: ruin.hex, building: ruin.building })
+      }
     }
   }
   game = { ...game, treasury: game.treasury.map((had, owner) => (owner === nation ? money : had)) }

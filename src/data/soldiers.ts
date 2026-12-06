@@ -22,9 +22,18 @@ export const Soldier = {
   Sailors: 8,
   Aircrew: 9,
   Settlers: 10,
+  Caravan: 11,
+  Envoy: 12,
 } as const
 
 export type SoldierId = (typeof Soldier)[keyof typeof Soldier]
+
+/** Soldier types that carry no weapon: a unit of them is its men alone, and does not fight. */
+export const UNARMED: readonly number[] = [Soldier.Settlers, Soldier.Caravan, Soldier.Envoy]
+
+export function carriesNoWeapon(soldier: number): boolean {
+  return UNARMED.includes(soldier)
+}
 
 export interface SoldierDef {
   readonly id: SoldierId
@@ -236,6 +245,32 @@ export const SOLDIERS: readonly SoldierDef[] = [
     cost: 30,
     discovery: null,
     special: 'Carry no weapon: Attack 0, Defense 1, Movement 2 on foot. Take one citizen from the city that builds them.',
+  },
+  {
+    id: Soldier.Caravan,
+    key: 'caravan',
+    name: 'Caravan',
+    goodAt: 'Carrying goods to a wonder or to a far city',
+    attackPercent: 0,
+    defensePercent: 0,
+    movementOnFoot: 0,
+    trainedOn: [],
+    cost: 50,
+    discovery: 'trade',
+    special: 'Carries no weapon: Attack 0, Defense 1, Movement 2 on foot. Adds its Production to a wonder, or opens a trade route.',
+  },
+  {
+    id: Soldier.Envoy,
+    key: 'envoy',
+    name: 'Envoy',
+    goodAt: 'Embassies, stolen discoveries and unrest abroad',
+    attackPercent: 0,
+    defensePercent: 0,
+    movementOnFoot: 0,
+    trainedOn: [],
+    cost: 30,
+    discovery: 'writing',
+    special: 'Carries no weapon: Attack 0, Defense 1, Movement 2 on foot. Beside a city of another nation it opens an embassy, steals a discovery or stirs up the city.',
   },
 ]
 

@@ -1,3 +1,13 @@
+import { buildingDef } from '../data/buildings.ts'
+import { wonderDef, WONDERS } from '../data/wonders.ts'
+import { STIR_TURNS } from '../data/economy.ts'
+import { chosenGovernment, governmentOf, revolutionOf, startRevolution } from '../engine/city/government.ts'
+import { wonderHolder } from '../engine/city/wonders.ts'
+import { caravanWorth, errandsOf, runErrand } from '../engine/units/errands.ts'
+import type { Errand } from '../engine/units/errands.ts'
+import { GovernmentDialog } from './GovernmentDialog.tsx'
+import type { ErrandLine } from './UnitCards.tsx'
+import { governmentDef } from '../data/governments.ts'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { END_TURN, END_WARNINGS } from '../data/economy.ts'
 import type { Rates } from '../data/economy.ts'
@@ -50,7 +60,7 @@ import {
   worksFor,
 } from '../engine/units/settlers.ts'
 import type { Work } from '../engine/units/settlers.ts'
-import { isSettlers, isShip, unitName } from '../engine/units/unit.ts'
+import { isCaravan, isEnvoy, isSettlers, isShip, unitName } from '../engine/units/unit.ts'
 import type { Build, Unit } from '../engine/units/unit.ts'
 import { hasBridge, wreck, wreckTarget } from '../engine/units/wreck.ts'
 import { buildMapImage, repaintMapImage } from '../render/mapImage.ts'
@@ -109,6 +119,7 @@ export function App() {
   const [nationsOpen, setNationsOpen] = useState(false)
   const closeNations = useCallback(() => setNationsOpen(false), [])
   const [scienceOpen, setScienceOpen] = useState(false)
+  const [governmentOpen, setGovernmentOpen] = useState(false)
   const closeScience = useCallback(() => setScienceOpen(false), [])
   /** The window of the player's city on the selected hex is open. */
   const [cityOpen, setCityOpen] = useState(false)
@@ -495,6 +506,65 @@ export function App() {
     [ground, game, unit, over],
   )
 
+  /** What the selected caravan or envoy could do where it stands. */
+  const errands = useMemo((): ErrandLine[] => {
+    if (!unit || over || unit.owner !== game.player || !(isCaravan(unit) || isEnvoy(unit))) return []
+    const named = (hex: number): string => development.cities[development.cityAt[hex]]?.name ?? 'the city'
+    return errandsOf(ground, game, unit).map((one) => {
+      const town = townAt(game, one.city)
+      const label =
+        one.errand === 'help'
+          ? `Help build ${town?.build?.kind === 'wonder' ? wonderDef(town.build.wonder).name : 'a wonder'} in ${named(one.city)}`
+          : one.errand === 'route'
+            ? `Open a trade route to ${named(one.city)}`
+            : one.errand === 'embassy'
+              ? `Open an embassy in ${named(one.city)}`
+              : one.errand === 'steal'
+                ? `Steal a discovery in ${named(one.city)}`
+                : `Stir up ${named(one.city)} for ${one.price} money`
+      return { errand: one.errand, city: one.city, label, bar: one.bar }
+    })
+  }, [ground, game, unit, over, development])
+
+  const handleErrand = useCallback(
+    (errand: Errand, city: number) => {
+      if (!unit || !free()) return
+      const done = runErrand(ground, game, unit.id, errand, city)
+      if (!done) return
+      const named = (hex: number): string => development.cities[development.cityAt[hex]]?.name ?? 'the city'
+      const them = game.nations[holderOf(game, city)]?.name ?? 'that nation'
+      const town = townAt(game, city)
+      const text =
+        errand === 'help'
+          ? `Your caravan added ${caravanWorth(game, game.player)} Production to ${town?.build?.kind === 'wonder' ? wonderDef(town.build.wonder).name : 'the wonder'}.`
+          : errand === 'route'
+            ? `A trade route joins ${named(unit.home)} and ${named(city)}: each gets more Trade every turn.`
+            : errand === 'embassy'
+              ? `You have an embassy with ${them}: see Nations.`
+              : errand === 'steal'
+                ? done.stolen !== null
+                  ? `Your envoy stole the secret of ${discoveryDef(done.stolen).name} from ${them}.`
+                  : `Your envoy was caught in ${named(city)}, and is lost.`
+                : `${named(city)} is in disorder for ${STIR_TURNS} turns.`
+      setGame(done.game)
+      setUnitId(-1)
+      clearReport()
+      setNews([{ text, good: errand !== 'steal' || done.stolen !== null }])
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ground, game, unit, over, development, clearReport],
+  )
+
+  const handleRevolution = useCallback(
+    (to: number) => {
+      if (!free()) return
+      const next = startRevolution(game, game.player, to)
+      if (next) setGame(next)
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [game, over],
+  )
+
   const handleDisband = useCallback(() => {
     if (!unit || !free()) return
     setGame(disband(game, game.player, unit.id))
@@ -610,6 +680,11 @@ export function App() {
         switch (event.kind) {
           case 'deserted':
             return { text: `Your ${unitName(event.unit)} deserted: there was no money for upkeep.`, good: false }
+          case 'ruined':
+            return {
+              text: `There was no money for upkeep: the ${buildingDef(event.building).name} in ${named(event.hex)} has fallen into ruin.`,
+              good: false,
+            }
           case 'starved':
             return { text: `${named(event.hex)} is starving and is down to ${event.citizens} citizens.`, good: false }
           case 'grew':
@@ -621,7 +696,11 @@ export function App() {
           case 'completed':
             return event.order.kind === 'building'
               ? { text: `${named(event.hex)} has built a ${orderName(event.order)}, and waits for a new order.`, good: true }
-              : { text: `${named(event.hex)} has built ${orderName(event.order)}.`, good: true }
+              : event.order.kind === 'wonder'
+                ? { text: `${named(event.hex)} has built ${orderName(event.order)}, a wonder of the world.`, good: true }
+                : { text: `${named(event.hex)} has built ${orderName(event.order)}.`, good: true }
+          case 'government':
+            return { text: `The revolution is over. Your nation is now a ${governmentDef(event.government).name.toLowerCase()}.`, good: true }
           case 'waiting':
             return { text: `${named(event.hex)} has nothing to build. Give it an order.`, good: false }
           case 'discovered': {
@@ -712,6 +791,15 @@ export function App() {
         for (let nation = 0; nation < before.nations.length; nation++) {
           if (nation === player || !inPlay(before, nation) || inPlay(end.game, nation)) continue
           if (hasMet(end.game, player, nation)) told.push({ text: `${who(nation)} is no more: its last city has fallen.`, good: true })
+        }
+        // Wonders other nations have finished since the player's turn ended.
+        for (const wonder of WONDERS) {
+          if ((before.wonders[wonder.id] ?? -1) >= 0 || (end.game.wonders[wonder.id] ?? -1) < 0) continue
+          const holder = wonderHolder(end.game, wonder.id)
+          if (holder === player) continue
+          const builder = holder >= 0 && hasMet(end.game, player, holder) ? who(holder) : 'A nation you have not met'
+          const lost = before.towns.some((town) => town.build?.kind === 'wonder' && town.build.wonder === wonder.id && ownsCity(before, player, town.hex))
+          told.push({ text: `${builder} has built ${wonder.name}${lost ? ': your city that was building it waits for a new order' : ''}.`, good: false })
         }
         // The end is near: the game stops when turn 600 ends.
         const left = END_TURN - end.game.turn
@@ -928,7 +1016,7 @@ export function App() {
   // Enter ends the turn.
   // While the units or the saved games are open the map's keys rest; those screens close themselves on Escape.
   useEffect(() => {
-    if (!view || unitsOpen || savesOpen || cabinetOpen || nationsOpen || scienceOpen || cityShown || talk !== null) return
+    if (!view || unitsOpen || savesOpen || cabinetOpen || nationsOpen || scienceOpen || governmentOpen || cityShown || talk !== null) return
     const onKey = (e: KeyboardEvent): void => {
       if (e.metaKey || e.ctrlKey || e.altKey) return
       const target = e.target
@@ -983,6 +1071,10 @@ export function App() {
         case 'L':
           setScienceOpen(true)
           break
+        case 'v':
+        case 'V':
+          setGovernmentOpen(true)
+          break
         case 'Enter':
           handleEndTurn()
           break
@@ -999,7 +1091,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [view, unitsOpen, savesOpen, cabinetOpen, nationsOpen, scienceOpen, cityShown, talk, handleEndTurn, clearReport])
+  }, [view, unitsOpen, savesOpen, cabinetOpen, nationsOpen, scienceOpen, governmentOpen, cityShown, talk, handleEndTurn, clearReport])
 
   let hoverLabel = ''
   if (hover >= 0 && hover < map.terrain.length) {
@@ -1023,6 +1115,11 @@ export function App() {
         net={budget.net}
         rates={ratesOf(game, game.player)}
         onRates={handleRates}
+        government={chosenGovernment(game, game.player).name}
+        mostRate={governmentOf(game, game.player).mostRate}
+        freeUnits={governmentOf(game, game.player).freeUnits}
+        revolution={revolutionOf(game, game.player) !== null}
+        onOpenGovernment={() => setGovernmentOpen(true)}
         research={research.text}
         researchAlert={research.alert && !over}
         onOpenScience={() => setScienceOpen(true)}
@@ -1134,6 +1231,8 @@ export function App() {
                 onDisband={handleDisband}
                 onCommand={handleCommand}
                 onRearm={handleRearm}
+                errands={errands}
+                onErrand={handleErrand}
                 locked={enemyMoving || over}
               />
             )
@@ -1189,6 +1288,15 @@ export function App() {
             locked={enemyMoving || over}
             onResearch={handleResearch}
             onClose={closeScience}
+          />
+        )}
+        {governmentOpen && (
+          <GovernmentDialog
+            game={game}
+            locked={enemyMoving || over}
+            cityName={(hex) => development.cities[development.cityAt[hex]]?.name ?? 'a city'}
+            onRevolution={handleRevolution}
+            onClose={() => setGovernmentOpen(false)}
           />
         )}
         {nationsOpen && (

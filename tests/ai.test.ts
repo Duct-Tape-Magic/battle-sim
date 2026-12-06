@@ -234,11 +234,12 @@ describe("the computer's money", () => {
     // A Trader starts with a Market hall.
     const state = realm(town(MIDDLE, 3), 50, unit(0, 1, MIDDLE), settlers(1, 1, at(0, 0)))
     expect(build(state)).toEqual({ kind: 'building', building: Building.MarketHall })
-    // Two more units to keep take its tax: it moves science to tax, and orders nothing it would have to keep.
+    // Two more units to keep take its tax. A chiefdom puts no more than 60 percent into tax, so it stays short,
+    // and orders nothing it would have to keep: a wonder costs no keep.
     const stretched = runEconomy(ground, { ...state, units: [...state.units, unit(2, 1, at(0, 1)), unit(3, 1, at(0, 2))] }, 1)
-    expect(stretched.rates[1]).toEqual({ tax: 80, science: 20, luxury: 0 })
-    expect(budgetOf(ground, stretched, 1).net).toBe(0)
-    expect(townAt(stretched, MIDDLE)!.build).toBeNull()
+    expect(stretched.rates[1]).toEqual({ tax: 60, science: 40, luxury: 0 })
+    expect(budgetOf(ground, stretched, 1).net).toBe(-1)
+    expect(townAt(stretched, MIDDLE)!.build).toEqual({ kind: 'wonder', wonder: 0 })
   })
 
   it('sets the rates its personality likes, and picks the oldest discovery to work toward', () => {

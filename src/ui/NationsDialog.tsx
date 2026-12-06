@@ -2,7 +2,11 @@ import { useEffect, useState } from 'react'
 import { DIFFICULTIES, personalityDef } from '../data/nations.ts'
 import { peaceBar } from '../engine/ai/diplomacyAi.ts'
 import { powerOf, warBar } from '../engine/diplomacy/diplomacy.ts'
+import { chosenGovernment, revolutionOf } from '../engine/city/government.ts'
+import { wondersOf } from '../engine/city/wonders.ts'
 import { hasMet, inPlay, Relation, relationOf, scoreOf } from '../engine/game/game.ts'
+import { scienceOf } from '../engine/science/science.ts'
+import { hasEmbassy } from '../engine/units/errands.ts'
 import type { GameState } from '../engine/game/game.ts'
 import { relationName } from './diplomacyText.ts'
 
@@ -41,6 +45,21 @@ export function NationsDialog({ game, locked, onDeclareWar, onAskPeace, onClose 
     />
   )
 
+  /** What the player's embassy with a nation reports, or that there is none. */
+  const embassy = (nation: number): string => {
+    if (!hasEmbassy(game, player, nation)) return 'No embassy'
+    const rule = revolutionOf(game, nation) ? 'In revolution' : chosenGovernment(game, nation).name
+    const wonders = wondersOf(game, nation).length
+    const wars = game.nations
+      .map((other, id) => ({ name: other.name, id }))
+      .filter((other) => other.id !== nation && other.id !== player && inPlay(game, other.id) && hasMet(game, nation, other.id))
+      .filter((other) => relationOf(game, nation, other.id) === Relation.War)
+      .map((other) => other.name)
+    return `Embassy: ${rule} · money ${game.treasury[nation] ?? 0} · ${scienceOf(game, nation).known.length} discoveries · ${
+      wonders === 1 ? '1 wonder' : `${wonders} wonders`
+    }${wars.length > 0 ? ` · at war with ${wars.join(', ')}` : ''}`
+  }
+
   return (
     <div
       className="dialog-backdrop"
@@ -59,8 +78,9 @@ export function NationsDialog({ game, locked, onDeclareWar, onAskPeace, onClose 
           and Defense of every unit, and 5 for each city.{level ? ` Difficulty: ${level.name}.` : ''}
         </p>
         <p className="muted">
-          The game ends when turn 600 ends, and the highest score wins: 10 for each city and tactic, 5 for each
-          discovery, and 1 for each citizen and armed unit.
+          The game ends when turn 600 ends, and the highest score wins: 20 for each wonder, 10 for each city and
+          tactic, 5 for each discovery, and 1 for each citizen and armed unit. An envoy sent to a nation's city can open
+          an embassy: this screen then shows how that nation is ruled, its money, what it knows and whom it fights.
         </p>
 
         <ul className="nation-list">
@@ -96,6 +116,7 @@ export function NationsDialog({ game, locked, onDeclareWar, onAskPeace, onClose 
                       {scoreOf(game, nation)}
                     </span>
                     <span className={atPeace ? 'nation-relation' : 'nation-relation is-war'}>{relationName(game, nation)}</span>
+                    <span className="muted nation-embassy">{embassy(nation)}</span>
                     <span className="nation-action">
                       {atPeace ? (
                         warOn === nation ? (

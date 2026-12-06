@@ -149,7 +149,7 @@ Each stage ends with a game that plays from turn 1 to turn 600 on the live site,
 | C2 ✓ | Civ 1 cities and science | Food, Production and Trade from the land; build orders and buying them out; the tax, science and luxury split; happy and unhappy citizens and specialists; the new buildings. Science and the choosing of a discovery, with today's land weapons arranged as a first short tree. Markets, industries, inventors and advocates are removed. The staff of generals | A Civ 1 economy from turn 1, still with muskets to tanks only | XL |
 | C3 ✓ | The ancient world | The tree extended down to clubs and up in six ages; the weapon list cut to about 38; things Settlers build unlocked by discoveries; the pace of science set for 600 turns; pixel art for every new land unit | The whole game on land, clubs to tanks | L |
 | C4 ✓ | Ships | Galleys to carriers, transports and landings, harbors, fights at sea and against the shore, the computer's navies | Sea power in every age | L |
-| C5 | The peaceful side | Governments, wonders, caravans and trade routes, envoys and embassies | Every Civ 1 system you chose | L |
+| C5 ✓ | The peaceful side | Governments, wonders, caravans and trade routes, envoys and embassies | Every Civ 1 system you chose | L |
 | C6 | Aircraft and the modern end | Aircraft, anti-aircraft guns, jets and missiles, railroads | The full tree | L |
 | C7 | Polish and 1.0 | Final art, sound, phone layouts, a manual and tutorial, balance | Version 1.0 | L |
 
@@ -259,6 +259,59 @@ You asked for all seven stages in one pass, each published when it plays (5 Dece
 - **Left out for now.** The rivals do not send Settlers over the sea, and still make no war on a nation they cannot march to: they carry an army over only when such a war is made on them. A unit cannot go aboard inside a city: the ship waits on the water beside it.
 - **Saves.** The save version is 8: the weapons were renumbered again, and a city knows whether it stands beside water.
 - **The simulator.** 100 games of four nations on small worlds all ran to an end: 87 were won by holding four cities in five, on turn 258 on average, and 13 went to turn 600. Ships began 31 fights a game. Frigates, ironclads and battleships did most of it: a frigate won 52% of its attacks, an ironclad 65%, a battleship 78%, and nine ships in ten that were built were lost. A nation still in play ended with 0.7 ships. Hardly any soldiers went aboard, because the rivals share one landmass in most small worlds and make war only where they can march. Oars and rafts was discovered on turn 95 on average and Sail and rudder on turn 223. The nation that moves first won 35 games, the second 30, the third 13 and the fourth 9.
+
+**C5, the peaceful side (built).**
+
+- **Governments.** Every nation starts as a chiefdom. Four more come with discoveries. Open them from the button in the top bar that names your government (or press V).
+
+| Government | Comes with | Units a city keeps for nothing | Most for any one rate | |
+|---|---|---|---|---|
+| Chiefdom | the start | 2 | 60% | |
+| Kingdom | Kingship | 3 | 70% | |
+| Republic | The republic | 1 | 80% | +1 Trade from every worked hex that gives Trade. At war, 1 more citizen is unhappy in every city. Units in a city calm nobody |
+| Democracy | Parliament | 0 | 100% | +1 Trade as the republic. At war, 2 more citizens are unhappy in every city. Units in a city calm nobody. Envoys cannot stir up its cities |
+| Party state | The party state | 3 | 80% | Each unit in a city calms 2 unhappy citizens |
+
+  Changing government takes a revolution: for 2 turns the nation is ruled as a chiefdom and makes no science, and then the new government begins. Rates above the new government's limit are brought down to it.
+- **Wonders.** Eighteen, three to an age, our own list. A city builds one as it builds anything else, one city of a nation at a time. The first nation to finish a wonder has it; every other city working on it stops and keeps its Production. Whoever holds the city holds the wonder. Buying one costs 4 money for each Production still needed. Each is worth 20 to the score.
+
+| Wonder | Comes with | Cost | What it does |
+|---|---|---|---|
+| The Standing Stones | Burial rites | 120 | 1 more content citizen in every city of yours |
+| The Great Storehouse | Masonry | 120 | Every city of yours keeps half its Food when it grows |
+| The Pilots' Tower | Oars and rafts | 100 | +1 Trade from every water hex its city works |
+| The Royal Road | Engineering | 180 | +2 Trade in every city of yours |
+| The Pillar of Laws | Written law | 180 | +2 money a turn from every city of yours |
+| The Iron Gate | Iron working | 180 | Units in your cities defend 25% better |
+| The House of Scholars | Scholarship | 260 | +50% science in its city |
+| The Merchants' Hall | Guilds | 260 | +50% tax in its city |
+| The Great Hospice | Medicine | 260 | 3 more content citizens in its city |
+| The Grand Arsenal | Cannon founding | 340 | Units built in any city of yours are Regulars |
+| The Printing House | Printing | 340 | +2 science in every city of yours |
+| The Assembly Hall | Parliament | 340 | A war makes none of your citizens unhappy |
+| The Great Ironworks | Steel | 440 | +50% Production in its city |
+| The Great Exhibition | The factory system | 440 | +2 Production in every city of yours |
+| The Grand Power Station | Electricity | 440 | 1 more content citizen in every city of yours |
+| The Research Institute | Electronics | 560 | +100% science in its city |
+| Broadcasting House | Radio | 560 | +3 Trade in every city of yours |
+| The Proving Ground | Combined arms | 560 | Your land units attack 10% better |
+
+- **Caravans.** A new unit with Trade: 50 Production, no weapon, Attack 0, Defense 1, Movement 2. In or beside a city it does one of two things and is used up.
+  - **Help build a wonder:** in a city of yours that is building one, it adds 50 Production.
+  - **Open a trade route** between the city that built it and this one: a city of yours, or of a nation you are at peace with, at least 6 hexes away. Both cities get 2 Trade a turn from a route at home and 3 from a route abroad, and nothing while the two nations are at war. A city holds 3 routes.
+- **Envoys.** A new unit with Writing: 30 Production, no weapon, Movement 2. Beside a city of another nation it does one of three things and is used up.
+  - **Open an embassy.** The Nations screen then shows that nation's government, money, discoveries, wonders and wars.
+  - **Steal a discovery.** 60 chances in 100; otherwise the envoy is caught. It takes one discovery, picked at random, that they have and you could study now.
+  - **Stir up the city** for 15 money a citizen: it is in disorder for 3 turns. Not a capital, and not a city of a democracy.
+- **A nation that cannot pay** (changed from C2). It now loses only what it is paying for. First its newest unit beyond the ones its cities keep for nothing; with none, the general hired last; with none, the building that costs most to keep, which falls into ruin. Before, the newest unit deserted even when it cost nothing, which saved nothing. This was my choice, made when the lower limits on tax left chiefdoms short of money.
+- **The rivals' peaceful side.**
+  - **Government.** They take Kingdom when they know it. A warlike nation goes on to the Party state. The others change to the Republic when it would bring in at least a tenth more tax and science after paying for their units. They never go back. None chose Democracy in the simulated games: with every unit paid for it never came out ahead.
+  - **Money.** They set tax only as high as their government allows, order a unit only when they can pay for it (counting 25 money in hand as one unit's keep), and disband what they need least when the treasury would run out.
+  - **Wonders.** Their city with the most Production builds the cheapest wonder they know, and stays with it. Up to two caravans at a time carry Production to it from other cities, or open a trade route between two of their own cities when no wonder is in hand.
+  - **Envoys.** One at a time, sent to the nearest city of a nation ahead of them in discoveries, to steal one.
+- **Left out for now.** An envoy's work has no cost in diplomacy, and you are not told when a rival steals from you. The rivals' envoys only steal: they open no embassies and stir up no cities. Their trade routes join only their own cities. They hoard money (2,346 in hand at the end, on average). These go to C7.
+- **Saves.** The save version is 9: a nation has a government, a city has trade routes, and the world keeps its wonders and embassies.
+- **The simulator.** 100 games of four nations on small worlds all ran to an end: 90 were won by holding four cities in five, on turn 229 on average, and 10 went to turn 600. 9 of the 18 wonders were built a game: The Standing Stones in 87 games, The Proving Ground in 27. 38 caravans and 1.8 envoys were built a game, 12 trade routes stood at the end, and envoys stole 0.7 discoveries. Of the nations still in play at the end, 72 were chiefdoms, 78 kingdoms, 58 republics, 25 party states and none a democracy, after 2.8 revolutions a game. 0.3 units a game deserted. Cities with nothing to build fell from 77% to 49%. The nation that moves first won 49 games, the second 17, the third 14 and the fourth 10: the first seat's lead grew, and it is the first thing to put right in C7.
 ---
 
 ## 1. The game in one paragraph

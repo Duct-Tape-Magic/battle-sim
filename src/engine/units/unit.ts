@@ -6,7 +6,7 @@
  * (see src/engine/cabinet/cabinet.ts).
  */
 
-import { soldierDef, Training, trainingDef } from '../../data/soldiers.ts'
+import { Soldier, soldierDef, Training, trainingDef } from '../../data/soldiers.ts'
 import type { SoldierId } from '../../data/soldiers.ts'
 import type { MobilityClass } from '../../data/terrain.ts'
 import { weaponDef } from '../../data/weapons.ts'
@@ -45,6 +45,8 @@ export interface Unit {
   readonly inPerson: boolean
   /** The turn it was given its commander, whose bonus starts with its nation's next turn. */
   readonly commandSince: number
+  /** The hex of the city that built it, for a caravan: its trade routes start there. -1 for any other unit. */
+  readonly home: number
 }
 
 /** What Settlers can be set to build: a road, or an improvement by its id. */
@@ -67,6 +69,7 @@ export const FRESH = {
   commander: -1,
   inPerson: false,
   commandSince: -1000,
+  home: -1,
 } as const
 
 export function unitWeapon(unit: Unit): WeaponDef | null {
@@ -97,9 +100,22 @@ export function unitName(unit: Unit): string {
   return `${level}${soldiers} with ${weapon.name.toLowerCase()}`
 }
 
-/** Are these Settlers: soldiers who carry no weapon and build instead? */
-export function isSettlers(unit: Unit): boolean {
+/** Does the unit carry no weapon? Settlers, caravans and envoys: they do not fight, and count for no army. */
+export function isUnarmed(unit: Unit): boolean {
   return unit.weapon === null
+}
+
+/** Are these Settlers, who build and found cities? */
+export function isSettlers(unit: Unit): boolean {
+  return unit.soldier === Soldier.Settlers
+}
+
+export function isCaravan(unit: Unit): boolean {
+  return unit.soldier === Soldier.Caravan
+}
+
+export function isEnvoy(unit: Unit): boolean {
+  return unit.soldier === Soldier.Envoy
 }
 
 /** Is this unit a ship? */

@@ -45,6 +45,8 @@
 import { Improvement } from '../../data/improvements.ts'
 import { terrainDef } from '../../data/terrain.ts'
 import { nextUint32 } from '../core/rng.ts'
+import { disband } from '../city/build.ts'
+import { townsOf } from '../city/city.ts'
 import { startSide } from '../city/turn.ts'
 import type { TurnEvent } from '../city/turn.ts'
 import {
@@ -71,7 +73,7 @@ import { forEachWithin } from '../hex/regions.ts'
 import { attackHex, oddsAgainst, targetsOf } from '../units/battle.ts'
 import type { BattleReport, Odds } from '../units/battle.ts'
 import { isWater, knowledgeOf, moveUnit, pathTo, reachOf, SPENT, stepCost } from '../units/movement.ts'
-import { isSettlers, isShip, mobilityOf, numbersOf, unitWeapon } from '../units/unit.ts'
+import { isCaravan, isEnvoy, isShip, isUnarmed, mobilityOf, numbersOf, unitWeapon } from '../units/unit.ts'
 import { wreck } from '../units/wreck.ts'
 import { END_TURN } from '../../data/economy.ts'
 import { personalityDef } from '../../data/nations.ts'
@@ -79,6 +81,9 @@ import { talkFrom } from '../diplomacy/diplomacy.ts'
 import { runDiplomacy, settleMeetings } from './diplomacyAi.ts'
 import { runEconomy, runSettlers } from './economy.ts'
 import { isFerry, onOpenSea } from './navy.ts'
+import { envoyTarget, nearestCityOf, peacePlan, routePartner } from './peace.ts'
+import { errandsOf, runErrand } from '../units/errands.ts'
+import type { Errand } from '../units/errands.ts'
 import type { Mobility, Unit } from '../units/unit.ts'
 
 /** A hunter always attacks when its chance to win is at least this. */
@@ -162,7 +167,7 @@ export function guardsOf(game: GameState, nation: number): number[] {
   const home = game.home[nation]
   if (!ownsCity(game, nation, home)) return []
   const armed = game.units
-    .filter((unit) => unit.owner === nation && !isSettlers(unit) && !isShip(unit))
+    .filter((unit) => unit.owner === nation && !isUnarmed(unit) && !isShip(unit))
     .sort((a, b) => numbersOf(b).defense - numbersOf(a).defense || a.id - b.id)
   const guards = armed.slice(0, HOME_GUARDS)
   const missing = guards.filter((unit) => unit.hex !== home).length
@@ -412,7 +417,7 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
     forEachWithin(ground.neighbors, hex, BOARDING_REACH, (near) => {
       if (isWater(ground, near)) return
       const here = game.units.filter(
-        (unit) => unit.owner === nation && unit.hex === near && !isShip(unit) && !isSettlers(unit) && !guards.includes(unit.id),
+        (unit) => unit.owner === nation && unit.hex === near && !isShip(unit) && !isUnarmed(unit) && !guards.includes(unit.id),
       ).length
       count += ownsCity(game, nation, near) ? Math.max(0, here - personality.garrison) : here
     })
@@ -597,7 +602,7 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
   // -- The land --------------------------------------------------------------
 
   const hunters = game.units
-    .filter((unit) => unit.owner === nation && !guards.includes(unit.id) && !isSettlers(unit) && !isShip(unit))
+    .filter((unit) => unit.owner === nation && !guards.includes(unit.id) && !isUnarmed(unit) && !isShip(unit))
     // The hardest hitters go first, so the others find the way cleared.
     .sort((a, b) => numbersOf(b).attack - numbersOf(a).attack || a.id - b.id)
     .map((unit) => unit.id)
@@ -669,6 +674,68 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
   for (const id of guards) {
     const unit = unitById(game, id)
     if (unit && winnerOf(game) === null) approach(unit, game.home[nation], false)
+  }
+
+  // -- Caravans and envoys ---------------------------------------------------
+
+  /** Send a unit on an errand, if it can do it from where it stands. */
+  const act = (id: number, errand: Errand, city: number): boolean => {
+    const done = runErrand(ground, game, id, errand, city)
+    if (done) game = done.game
+    return done !== null
+  }
+  /** Do the first errand of a kind the unit can do here, to a city that will do. */
+  const actHere = (id: number, errand: Errand, fits: (city: number) => boolean): boolean => {
+    const unit = unitById(game, id)
+    const choice = unit ? errandsOf(ground, game, unit).find((one) => one.errand === errand && one.bar === '' && fits(one.city)) : undefined
+    return choice !== undefined && act(id, errand, choice.city)
+  }
+  /** Go toward a city and do an errand there on arriving. A unit that can get no nearer is disbanded, to save its upkeep. */
+  const goAndDo = (id: number, city: number, errand: Errand): void => {
+    const unit = unitById(game, id)
+    if (!unit || actHere(id, errand, (one) => one === city)) return
+    // A city of another nation is closed to it: it makes for the land beside it.
+    let target = city
+    if (!ownsCity(game, nation, city)) {
+      let least = Infinity
+      for (let d = 0; d < 6; d++) {
+        const beside = ground.neighbors[city * 6 + d]
+        if (beside < 0 || isWater(ground, beside) || ground.development.cityAt[beside] >= 0) continue
+        const far = costFor(unit, costTo(beside, 'foot'))
+        if (far < least) {
+          least = far
+          target = beside
+        }
+      }
+      if (target === city) {
+        game = disband(game, nation, id)
+        return
+      }
+    }
+    if (approach(unit, target, false)) actHere(id, errand, (one) => one === city)
+    else if (unit.movesLeft >= numbersOf(unit).movement) game = disband(game, nation, id)
+  }
+  const errands = game.units.filter((unit) => unit.owner === nation && (isCaravan(unit) || isEnvoy(unit))).map((unit) => unit.id)
+  for (const id of errands) {
+    const unit = unitById(game, id)
+    if (!unit || winnerOf(game) !== null || unit.movesLeft < SPENT || isWater(ground, unit.hex)) continue
+    if (isEnvoy(unit)) {
+      const target = envoyTarget(game, nation)
+      const city = target < 0 ? -1 : nearestCityOf(ground, game, target, unit.hex)
+      if (city < 0) game = disband(game, nation, id)
+      else if (!actHere(id, 'steal', (one) => holderOf(game, one) === target)) goAndDo(id, city, 'steal')
+      continue
+    }
+    // A caravan helps the wonder its nation is building; with none in work it opens a trade route.
+    const site = townsOf(game, nation).find((town) => town.build?.kind === 'wonder')
+    if (site) {
+      goAndDo(id, site.hex, 'help')
+      continue
+    }
+    if (actHere(id, 'route', (one) => ownsCity(game, nation, one))) continue
+    const partner = routePartner(ground, game, unit)
+    if (partner >= 0) goAndDo(id, partner, 'route')
+    else if (peacePlan(ground, game, nation).wonderCity < 0) game = disband(game, nation, id)
   }
   return { game, ground, steps }
 }

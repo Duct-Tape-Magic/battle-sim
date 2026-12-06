@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Soldier, SOLDIERS, soldierDef, UNTRAINED_CUT } from '../src/data/soldiers.ts'
+import { carriesNoWeapon, Soldier, SOLDIERS, soldierDef, UNTRAINED_CUT } from '../src/data/soldiers.ts'
 import { discoveryDef, startingDiscoveries } from '../src/data/discoveries.ts'
 import { WEAPON_KINDS, weaponByKey, WEAPONS } from '../src/data/weapons.ts'
 import { UNARMED, unitNumbers } from '../src/engine/units/numbers.ts'
@@ -27,8 +27,8 @@ function differingPixels(a: Uint32Array, b: Uint32Array): number {
 }
 
 describe('the soldier and weapon tables', () => {
-  it('hold the eleven soldier types and 43 weapons, clubs to stealth bombers', () => {
-    expect(SOLDIERS).toHaveLength(11)
+  it('hold the thirteen soldier types and 43 weapons, clubs to stealth bombers', () => {
+    expect(SOLDIERS).toHaveLength(13)
     expect(WEAPONS).toHaveLength(43)
     const perKind = WEAPON_KINDS.map((kind) => WEAPONS.filter((weapon) => weapon.kind === kind).length)
     expect(perKind).toEqual([10, 3, 7, 4, 9, 10])
@@ -190,8 +190,9 @@ describe('unit pictures', () => {
     for (const key of ['musket', 'sabre-and-pistol', 'cannon', 'tank', 'frigate', 'jet-fighter']) {
       const weapon = weaponByKey(key)
       const seen = new Set<string>()
-      for (const soldier of SOLDIERS) seen.add(Array.from(paintUnit(soldier.id, weapon, TILE).pixels).join(','))
-      expect(seen.size, key).toBe(SOLDIERS.length)
+      const armed = SOLDIERS.filter((soldier) => !carriesNoWeapon(soldier.id))
+      for (const soldier of armed) seen.add(Array.from(paintUnit(soldier.id, weapon, TILE).pixels).join(','))
+      expect(seen.size, key).toBe(armed.length)
     }
   })
 

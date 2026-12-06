@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { discoveryDef } from '../data/discoveries.ts'
-import { Soldier, SOLDIERS, UNTRAINED_CUT } from '../data/soldiers.ts'
+import { Soldier, SOLDIERS, UNTRAINED_CUT, carriesNoWeapon } from '../data/soldiers.ts'
 import type { SoldierDef, SoldierId } from '../data/soldiers.ts'
 import { TRAVEL_LABELS, WEAPON_KIND_LABELS, WEAPON_KINDS, WEAPONS } from '../data/weapons.ts'
 import type { WeaponDef, WeaponKind } from '../data/weapons.ts'
@@ -50,7 +50,7 @@ export function UnitGallery({ onClose }: Props) {
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  const weapon = soldier === Soldier.Settlers ? null : WEAPONS[weaponId]
+  const weapon = carriesNoWeapon(soldier) ? null : WEAPONS[weaponId]
   const numbers = unitNumbers(soldier, weapon)
   const soldierInfo = SOLDIERS[soldier]
 
@@ -101,7 +101,7 @@ export function UnitGallery({ onClose }: Props) {
                 <span className="field-label">Weapon</span>
                 <select
                   value={weaponId}
-                  disabled={soldier === Soldier.Settlers}
+                  disabled={carriesNoWeapon(soldier)}
                   onChange={(e) => setWeaponId(Number(e.target.value))}
                 >
                   {WEAPON_KINDS.map((kind) => (

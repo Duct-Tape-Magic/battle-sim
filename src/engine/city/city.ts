@@ -13,6 +13,8 @@
  *   after them is unhappy. Luxury, certain buildings and units stationed in
  *   the city make them happier. With more unhappy citizens than happy ones
  *   the city is in disorder, and gives no Production and no Trade.
+ * - The nation's government, the wonders that work for the city and its
+ *   trade routes all come into it (see government.ts and wonders.ts).
  *
  * Everything here is worked out from the game as it stands. Nothing is
  * stored but what `Town` holds.
@@ -31,10 +33,11 @@ import { CITY_WORK_RADIUS } from '../../data/cities.ts'
 import {
   CONTENT_CITIZENS,
   FOOD_PER_CITIZEN,
-  FREE_UNITS_PER_CITY,
   GROWTH_FOOD,
   LUXURY_PER_STEP,
   MARTIAL_LAW_UNITS,
+  ROUTE_TRADE,
+  ROUTE_TRADE_ABROAD,
   SPECIALIST_YIELD,
   START_RATES,
   UNIT_UPKEEP,
@@ -52,13 +55,16 @@ import {
   TERRAIN_YIELD,
 } from '../../data/land.ts'
 import type { Yield } from '../../data/land.ts'
+import type { WonderEffect } from '../../data/wonders.ts'
 import { difficultyDef } from '../../data/nations.ts'
 import { terrainDef } from '../../data/terrain.ts'
 import { salariesOf } from '../cabinet/cabinet.ts'
-import { holderOf } from '../game/game.ts'
+import { holderOf, Relation, relationOf } from '../game/game.ts'
 import type { GameState, Ground, Town } from '../game/game.ts'
 import { forEachWithin } from '../hex/regions.ts'
 import { numbersOf } from '../units/unit.ts'
+import { atWarNow, governmentOf, revolutionOf } from './government.ts'
+import { wondersFor } from './wonders.ts'
 
 export type { Yield } from '../../data/land.ts'
 
@@ -122,11 +128,13 @@ export interface Mood {
   readonly happy: number
   readonly content: number
   readonly unhappy: number
+  /** Citizens made unhappy by a war their government cannot make them bear. They are counted in `unhappy` too. */
+  readonly war: number
   /** Citizens who work no land. They are neither happy nor unhappy. */
   readonly entertainers: number
   readonly taxmen: number
   readonly scientists: number
-  /** More unhappy citizens than happy ones: the city gives no Production and no Trade. */
+  /** More unhappy citizens than happy ones, or an envoy has stirred the city up: it gives no Production and no Trade. */
   readonly disorder: boolean
   /** What made citizens happier, for the screen: "Temple", 2. */
   readonly calmed: readonly { readonly label: string; readonly citizens: number }[]
@@ -167,6 +175,14 @@ function garrisonOf(game: GameState, town: Town, holder: number): number {
   return Math.min(MARTIAL_LAW_UNITS, garrison)
 }
 
+/** The Trade a city gets from one trade route: more with a city of another nation, and none while the two are at war. */
+export function routeTrade(game: GameState, holder: number, other: number): number {
+  const partner = holderOf(game, other)
+  if (holder < 0 || partner < 0) return 0
+  if (partner === holder) return ROUTE_TRADE
+  return relationOf(game, holder, partner) === Relation.Peace ? ROUTE_TRADE_ABROAD : 0
+}
+
 /** What a city comes to with its citizens placed like this. */
 function tally(
   ground: Ground,
@@ -178,26 +194,38 @@ function tally(
 ): Output {
   const holder = holderOf(game, town.hex)
   const rates = ratesOf(game, holder)
+  const rule = holder >= 0 ? governmentOf(game, holder) : null
+  const wonders = wondersFor(game, holder, town.hex)
+  const wonder = (effect: WonderEffect): number => {
+    let sum = 0
+    for (const one of wonders) if (one.effect === effect) sum += one.amount
+    return sum
+  }
+  // Some governments get 1 Trade more from every hex that gives any; a wonder may do the same for water.
+  const more = rule?.tradeBonus ?? 0
+  const seaTrade = wonder('seaTrade')
   const centre = centerYield(ground, town.hex)
   let food = centre.food
   let production = centre.production
-  let trade = centre.trade
+  let trade = centre.trade + (centre.trade > 0 ? more : 0)
   for (const hex of worked) {
     const gives = yieldFor(ground, town, hex)
     food += gives.food
     production += gives.production
-    trade += gives.trade
+    trade += gives.trade + (gives.trade > 0 ? more : 0)
+    if (seaTrade > 0 && terrainDef(ground.map.terrain[hex]).water) trade += seaTrade
   }
+  production += wonder('production')
+  trade += wonder('trade')
+  for (const other of town.routes ?? []) trade += routeTrade(game, holder, other)
   // The difficulty level: a nation the computer plays gets more or less out of its cities than the player would.
   if (holder >= 0 && holder !== game.player) {
     const percent = difficultyDef(game.difficulty).incomePercent
     production = Math.floor((production * percent) / 100)
     trade = Math.floor((trade * percent) / 100)
   }
-  if (has(town, Building.Workshop)) {
-    const percent = WORKSHOP_PERCENT + (has(town, Building.Factory) ? FACTORY_PERCENT : 0)
-    production = Math.floor((production * (100 + percent)) / 100)
-  }
+  const workshops = has(town, Building.Workshop) ? WORKSHOP_PERCENT + (has(town, Building.Factory) ? FACTORY_PERCENT : 0) : 0
+  production = Math.floor((production * (100 + workshops + wonder('productionPercent'))) / 100)
 
   const idle = Math.max(0, town.citizens - worked.length)
   const tax1 = Math.min(idle, Math.max(0, taxmen))
@@ -210,20 +238,22 @@ function tally(
   luxury += entertainers * SPECIALIST_YIELD
   tax += tax1 * SPECIALIST_YIELD
   science += sci1 * SPECIALIST_YIELD
-  if (has(town, Building.MarketHall)) {
-    const percent = MARKET_PERCENT + (has(town, Building.Exchange) ? MARKET_PERCENT : 0)
-    tax = Math.floor((tax * (100 + percent)) / 100)
-    luxury = Math.floor((luxury * (100 + percent)) / 100)
-  }
-  if (has(town, Building.Library)) {
-    const percent = LIBRARY_PERCENT + (has(town, Building.University) ? LIBRARY_PERCENT : 0)
-    science = Math.floor((science * (100 + percent)) / 100)
-  }
+  tax += wonder('tax')
+  science += wonder('science')
+  const markets = has(town, Building.MarketHall) ? MARKET_PERCENT + (has(town, Building.Exchange) ? MARKET_PERCENT : 0) : 0
+  tax = Math.floor((tax * (100 + markets + wonder('taxPercent'))) / 100)
+  luxury = Math.floor((luxury * (100 + markets)) / 100)
+  const libraries = has(town, Building.Library) ? LIBRARY_PERCENT + (has(town, Building.University) ? LIBRARY_PERCENT : 0) : 0
+  science = Math.floor((science * (100 + libraries + wonder('sciencePercent'))) / 100)
+  // A nation in the middle of a revolution makes no science.
+  if (holder >= 0 && revolutionOf(game, holder)) science = 0
 
-  // The mood of those who work the land.
+  // The mood of those who work the land. Under some governments a war makes more of them unhappy.
   const workers = town.citizens - idle
-  let content = Math.min(workers, CONTENT_CITIZENS)
+  const weary = rule && rule.warUnhappy > 0 && wonder('calmWar') <= 0 && atWarNow(game, holder) ? rule.warUnhappy : 0
+  let content = Math.min(workers, Math.max(0, CONTENT_CITIZENS - weary))
   let unhappy = workers - content
+  const war = Math.min(unhappy, weary)
   let happy = 0
   for (let steps = Math.floor(luxury / LUXURY_PER_STEP); steps > 0; steps--) {
     if (content > 0) {
@@ -248,15 +278,16 @@ function tally(
     upkeep += building.upkeep
     if (building.content > 0) calm(building.name, building.content)
   }
-  if (holder >= 0) {
+  for (const one of wonders) if (one.effect === 'content') calm(one.name, one.amount)
+  if (rule && rule.calmPerUnit > 0) {
     const garrison = garrisonOf(game, town, holder)
-    calm(garrison === 1 ? '1 unit stationed' : `${garrison} units stationed`, garrison)
+    calm(garrison === 1 ? '1 unit stationed' : `${garrison} units stationed`, garrison * rule.calmPerUnit)
   }
-  const disorder = unhappy > happy
+  const disorder = unhappy > happy || (town.stirred ?? 0) > 0
   const eaten = town.citizens * FOOD_PER_CITIZEN
   return {
     worked,
-    mood: { happy, content, unhappy, entertainers, taxmen: tax1, scientists: sci1, disorder, calmed },
+    mood: { happy, content, unhappy, war, entertainers, taxmen: tax1, scientists: sci1, disorder, calmed },
     food,
     eaten,
     surplus: food - eaten,
@@ -293,7 +324,8 @@ function autoPlaced(ground: Ground, game: GameState, town: Town): Output {
       output = fed
     }
   }
-  while (output.mood.disorder && worked.length > 0) {
+  // A city an envoy stirred up stays in disorder whatever its citizens do.
+  while (output.mood.unhappy > output.mood.happy && worked.length > 0) {
     worked = worked.slice(0, -1)
     output = tally(ground, game, town, worked, 0, 0)
   }
@@ -351,10 +383,15 @@ export interface Budget {
   readonly net: number
 }
 
-/** What a nation's units cost it each turn: its cities keep two each for nothing. */
+/** The units a nation keeps for nothing: so many for each of its cities, by its government. */
+export function freeUnitsOf(game: GameState, nation: number): number {
+  return (game.cities[nation]?.length ?? 0) * governmentOf(game, nation).freeUnits
+}
+
+/** What a nation's units cost it each turn, beyond the ones its cities keep for nothing. */
 export function upkeepOf(game: GameState, nation: number): number {
   const units = game.units.filter((unit) => unit.owner === nation).length
-  const free = (game.cities[nation]?.length ?? 0) * FREE_UNITS_PER_CITY
+  const free = freeUnitsOf(game, nation)
   return Math.max(0, units - free) * UNIT_UPKEEP
 }
 
