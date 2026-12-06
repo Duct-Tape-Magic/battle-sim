@@ -31,8 +31,9 @@ import { routeBar, stealable } from '../units/errands.ts'
 import { isCaravan, isEnvoy } from '../units/unit.ts'
 import type { Unit } from '../units/unit.ts'
 
-/** Caravans a nation keeps on the road at once, and has in work. */
+/** Caravans a nation keeps on the road at once, and has in work: this many, or one for every so many cities if that is more. */
 export const MOST_CARAVANS = 2
+export const CITIES_PER_CARAVAN = 3
 
 const WARLIKE: readonly number[] = [Personality.Aggressor, Personality.Fortress]
 const WARLIKE_LADDER: readonly number[] = [Government.Chiefdom, Government.Kingdom, Government.PartyState]
@@ -185,7 +186,8 @@ export function peaceOrder(ground: Ground, game: GameState, nation: number, town
   if (spare < 0) return null
   if (plan.envoyFrom === town.hex && can(ENVOY)) return ENVOY
   const caravans = game.units.filter((unit) => unit.owner === nation && isCaravan(unit)).length + inWork(game, nation, Soldier.Caravan)
-  if (caravans >= MOST_CARAVANS || !can(CARAVAN)) return null
+  const most = Math.max(MOST_CARAVANS, Math.floor((game.cities[nation]?.length ?? 0) / CITIES_PER_CARAVAN))
+  if (caravans >= most || !can(CARAVAN)) return null
   // A caravan for the wonder, or for a trade route to another of its cities.
   if (plan.wonderCity >= 0 && plan.wonderCity !== town.hex) return CARAVAN
   const probe = { owner: nation, home: town.hex, hex: town.hex } as Unit

@@ -9,11 +9,14 @@ interface Props {
   game: GameState
   onLoad: (world: WorldChoice, game: GameState) => void
   onRestart: () => void
+  /** Whether the game's sounds are on, and the switch for them. */
+  sound: boolean
+  onToggleSound: () => void
   onClose: () => void
 }
 
 /** Saving and loading: the game's own saves, saves under a name, and save files. */
-export function SaveDialog({ world, game, onLoad, onRestart, onClose }: Props) {
+export function SaveDialog({ world, game, onLoad, onRestart, sound, onToggleSound, onClose }: Props) {
   const [saves, setSaves] = useState(listSaves)
   const [name, setName] = useState('')
   const [note, setNote] = useState('')
@@ -131,6 +134,14 @@ export function SaveDialog({ world, game, onLoad, onRestart, onClose }: Props) {
             )
           })}
         </ul>
+
+        <h3 className="section-title">Sound</h3>
+        <div className="field-row">
+          <button type="button" className={sound ? 'button is-on' : 'button'} aria-pressed={sound} onClick={onToggleSound}>
+            {sound ? 'Sound is on' : 'Sound is off'}
+          </button>
+          <span className="muted">Short sounds for moves, fights and news. M switches them too.</span>
+        </div>
 
         <div className="dialog-actions">
           <button type="button" className="button" onClick={onRestart}>

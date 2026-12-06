@@ -150,6 +150,17 @@ export type TurnStep =
       /** The game after it. */
       readonly game: GameState
     }
+  | {
+      readonly kind: 'theft'
+      /** The envoy as it was before it tried. It is used up either way. */
+      readonly unit: Unit
+      /** The hex of the city it stole from. */
+      readonly city: number
+      /** The key of the discovery it took, or null when it was caught. */
+      readonly stolen: string | null
+      /** The game after it. */
+      readonly game: GameState
+    }
 
 export interface SideTurn {
   /** The game after everything the side did. */
@@ -727,8 +738,11 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
 
   /** Send a unit on an errand, if it can do it from where it stands. */
   const act = (id: number, errand: Errand, city: number): boolean => {
+    const unit = unitById(game, id)
     const done = runErrand(ground, game, id, errand, city)
     if (done) game = done.game
+    // The nation stolen from is told of it.
+    if (done && unit && errand === 'steal') steps.push({ kind: 'theft', unit, city, stolen: done.stolen, game })
     return done !== null
   }
   /** Do the first errand of a kind the unit can do here, to a city that will do. */

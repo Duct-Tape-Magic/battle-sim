@@ -1592,6 +1592,103 @@ select {
   margin-top: 18px;
 }
 
+/* ---------- Help ---------- */
+
+.help-dialog {
+  position: relative;
+  width: min(860px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+.help-dialog .close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+}
+
+.help-version {
+  margin-left: 8px;
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.help-body {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.help-pick {
+  display: none;
+}
+
+.help-chapters {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.help-chapter {
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.help-chapter:hover {
+  color: var(--text);
+}
+
+.help-chapter.is-on {
+  border-color: var(--line);
+  background: var(--panel-raised);
+  color: var(--text);
+}
+
+.help-text {
+  min-width: 0;
+  line-height: 1.5;
+}
+
+.help-text p,
+.help-text ul,
+.help-text ol {
+  margin: 0 0 10px;
+}
+
+.help-text ul,
+.help-text ol {
+  padding-left: 20px;
+}
+
+.help-text li {
+  margin-bottom: 4px;
+}
+
+@media (max-width: 680px) {
+  .help-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .help-pick {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .help-chapters {
+    display: none;
+  }
+}
+
 .nation-action {
   grid-column: 2;
   grid-row: 1 / span 3;

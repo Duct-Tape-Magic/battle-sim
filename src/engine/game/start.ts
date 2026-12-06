@@ -14,7 +14,7 @@ import { EVEN_DIFFICULTY, MOST_NATIONS, Personality } from '../../data/nations.t
 import { Soldier } from '../../data/soldiers.ts'
 import { terrainDef } from '../../data/terrain.ts'
 import { EMPTY_CABINET, freshCandidates } from '../cabinet/cabinet.ts'
-import { seedFromString } from '../core/rng.ts'
+import { Rng, seedFromString } from '../core/rng.ts'
 import { startScience } from '../science/science.ts'
 import { gridDistance } from '../hex/grid.ts'
 import { forEachWithin, labelRegions } from '../hex/regions.ts'
@@ -62,8 +62,10 @@ export function siteWorth(ground: Ground, hex: number): number {
  * Where the nations of a game start, in order: good land for a city, well
  * apart. The first nations share the biggest landmass, so that they can
  * march to one another; a smaller landmass is used when the bigger ones are
- * full. There may be fewer places than were asked for: a world has only so
- * much land.
+ * full. Which nation has which place is drawn by lot, the same lot every
+ * time for the same world; the first nation always has one on the first
+ * landmass. There may be fewer places than were asked for: a world has only
+ * so much land.
  */
 export function startSites(ground: Ground, count: number): number[] {
   const { map, neighbors } = ground
@@ -111,7 +113,22 @@ export function startSites(ground: Ground, count: number): number[] {
       }
     }
   }
-  return chosen
+  // The places are found best first, so dealt out in that order the first nation (the player's) would have
+  // the best land of every world, and the last the worst. Instead they are dealt by lot. The first nation
+  // draws among the places of the first landmass, so that it has neighbors; the others draw among the rest.
+  const lot = new Rng(`${map.seed}/places`)
+  const dealt = [...chosen]
+  const swap = (a: number, b: number): void => {
+    const kept = dealt[a]
+    dealt[a] = dealt[b]
+    dealt[b] = kept
+  }
+  if (dealt.length > 0) {
+    const first = dealt.map((hex, seat) => (label[hex] === label[dealt[0]] ? seat : -1)).filter((seat) => seat >= 0)
+    swap(0, first[lot.int(first.length)])
+  }
+  for (let k = dealt.length - 1; k > 1; k--) swap(k, 1 + lot.int(k))
+  return dealt
 }
 
 /** How many nations a world has room for: at least two, at most the roster. */

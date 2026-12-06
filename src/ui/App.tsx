@@ -86,6 +86,10 @@ import { readSetup, setupFor, writeSetup } from './setup.ts'
 import type { SetupChoice } from './setup.ts'
 import { TalkDialog } from './TalkDialog.tsx'
 import { autosave, forgetAutosaves, latestAutosave, resume, worldOf } from './saves.ts'
+import { play as playSound, setSoundOn, soundOn } from './sound.ts'
+import { HelpDialog } from './HelpDialog.tsx'
+import { FIRST_CHAPTER } from './manual.ts'
+import { guideShown, markGuideShown } from './firstVisit.ts'
 import { TopBar } from './TopBar.tsx'
 import { runTurn } from './turnWorker.ts'
 import { UnitCards } from './UnitCards.tsx'
@@ -108,6 +112,7 @@ export function App() {
   const [world, setWorld] = useState<WorldChoice>(firstWorld)
   const [grid, setGrid] = useState(true)
   const [names, setNames] = useState(true)
+  const [sound, setSound] = useState(soundOn)
   const [selected, setSelected] = useState(-1)
   const [hover, setHover] = useState(-1)
   const [view, setView] = useState<MapView | null>(null)
@@ -121,6 +126,11 @@ export function App() {
   const closeNations = useCallback(() => setNationsOpen(false), [])
   const [scienceOpen, setScienceOpen] = useState(false)
   const [governmentOpen, setGovernmentOpen] = useState(false)
+  // The manual, open at a chapter, or null. A new player is shown the guide to the first turns once.
+  const [help, setHelp] = useState<string | null>(() => (guideShown() ? null : FIRST_CHAPTER))
+  useEffect(() => {
+    if (help !== null) markGuideShown()
+  }, [help])
   const closeScience = useCallback(() => setScienceOpen(false), [])
   /** The window of the player's city on the selected hex is open. */
   const [cityOpen, setCityOpen] = useState(false)
@@ -228,6 +238,11 @@ export function App() {
   const winner = winnerOf(game)
   /** The game is over for the player: somebody has won, or the player's last city has fallen. */
   const over = winner !== null || !inPlay(game, game.player)
+  // The end of the game is heard once, when it comes.
+  useEffect(() => {
+    if (over) playSound(winner === game.player ? 'victory' : 'defeat')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [over])
   /** What a rival has said and waits to have answered. Nothing else can be done until it is. */
   const talk = over ? null : (game.talks[0] ?? null)
   const nationNames = useMemo(() => game.nations.map((nation) => nation.name), [game.nations])
@@ -375,6 +390,7 @@ export function App() {
       if (isAircraft(unit)) {
         const flown = flyTo(ground, game, unit.id, index)
         if (!flown) return false
+        playSound('move')
         setGame(flown)
         clearReport()
         setSelected(index)
@@ -384,6 +400,7 @@ export function App() {
       if (!move) return false
       // An enemy nobody had seen barred the very first step: the unit stays, and the click is spent.
       if (move.path.length < 2) return true
+      playSound('move')
       // Coming up beside a nation the player had not met, the player meets it: its ruler speaks at once.
       setGame(settleMeetings(ground, move.game))
       clearReport()
@@ -415,6 +432,7 @@ export function App() {
       const { report: result } = battle
       const finish = (): void => {
         fighting.current = false
+        playSound(result.won ? 'won' : 'lost')
         setGame((current) => (current === before ? battle.game : current))
         setMarching((current) => (current === unit.id ? -1 : current))
         setReports([result])
@@ -426,6 +444,7 @@ export function App() {
         if (!next) setSelected(-1)
       }
       clearReport()
+      playSound('clash')
       if (!view) {
         finish()
         return true
@@ -500,6 +519,7 @@ export function App() {
     clearReport()
     const name = founded.ground.development.cities[founded.ground.development.cityAt[unit.hex]]?.name ?? 'a city'
     setNews([{ text: `You founded ${name}.`, good: true }])
+    playSound('found')
     // The new city's window opens, as it does on a click.
     setCityOpen(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -592,6 +612,8 @@ export function App() {
       setGame(bombing.game)
       clearReport()
       setNews([{ text, good: report.won }])
+      playSound('clash')
+      window.setTimeout(() => playSound(report.won ? 'won' : 'lost'), 220)
       if (!report.won) {
         const rest = unitsAt(bombing.game, unit.hex)
         const next = rest.find((one) => one.movesLeft > 0) ?? rest[0]
@@ -633,7 +655,10 @@ export function App() {
   const handleBuy = useCallback(() => {
     if (!free()) return
     const next = buy(game, game.player, selected)
-    if (next) setGame(next)
+    if (next) {
+      setGame(next)
+      playSound('build')
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game, selected, over])
   const handleCityAuto = useCallback(
@@ -793,6 +818,7 @@ export function App() {
       }
       setSelected(index)
       setUnitId((mine.find((one) => one.movesLeft > 0) ?? mine[0])?.id ?? -1)
+      if (mine.length > 0) playSound('select')
       // A click on a city of the player's own opens its window.
       if (index >= 0 && ownsCity(game, game.player, index)) setCityOpen(true)
     },
@@ -815,6 +841,7 @@ export function App() {
     const player = game.player
     const before = game
     clearReport()
+    playSound('turn')
     fighting.current = true
     setEnemyMoving(true)
     // The player's units rest at once; the rivals' moves follow when they have been worked out.
@@ -858,6 +885,8 @@ export function App() {
           })
         }
         if (told.length > 0) setNews((list) => [...list, ...told])
+        if (end.events.some((event) => event.kind === 'discovered')) playSound('discover')
+        else if (end.events.some((event) => event.kind === 'completed')) playSound('build')
         // Nothing is chosen to work toward: the Science window comes up, so that the choice is made.
         if (end.events.some((event) => event.kind === 'choose') && openDiscoveries(end.game, player).length > 0) {
           setCityOpen(false)
@@ -898,7 +927,10 @@ export function App() {
           }
           const taken = cityNews(step.captured, step.unit.owner, shown)
           show(step.game)
-          if (taken.length > 0) setNews((list) => [...list, ...taken])
+          if (taken.length > 0) {
+            setNews((list) => [...list, ...taken])
+            playSound('bad')
+          }
           if (stretch.length < 2) {
             play(index + 1)
             return
@@ -921,6 +953,20 @@ export function App() {
           play(index + 1)
           return
         }
+        if (step.kind === 'theft') {
+          show(step.game)
+          // Only a theft from the player is news.
+          if (holderOf(step.game, step.city) === player) {
+            const name = development.cities[development.cityAt[step.city]]?.name ?? 'your city'
+            const text = step.stolen
+              ? `An envoy of ${who(step.unit.owner)} stole ${discoveryDef(step.stolen).name} from you in ${name}.`
+              : `An envoy of ${who(step.unit.owner)} was caught trying to steal a discovery in ${name}.`
+            setNews((list) => [...list, { text, good: step.stolen === null }])
+            if (step.stolen) playSound('bad')
+          }
+          play(index + 1)
+          return
+        }
         const { report: result } = step
         // A fight between two rivals is theirs: the player sees what is left of it, and gets no report.
         if (result.attacker.owner !== player && result.defender.owner !== player) {
@@ -931,6 +977,7 @@ export function App() {
         const hex = result.hex
         const left = unitsAt(step.game, hex)
         setMarching(result.attacker.id)
+        playSound('clash')
         view.playClash(
           picture(result.attacker),
           picture(result.stack[0], result.stack.length),
@@ -941,6 +988,7 @@ export function App() {
           () => {
             show(step.game)
             setMarching(-1)
+            playSound((result.attacker.owner === player) === result.won ? 'won' : 'lost')
             setReports((list) => [...list, result])
             play(index + 1)
           },
@@ -1060,11 +1108,20 @@ export function App() {
     setUnitId(-1)
   }
 
-  // Keyboard: arrows or WASD move the map, G toggles the grid, N the names, U opens the units,
+  /** Turn the game's sounds on or off. Turning them on is heard. */
+  const toggleSound = useCallback(() => {
+    setSound((was) => {
+      setSoundOn(!was)
+      if (!was) playSound('select')
+      return !was
+    })
+  }, [])
+
+  // Keyboard: arrows or WASD move the map, G toggles the grid, N the names, M the sound, U opens the units,
   // Enter ends the turn.
   // While the units or the saved games are open the map's keys rest; those screens close themselves on Escape.
   useEffect(() => {
-    if (!view || unitsOpen || savesOpen || cabinetOpen || nationsOpen || scienceOpen || governmentOpen || cityShown || talk !== null) return
+    if (!view || unitsOpen || savesOpen || cabinetOpen || nationsOpen || scienceOpen || governmentOpen || help !== null || cityShown || talk !== null) return
     const onKey = (e: KeyboardEvent): void => {
       if (e.metaKey || e.ctrlKey || e.altKey) return
       const target = e.target
@@ -1103,6 +1160,15 @@ export function App() {
         case 'N':
           setNames((on) => !on)
           break
+        case 'm':
+        case 'M':
+          toggleSound()
+          break
+        case 'h':
+        case 'H':
+        case '?':
+          setHelp(FIRST_CHAPTER)
+          break
         case 'u':
         case 'U':
           setUnitsOpen(true)
@@ -1139,7 +1205,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [view, unitsOpen, savesOpen, cabinetOpen, nationsOpen, scienceOpen, governmentOpen, cityShown, talk, handleEndTurn, clearReport])
+  }, [view, unitsOpen, savesOpen, cabinetOpen, nationsOpen, scienceOpen, governmentOpen, help, cityShown, talk, handleEndTurn, clearReport, toggleSound])
 
   let hoverLabel = ''
   if (hover >= 0 && hover < map.terrain.length) {
@@ -1180,6 +1246,7 @@ export function App() {
         onRandomWorld={() => changeWorld({ seed: randomSeed(), size: world.size })}
         onOpenWorldDialog={() => setDialogOpen(true)}
         onOpenUnits={() => setUnitsOpen(true)}
+        onOpenHelp={() => setHelp(FIRST_CHAPTER)}
         onOpenCabinet={() => setCabinetOpen(true)}
         onOpenNations={() => setNationsOpen(true)}
         atWar={game.nations.some(
@@ -1341,6 +1408,7 @@ export function App() {
             onClose={closeScience}
           />
         )}
+        {help !== null && <HelpDialog chapter={help} onClose={() => setHelp(null)} />}
         {governmentOpen && (
           <GovernmentDialog
             game={game}
@@ -1366,6 +1434,8 @@ export function App() {
             game={game}
             onLoad={openSave}
             onRestart={playAgain}
+            sound={sound}
+            onToggleSound={toggleSound}
             onClose={() => setSavesOpen(false)}
           />
         )}

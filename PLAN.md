@@ -151,7 +151,7 @@ Each stage ends with a game that plays from turn 1 to turn 600 on the live site,
 | C4 ✓ | Ships | Galleys to carriers, transports and landings, harbors, fights at sea and against the shore, the computer's navies | Sea power in every age | L |
 | C5 ✓ | The peaceful side | Governments, wonders, caravans and trade routes, envoys and embassies | Every Civ 1 system you chose | L |
 | C6 ✓ | Aircraft and the modern end | Aircraft, anti-aircraft guns, jets and missiles, railroads | The full tree | L |
-| C7 | Polish and 1.0 | Final art, sound, phone layouts, a manual and tutorial, balance | Version 1.0 | L |
+| C7 ✓ | Polish and 1.0 | Final art, sound, phone layouts, a manual and tutorial, balance | Version 1.0 | L |
 
 The order can change. Ships come before the peaceful side because you named them first. C5 could move ahead of C4 if you would sooner have governments and wonders.
 
@@ -351,6 +351,23 @@ You asked for all seven stages in one pass, each published when it plays (5 Dece
 - **Left out for now.** The rivals do not bomb cities and build no aircraft carriers. An aircraft attacks only what its nation can see: it does not scout. Tactics for aircraft are still not in the game.
 - **Saves.** The save version stays 9: nothing in a save changed shape.
 - **The simulator.** 100 games of four nations on small worlds all ran to an end: 90 were won by holding four cities in five, on turn 213 on average, and 10 went to turn 600. Most games are over before anyone can fly: The railroad was discovered by 67 of the 400 nations, on turn 260 on average, Flight by 53 on turn 285 and The jet engine by 44 on turn 305. So a game saw 12.5 aircraft built, 34 air attacks (79% won), 3 of them met by a fighter, 3.5 anti-aircraft guns and 66 stretches of railroad. A jet bomber won 78% of its attacks and a bomber 82%. In a trial of 6 games with every discovery known from turn 1, a game saw 97 aircraft, 197 air attacks (75% won), 40 met by a fighter, 45 anti-aircraft guns and 292 stretches of railroad, and ran as cleanly. The slowest turn of one nation took 39 thousandths of a second. The nation that moves first won 45 games, the second 20, the third 15 and the fourth 10; 51% of the rivals' cities had nothing to build when sampled, and a nation still in play had 1,960 in hand. Those three are for C7.
+
+**C7, polish and 1.0 (built).** The game is version 1.0.
+
+- **Starting places are dealt by lot.** The places were found best first and handed out in that order, so the first nation, which is yours, had the best land of every world and the last nation the worst. That, far more than moving first, was why the first seat won 45 games in 100: with the order of moving turned round each game it still won 37. Now the places are found as before and dealt by lot, the same lot every time for the same world. Your nation always draws one on the first landmass, so that it has neighbors. This was my choice.
+- **The rivals spend what they save.** They held 1,960 in money at the end of a game and half their cities stood idle.
+  - They buy up to four orders a turn where they bought one.
+  - Money beyond 100 in hand counts toward the keep of new buildings: 1 a turn for every 50.
+  - A nation keeps one caravan in work for every three cities (two at least), so that cities with nothing else to build send their Production to the wonder.
+- **Sound.** Short sounds for selecting, moving, fights won and lost, a city founded, a purchase, a discovery, the end of a turn, bad news and the end of the game. They are tones made in the browser: there are no sound files. The switch is in the Game window, or the M key, and is remembered.
+- **Help.** A manual in the game, under Help in the top bar (H): seventeen short chapters, from winning to saves. The first is a guide to your first turns, and a new player is shown it once.
+- **You are told of a theft.** When a rival's envoy steals a discovery from you, or is caught trying, the news says so. (It was left out in C5.)
+- **Phones.** The Help window turns its chapter list into a picker on a narrow screen. The top bar, the city window and the unit cards were checked at phone width and hold.
+- **Old wording cleared.** The notes on grassland, jungle, mountain, desert, tundra and ice still spoke of rules from the 1800 game (supply range, units worn down, mountain troops). They now say what the land does in this game. The README describes the finished game.
+- **Art.** Every unit, every kind of land and every city has had its picture since the stage that brought it in; C7 adds only the green ring for air bases. Wonders have no pictures.
+- **Left out of 1.0.** Music. Pictures for wonders and rulers. The rivals still do not bomb cities, build carriers, send Settlers over the sea or make war on a nation they cannot march to. An envoy's work has no cost in diplomacy. Tactics for aircraft. 47% of the rivals' cities have nothing to build when sampled: those are mostly cities that have every building their nation knows, and they keep their Production for the next order.
+- **Saves.** The save version stays 9. A game saved before C7 loads and plays on.
+- **The simulator.** 100 games of four nations on small worlds all ran to an end: 91 were won by holding four cities in five, on turn 240 on average, and 9 went to turn 600. The nation that moves first won 22 games, the second 28, the third 21 and the fourth 20 (before: 45, 20, 15 and 10). A nation still in play had 654 in hand at the end (before: 1,960), and had made 36 of the 66 discoveries (before: 34). A game saw 1,018 units built (before: 841), 91 caravans (before: 39), 22 trade routes standing at the end (before: 12), 9.5 of the 18 wonders (before: 8.3), 18 aircraft and 51 air attacks. By personality, Traders won 30 games, Aggressors 28, Technologists 22 and Fortress-builders 11. The slowest turn of one nation took 43 thousandths of a second.
 ---
 
 ## 1. The game in one paragraph

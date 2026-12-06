@@ -463,12 +463,19 @@ describe("the computer's peaceful side", () => {
     let spying = knowing({ ...world(carrier(0, 0, HOME, HOME, Soldier.Envoy), unit(1, 0, HOME), unit(2, 0, FAR)), relations: PEACE }, 1, 'steel')
     const before = scienceOf(spying, 0).known.length
     let gone = false
+    const thefts = []
     for (let turn = 0; turn < 10 && !gone; turn++) {
-      spying = restSide(playSide(ground, { ...spying, turn: spying.turn + 1 }, 0).game, 0)
+      const side = playSide(ground, { ...spying, turn: spying.turn + 1 }, 0)
+      thefts.push(...side.steps.filter((step) => step.kind === 'theft'))
+      spying = restSide(side.game, 0)
       gone = !spying.units.some(isEnvoy)
     }
     expect(gone).toBe(true)
     // Stolen or caught: it knows at most what the other knew.
-    expect(scienceOf(spying, 0).known.length - before).toBeLessThanOrEqual(1)
+    const gained = scienceOf(spying, 0).known.length - before
+    expect(gained).toBeLessThanOrEqual(1)
+    // The turn says so, so that the nation stolen from can be told.
+    expect(thefts).toHaveLength(1)
+    expect(thefts[0]).toMatchObject({ kind: 'theft', city: THEIRS, stolen: gained === 1 ? 'steel' : null })
   })
 })

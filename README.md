@@ -1,40 +1,41 @@
 # Battle Sim
 
-A turn-based military strategy game on a hex map, covering the years 1800 to 2000. You play the commander-in-chief of a fictional nation. Cities pay for the war effort and sell you soldiers and weapons, a ten-seat cabinet of inventors, generals and advocates takes the place of a tech tree, and every unit is assembled from three parts: its soldiers, its weapon and its commander.
+A turn-based civilization game on a hex map. You start with one unit of Settlers on an empty world and lead a nation for 600 turns: found cities, work the land, choose discoveries from clubs to jets, build wonders, trade, and fight rival nations run by the computer on land, at sea and in the air.
 
 It runs entirely in the browser. There is no server and no account.
 
-**Play the current build:** <https://duct-tape-magic.github.io/battle-sim/>
+**Play it:** <https://duct-tape-magic.github.io/battle-sim/>
 
-"Battle Sim" is a working title. The full design and roadmap are in [PLAN.md](PLAN.md).
+"Battle Sim" is a working title. The design, and the record of what was built stage by stage, are in [PLAN.md](PLAN.md).
 
-## Where it stands
+## What is in it
 
-Milestones 0 to 2 of 11 are done. So far the game is its world:
+- **A world from a seed.** Continents, mountain chains, climate bands and rivers, in original pixel art painted by code. The same seed and size always give the same world, and a link to it opens it again.
+- **Cities.** Citizens work the land for Food, Production and Trade. A city builds one thing at a time, and money can finish it. Fifteen buildings, happy and unhappy citizens, specialists.
+- **Science.** 66 discoveries in six ages, from Farming to Computers. Each brings weapons, soldiers, buildings, wonders, governments or things Settlers can build.
+- **Units.** A unit is soldiers plus a weapon: 38 weapons, of them 9 ships and 5 aircraft. A fight is one roll, and the loser is destroyed. Units gain training by winning, and generals lead them.
+- **The sea and the air.** Galleys to battleships and carriers, transports and landings, submarines. Aircraft fly from cities and carriers to attack, to bomb cities, and to meet attackers.
+- **The peaceful side.** Five governments, 18 wonders, caravans and trade routes, envoys and embassies, war and peace with rulers who speak for themselves.
+- **Rivals.** One to seven nations run by the computer, each with a personality, taught every system in the game.
+- **A manual in the game.** Help in the top bar, with a guide to your first turns.
 
-- A world generator that turns a seed into continents, mountain chains, climate bands and rivers. The standard world is 84 × 60 hexes and wraps east to west.
-- Original pixel-art terrain, painted by code across the whole world, so grass, sand, forest and sea run a little way into each other instead of meeting along ruled hex edges.
-- A settled world on top of the land: about 45 cities, eight of them capitals, joined by roads and railroads with bridges and harbors, and surrounded by farmland, mines, lumber camps and forts. The generator places all of it and knows the year each thing was built, so you can step the world from 1800 to 2000 and watch it grow.
-- A map you move with a two-finger swipe (or a finger on a touch screen), a minimap, and a panel that explains any hex, city, road or improvement you pick.
-
-Next is milestone 3: units, movement and battles.
+You win by holding four cities in every five, by being the last nation left, or by the highest score when turn 600 ends.
 
 ## Controls
 
 | | Mouse and keyboard | Touch |
 |---|---|---|
-| Move the map | Swipe with two fingers on a trackpad, with no click. Also the scroll wheel (hold Shift to go sideways) and the arrow keys or WASD. | Drag |
-| Inspect a hex | Click it | Tap it |
-| Hex grid on or off | `G`, or the Grid button | Grid button |
-| City names on or off | `N`, or the Names button | Names button |
-| Earlier or later year | `[` and `]`, or the arrows beside the year | The arrows beside the year |
-| Jump across the world | Click or drag on the minimap | Tap or drag on the minimap |
+| Move the map | Two-finger swipe on a trackpad, the scroll wheel (Shift for sideways), the arrow keys or WASD | Drag |
+| Select a hex or a unit | Click it; click again for the next unit there | Tap it |
+| Move or attack | Click a hex with a green dot, or an enemy ringed in red | Tap it |
+| Move in with your own units, board a ship, land an aircraft | Right-click | Press and hold |
+| Open a city | Click a city of yours | Tap it |
+| End the turn | `Enter`, or End turn | End turn |
+| Jump across the world | Click or drag on the small map | Tap or drag on it |
 
-The map does not zoom. It always shows about the same stretch of the world, roughly 400 hexes, at a size picked for your screen. Phones show fewer hexes so that each one stays big enough to tap.
+Keys: `L` Science, `C` Generals, `R` Nations, `V` Government and wonders, `U` Units, `H` Help, `G` grid, `N` city names, `M` sound, `Esc` closes a window.
 
-The **World** button lets you type a seed and pick a size. The seed, the size and the year are kept in the page address, so a link always opens the same world in the same year.
-
-The year only changes what has been built: 1800 has small towns, a few roads and no railroads, and 2000 has great cities and a full rail network. It is a preview of a world growing in peace. A real game will start from the 1800 picture.
+The game saves itself at the start of every turn, in the browser. The Game button saves under a name, loads, and writes a save file you can keep or move to another device.
 
 ## Run it on your own computer
 
@@ -55,19 +56,23 @@ Then open the address it prints.
 | `npm run dev` | Runs the game locally and reloads as you edit |
 | `npm test` | Runs the rule tests |
 | `npm run build` | Checks types and builds the site into `dist/` |
-| `npm run map:stats` | Prints what the generator produces over many seeds: the terrain mix, and the cities, roads, railroads and improvements by year |
+| `node tools/sim.ts 100 small` | Plays 100 games, the computer against itself, and prints how they went: who won and when, what was built, how every unit fared |
+| `npm run map:stats` | Prints what the world generator produces over many seeds |
 
 Every push to `main` is tested, built and published to GitHub Pages by `.github/workflows/deploy.yml`.
 
 ## How the code is laid out
 
 ```
-src/engine/   the rules: hex math, random numbers, world generator, settlement planner. No screen code.
-src/data/     tables of game content: terrain, cities and industries, improvements, roads and railroads, place names
-src/render/   terrain art, rivers and routes, cities and fields, the world picture, the map view
-src/ui/       the interface around the map
-tests/        tests for the engine and the drawing math
-tools/        command-line helpers
+src/engine/   the rules: the world generator, cities, science, units and fights, diplomacy, the computer's nations. No screen code.
+src/data/     tables of game content: terrain, weapons, soldiers, buildings, discoveries, wonders, governments, nations
+src/render/   pixel art for land, cities and units, and the map view
+src/ui/       the interface around the map, the manual and the sounds
+src/worker/   the rivals' turns, worked out off the main thread
+tests/        tests for the rules and the drawing math
+tools/        the simulator and other command-line helpers
 ```
 
-The engine never touches the screen or the clock, and the same seed always gives the same result on every device. That is what will let saves, replays and the computer opponent work later.
+The engine never touches the screen or the clock, and the same seed always gives the same result on every device. That is what lets saves, the simulator and the computer's nations work.
+
+All of it is original: the rules follow the shape of the classic civilization games, and the names, the discoveries, the wonders, the nations, the art and the text are the game's own.

@@ -32,6 +32,7 @@ interface Props {
   onRandomWorld: () => void
   onOpenWorldDialog: () => void
   onOpenUnits: () => void
+  onOpenHelp: () => void
   onOpenCabinet: () => void
   onOpenNations: () => void
   /** The player is at war with a nation it has met. */
@@ -237,6 +238,10 @@ export function TopBar(props: Props) {
         title="See every soldier type and weapon (U)"
       >
         Units
+      </button>
+
+      <button type="button" className="button second-row" onClick={props.onOpenHelp} title="How to play (H)">
+        Help
       </button>
 
       <button

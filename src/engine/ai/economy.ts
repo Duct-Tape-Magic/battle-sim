@@ -69,6 +69,12 @@ const SETTLERS_FROM = 3
 const RESERVE = 40
 /** With this much money put by, a nation keeps one unit more than its tax pays for. */
 const SAVINGS_PER_UNIT = 25
+/** For every this much money it has beyond what it keeps in hand, it takes on 1 more a turn in the keep of buildings than its income pays for. */
+const SAVINGS_PER_UPKEEP = 50
+/** It keeps this much in hand before its savings count toward the keep of buildings. */
+const IN_HAND = 100
+/** It buys no more orders than this in one turn. */
+const MOST_BOUGHT = 4
 
 /** How much a general adds to a unit, for choosing between them: a bonus that counts only sometimes counts half. */
 function worthOf(general: Official, leads: 'land' | 'ships' | 'aircraft' = 'land'): number {
@@ -402,7 +408,10 @@ export function runEconomy(ground: Ground, start: GameState, nation: number): Ga
 
   // Every city is told afresh each turn what the nation needs of it most: what it has stored goes into whatever that is.
   // It puts up buildings only while its science has not had to give way to tax, and only as many as it can keep.
-  let spare = ratesOf(game, nation).science >= personality.rates.science ? budgetOf(ground, game, nation).net : -1
+  // Money put by pays for the keep of more.
+  let spare =
+    (ratesOf(game, nation).science >= personality.rates.science ? budgetOf(ground, game, nation).net : -1) +
+    Math.floor(Math.max(0, (game.treasury[nation] ?? 0) - IN_HAND) / SAVINGS_PER_UPKEEP)
   const navy = navyPlan(ground, game, nation)
   const air = airPlan(game, nation)
   const peace = peacePlan(ground, game, nation)
@@ -420,14 +429,15 @@ export function runEconomy(ground: Ground, start: GameState, nation: number): Ga
     else if (!order && town.build !== null && town.build.kind !== 'building') game = { ...game, towns: game.towns.map((one) => (one.hex === town.hex ? { ...one, build: null } : one)) }
   }
 
-  // With money over, buy the order that is cheapest to finish: a defender for an empty city before anything else.
+  // With money over, buy the orders that are cheapest to finish: a defender for an empty city before anything else.
   const money = (): number => game.treasury[nation] ?? 0
   const buyable = townsOf(game, nation)
     .map((town) => ({ town, price: buyPrice(game, nation, town), empty: heldBy(game, nation, town.hex) === 0 }))
     .filter((one) => one.price !== null && one.town.shields > 0)
-    .sort((a, b) => Number(b.empty) - Number(a.empty) || (a.price as number) - (b.price as number) || a.town.hex - b.town.hex)[0]
-  if (buyable && money() >= (buyable.price as number) + (buyable.empty ? 0 : RESERVE)) {
-    game = buy(game, nation, buyable.town.hex) ?? game
+    .sort((a, b) => Number(b.empty) - Number(a.empty) || (a.price as number) - (b.price as number) || a.town.hex - b.town.hex)
+  for (const one of buyable.slice(0, MOST_BOUGHT)) {
+    if (money() < (one.price as number) + (one.empty ? 0 : RESERVE)) break
+    game = buy(game, nation, one.town.hex) ?? game
   }
 
   game = runCabinetAi(ground, game, nation)

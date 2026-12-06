@@ -84,7 +84,7 @@ export const TERRAIN: readonly TerrainDef[] = [
     defensePercent: 0,
     sightBonus: 0,
     hidesUnits: false,
-    notes: 'The best land for Food. Cavalry and armor fight at full effect.',
+    notes: 'The best land for Food, and farmland makes it better. Easy going for every unit.',
   },
   {
     id: Terrain.Forest,
@@ -106,7 +106,7 @@ export const TERRAIN: readonly TerrainDef[] = [
     defensePercent: 25,
     sightBonus: 0,
     hidesUnits: true,
-    notes: 'Hides units. Impassable to wheeled vehicles. Wears down ordinary troops.',
+    notes: 'Hides units. Impassable to wheeled vehicles. Poor land for a city.',
   },
   {
     id: Terrain.Hills,
@@ -128,7 +128,7 @@ export const TERRAIN: readonly TerrainDef[] = [
     defensePercent: 100,
     sightBonus: 2,
     hidesUnits: false,
-    notes: 'Foot troops only. Mountain troops cross faster.',
+    notes: 'Foot troops only. The strongest ground to defend, with the longest view.',
   },
   {
     id: Terrain.Desert,
@@ -139,7 +139,7 @@ export const TERRAIN: readonly TerrainDef[] = [
     defensePercent: 0,
     sightBonus: 0,
     hidesUnits: false,
-    notes: 'No reinforcement outside supply range.',
+    notes: 'No Food until Settlers lay farmland. A road here brings Trade.',
   },
   {
     id: Terrain.Wetland,
@@ -161,7 +161,7 @@ export const TERRAIN: readonly TerrainDef[] = [
     defensePercent: 0,
     sightBonus: 0,
     hidesUnits: false,
-    notes: 'Poor city income.',
+    notes: 'Poor land for a city.',
   },
   {
     id: Terrain.Snow,
@@ -172,7 +172,7 @@ export const TERRAIN: readonly TerrainDef[] = [
     defensePercent: 0,
     sightBonus: 0,
     hidesUnits: false,
-    notes: 'Wears units down.',
+    notes: 'Gives a city nothing, and is slow to cross.',
   },
 ]
 
