@@ -20,6 +20,7 @@ import { EVEN_DIFFICULTY, NATIONS, PERSONALITIES } from '../src/data/nations.ts'
 import { Soldier, SOLDIERS, Training } from '../src/data/soldiers.ts'
 import { GOVERNMENTS } from '../src/data/governments.ts'
 import { WONDERS } from '../src/data/wonders.ts'
+import { landsOf } from '../src/engine/ai/navy.ts'
 import { attackWill, FAIR_CHANCE, HOME_GUARDS, playSide } from '../src/engine/ai/skirmishAi.ts'
 import type { Will } from '../src/engine/ai/skirmishAi.ts'
 import { cabinetOf, salariesOf } from '../src/engine/cabinet/cabinet.ts'
@@ -168,6 +169,10 @@ let endUnits = 0
 let endShips = 0
 let seaFights = 0
 let boardings = 0
+/** Over all games: the cities bombed by aircraft, the times the bombs fell, and the cities standing at the end on a landmass no nation started on. */
+let bombings = 0
+let bombsFell = 0
+let overseasCities = 0
 let mostShips = 0
 let wondersBuilt = 0
 const wonderGames = WONDERS.map(() => 0)
@@ -261,6 +266,7 @@ for (let g = 0; g < games; g++) {
   let firstWar = -1
   apart += gridDistance(map, game.units[0].hex, game.units[1].hex)
   for (const unit of game.units) tallyOf(unit).fielded++
+  const startLands = new Set(game.units.map((unit) => landsOf(ground).label[unit.hex]))
 
   let firstFight = -1
   let lastFight = -1
@@ -341,6 +347,10 @@ for (let g = 0; g < games; g++) {
           }
         }
         holders = step.game
+        if (step.kind === 'bomb') {
+          bombings++
+          if (step.report.won) bombsFell++
+        }
         if (step.kind === 'wreck') {
           wrecked++
           wreckedHere++
@@ -392,6 +402,7 @@ for (let g = 0; g < games; g++) {
     else byCity++
   }
   founded += ground.development.cities.length - citiesAtStart
+  overseasCities += ground.development.cities.filter((city) => !startLands.has(landsOf(ground).label[city.hex])).length
   turnsPlayed += turn
   const alive = game.nations.map((_, nation) => nation).filter((nation) => inPlay(game, nation))
   const each = Math.max(1, alive.length)
@@ -487,14 +498,15 @@ out.push(
   `  Sampled every tenth turn, ${percent(inDisorderSamples, townSamples).trim()} of cities were in disorder ` +
     `and ${percent(idleSamples, townSamples).trim()} had nothing to build.`,
 )
-out.push(`  ${average(founded, played)} cities were founded a game.`)
+out.push(`  ${average(founded, played)} cities were founded a game. ${average(overseasCities, played)} cities stood at the end on a landmass no nation started on.`)
 out.push('')
 out.push('MONEY')
 out.push(`  A game ran ${average(turnsPlayed, played)} turns on average.`)
 out.push(`  ${average(mustered, played)} units were built a game, and ${average(deserted, played)} deserted for want of pay.`)
 out.push(`  Settlers finished ${average(works, played)} improvements and roads a game.`)
 out.push(`  A nation still in play had ${average(endShips, played)} ships at the end (the most in one game, all nations together: ${mostShips}).`)
-out.push(`  Ships began ${average(seaFights, played)} fights a game, and soldiers went aboard a ship ${average(boardings, played)} times a game.`)
+out.push(`  Ships began ${average(seaFights, played)} fights a game, and soldiers or Settlers went aboard a ship ${average(boardings, played)} times a game.`)
+out.push(`  Aircraft bombed a city ${average(bombings, played)} times a game, and the bombs fell ${percent(bombsFell, bombings)} of the time.`)
 out.push(
   `  ${average(aircraftBuilt, played)} aircraft were built a game, and a nation still in play had ${average(endAircraft, played)} at the end. ` +
     `They flew ${average(airStrikes, played)} attacks a game and won ${percent(airStrikesWon, airStrikes)} of them; a fighter came up to meet ${average(interceptions, played)}. ` +

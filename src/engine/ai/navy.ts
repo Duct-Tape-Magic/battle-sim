@@ -10,14 +10,20 @@
  *   for 100 Production or less, then a submarine.
  * - It keeps one warship for every two such cities, three at most, and one
  *   more while it is at war. It keeps one ferry while there is a nation it
- *   has not met, or one it is at war with and cannot march to.
+ *   has not met or a place over the sea to found a city, and three while
+ *   every city it is at war for lies over the sea.
+ * - It keeps one aircraft carrier while it is at war, has two bombers, and
+ *   none of its cities is in a bomber's range of an enemy city.
+ * - It can get at a nation by sea when its ferries can sail from one of its
+ *   ports to a shore within three hexes of a city of that nation.
  */
 
-import { terrainDef } from '../../data/terrain.ts'
+import { Terrain, terrainDef } from '../../data/terrain.ts'
 import type { WeaponDef } from '../../data/weapons.ts'
+import { townAt } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
 import type { GameMap } from '../map/types.ts'
-import { labelRegions } from '../hex/regions.ts'
+import { forEachWithin, labelRegions } from '../hex/regions.ts'
 import { weaponsOf } from '../science/science.ts'
 import { carriesOf, isShip, unitWeapon } from '../units/unit.ts'
 import type { Unit } from '../units/unit.ts'
@@ -28,6 +34,10 @@ export const SEA_SIZE = 30
 export const MOST_WARSHIPS = 3
 /** A warship that costs no more than this is cheap enough to build in numbers. */
 const CHEAP_WARSHIP = 100
+/** The ferries a nation keeps while every city it is at war for lies over the sea. */
+export const WAR_FERRIES = 3
+/** A ferry lands its soldiers no further than this from the city they are to take. */
+export const LANDING_REACH = 3
 
 interface Seas {
   /** For each hex, the water it is part of, or -1 for land. */
@@ -64,9 +74,90 @@ export function isFerry(unit: Unit): boolean {
   return isShip(unit) && carriesOf(unit) > 0
 }
 
-/** Is this ship a warship to the computer: one that carries nobody? */
+/** Is this ship an aircraft carrier? */
+export function isCarrier(unit: Unit): boolean {
+  return unitWeapon(unit)?.key === 'aircraft-carrier'
+}
+
+/** Is this ship a warship to the computer: one that carries nobody, soldiers or aircraft? */
 export function isWarship(unit: Unit): boolean {
-  return isShip(unit) && carriesOf(unit) === 0
+  return isShip(unit) && carriesOf(unit) === 0 && !isCarrier(unit)
+}
+
+const coasts = new WeakMap<GameMap, Seas>()
+
+/** The waters a ship can cross: all of them, or for one that keeps to the coast (`deep` false) all but the ocean. */
+function watersFor(ground: Ground, deep: boolean): Seas {
+  if (deep) return seasOf(ground)
+  let found = coasts.get(ground.map)
+  if (!found) {
+    const { map } = ground
+    found = labelRegions(map.width * map.height, ground.neighbors, (hex) => terrainDef(map.terrain[hex]).water && map.terrain[hex] !== Terrain.Ocean)
+    coasts.set(map, found)
+  }
+  return found
+}
+
+const lands = new WeakMap<GameMap, Seas>()
+
+/** The landmasses of the map: for each hex the land it is part of, or -1 for water. Worked out once. */
+export function landsOf(ground: Ground): Seas {
+  let found = lands.get(ground.map)
+  if (!found) {
+    const { map } = ground
+    found = labelRegions(map.width * map.height, ground.neighbors, (hex) => !terrainDef(map.terrain[hex]).water)
+    lands.set(map, found)
+  }
+  return found
+}
+
+/** The ports of a nation on open sea. */
+export function seaPorts(ground: Ground, game: GameState, nation: number): number[] {
+  return (game.cities[nation] ?? []).filter((hex) => townAt(game, hex)?.port && onOpenSea(ground, hex))
+}
+
+/** Where a nation's ferries can sail. */
+export interface SeaReach {
+  /** For each hex, the water it is part of, as its ferry counts water, or -1. */
+  readonly label: Int32Array
+  /** The waters its ports stand on. */
+  readonly waters: ReadonlySet<number>
+}
+
+/**
+ * Where the ferries of a nation can sail from its ports, or null for a
+ * nation with no port on open sea or no ship that carries soldiers.
+ */
+export function seaReach(ground: Ground, game: GameState, nation: number): SeaReach | null {
+  const ferry = ferryFor(game, nation)
+  if (!ferry) return null
+  const { label } = watersFor(ground, ferry.deepWater)
+  const waters = new Set<number>()
+  for (const port of seaPorts(ground, game, nation)) {
+    for (let d = 0; d < 6; d++) {
+      const beside = ground.neighbors[port * 6 + d]
+      if (beside >= 0 && label[beside] >= 0) waters.add(label[beside])
+    }
+  }
+  return waters.size > 0 ? { label, waters } : null
+}
+
+/** Does a hex stand beside water the nation's ferries can sail? */
+export function onReach(ground: Ground, reach: SeaReach, hex: number): boolean {
+  for (let d = 0; d < 6; d++) {
+    const beside = ground.neighbors[hex * 6 + d]
+    if (beside >= 0 && reach.label[beside] >= 0 && reach.waters.has(reach.label[beside])) return true
+  }
+  return false
+}
+
+/** Can the nation's ferries land soldiers within reach of a city? */
+export function canLandNear(ground: Ground, reach: SeaReach, city: number): boolean {
+  let found = false
+  forEachWithin(ground.neighbors, city, LANDING_REACH + 1, (hex) => {
+    if (reach.label[hex] >= 0 && reach.waters.has(reach.label[hex])) found = true
+  })
+  return found
 }
 
 /** The ship a nation would build to carry soldiers: the one that carries most, the faster between equals. Null if it can build none. */
@@ -85,7 +176,7 @@ export function ferryFor(game: GameState, nation: number): WeaponDef | null {
  * can build none.
  */
 export function warshipFor(game: GameState, nation: number, built = 0): WeaponDef | null {
-  // An aircraft carrier is no warship to it: it builds none.
+  // An aircraft carrier is no warship to it.
   const ships = weaponsOf(game, nation).filter((weapon) => weapon.travel === 'sea' && weapon.carries === 0 && weapon.key !== 'aircraft-carrier')
   const best = (list: readonly WeaponDef[]): WeaponDef | null =>
     list.reduce<WeaponDef | null>((top, weapon) => (!top || weapon.attack > top.attack ? weapon : top), null)

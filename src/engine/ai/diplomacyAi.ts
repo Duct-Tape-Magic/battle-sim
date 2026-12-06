@@ -5,13 +5,15 @@
  * `strengthBeside`). Its personality says how much stronger it must be to
  * want war.
  *
+ * - It can get at a nation when it can march to one of its cities, or
+ *   land soldiers near one from its ferries (see navy.ts).
  * - Asked for peace, or on meeting a nation, it takes one of three stands.
- *   **War:** it is strong enough to be sure it wants war, it can march to
+ *   **War:** it is strong enough to be sure it wants war, it can get at
  *   the other nation, it is fighting nobody else, and there is no free city
  *   left for it to take instead (an Aggressor does not wait for that).
  *   **Tribute:** it is the stronger by a tenth or more, and will have peace
  *   for a price. **Peace:** otherwise, for nothing; and always with a
- *   nation it cannot march to.
+ *   nation it cannot get at.
  * - At war, it asks for peace itself once it no longer stands for war, and
  *   not sooner than eight turns after the two last talked.
  * - At peace, it keeps the peace sixteen turns at least. After that, each
@@ -49,6 +51,8 @@ import { hasMet, holderOf, inPlay, peacefulCities, Relation, relationOf } from '
 import type { GameState, Ground } from '../game/game.ts'
 import { HexPathfinder } from '../hex/path.ts'
 import { stepCost } from '../units/movement.ts'
+import { canLandNear, seaReach } from './navy.ts'
+import type { SeaReach } from './navy.ts'
 
 /** Where a nation stands toward another: for war, for peace at a price, or for peace. */
 export interface Stance {
@@ -78,10 +82,24 @@ export function freeCityInReach(ground: Ground, game: GameState, march: Float64A
   return ground.development.cities.some((city) => march[city.hex] < Infinity && holderOf(game, city.hex) < 0)
 }
 
-/** Can the nation march to a city of another's? */
-function canReach(game: GameState, march: Float64Array | null, other: number): boolean {
-  if (!march) return false
-  return (game.cities[other] ?? []).some((hex) => march[hex] < Infinity)
+/** How a nation can get at the others: on foot, and by sea. */
+export interface Reach {
+  /** What it costs to march from its first city to every hex, or null for a nation with no city. */
+  readonly march: Float64Array | null
+  /** Where its ferries can sail, or null for a nation with none or no port. */
+  readonly sea: SeaReach | null
+}
+
+export function reachFrom(ground: Ground, game: GameState, nation: number): Reach {
+  return { march: marchFrom(ground, game, nation), sea: seaReach(ground, game, nation) }
+}
+
+/** Can the nation get at a city of another's: march to it, or land soldiers near it? */
+function canReach(ground: Ground, game: GameState, reach: Reach, other: number): boolean {
+  const cities = game.cities[other] ?? []
+  const { march, sea } = reach
+  if (march && cities.some((hex) => march[hex] < Infinity)) return true
+  return sea !== null && cities.some((hex) => canLandNear(ground, sea, hex))
 }
 
 /**
@@ -95,18 +113,18 @@ export function eagerness(game: GameState, nation: number, other: number): numbe
 }
 
 /**
- * Is the nation free to make war on another? It must be able to march
- * there, be fighting no other nation it can get at, and have no free city
+ * Is the nation free to make war on another? It must be able to get at
+ * it, be fighting no other nation it can get at, and have no free city
  * left to take instead, unless it is an Aggressor.
  */
-function freeToFight(ground: Ground, game: GameState, nation: number, other: number, march: Float64Array | null): boolean {
-  if (!canReach(game, march, other)) return false
+function freeToFight(ground: Ground, game: GameState, nation: number, other: number, reach: Reach): boolean {
+  if (!canReach(ground, game, reach, other)) return false
   for (let third = 0; third < game.nations.length; third++) {
     if (third === nation || third === other || !inPlay(game, third)) continue
-    if (relationOf(game, nation, third) === Relation.War && canReach(game, march, third)) return false
+    if (relationOf(game, nation, third) === Relation.War && canReach(ground, game, reach, third)) return false
   }
   if (game.nations[nation]?.personality === Personality.Aggressor) return true
-  return !freeCityInReach(ground, game, march)
+  return !freeCityInReach(ground, game, reach.march)
 }
 
 /** Where a nation the computer plays stands toward another, asked now. */
@@ -115,11 +133,11 @@ export function stanceOf(
   game: GameState,
   nation: number,
   other: number,
-  march: Float64Array | null = marchFrom(ground, game, nation),
+  reach: Reach = reachFrom(ground, game, nation),
 ): Stance {
-  // A nation it cannot march to, it has no quarrel with.
-  if (!canReach(game, march, other)) return { kind: 'peace', money: 0 }
-  if (eagerness(game, nation, other) >= 1 && freeToFight(ground, game, nation, other, march)) return { kind: 'war', money: 0 }
+  // A nation it cannot get at, it has no quarrel with.
+  if (!canReach(ground, game, reach, other)) return { kind: 'peace', money: 0 }
+  if (eagerness(game, nation, other) >= 1 && freeToFight(ground, game, nation, other, reach)) return { kind: 'war', money: 0 }
   if (strengthBeside(game, nation, other) >= TRIBUTE_AT) return { kind: 'tribute', money: tributeFrom(game, other) }
   return { kind: 'peace', money: 0 }
 }
@@ -149,7 +167,7 @@ export function settleMeetings(ground: Ground, start: GameState): GameState {
 export function runDiplomacy(ground: Ground, start: GameState, nation: number): GameState {
   if (nation === start.player || !inPlay(start, nation)) return start
   let game = start
-  const march = marchFrom(ground, game, nation)
+  const reach = reachFrom(ground, game, nation)
   for (let other = 0; other < game.nations.length; other++) {
     if (other === nation || !inPlay(game, other) || !hasMet(game, nation, other)) continue
     const human = other === game.player
@@ -158,7 +176,7 @@ export function runDiplomacy(ground: Ground, start: GameState, nation: number): 
 
     if (relationOf(game, nation, other) === Relation.War) {
       if (turnsSinceTalk(game, nation, other) < TALK_TURNS) continue
-      const stance = stanceOf(ground, game, nation, other, march)
+      const stance = stanceOf(ground, game, nation, other, reach)
       if (stance.kind === 'war') continue
       if (human) {
         game = withTalk(withTalked(game, nation, other), { from: nation, kind: stance.kind, money: stance.money })
@@ -173,7 +191,7 @@ export function runDiplomacy(ground: Ground, start: GameState, nation: number): 
 
     if (turnsSinceTalk(game, nation, other) < PEACE_TURNS) continue
     const sure = eagerness(game, nation, other)
-    if (sure <= 0 || !freeToFight(ground, game, nation, other, march)) continue
+    if (sure <= 0 || !freeToFight(ground, game, nation, other, reach)) continue
     // Luck of its own, so that it does not shift the luck of the fights.
     const roll = new Rng(`${ground.map.seed}/diplomacy/${game.turn}/${nation}/${other}`).float() * 100
     if (roll >= sure * WAR_CHANCE_PERCENT) continue

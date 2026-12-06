@@ -4,7 +4,8 @@ import { RAIL_TURNS, Route } from '../src/data/routes.ts'
 import { Soldier } from '../src/data/soldiers.ts'
 import { Terrain } from '../src/data/terrain.ts'
 import { ANTI_AIRCRAFT_PERCENT, FIGHTER_PERCENT, FIGHTERS, HANGAR, WEAPONS, weaponByKey } from '../src/data/weapons.ts'
-import { aircraftFor, aircraftOrder, airPlan, betterAircraft, wantsAntiAircraft } from '../src/engine/ai/air.ts'
+import { aircraftFor, aircraftOrder, airPlan, betterAircraft, wantsAntiAircraft, wantsCarrier } from '../src/engine/ai/air.ts'
+import { navyPlan } from '../src/engine/ai/economy.ts'
 import { playSide } from '../src/engine/ai/skirmishAi.ts'
 import { orderBar, rearmBar } from '../src/engine/city/build.ts'
 import { yieldOf } from '../src/engine/city/city.ts'
@@ -425,15 +426,96 @@ describe("the computer's air force", () => {
       expect(first.report.attacker.id).toBe(2)
       expect(first.report.hex).toBe(at(5, 4))
     }
-    // With nothing in sight it flies to its city nearest the enemy.
+    // With nothing in sight and no city worth a bomb (the enemy's has one citizen), it flies to its city nearest the enemy.
     const FRONT = at(4, 4)
     const quiet = {
       ...state,
       units: state.units.filter((one) => one.id !== 0),
       cities: [[WEST], [EAST, FRONT]],
-      towns: [...state.towns, town(FRONT)],
+      towns: [town(WEST, 1), town(EAST), town(FRONT)],
     }
     const moved = playSide(settle(ground, FRONT), quiet, 1)
     expect(unitById(moved.game, 2)!.hex).toBe(FRONT)
+  })
+})
+
+describe('the computer\'s bombers', () => {
+  const bombed = (ground: Ground, state: GameState): number => playSide(ground, state, 0).steps.filter((step) => step.kind === 'bomb').length
+
+  it('bomb a city in their range that their army is not beside, and leave it its last citizen', () => {
+    const { ground, state } = twoCities(field(), plane(0, 0, WEST), unit(1, 0, WEST), unit(2, 1, EAST))
+    const turn = playSide(ground, state, 0)
+    const raids = turn.steps.filter((step) => step.kind === 'bomb')
+    expect(raids.length).toBe(1)
+    const raid = raids[0]
+    if (raid.kind !== 'bomb') throw new Error('no bombing')
+    expect(raid.report.city).toBe(EAST)
+    expect(townAt(turn.game, EAST)?.citizens).toBe(raid.report.won ? 2 : 3)
+    // A city with one citizen is left alone.
+    const small: GameState = { ...state, towns: [town(WEST), town(EAST, 1)] }
+    expect(bombed(ground, small)).toBe(0)
+    // With its army two hexes from the city, the bomber leaves the city to the army.
+    const near: GameState = { ...state, units: [...state.units, unit(3, 0, at(6, 4))] }
+    expect(bombed(ground, near)).toBe(0)
+    // A fighter bombs nothing.
+    const fighter: GameState = { ...state, units: [plane(0, 0, WEST, 'jet-fighter'), unit(1, 0, WEST), unit(2, 1, EAST)] }
+    expect(bombed(ground, fighter)).toBe(0)
+  })
+
+  /** Sea between the two cities, and the enemy's too far for a bomber: twelve hexes from corner to corner. */
+  function farApart(...units: Unit[]): { ground: Ground; state: GameState } {
+    const HOME = at(0, 0)
+    const PORT = at(0, 2)
+    const FAR = at(8, 8)
+    const sea = field((map) => {
+      for (let hex = 0; hex < map.terrain.length; hex++) map.terrain[hex] = Terrain.Coast
+      for (const hex of [HOME, PORT, at(0, 1), FAR, at(8, 7)]) map.terrain[hex] = Terrain.Grassland
+    })
+    return {
+      ground: settle(sea, HOME, PORT, FAR),
+      state: {
+        ...game(...units),
+        home: [HOME, FAR],
+        cities: [[HOME, PORT], [FAR]],
+        towns: [{ ...town(HOME), port: true }, { ...town(PORT), port: true }, { ...town(FAR), port: true }],
+        science: [{ ...KNOWN, known: [...KNOWN.known, 'naval-aviation'] }, KNOWN],
+      },
+    }
+  }
+
+  it('want an aircraft carrier when no city of theirs is in range of the enemy', () => {
+    const HOME = at(0, 0)
+    const { ground, state } = farApart(plane(0, 0, HOME), plane(1, 0, HOME), unit(2, 0, HOME), unit(3, 0, at(0, 2)))
+    expect(wantsCarrier(ground, state, 0)).toBe(true)
+    expect(navyPlan(ground, state, 0).carriers).toBe(1)
+    // Not with one bomber, not at peace, and not when it cannot build one.
+    expect(wantsCarrier(ground, { ...state, units: state.units.slice(1) }, 0)).toBe(false)
+    expect(wantsCarrier(ground, { ...state, relations: [[2, 2], [2, 2]] }, 0)).toBe(false)
+    expect(wantsCarrier(ground, { ...state, science: [KNOWN, KNOWN] }, 0)).toBe(false)
+    // Nor when the enemy is in range of one of its cities.
+    const close = twoCities(field(), plane(0, 0, WEST), plane(1, 0, WEST))
+    expect(wantsCarrier(close.ground, { ...close.state, science: state.science }, 0)).toBe(false)
+  })
+
+  it('board the carrier off their port, and it takes them to the enemy coast', () => {
+    const HOME = at(0, 0)
+    const FAR = at(8, 8)
+    const start = farApart(plane(0, 0, HOME), plane(1, 0, HOME), unit(2, 0, HOME), unit(3, 0, at(0, 2)), ship(4, 0, HOME), unit(5, 1, FAR))
+    const { ground } = start
+    let now = start.state
+    let boarded = false
+    let raids = 0
+    for (let turn = 0; turn < 6; turn++) {
+      const side = playSide(ground, { ...now, turn: now.turn + 1 }, 0)
+      now = restSide(side.game, 0)
+      raids += side.steps.filter((step) => step.kind === 'bomb').length
+      const carrier = unitById(now, 4)
+      if (carrier && now.units.some((one) => isAircraft(one) && one.hex === carrier.hex && ground.map.terrain[carrier.hex] === Terrain.Coast)) boarded = true
+    }
+    expect(boarded).toBe(true)
+    // The carrier lies off the enemy city, and the bombers have flown from it.
+    const carrier = unitById(now, 4)
+    expect(carrier && ground.neighbors.slice(carrier.hex * 6, carrier.hex * 6 + 6).includes(FAR)).toBe(true)
+    expect(raids).toBeGreaterThan(0)
   })
 })

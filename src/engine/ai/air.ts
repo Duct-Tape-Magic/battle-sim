@@ -9,7 +9,14 @@
  *   win at, if the odds are good enough: even for a bomber, well ahead for
  *   a fighter, which is worth more on guard. One that does not attack moves
  *   to the base of its nation nearest an enemy city.
- * - It does not bomb cities, and builds no aircraft carriers.
+ * - A bomber bombs a city when its army is not there to follow up: no
+ *   armed land unit of its nation within two hexes. It picks the city it
+ *   is likeliest to hit, and takes its chance at one it cannot see into
+ *   for an even one, since it does not know who defends it. It leaves a
+ *   city its last citizen: it would sooner take the city.
+ * - It wants an aircraft carrier when it is at war, has two bombers, and no
+ *   city of its own is in a bomber's range of an enemy city. The bombers
+ *   board the carrier off one of its ports, and it lies off the enemy coast.
  */
 
 import { Soldier } from '../../data/soldiers.ts'
@@ -21,7 +28,7 @@ import { inPlay, Relation, relationOf, STACK_LIMIT } from '../game/game.ts'
 import type { BuildOrder, GameState, Ground, Town } from '../game/game.ts'
 import { gridDistance } from '../hex/grid.ts'
 import { hasWeapon, weaponsOf } from '../science/science.ts'
-import { inRange } from '../units/battle.ts'
+import { inRange, rangeOf } from '../units/battle.ts'
 import { isAircraft, isFighter, unitWeapon } from '../units/unit.ts'
 import type { Unit } from '../units/unit.ts'
 
@@ -34,6 +41,12 @@ const CITIES_PER_FIGHTER = 4
 /** The chance to win at which a bomber attacks, and a fighter. */
 export const BOMBER_DARES = 0.5
 export const FIGHTER_DARES = 0.65
+/** The chance a bomber takes itself to have at a city it cannot see into. Below what it dares, it would never bomb blind. */
+export const BLIND_ODDS = 0.5
+/** A bomber bombs a city when its nation has no armed land unit this near it. */
+export const FOLLOW_UP = 2
+/** A nation wants an aircraft carrier once it has this many bombers. */
+const CARRIER_BOMBERS = 2
 
 /** The nations a nation is at war with that are still in play. */
 function foesOf(game: GameState, nation: number): number[] {
@@ -125,4 +138,19 @@ export function frontDistance(ground: Ground, game: GameState, nation: number, h
     for (const city of game.cities[foe] ?? []) nearest = Math.min(nearest, gridDistance(ground.map, hex, city))
   }
   return nearest
+}
+
+/**
+ * Does a nation want an aircraft carrier? It does when it can build one, is
+ * at war, has two bombers or more, and from none of its cities can a bomber
+ * reach a city of a nation it is at war with.
+ */
+export function wantsCarrier(ground: Ground, game: GameState, nation: number): boolean {
+  if (!hasWeapon(game, nation, weaponByKey('aircraft-carrier').id)) return false
+  const bombers = game.units.filter((unit) => unit.owner === nation && isAircraft(unit) && !isFighter(unit))
+  if (bombers.length < CARRIER_BOMBERS) return false
+  const range = Math.max(...bombers.map(rangeOf))
+  let nearest = Infinity
+  for (const city of game.cities[nation] ?? []) nearest = Math.min(nearest, frontDistance(ground, game, nation, city))
+  return nearest < Infinity && nearest > range
 }

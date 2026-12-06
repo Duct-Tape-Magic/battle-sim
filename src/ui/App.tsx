@@ -967,6 +967,22 @@ export function App() {
           play(index + 1)
           return
         }
+        if (step.kind === 'bomb') {
+          show(step.game)
+          // Only the bombing of the player's own city is news.
+          const { report: raid } = step
+          if (holderOf(step.game, raid.city) === player) {
+            const name = development.cities[development.cityAt[raid.city]]?.name ?? 'your city'
+            const left = townAt(step.game, raid.city)?.citizens ?? 0
+            const text = raid.won
+              ? `${who(raid.unit.owner)} bombed ${name}: it has ${left} ${left === 1 ? 'citizen' : 'citizens'} left.`
+              : `${who(raid.unit.owner)} tried to bomb ${name}, and its aircraft was shot down.`
+            setNews((list) => [...list, { text, good: !raid.won }])
+            if (raid.won) playSound('bad')
+          }
+          play(index + 1)
+          return
+        }
         const { report: result } = step
         // A fight between two rivals is theirs: the player sees what is left of it, and gets no report.
         if (result.attacker.owner !== player && result.defender.owner !== player) {

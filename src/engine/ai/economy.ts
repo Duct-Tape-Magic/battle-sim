@@ -6,7 +6,8 @@
  * a discovery to work toward, gives every city something to build, buys
  * what it most needs when it has money over, hires a general, and gives
  * its units newer weapons. Its Settlers found cities on good sites and
- * improve the land of the cities it has.
+ * improve the land of the cities it has; one unit at a time goes over the
+ * sea to found a city there (see colonies.ts).
  */
 
 import { fitRates, governmentOf } from '../city/government.ts'
@@ -44,14 +45,16 @@ import { HexPathfinder } from '../hex/path.ts'
 import { forEachWithin } from '../hex/regions.ts'
 import { cityBar } from '../map/development.ts'
 import { bringsOf, openDiscoveries, scienceOf, setResearch, weaponsOf } from '../science/science.ts'
-import { marchToward, SPENT, stepCost } from '../units/movement.ts'
+import { isWater, marchToward, SPENT, stepCost } from '../units/movement.ts'
 import { isAircraft, isCaravan, isEnvoy, isLandUnit, isSettlers, isShip, isUnarmed, numbersOf } from '../units/unit.ts'
 import type { Unit } from '../units/unit.ts'
 import { marchFrom } from './diplomacyAi.ts'
 import { peaceOrder, peacePlan, runGovernment } from './peace.ts'
 import type { PeacePlan } from './peace.ts'
-import { betterShip, ferryFor, isFerry, isWarship, MOST_WARSHIPS, onOpenSea, warshipFor } from './navy.ts'
-import { aircraftOrder, airPlan, antiAircraftOrder, betterAircraft, wantsAntiAircraft } from './air.ts'
+import { betterShip, ferryFor, isCarrier, isFerry, isWarship, MOST_WARSHIPS, onOpenSea, WAR_FERRIES, warshipFor } from './navy.ts'
+import { aircraftOrder, airPlan, antiAircraftOrder, betterAircraft, wantsAntiAircraft, wantsCarrier } from './air.ts'
+import { colonistOf, coloniesFor, SITE_WORTH } from './colonies.ts'
+import { weaponByKey } from '../../data/weapons.ts'
 import type { AirPlan } from './air.ts'
 
 /** It keeps this many armed units for the field for each of its cities, over those its personality keeps in each, and this many besides. */
@@ -59,8 +62,6 @@ const FIELD_PER_CITY = 1
 const FIELD_BESIDES = 2
 /** Settlers look for a place to found a city no further off than this. */
 const SITE_REACH = 8
-/** A site must be at least this good: the sum of the land on it and around it. */
-const SITE_WORTH = 6
 /** It keeps one unit of Settlers for every this many cities, and one besides. */
 const SETTLERS_EVERY = 4
 /** A city must have this many citizens before it sends out Settlers. */
@@ -201,31 +202,39 @@ function heldBy(game: GameState, nation: number, hex: number): number {
 
 /** What a nation's navy should be now. */
 interface NavyPlan {
-  /** How many warships it wants, and how many ferries. */
+  /** How many warships it wants, how many ferries, and how many aircraft carriers. */
   readonly warships: number
   readonly ferries: number
+  readonly carriers: number
 }
 
 /**
  * The navy a nation wants: a warship for every two of its cities on open
- * sea, three at most, and one more at war; and a ferry while there is a
- * nation it has not met, or one it is at war with and cannot march to. A
- * nation with one city builds no ships.
+ * sea, three at most, and one more at war; a ferry while there is a nation
+ * it has not met or a place over the sea to found a city (`colonies`), and
+ * three while every city it is at war for lies over the sea; and an
+ * aircraft carrier when its bombers cannot reach the enemy from its cities.
+ * A nation with one city builds no ships.
  */
-export function navyPlan(ground: Ground, game: GameState, nation: number): NavyPlan {
+export function navyPlan(
+  ground: Ground,
+  game: GameState,
+  nation: number,
+  colonies: readonly number[] = coloniesFor(ground, game, nation),
+): NavyPlan {
   const cities = game.cities[nation] ?? []
   const ports = townsOf(game, nation).filter((town) => town.port && onOpenSea(ground, town.hex)).length
-  if (ports === 0 || cities.length < 2) return { warships: 0, ferries: 0 }
+  if (ports === 0 || cities.length < 2) return { warships: 0, ferries: 0, carriers: 0 }
   const rivals = game.nations.map((_, other) => other).filter((other) => other !== nation && inPlay(game, other))
   const foes = rivals.filter((other) => relationOf(game, nation, other) === Relation.War)
   const warships = Math.min(MOST_WARSHIPS, Math.ceil(ports / 2)) + (foes.length > 0 ? 1 : 0)
-  let ferries = rivals.some((other) => !hasMet(game, nation, other)) ? 1 : 0
-  if (ferries === 0 && foes.length > 0) {
+  let ferries = rivals.some((other) => !hasMet(game, nation, other)) || colonies.length > 0 ? 1 : 0
+  if (foes.length > 0) {
     const march = marchFrom(ground, game, nation)
-    const reached = (other: number): boolean => (game.cities[other] ?? []).some((hex) => march !== null && march[hex] < Infinity)
-    if (foes.some((other) => (game.cities[other]?.length ?? 0) > 0 && !reached(other))) ferries = 1
+    const theirs = foes.flatMap((other) => game.cities[other] ?? [])
+    if (theirs.length > 0 && theirs.every((hex) => march === null || march[hex] === Infinity)) ferries = WAR_FERRIES
   }
-  return { warships, ferries }
+  return { warships, ferries, carriers: wantsCarrier(ground, game, nation) ? 1 : 0 }
 }
 
 /** The ship a city of the nation should build now, or null if its navy is what it wants. */
@@ -236,14 +245,20 @@ export function shipOrder(game: GameState, nation: number, town: Town, plan: Nav
     .filter((other) => other.hex !== town.hex && other.build?.kind === 'unit' && other.build.weapon !== null)
     .map((other) => weaponDef((other.build as { weapon: number }).weapon))
     .filter((weapon) => weapon.travel === 'sea')
+  const carrier = weaponByKey('aircraft-carrier')
   const ferries = fleet.filter(isFerry).length + ordered.filter((weapon) => weapon.carries > 0).length
-  const warships = fleet.filter(isWarship).length + ordered.filter((weapon) => weapon.carries === 0).length
+  const carriers = fleet.filter(isCarrier).length + ordered.filter((weapon) => weapon.id === carrier.id).length
+  const warships = fleet.filter(isWarship).length + ordered.filter((weapon) => weapon.carries === 0 && weapon.id !== carrier.id).length
   const ship = (weapon: WeaponDef | null): BuildOrder | null => {
     const order: BuildOrder | null = weapon ? { kind: 'unit', soldier: Soldier.Sailors, weapon: weapon.id } : null
     return order && orderBar(game, nation, town.hex, order) === '' ? order : null
   }
   if (ferries < plan.ferries) {
     const order = ship(ferryFor(game, nation))
+    if (order) return order
+  }
+  if (carriers < plan.carriers) {
+    const order = ship(carrier)
     if (order) return order
   }
   if (warships < plan.warships) return ship(warshipFor(game, nation, warships))
@@ -331,7 +346,7 @@ function orderFor(
     if (aircraft) return aircraft
   }
   // The ships its navy is short of, from a city on open sea.
-  if (spare >= 0 && keep > 0 && town.port && (navy.warships > 0 || navy.ferries > 0) && onOpenSea(ground, town.hex)) {
+  if (spare >= 0 && keep > 0 && town.port && (navy.warships > 0 || navy.ferries > 0 || navy.carriers > 0) && onOpenSea(ground, town.hex)) {
     const ship = shipOrder(game, nation, town, navy)
     if (ship) return ship
   }
@@ -395,16 +410,20 @@ export function runEconomy(ground: Ground, start: GameState, nation: number): Ga
   game = runThrift(ground, game, nation)
   game = runResearch(game, nation)
 
-  // Settlers, one unit for every four cities and one besides, while there is a city to found or land to improve.
+  // Settlers, one unit for every four cities and one besides, while there is a city to found or land to improve;
+  // and one more while there is a place over the sea to found a city.
+  const colonies = coloniesFor(ground, game, nation)
   const settlers =
     game.units.filter((unit) => unit.owner === nation && isSettlers(unit)).length +
     townsOf(game, nation).filter((town) => town.build?.kind === 'unit' && town.build.soldier === Soldier.Settlers && town.shields > 0).length
-  const hasSettlers = settlers >= 1 + Math.floor((game.cities[nation]?.length ?? 0) / SETTLERS_EVERY)
+  const hasSettlers = settlers >= 1 + Math.floor((game.cities[nation]?.length ?? 0) / SETTLERS_EVERY) + (colonies.length > 0 ? 1 : 0)
   const source = townsOf(game, nation)
     .filter((town) => town.citizens >= SETTLERS_FROM)
     .sort((a, b) => b.citizens - a.citizens || a.hex - b.hex)[0]
   const wanted =
-    !hasSettlers && source !== undefined && (landToImprove(ground, game, nation) || siteNear(ground, game, nation, source.hex) >= 0)
+    !hasSettlers &&
+    source !== undefined &&
+    (colonies.length > 0 || landToImprove(ground, game, nation) || siteNear(ground, game, nation, source.hex) >= 0)
 
   // Every city is told afresh each turn what the nation needs of it most: what it has stored goes into whatever that is.
   // It puts up buildings only while its science has not had to give way to tax, and only as many as it can keep.
@@ -412,7 +431,7 @@ export function runEconomy(ground: Ground, start: GameState, nation: number): Ga
   let spare =
     (ratesOf(game, nation).science >= personality.rates.science ? budgetOf(ground, game, nation).net : -1) +
     Math.floor(Math.max(0, (game.treasury[nation] ?? 0) - IN_HAND) / SAVINGS_PER_UPKEEP)
-  const navy = navyPlan(ground, game, nation)
+  const navy = navyPlan(ground, game, nation, colonies)
   const air = airPlan(game, nation)
   const peace = peacePlan(ground, game, nation)
   // The units it could keep besides those it has: what its cities keep for nothing, what its tax would pay for at
@@ -467,10 +486,16 @@ export function runEconomy(ground: Ground, start: GameState, nation: number): Ga
  * on a good site if one is near; otherwise they improve the land of the
  * nation's cities; and with nothing left to do they are disbanded, to save
  * their upkeep. Founding a city changes the land: the new ground comes back.
+ *
+ * One unit is left alone for the sea, while there is a place there to found
+ * a city: the `colonist` (see colonies.ts), which comes back by its id, or
+ * -1. Settlers aboard a ship ride on until there is a site they can step
+ * off to.
  */
-export function runSettlers(start: Ground, before: GameState, nation: number): { game: GameState; ground: Ground } {
+export function runSettlers(start: Ground, before: GameState, nation: number): { game: GameState; ground: Ground; colonist: number } {
   let ground = start
   let game = before
+  let colonist = coloniesFor(ground, game, nation).length > 0 ? colonistOf(ground, game, nation) : -1
   const ids = game.units.filter((unit) => unit.owner === nation && isSettlers(unit)).map((unit) => unit.id)
   for (const id of ids) {
     let unit: Unit | null = unitById(game, id)
@@ -492,6 +517,8 @@ export function runSettlers(start: Ground, before: GameState, nation: number): {
     }
     const site = siteNear(ground, game, nation, unit.hex)
     if (site >= 0) {
+      // A site it can walk to: it founds the city there, and nobody goes over the sea this turn.
+      if (id === colonist) colonist = -1
       if (unit.hex !== site) {
         const move = marchToward(ground, game, unit, site)
         if (move) game = move.game
@@ -506,6 +533,7 @@ export function runSettlers(start: Ground, before: GameState, nation: number): {
       }
       continue
     }
+    if (id === colonist || isWater(ground, unit.hex)) continue
     const worked = autoSettle(ground, game, id, game.cities[nation] ?? [])
     if (worked !== game) {
       game = worked
@@ -516,7 +544,7 @@ export function runSettlers(start: Ground, before: GameState, nation: number): {
       game = disband(game, nation, id)
     }
   }
-  return { game, ground }
+  return { game, ground, colonist }
 }
 
 /** The nearest hex a unit can walk to on which a city can be founded, or -1. */

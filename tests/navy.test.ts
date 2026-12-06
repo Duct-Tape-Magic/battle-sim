@@ -3,14 +3,16 @@ import { Soldier } from '../src/data/soldiers.ts'
 import { Terrain } from '../src/data/terrain.ts'
 import { weaponByKey } from '../src/data/weapons.ts'
 import { navyPlan, shipOrder } from '../src/engine/ai/economy.ts'
-import { betterShip, ferryFor, onOpenSea, warshipFor } from '../src/engine/ai/navy.ts'
+import { coloniesFor, colonistOf } from '../src/engine/ai/colonies.ts'
+import { stanceOf } from '../src/engine/ai/diplomacyAi.ts'
+import { betterShip, canLandNear, ferryFor, onOpenSea, seaReach, warshipFor } from '../src/engine/ai/navy.ts'
 import { guardsOf, playSide } from '../src/engine/ai/skirmishAi.ts'
 import { ownsCity, Relation, restSide } from '../src/engine/game/game.ts'
 import type { GameState, Ground } from '../src/engine/game/game.ts'
 import { isWater } from '../src/engine/units/movement.ts'
 import { isShip } from '../src/engine/units/unit.ts'
 import type { Unit } from '../src/engine/units/unit.ts'
-import { at, field, game, KNOWN, settle, town, unit } from './field.ts'
+import { at, field, game, KNOWN, settle, settlers, SIZE, town, unit } from './field.ts'
 
 /** Two shores with a strait between: land in columns 0 to 2 and 7 to 8, coastal water in columns 3 to 6. */
 const strait = (): Ground =>
@@ -73,17 +75,18 @@ describe('the ships the computer builds', () => {
 
   it('are a ferry for a nation it has not met or cannot march to, and warships once it can build one', () => {
     const { ground, state } = world()
-    // At war over the strait: a ferry, and no warship while it can build none.
-    expect(navyPlan(ground, state, 0)).toEqual({ warships: 2, ferries: 1 })
+    // At war for cities that all lie over the strait: three ferries.
+    expect(navyPlan(ground, state, 0)).toEqual({ warships: 2, ferries: 3, carriers: 0 })
     const peace: GameState = { ...state, relations: [[Relation.Peace, Relation.Peace], [Relation.Peace, Relation.Peace]] }
-    expect(navyPlan(ground, peace, 0)).toEqual({ warships: 1, ferries: 0 })
+    // At peace, one ferry: there is room for a city on the far shore.
+    expect(navyPlan(ground, peace, 0)).toEqual({ warships: 1, ferries: 1, carriers: 0 })
     const unmet: GameState = { ...state, relations: [[Relation.Unmet, Relation.Unmet], [Relation.Unmet, Relation.Unmet]] }
-    expect(navyPlan(ground, unmet, 0)).toEqual({ warships: 1, ferries: 1 })
+    expect(navyPlan(ground, unmet, 0)).toEqual({ warships: 1, ferries: 1, carriers: 0 })
     // A nation of one city builds no ships.
-    expect(navyPlan(ground, { ...state, cities: [[HOME], [THEIRS]] }, 0)).toEqual({ warships: 0, ferries: 0 })
+    expect(navyPlan(ground, { ...state, cities: [[HOME], [THEIRS]] }, 0)).toEqual({ warships: 0, ferries: 0, carriers: 0 })
 
     // Its port is set to build the ferry; the inland city can build no ship.
-    const plan = navyPlan(ground, state, 0)
+    const plan = { ...navyPlan(ground, state, 0), ferries: 1 }
     const [port, inland] = state.towns
     expect(shipOrder(state, 0, port, plan)).toEqual({ kind: 'unit', soldier: Soldier.Sailors, weapon: weaponByKey('sailing-ship').id })
     expect(shipOrder(state, 0, inland, plan)).toBeNull()
@@ -158,5 +161,74 @@ describe('the computer\'s ships', () => {
       now = restSide(playSide(ground, { ...now, turn: now.turn + 1 }, 0).game, 0)
     }
     expect(now.relations[0][1]).not.toBe(Relation.Unmet)
+  })
+})
+
+describe('the computer over the sea', () => {
+  it('can get at a nation its ferries can land beside, and has a quarrel with it then', () => {
+    const { ground, state } = world(...[0, 1, 2, 3, 4, 5, 6, 7].map((id) => unit(id, 0, HOME)))
+    const reach = seaReach(ground, state, 0)
+    expect(reach && canLandNear(ground, reach, THEIRS)).toBe(true)
+    expect(stanceOf(ground, state, 0, 1).kind).toBe('war')
+    // With no port, or no ship that carries soldiers, it has no quarrel across the water.
+    const noPort: GameState = { ...state, towns: state.towns.map((one) => ({ ...one, port: false })) }
+    expect(seaReach(ground, noPort, 0)).toBeNull()
+    expect(stanceOf(ground, noPort, 0, 1).kind).toBe('peace')
+    const noShip: GameState = { ...state, science: state.science.map((one) => ({ ...one, known: [] })) }
+    expect(seaReach(ground, noShip, 0)).toBeNull()
+    expect(stanceOf(ground, noShip, 0, 1).kind).toBe('peace')
+  })
+
+  /**
+   * Nation 0 with its two cities on the west shore, where no more will fit: mountains. Nation 1, at peace with it,
+   * has one city in the middle of the east shore, which leaves room for a city at either end.
+   */
+  function empire(...units: Unit[]): { ground: Ground; state: GameState } {
+    const land = field((map) => {
+      for (let row = 0; row < SIZE; row++) {
+        for (let col = 3; col < 7; col++) map.terrain[at(col, row)] = Terrain.Coast
+        for (let col = 0; col < 3; col++) map.terrain[at(col, row)] = Terrain.Mountain
+      }
+      map.terrain[HOME] = Terrain.Grassland
+      map.terrain[SECOND] = Terrain.Grassland
+    })
+    const ground = settle(land, HOME, SECOND, THEIRS)
+    const state: GameState = {
+      ...game(...units),
+      home: [HOME, THEIRS],
+      cities: [[HOME, SECOND], [THEIRS]],
+      towns: [{ ...town(HOME, 2), port: true }, town(SECOND, 2), town(THEIRS, 2)],
+      treasury: [500, 0],
+      relations: [[Relation.Peace, Relation.Peace], [Relation.Peace, Relation.Peace]],
+    }
+    return { ground, state }
+  }
+
+  it('knows the places over the sea where a city could stand, and keeps a ferry for them', () => {
+    const { ground, state } = empire(unit(1, 0, HOME), unit(2, 0, SECOND), settlers(3, 0, HOME))
+    const places = coloniesFor(ground, state, 0)
+    expect(places.length).toBeGreaterThan(0)
+    expect(places.every((hex) => hex % SIZE >= 7)).toBe(true)
+    expect(navyPlan(ground, state, 0).ferries).toBe(1)
+    expect(colonistOf(ground, state, 0)).toBe(3)
+    // A nation of one city, or with no port, has none.
+    expect(coloniesFor(ground, { ...state, cities: [[HOME], [THEIRS]] }, 0)).toEqual([])
+    expect(coloniesFor(ground, { ...state, towns: state.towns.map((one) => ({ ...one, port: false })) }, 0)).toEqual([])
+  })
+
+  it('sends Settlers over the sea, and they found a city there', () => {
+    const start = empire(ship(0, 0, OFF_HOME, 'sailing-ship'), unit(1, 0, HOME), unit(2, 0, SECOND), settlers(3, 0, HOME))
+    let ground = start.ground
+    let now = start.state
+    let sailed = false
+    for (let turn = 0; turn < 14 && now.cities[0].length < 3; turn++) {
+      const side = playSide(ground, { ...now, turn: now.turn + 1 }, 0)
+      ground = side.ground
+      now = restSide(side.game, 0)
+      if (now.units.some((one) => one.id === 3 && isWater(ground, one.hex))) sailed = true
+    }
+    expect(sailed).toBe(true)
+    expect(now.cities[0].length).toBe(3)
+    expect(now.cities[0][2] % SIZE).toBeGreaterThanOrEqual(7)
   })
 })
