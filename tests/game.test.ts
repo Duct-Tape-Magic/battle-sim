@@ -14,7 +14,7 @@ import type { Unit } from '../src/engine/units/unit.ts'
 import { inHex } from '../src/render/pixelHex.ts'
 import { paintUnit, UNIT_H, UNIT_W } from '../src/render/unitArt.ts'
 import { stackPixels } from '../src/render/unitSprites.ts'
-import { at, field, game, MIDDLE, SIZE, toward, unit } from './field.ts'
+import { at, field, game, MIDDLE, settle, SIZE, toward, unit } from './field.ts'
 
 describe('what a step costs', () => {
   it('is the cost of the land entered', () => {
@@ -47,6 +47,28 @@ describe('what a step costs', () => {
     ground.development.roads[MIDDLE] |= 1 << 0
     ground.development.roads[at(5, 4)] |= 1 << 3
     expect(stepCost(ground, 'wheeled', MIDDLE, at(5, 4), 0)).toBeLessThan(1)
+  })
+
+  it('lets every land unit into a city, whatever land the city stands on', () => {
+    for (const land of [Terrain.Wetland, Terrain.Jungle]) {
+      const open = field((map) => {
+        map.terrain[at(5, 4)] = land
+      })
+      expect(stepCost(open, 'wheeled', MIDDLE, at(5, 4), 0)).toBe(Infinity)
+      // A city has streets: wheels go in at the price of going in on foot.
+      const ground = settle(open, at(5, 4))
+      expect(stepCost(ground, 'wheeled', MIDDLE, at(5, 4), 0)).toBe(terrainDef(land).moveCost.foot)
+      expect(stepCost(ground, 'foot', MIDDLE, at(5, 4), 0)).toBe(terrainDef(land).moveCost.foot)
+      // An empty city of a nation at war can be driven into, and is taken.
+      const chariot = unit(0, 0, MIDDLE, Soldier.Cavalry, 'chariot')
+      const state = { ...game(chariot), cities: [[], [at(5, 4)]] }
+      expect(destinations(reachOf(ground, state, chariot))).toContain(at(5, 4))
+      const move = moveUnit(ground, state, 0, at(5, 4))
+      expect(move?.captured).toEqual([at(5, 4)])
+    }
+    // Ships still put in only from the water.
+    const ground = settle(field(), at(5, 4))
+    expect(stepCost(ground, 'sea', MIDDLE, at(5, 4), 0)).toBe(Infinity)
   })
 })
 

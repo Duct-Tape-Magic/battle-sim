@@ -144,7 +144,8 @@ export function Inspector({ map, image, development, index, units, known = true,
           <h3 className="section-title">Movement cost{city ? ` on ${def.name.toLowerCase()}` : ''}</h3>
           <div className="move-grid">
             {MOBILITY_CLASSES.map((kind) => {
-              const cost = def.moveCost[kind]
+              // Every land unit may enter a city: one the land would stop goes in at the price of going in on foot.
+              const cost = def.moveCost[kind] ?? (city ? def.moveCost.foot : null)
               return (
                 <div key={kind} className={cost === null ? 'move-cell blocked' : 'move-cell'}>
                   <span className="move-kind">{MOBILITY_LABELS[kind]}</span>

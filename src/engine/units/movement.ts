@@ -4,6 +4,8 @@
  * Movement is spent hex by hex. Entering a hex costs what its land costs
  * that kind of unit (src/data/terrain.ts); following a road costs the road's
  * price whatever the land; crossing a river with no bridge costs extra.
+ * Every land unit may enter a city: where the land under it would stop
+ * wheels, they go in at the price of going in on foot.
  *
  * Five rules shape a move:
  * - A unit with any Movement left can always make one more step, even one
@@ -78,7 +80,9 @@ export function stepCost(ground: Ground, mobility: Mobility, from: number, to: n
   // bridges any river. A railroad does the same, and costs far less.
   const route = routeAt(development, from, direction)
   if (route !== Route.None) return routeDef(route).moveCost[mobility]
-  const cost = terrainDef(map.terrain[to]).moveCost[mobility]
+  const land = terrainDef(map.terrain[to]).moveCost
+  // A city has streets: a unit the land under it would stop goes in at the price of going in on foot.
+  const cost = land[mobility] ?? (development.cityAt[to] >= 0 ? land.foot : null)
   if (cost === null) return Infinity
   return cost + (hasRiver(map, from, direction) ? RIVER_CROSSING_COST : 0)
 }
