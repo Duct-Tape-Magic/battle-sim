@@ -12,7 +12,7 @@
 
 import { fitRates, governmentOf } from '../city/government.ts'
 import { BUILDINGS, buildingDef } from '../../data/buildings.ts'
-import { RATE_STEP } from '../../data/economy.ts'
+import { RATE_STEP, UNIT_UPKEEP } from '../../data/economy.ts'
 import type { Rates } from '../../data/economy.ts'
 import type { PersonalityDef, Shopping } from '../../data/nations.ts'
 import { carries, crewFor, FIGHTERS_FOUR, Soldier, soldierDef, SOLDIERS, Training } from '../../data/soldiers.ts'
@@ -43,7 +43,8 @@ import type { PeacePlan } from './peace.ts'
 import { betterShip, ferryFor, isCarrier, isFerry, isWarship, MOST_WARSHIPS, onOpenSea, WAR_FERRIES, warshipFor } from './navy.ts'
 import { aircraftOrder, airPlan, antiAircraftOrder, betterAircraft, wantsAntiAircraft, wantsCarrier } from './air.ts'
 import { colonistOf, coloniesFor } from './colonies.ts'
-import { personalityOf, playbookOf } from './playbook.ts'
+import { personalityOf, playbookOf, RANGERS_EVERY } from './playbook.ts'
+import { fieldArmy, fieldTakesGuard, foesSeen, guardPlan } from './guard.ts'
 import type { Playbook } from './playbook.ts'
 import { weaponByKey } from '../../data/weapons.ts'
 import type { AirPlan } from './air.ts'
@@ -178,6 +179,7 @@ function choicesFor(game: GameState, nation: number, wanted: Shopping): { soldie
   const foot = pick(Soldier.Attacker, 'hand', 'attack')
   if (wanted === 'guard') return [...pick(Soldier.Defender, 'hand', 'defense'), ...foot]
   if (wanted === 'guns') return [...pick(Soldier.Attacker, 'artillery', 'attack'), ...foot]
+  if (wanted === 'ranger') return [...pick(Soldier.Ranger, 'hand', 'attack'), ...foot]
   if (wanted === 'fast') {
     // Horse or vehicle, whichever attacks harder as a unit.
     const fast = [...pick(Soldier.Attacker, 'horse', 'attack'), ...pick(Soldier.Operator, 'vehicle', 'attack')]
@@ -190,10 +192,16 @@ function choicesFor(game: GameState, nation: number, wanted: Shopping): { soldie
 /** The order for a unit of a nation's shopping list, with the first soldiers and weapon it can raise, or null. */
 function unitOrder(game: GameState, nation: number, hex: number, wanted: Shopping): BuildOrder | null {
   // A nation that makes for a weapon orders nothing but its soldiers armed with it, once it can.
+  // Its cities' Defenders carry what defends best, not what its field army makes for, unless the goal is theirs.
   const arm = rushArm(game, nation, wanted === 'guard' ? 'defense' : 'attack')
-  if (arm) {
-    // A city is held by Defenders, whoever carries the weapon in the field.
-    const soldier = wanted === 'guard' && carries(Soldier.Defender, arm.weapon.kind) ? Soldier.Defender : arm.soldier.id
+  if (arm && (wanted !== 'guard' || arm.city || playbookOf(game, nation).mixed)) {
+    // A city is held by Defenders, whoever carries the weapon in the field. Now and then the field gets Rangers with it.
+    const soldier =
+      wanted === 'guard' && carries(Soldier.Defender, arm.weapon.kind)
+        ? Soldier.Defender
+        : wanted === 'ranger' && arm.soldier.id === Soldier.Attacker && carries(Soldier.Ranger, arm.weapon.kind)
+          ? Soldier.Ranger
+          : arm.soldier.id
     const order: BuildOrder = { kind: 'unit', soldier, weapon: arm.weapon.id }
     if (orderBar(game, nation, hex, order) === '') return order
   }
@@ -244,6 +252,11 @@ export function siteNear(ground: Ground, game: GameState, nation: number, from: 
 /** The armed land units a nation has in a city. A ship in port holds nothing, and nor does an aircraft. */
 function heldBy(game: GameState, nation: number, hex: number): number {
   return game.units.filter((unit) => unit.owner === nation && unit.hex === hex && unit.weapon !== null && isLandUnit(unit)).length
+}
+
+/** How many Defenders of a nation stand on a hex: the soldiers a city is held by. */
+function defendersIn(game: GameState, nation: number, hex: number): number {
+  return game.units.filter((unit) => unit.owner === nation && unit.hex === hex && unit.soldier === Soldier.Defender && unit.weapon !== null).length
 }
 
 /** What a nation's navy should be now. */
@@ -354,6 +367,9 @@ function runResearch(start: GameState, nation: number): GameState {
   return setResearch(start, nation, choice.key)
 }
 
+/** With this much money in hand a nation raises Settlers even when its tax would not pay for another unit. */
+const SETTLERS_PURSE = 20
+
 /** What a city of the nation should build now, or null to leave its order as it is. */
 function orderFor(
   ground: Ground,
@@ -371,14 +387,18 @@ function orderFor(
   peace: PeacePlan,
   /** Is the city under threat with too little in it to answer (picture.ts)? */
   threatened = false,
+  /** How many Defenders the city wants now (guard.ts), and whether the field army may have one more. */
+  guard = personality.garrison,
+  fieldGuard = false,
 ): BuildOrder | null {
   const can = (order: BuildOrder): boolean => orderBar(game, nation, town.hex, order) === ''
   const book = playbookOf(game, nation)
   const armed = game.units.filter((unit) => unit.owner === nation && !isUnarmed(unit) && isLandUnit(unit)).length
   const cities = game.cities[nation]?.length ?? 0
 
-  // A city with nobody in it gets a defender first.
-  if (heldBy(game, nation, town.hex) === 0) {
+  // A city with nobody in it gets a defender first, and so does one with no Defenders: whoever holds it meanwhile
+  // (the soldiers that took it, as a rule) is wanted in the field.
+  if ((book.mixed ? heldBy(game, nation, town.hex) : defendersIn(game, nation, town.hex)) === 0) {
     const defender = unitOrder(game, nation, town.hex, 'guard')
     if (defender) return defender
   }
@@ -389,15 +409,18 @@ function orderFor(
   }
   // Settlers, from a city that can spare the citizen.
   const settlers: BuildOrder = { kind: 'unit', soldier: Soldier.Settlers, weapon: null }
-  if (wantsSettlers && keep > 0 && town.citizens >= book.settlersFrom && can(settlers)) return settlers
+  // Settlers pay their way: a new city keeps units for nothing, and improved land feeds a bigger one.
+  // So the nation raises them while it has the money in hand to keep them a while, whatever its tax brings.
+  if (wantsSettlers && (keep > 0 || (game.treasury[nation] ?? 0) >= SETTLERS_PURSE) && town.citizens >= book.settlersFrom && can(settlers)) return settlers
   // A city kept in order only by entertainers gets what makes its people content.
   const output = outputOf(ground, game, town)
   if (output.mood.entertainers > 0 || output.mood.disorder) {
     const calming = BUILDINGS.find((one) => one.content > 0 && can({ kind: 'building', building: one.id }))
     if (calming) return { kind: 'building', building: calming.id }
   }
-  // The units it keeps in each city, while it can pay for them.
-  if (keep > 0 && heldBy(game, nation, town.hex) < personality.garrison) {
+  // The Defenders it keeps in each city, while it can pay for them. A city that other soldiers hold orders
+  // Defenders too: they relieve the others, who go back to the field.
+  if (keep > 0 && (book.mixed ? heldBy(game, nation, town.hex) < personality.garrison : defendersIn(game, nation, town.hex) < guard)) {
     const guard = unitOrder(game, nation, town.hex, 'guard')
     if (guard) return guard
   }
@@ -421,7 +444,14 @@ function orderFor(
   const atWar = game.nations.some((_, other) => other !== nation && relationOf(game, nation, other) === Relation.War && inPlay(game, other))
   const most = book.fieldBesides + (book.fieldPerCity + personality.garrison + (atWar ? book.fieldAtWar : 0)) * cities
   const building = personality.builds.find((one) => can({ kind: 'building', building: one }) && spare >= buildingDef(one).upkeep)
-  const unit = armed < most && spare >= 0 && keep > 0 ? unitOrder(game, nation, town.hex, personality.shopping[armed % personality.shopping.length]) : null
+  // One in every so many is Rangers: faster than the rest, and far stronger attacking from high ground.
+  const rangers = book.rangersEvery ?? RANGERS_EVERY
+  const listed = personality.shopping[armed % personality.shopping.length]
+  // Defenders are for cities: where the list has them, the field gets soldiers on foot.
+  // Unless its field army may have one more of them.
+  const wanted: Shopping =
+    rangers > 0 && armed % rangers === rangers - 1 ? 'ranger' : fieldGuard ? 'guard' : listed === 'guard' && !book.mixed ? 'foot' : listed
+  const unit = armed < most && spare >= 0 && keep > 0 ? unitOrder(game, nation, town.hex, wanted) : null
   const built = town.buildings.reduce((sum, level) => sum + level, 0)
   if (building !== undefined && (unit === null || built <= armed / Math.max(1, cities))) {
     return { kind: 'building', building }
@@ -506,7 +536,7 @@ export function runEconomy(ground: Ground, start: GameState, nation: number): Ga
   const most = governmentOf(game, nation).mostRate
   const flatOut = budgetOf(ground, setRates(game, nation, fitRates({ tax: 100, science: 0, luxury: 0 }, most)), nation).net
   const owned = game.units.filter((unit) => unit.owner === nation).length
-  let keep = flatOut + Math.max(0, freeUnitsOf(game, nation) - owned) + Math.floor((game.treasury[nation] ?? 0) / book.savingsPerUnit)
+  let keep = Math.floor(flatOut / UNIT_UPKEEP) + Math.max(0, freeUnitsOf(game, nation) - owned) + Math.floor((game.treasury[nation] ?? 0) / book.savingsPerUnit)
   // The cities under threat that have too little in them to answer it (for a nation that reacts).
   const react = (book.memoryTurns ?? 0) > 0 ? (book.reactRatio ?? 0) : 0
   const threatened = new Set(
@@ -516,7 +546,12 @@ export function runEconomy(ground: Ground, start: GameState, nation: number): Ga
           .map((alarm) => alarm.city)
       : [],
   )
+  // The Defenders each city wants now, and the field army as it stands.
+  const guard = guardPlan(ground, game, nation)
+  const army = fieldArmy(game, nation)
   for (const town of townsOf(game, nation)) {
+    const wantedHere = guard.get(town.hex) ?? personality.garrison
+    const fieldGuard = fieldTakesGuard(game, nation, army)
     const order = orderFor(
       ground,
       game,
@@ -530,7 +565,14 @@ export function runEconomy(ground: Ground, start: GameState, nation: number): Ga
       air,
       peace,
       threatened.has(town.hex),
+      wantedHere,
+      fieldGuard,
     )
+    // Defenders ordered by a city that has its own are for the field.
+    if (fieldGuard && order?.kind === 'unit' && order.soldier === Soldier.Defender && defendersIn(game, nation, town.hex) >= wantedHere) {
+      army.defenders++
+      army.all++
+    }
     if (order?.kind === 'building') spare -= buildingDef(order.building).upkeep
     if (order?.kind === 'unit') keep--
     if (order && !sameOrder(order, town.build)) game = setBuild(game, nation, town.hex, order) ?? game
@@ -589,6 +631,10 @@ export function runSettlers(start: Ground, before: GameState, nation: number): {
   let game = before
   let colonist = coloniesFor(ground, game, nation).length > 0 ? colonistOf(ground, game, nation) : -1
   const ids = game.units.filter((unit) => unit.owner === nation && isSettlers(unit)).map((unit) => unit.id)
+  // Settlers keep out of a fight: the enemy units it sees, and how near them is too near.
+  const shy = playbookOf(game, nation).settlersShy ?? 0
+  const foes = shy > 0 ? foesSeen(ground, game, nation) : []
+  const danger = (hex: number): boolean => foes.some((foe) => gridDistance(ground.map, hex, foe.hex) <= shy)
   for (const id of ids) {
     let unit: Unit | null = unitById(game, id)
     if (!unit || unit.job || unit.movesLeft < SPENT) continue
@@ -607,7 +653,22 @@ export function runSettlers(start: Ground, before: GameState, nation: number): {
       }
       continue
     }
-    const site = siteNear(ground, game, nation, unit.hex)
+    // With an enemy too near they make for the nearest city of their nation, and wait there for the fight to pass.
+    if (shy > 0 && !isWater(ground, unit.hex) && danger(unit.hex)) {
+      let home = -1
+      for (const city of game.cities[nation] ?? []) {
+        if (home < 0 || gridDistance(ground.map, unit.hex, city) < gridDistance(ground.map, unit.hex, home)) home = city
+      }
+      if (home >= 0 && unit.hex !== home) {
+        const move = marchToward(ground, game, unit, home)
+        if (move) game = move.game
+      }
+      continue
+    }
+    const found = siteNear(ground, game, nation, unit.hex)
+    // A site with an enemy too near it waits: meanwhile they improve the land, and are not disbanded.
+    const waits = found >= 0 && shy > 0 && danger(found)
+    const site = waits ? -1 : found
     if (site >= 0) {
       // A site it can walk to: it founds the city there, and nobody goes over the sea this turn.
       if (id === colonist) colonist = -1
@@ -631,6 +692,7 @@ export function runSettlers(start: Ground, before: GameState, nation: number): {
       game = worked
       continue
     }
+    if (waits) continue
     // Nowhere to found a city and nothing to improve.
     if (!landToImprove(ground, game, nation) || nearestCity(ground, game, nation, unit.hex) > playbookOf(game, nation).siteReach * 2) {
       game = disband(game, nation, id)

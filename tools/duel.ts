@@ -21,6 +21,8 @@
  *   rifles    it makes straight for rifles, and then raises nothing else on land
  *   react100  a city with enemy units near wants Defense of 100% of their Attack (needs memory)
  *   alarm5    and goes on wanting it 5 turns after the threat was last seen
+ *   ranger4   one unit in every 4 it raises for the field is Rangers; ranger0, none
+ *   mixed     the old way: Defenders are raised for the field too, and a city wants any units, not Defenders
  *
  * as in `marshal+stack25+city25` or `marshal+memory6+aim10`. A name that
  * ends in `.json` is a playbook read from that file, such as the
@@ -55,6 +57,7 @@ const NUMBERS: Readonly<Record<string, string>> = {
   assault: 'assaultBold',
   react: 'reactRatio',
   alarm: 'alarmTurns',
+  ranger: 'rangersEvery',
 }
 
 function bookOf(name: string): Playbook | null {
@@ -64,8 +67,9 @@ function bookOf(name: string): Playbook | null {
   let book: Playbook | undefined = table === 'base' ? DEFAULT_PLAYBOOK : LEVEL_PLAYBOOKS[level]
   if (!book) return null
   for (const change of changes) {
-    const number = /^(stack|city|memory|aim|mass|wait|assault|react|alarm)(\d+)$/.exec(change)
+    const number = /^(stack|city|memory|aim|mass|wait|assault|react|alarm|ranger)(\d+)$/.exec(change)
     if (change === 'value') book = { ...book, byValue: true }
+    else if (change === 'mixed') book = { ...book, mixed: true }
     else if (change === 'each') book = { ...book, unitAim: true }
     else if (change === 'rifles') book = { ...book, rush: 'rifle' }
     else if (change.startsWith('rush:')) {
@@ -146,7 +150,8 @@ if (!isMainThread) {
   let turns = 0
   results.forEach((result, at) => {
     if (!result || !result.played) return
-    const mine = at % 2 === 0 ? [0, 2] : [1, 3]
+    // The first playbook has the even seats in a world's first game and the odd ones in its second, however many nations play.
+    const mine = Array.from({ length: nations }, (_, seat) => seat).filter((seat) => seat % 2 === at % 2)
     played++
     turns += result.turns
     score += sideScore(result, mine)

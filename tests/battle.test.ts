@@ -7,6 +7,7 @@ import { endTurn, unitById, unitsAt } from '../src/engine/game/game.ts'
 import type { GameState, Ground } from '../src/engine/game/game.ts'
 import { attackHex, canAttack, oddsAgainst, oddsBetween, shelters, targetsOf } from '../src/engine/units/battle.ts'
 import type { Battle } from '../src/engine/units/battle.ts'
+import { fortifyRested, setFortified } from '../src/engine/units/fortify.ts'
 import { moveUnit, reachOf } from '../src/engine/units/movement.ts'
 import type { Unit } from '../src/engine/units/unit.ts'
 import { battleText } from '../src/ui/battleText.ts'
@@ -90,7 +91,7 @@ describe('the odds of a fight', () => {
     expect(oddsBetween(ground, gun, enemy).chance).toBeCloseTo(18 / 22)
   })
 
-  it('add up what helps the defender: the land, a fort, being dug in, and nothing for a river', () => {
+  it('add up what helps the defender: the land, a fort, being fortified, and nothing for a river', () => {
     // A river runs through both hexes, from the attacker's to the defender's.
     const ground = field((map) => {
       map.terrain[EAST] = Terrain.Hills
@@ -104,7 +105,7 @@ describe('the odds of a fight', () => {
     expect(odds.bonuses).toEqual([
       { label: 'Hills', percent: 50 },
       { label: 'Fort', percent: 50 },
-      { label: 'Dug in', percent: DUG_IN_PERCENT },
+      { label: 'Fortified', percent: DUG_IN_PERCENT },
     ])
     // Defense 4 and three halves more: 10. The river is not in it.
     expect(odds.defense).toBe(10)
@@ -326,27 +327,50 @@ describe('a fight', () => {
   })
 })
 
-describe('digging in', () => {
-  it('happens to a unit that neither moved nor attacked in a turn, and ends when it does', () => {
+describe('fortifying', () => {
+  it('is an order: it counts for a unit that neither moved nor attacked in the turn, and ends with the next order', () => {
     const ground = field()
     const stays = unit(0, 0, at(1, 1))
     const moves = unit(1, 0, at(1, 7))
     const attacks = unit(2, 0, MIDDLE, Soldier.Attacker, 'cannon')
-    let state = game(stays, moves, attacks, unit(3, 1, EAST), unit(4, 1, at(7, 7)))
+    const idle = unit(4, 1, at(7, 7))
+    let state = game(stays, moves, attacks, unit(3, 1, EAST), idle)
     const moved = moveUnit(ground, state, 1, toward(ground, moves.hex, 0))
     if (!moved) throw new Error('the move was refused')
-    state = endTurn(fight(ground, moved.game, 2, EAST, true).game)
-    expect(state.units.map((one) => [one.id, one.dugIn])).toEqual([
-      [0, true],
-      [1, false],
-      [2, false],
-      [4, true],
-    ])
-    // A turn of rest digs the others in; a move brings the first one out.
+    state = fight(ground, moved.game, 2, EAST, true).game
+    // Every unit but the last is told to fortify: the one that stood still, the one that moved, the one that attacked.
+    for (const id of [0, 1, 2]) state = setFortified(state, id, true)
+    expect(unitById(state, 0)).toMatchObject({ fortified: true, movesLeft: 2 })
     state = endTurn(state)
-    expect(state.units.every((one) => one.dugIn)).toBe(true)
+    expect(state.units.map((one) => [one.id, one.fortified, one.dugIn])).toEqual([
+      [0, true, true],
+      [1, true, false],
+      [2, true, false],
+      // A unit that stands still without the order gets nothing.
+      [4, false, false],
+    ])
+    // A turn of rest later all three count; a move brings the first one out, and so does waking it.
+    state = endTurn(state)
+    expect(state.units.map((one) => one.dugIn)).toEqual([true, true, true, false])
     const out = moveUnit(ground, state, 0, toward(ground, stays.hex, 0))
-    expect(out?.game.units[0].dugIn).toBe(false)
+    expect(out?.game.units[0]).toMatchObject({ fortified: false, dugIn: false })
+    expect(unitById(setFortified(state, 1, false), 1)).toMatchObject({ fortified: false, dugIn: false })
+  })
+
+  it('is what a rival does with every land unit that stood still in its turn', () => {
+    const marched = { ...unit(1, 1, at(7, 7)), movesLeft: 1 }
+    const state = fortifyRested(game(unit(0, 1, at(1, 1)), marched, unit(2, 0, MIDDLE)), 1)
+    expect(state.units.map((one) => one.fortified)).toEqual([true, false, false])
+    expect(endTurn(state).units.map((one) => one.dugIn)).toEqual([true, false, false])
+  })
+
+  it('is what a rival does with a unit that ends its turn in a city of its own, though it marched in this turn', () => {
+    const marched = { ...unit(1, 1, at(7, 7)), movesLeft: 1 }
+    const held = { ...game(unit(0, 1, at(1, 1)), marched), cities: [[], [at(7, 7)]] }
+    const state = fortifyRested(held, 1)
+    expect(state.units.map((one) => one.fortified)).toEqual([true, true])
+    // The +50% still waits until it has stood a whole turn.
+    expect(endTurn(state).units.map((one) => one.dugIn)).toEqual([true, false])
   })
 })
 
@@ -363,7 +387,7 @@ describe('the battle report', () => {
       playerWon: true,
       opening: 'Your Attackers with sabre and pistol attacked enemy Defenders with musket.',
       attack: '13.5',
-      defense: '12 (6, hills +50%, dug in +50%)',
+      defense: '12 (6, hills +50%, fortified +50%)',
       chance: '53%',
       outcome: 'Enemy Defenders with musket was destroyed, and the other unit on the hex with it.',
     })

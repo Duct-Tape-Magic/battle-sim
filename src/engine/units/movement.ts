@@ -611,11 +611,12 @@ export interface Move {
 }
 
 /**
- * Can this unit take a city by walking into it? Any unit that can fight
- * can: soldiers with no Attack, such as Settlers, cannot.
+ * Can this unit take a city by walking into it? Any land unit can, Settlers,
+ * Caravans and Envoys included: no enemy unit can be inside, so nobody is
+ * there to stop them. A ship or an aircraft must be able to fight.
  */
 export function canCapture(unit: Unit): boolean {
-  return numbersOf(unit).attack > 0
+  return isLandUnit(unit) || numbersOf(unit).attack > 0
 }
 
 /**
@@ -678,6 +679,8 @@ export function moveUnit(ground: Ground, game: GameState, unitId: number, hex: n
     ...unit,
     hex: planned[reached],
     movesLeft: remaining < SPENT ? 0 : remaining,
+    // Soldiers who go aboard a ship stand on sentry there, as in Civilization: they wait for an order to land.
+    fortified: !ship && isWater(ground, planned[reached]),
     dugIn: false,
     // Settlers that march off leave their work unfinished.
     job: null,
@@ -700,7 +703,7 @@ export function moveUnit(ground: Ground, game: GameState, unitId: number, hex: n
     game: {
       ...after,
       units: after.units.map((other) =>
-        other.id === unitId ? moved : aboard.has(other.id) ? { ...other, hex: moved.hex, dugIn: false, job: null } : other,
+        other.id === unitId ? moved : aboard.has(other.id) ? { ...other, hex: moved.hex, fortified: true, dugIn: false, job: null } : other,
       ),
       explored:
         seen === game.explored[unit.owner]

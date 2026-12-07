@@ -9,6 +9,7 @@ import type { GameState, Ground } from '../src/engine/game/game.ts'
 import { seesUnit, sightOf } from '../src/engine/game/sight.ts'
 import { adrift, attackHex, canAttack, DESTROYER_PERCENT, oddsAgainst } from '../src/engine/units/battle.ts'
 import type { Battle } from '../src/engine/units/battle.ts'
+import { setFortified } from '../src/engine/units/fortify.ts'
 import { moveUnit, reachOf } from '../src/engine/units/movement.ts'
 import { besideWater, newTown } from '../src/engine/units/settlers.ts'
 import { carriesOf, isShip } from '../src/engine/units/unit.ts'
@@ -108,8 +109,9 @@ describe('a ship', () => {
     expect(reachOf(ground, state, fourth).canStop[MIDDLE]).toBe(1)
   })
 
-  it('does not dig in', () => {
-    const rested = restSide(game(ship(0, 0, OFFSHORE), unit(1, 0, MIDDLE)), 0)
+  it('gets nothing from fortifying: it stands on sentry', () => {
+    const rested = restSide(setFortified(setFortified(game(ship(0, 0, OFFSHORE), unit(1, 0, MIDDLE)), 0, true), 1, true), 0)
+    expect(rested.units[0].fortified).toBe(true)
     expect(rested.units[0].dugIn).toBe(false)
     expect(rested.units[1].dugIn).toBe(true)
   })

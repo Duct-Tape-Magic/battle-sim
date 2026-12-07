@@ -1,0 +1,61 @@
+/**
+ * What the map draws on each hex that holds units.
+ *
+ * One picture stands for all the units on a hex: the selected unit if it is
+ * there, or else a ship at sea, or else the first unit that is not
+ * fortified. A fortified unit is drawn greyed. In a city, fortified units
+ * are inside it and are not drawn: the city shows, with only a mark for how
+ * many they are, unless one of them is selected.
+ */
+
+import type { Ground } from '../engine/game/game.ts'
+import { isWater } from '../engine/units/movement.ts'
+import { isShip } from '../engine/units/unit.ts'
+import type { Unit } from '../engine/units/unit.ts'
+
+export interface DrawnStack {
+  readonly hex: number
+  /** The unit whose picture is drawn, or null for a city with everyone in it fortified. */
+  readonly top: Unit | null
+  /** How many units stand on the hex. */
+  readonly count: number
+  /** The picture is greyed: the unit drawn is fortified. */
+  readonly faded: boolean
+}
+
+/** One entry for each hex that holds any of these units. `selectedId` is the selected unit, or -1. */
+export function drawnStacks(ground: Ground, units: readonly Unit[], selectedId: number): DrawnStack[] {
+  const stacks = new Map<number, Unit[]>()
+  for (const unit of units) {
+    const stack = stacks.get(unit.hex)
+    if (stack) stack.push(unit)
+    else stacks.set(unit.hex, [unit])
+  }
+  const list: DrawnStack[] = []
+  for (const [hex, stack] of stacks) {
+    const inCity = ground.development.cityAt[hex] >= 0
+    const top =
+      stack.find((unit) => unit.id === selectedId) ??
+      // At sea the ship is shown, not the soldiers aboard it.
+      (isWater(ground, hex) ? stack.find(isShip) : undefined) ??
+      stack.find((unit) => !unit.fortified) ??
+      (inCity ? null : stack[0])
+    list.push({ hex, top, count: stack.length, faded: top !== null && top.fortified })
+  }
+  return list
+}
+
+/**
+ * The units of a hex in the order clicks take them. At sea the ship comes
+ * first, always, and then those aboard it: a click on a loaded ship is an
+ * order for the ship. Anywhere else, as they stand.
+ */
+export function tapOrder(ground: Ground, hex: number, units: readonly Unit[]): Unit[] {
+  if (hex < 0 || !isWater(ground, hex)) return [...units]
+  return [...units.filter(isShip), ...units.filter((unit) => !isShip(unit))]
+}
+
+/** The ship a click at sea takes before anyone aboard it: the first ship among these units, if the hex is water. */
+export function shipTaken(ground: Ground, hex: number, units: readonly Unit[]): Unit | undefined {
+  return hex >= 0 && isWater(ground, hex) ? units.find(isShip) : undefined
+}

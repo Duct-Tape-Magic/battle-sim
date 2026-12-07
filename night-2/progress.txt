@@ -1,0 +1,217 @@
+05:18  Started: 120 minutes, 14 games at a time, 41 numbers to tune. To be over by 07:18.
+05:18  Generation 1: best candidate 0.550, all 0.476; against the champion 0.521 and 0.498. 1560 games so far, 37 s.
+05:19  Generation 2: best candidate 0.550, all 0.470; against the champion 0.472 and 0.473. 3120 games so far, 28 s.
+05:19  Generation 3: best candidate 0.586, all 0.476; against the champion 0.484 and 0.505. 4680 games so far, 36 s.
+05:20  Generation 4: best candidate 0.604, all 0.497; against the champion 0.501 and 0.517; champion against the starting table 0.500. 6440 games so far, 42 s.
+05:21  Generation 5: best candidate 0.575, all 0.478; against the champion 0.447 and 0.517. 8000 games so far, 35 s.
+05:21  Generation 6: best candidate 0.610, all 0.501; against the champion 0.490 and 0.518. 9560 games so far, 29 s.
+05:22  Generation 7: best candidate 0.575, all 0.493; against the champion 0.519 and 0.469. 11120 games so far, 32 s.
+05:22  Generation 8: best candidate 0.581, all 0.484; against the champion 0.504 and 0.484. 12680 games so far, 35 s.
+05:23  Generation 9: best candidate 0.580, all 0.494; against the champion 0.499 and 0.495. 14240 games so far, 30 s.
+05:23  Generation 10: best candidate 0.692, all 0.488; against the champion 0.503 and 0.494. 15800 games so far, 39 s.
+05:24  Generation 11: best candidate 0.608, all 0.515; against the champion 0.506 and 0.502. 17360 games so far, 28 s.
+05:24  Generation 12: best candidate 0.550, all 0.479; against the champion 0.450 and 0.466. 18920 games so far, 32 s.
+05:25  Generation 13: best candidate 0.600, all 0.480; against the champion 0.455 and 0.483. 20480 games so far, 29 s.
+05:25  Generation 14: best candidate 0.551, all 0.438; against the champion 0.507 and 0.504. 22040 games so far, 27 s.
+05:26  Generation 15: best candidate 0.517, all 0.456; against the champion 0.490 and 0.495. 23600 games so far, 41 s.
+05:26  Generation 16: best candidate 0.567, all 0.495; against the champion 0.523 and 0.461. 25160 games so far, 32 s.
+05:27  Generation 17: best candidate 0.600, all 0.481; against the champion 0.514 and 0.503. 26720 games so far, 31 s.
+05:28  Generation 18: best candidate 0.620, all 0.498; against the champion 0.500 and 0.527. 28280 games so far, 43 s.
+05:28  Generation 19: best candidate 0.614, all 0.477; against the champion 0.492 and 0.437. 29840 games so far, 29 s.
+05:29  Generation 20: best candidate 0.550, all 0.466; against the champion 0.495 and 0.495. 31400 games so far, 34 s.
+05:29  Generation 21: best candidate 0.553, all 0.482; against the champion 0.500 and 0.551: NEW CHAMPION (savingsPerUnit 13 to 10, Fortress.warAt 81 to 70, Technologist.science 7 to 6). 32960 games so far, 38 s.
+05:30  Generation 22: best candidate 0.675, all 0.569; against the champion 0.437 and 0.501. 34520 games so far, 30 s.
+05:30  Generation 23: best candidate 0.573, all 0.473; against the champion 0.501 and 0.499. 36080 games so far, 33 s.
+05:31  Generation 24: best candidate 0.509, all 0.452; against the champion 0.497 and 0.466; champion against the starting table 0.498. 37840 games so far, 32 s.
+05:31  Generation 25: best candidate 0.596, all 0.486; against the champion 0.504 and 0.467. 39400 games so far, 29 s.
+05:32  Generation 26: best candidate 0.559, all 0.484; against the champion 0.498 and 0.475. 40960 games so far, 27 s.
+05:32  Generation 27: best candidate 0.600, all 0.499; against the champion 0.483 and 0.401. 42520 games so far, 28 s.
+05:33  Generation 28: best candidate 0.581, all 0.491; against the champion 0.504 and 0.500. 44080 games so far, 22 s.
+05:33  Generation 29: best candidate 0.500, all 0.445; against the champion 0.506 and 0.487. 45640 games so far, 30 s.
+05:34  Generation 30: best candidate 0.600, all 0.453; against the champion 0.442 and 0.475. 47200 games so far, 28 s.
+05:34  Generation 31: best candidate 0.575, all 0.510; against the champion 0.506 and 0.491. 48760 games so far, 29 s.
+05:35  Generation 32: best candidate 0.571, all 0.511; against the champion 0.485 and 0.487. 50320 games so far, 27 s.
+05:35  Generation 33: best candidate 0.535, all 0.456; against the champion 0.461 and 0.505. 51880 games so far, 35 s.
+05:36  Generation 34: best candidate 0.497, all 0.418; against the champion 0.512 and 0.440. 53440 games so far, 30 s.
+05:36  Generation 35: best candidate 0.575, all 0.490; against the champion 0.498 and 0.448. 55000 games so far, 26 s.
+05:37  Generation 36: best candidate 0.533, all 0.483; against the champion 0.488 and 0.521. 56560 games so far, 30 s.
+05:37  Generation 37: best candidate 0.521, all 0.481; against the champion 0.529 and 0.478. 58120 games so far, 32 s.
+05:38  Generation 38: best candidate 0.557, all 0.430; against the champion 0.459 and 0.522. 59680 games so far, 31 s.
+05:38  Generation 39: best candidate 0.532, all 0.483; against the champion 0.506 and 0.483. 61240 games so far, 23 s.
+05:39  Generation 40: best candidate 0.514, all 0.437; against the champion 0.416 and 0.473. 62800 games so far, 36 s.
+05:39  Generation 41: best candidate 0.611, all 0.463; against the champion 0.534 and 0.509: NEW CHAMPION (fieldPerCity 1 to 0, warChance 13 to 8, Fortress.garrison 2 to 1). 64360 games so far, 29 s.
+05:40  Generation 42: best candidate 0.546, all 0.483; against the champion 0.477 and 0.500. 65920 games so far, 40 s.
+05:40  Generation 43: best candidate 0.625, all 0.501; against the champion 0.501 and 0.498. 67480 games so far, 36 s.
+05:41  Generation 44: best candidate 0.607, all 0.503; against the champion 0.539 and 0.544: NEW CHAMPION (fieldBesides 0 to 1, inHand 3 to 0); champion against the starting table 0.580. 69240 games so far, 45 s.
+05:42  Generation 45: best candidate 0.550, all 0.474; against the champion 0.493 and 0.483. 70800 games so far, 31 s.
+05:42  Generation 46: best candidate 0.559, all 0.501; against the champion 0.503 and 0.475. 72360 games so far, 35 s.
+05:43  Generation 47: best candidate 0.608, all 0.516; against the champion 0.493 and 0.499. 73920 games so far, 29 s.
+05:43  Generation 48: best candidate 0.550, all 0.456; against the champion 0.465 and 0.506. 75480 games so far, 31 s.
+05:44  Generation 49: best candidate 0.578, all 0.524; against the champion 0.500 and 0.494. 77040 games so far, 34 s.
+05:44  Generation 50: best candidate 0.593, all 0.496; against the champion 0.497 and 0.523. 78600 games so far, 33 s.
+05:45  Generation 51: best candidate 0.550, all 0.491; against the champion 0.490 and 0.509. 80160 games so far, 28 s.
+05:45  Generation 52: best candidate 0.626, all 0.488; against the champion 0.483 and 0.479. 81720 games so far, 37 s.
+05:46  Generation 53: best candidate 0.609, all 0.531; against the champion 0.535 and 0.500: NEW CHAMPION (settlersShy 1 to 0, tributeAt 130 to 136, warChance 8 to 4). 83280 games so far, 38 s.
+05:47  Generation 54: best candidate 0.588, all 0.511; against the champion 0.488 and 0.507. 84840 games so far, 32 s.
+05:47  Generation 55: best candidate 0.586, all 0.519; against the champion 0.476 and 0.448. 86400 games so far, 39 s.
+05:48  Generation 56: best candidate 0.575, all 0.529; against the champion 0.486 and 0.515; champion against the starting table 0.605. 88160 games so far, 33 s.
+05:48  Generation 57: best candidate 0.654, all 0.536; against the champion 0.460 and 0.543: NEW CHAMPION (guardNear 1 to 0). 89720 games so far, 31 s.
+05:49  Generation 58: best candidate 0.658, all 0.542; against the champion 0.493 and 0.483. 91280 games so far, 30 s.
+05:49  Generation 59: best candidate 0.524, all 0.456; against the champion 0.514 and 0.483. 92840 games so far, 33 s.
+05:50  Generation 60: best candidate 0.571, all 0.489; against the champion 0.495 and 0.509; champion against the starting table 0.579. 94600 games so far, 34 s.
+05:51  Generation 61: best candidate 0.541, all 0.477; against the champion 0.494 and 0.455. 96160 games so far, 39 s.
+05:51  Generation 62: best candidate 0.534, all 0.457; against the champion 0.485 and 0.534: NEW CHAMPION (siteWorth 5 to 6, settlersEvery 3 to 4). 97720 games so far, 33 s.
+05:52  Generation 63: best candidate 0.613, all 0.539; against the champion 0.496 and 0.485. 99280 games so far, 32 s.
+05:52  Generation 64: best candidate 0.594, all 0.504; against the champion 0.498 and 0.492; champion against the starting table 0.571. 101040 games so far, 31 s.
+05:53  Generation 65: best candidate 0.612, all 0.507; against the champion 0.516 and 0.495. 102600 games so far, 32 s.
+05:53  Generation 66: best candidate 0.599, all 0.455; against the champion 0.467 and 0.509. 104160 games so far, 26 s.
+05:54  Generation 67: best candidate 0.562, all 0.500; against the champion 0.478 and 0.489. 105720 games so far, 30 s.
+05:54  Generation 68: best candidate 0.541, all 0.467; against the champion 0.507 and 0.449. 107280 games so far, 29 s.
+05:55  Generation 69: best candidate 0.554, all 0.481; against the champion 0.408 and 0.463. 108840 games so far, 28 s.
+05:55  Generation 70: best candidate 0.599, all 0.533; against the champion 0.501 and 0.508. 110400 games so far, 30 s.
+05:56  Generation 71: best candidate 0.550, all 0.470; against the champion 0.497 and 0.501. 111960 games so far, 32 s.
+05:56  Generation 72: best candidate 0.625, all 0.542; against the champion 0.526 and 0.488. 113520 games so far, 32 s.
+05:57  Generation 73: best candidate 0.501, all 0.450; against the champion 0.510 and 0.501. 115080 games so far, 26 s.
+05:57  Generation 74: best candidate 0.532, all 0.468; against the champion 0.487 and 0.504. 116640 games so far, 31 s.
+05:58  Generation 75: best candidate 0.565, all 0.490; against the champion 0.417 and 0.514. 118200 games so far, 29 s.
+05:58  Generation 76: best candidate 0.518, all 0.459; against the champion 0.450 and 0.500. 119760 games so far, 29 s.
+05:59  Generation 77: best candidate 0.515, all 0.459; against the champion 0.501 and 0.495. 121320 games so far, 31 s.
+05:59  Generation 78: best candidate 0.635, all 0.564; against the champion 0.485 and 0.485. 122880 games so far, 28 s.
+06:00  Generation 79: best candidate 0.582, all 0.493; against the champion 0.501 and 0.480. 124440 games so far, 33 s.
+06:00  Generation 80: best candidate 0.577, all 0.477; against the champion 0.486 and 0.522. 126000 games so far, 36 s.
+06:01  Generation 81: best candidate 0.536, all 0.456; against the champion 0.512 and 0.478. 127560 games so far, 26 s.
+06:01  Generation 82: best candidate 0.613, all 0.530; against the champion 0.525 and 0.508. 129120 games so far, 23 s.
+06:01  Generation 83: best candidate 0.534, all 0.464; against the champion 0.529 and 0.504. 130680 games so far, 26 s.
+06:02  Generation 84: best candidate 0.577, all 0.477; against the champion 0.496 and 0.483. 132240 games so far, 27 s.
+06:02  Generation 85: best candidate 0.651, all 0.560; against the champion 0.522 and 0.512. 133800 games so far, 28 s.
+06:03  Generation 86: best candidate 0.524, all 0.435; against the champion 0.523 and 0.460. 135360 games so far, 28 s.
+06:03  Generation 87: best candidate 0.537, all 0.438; against the champion 0.495 and 0.515. 136920 games so far, 31 s.
+06:04  Generation 88: best candidate 0.646, all 0.490; against the champion 0.540 and 0.499: NEW CHAMPION (settlersShy 0 to 1, reserve 89 to 72, Fortress.fairChance 0.569 to 0.603); champion against the starting table 0.552. 138680 games so far, 30 s.
+06:04  Generation 89: best candidate 0.589, all 0.487; against the champion 0.508 and 0.477. 140240 games so far, 29 s.
+06:05  Generation 90: best candidate 0.555, all 0.480; against the champion 0.496 and 0.473. 141800 games so far, 32 s.
+06:05  Generation 91: best candidate 0.649, all 0.570; against the champion 0.488 and 0.499. 143360 games so far, 28 s.
+06:06  Generation 92: best candidate 0.570, all 0.527; against the champion 0.486 and 0.514. 144920 games so far, 31 s.
+06:06  Generation 93: best candidate 0.611, all 0.518; against the champion 0.497 and 0.495. 146480 games so far, 30 s.
+06:07  Generation 94: best candidate 0.594, all 0.494; against the champion 0.489 and 0.494. 148040 games so far, 29 s.
+06:07  Generation 95: best candidate 0.569, all 0.475; against the champion 0.395 and 0.471. 149600 games so far, 29 s.
+06:08  Generation 96: best candidate 0.600, all 0.536; against the champion 0.495 and 0.507. 151160 games so far, 32 s.
+06:08  Generation 97: best candidate 0.600, all 0.471; against the champion 0.467 and 0.463. 152720 games so far, 37 s.
+06:09  Generation 98: best candidate 0.633, all 0.486; against the champion 0.467 and 0.496. 154280 games so far, 34 s.
+06:10  Generation 99: best candidate 0.577, all 0.527; against the champion 0.492 and 0.500. 155840 games so far, 31 s.
+06:10  Generation 100: best candidate 0.606, all 0.468; against the champion 0.490 and 0.492. 157400 games so far, 33 s.
+06:11  Generation 101: best candidate 0.572, all 0.464; against the champion 0.514 and 0.517. 158960 games so far, 32 s.
+06:11  Generation 102: best candidate 0.600, all 0.484; against the champion 0.496 and 0.478. 160520 games so far, 32 s.
+06:12  Generation 103: best candidate 0.522, all 0.432; against the champion 0.427 and 0.491. 162080 games so far, 23 s.
+06:12  Generation 104: best candidate 0.564, all 0.482; against the champion 0.486 and 0.490. 163640 games so far, 30 s.
+06:13  Generation 105: best candidate 0.550, all 0.478; against the champion 0.512 and 0.507. 165200 games so far, 30 s.
+06:13  Generation 106: best candidate 0.548, all 0.482; against the champion 0.482 and 0.509. 166760 games so far, 27 s.
+06:13  Generation 107: best candidate 0.576, all 0.505; against the champion 0.512 and 0.505. 168320 games so far, 26 s.
+06:14  Generation 108: best candidate 0.581, all 0.473; against the champion 0.503 and 0.505. 169880 games so far, 32 s.
+06:15  Generation 109: best candidate 0.563, all 0.470; against the champion 0.476 and 0.402. 171440 games so far, 36 s.
+06:15  Generation 110: best candidate 0.614, all 0.480; against the champion 0.517 and 0.427. 173000 games so far, 30 s.
+06:16  Generation 111: best candidate 0.534, all 0.449; against the champion 0.515 and 0.482. 174560 games so far, 27 s.
+06:16  Generation 112: best candidate 0.545, all 0.498; against the champion 0.509 and 0.525. 176120 games so far, 29 s.
+06:17  Generation 113: best candidate 0.507, all 0.440; against the champion 0.455 and 0.480. 177680 games so far, 32 s.
+06:17  Generation 114: best candidate 0.576, all 0.511; against the champion 0.489 and 0.485. 179240 games so far, 30 s.
+06:17  Generation 115: best candidate 0.579, all 0.511; against the champion 0.503 and 0.497. 180800 games so far, 28 s.
+06:18  Generation 116: best candidate 0.635, all 0.501; against the champion 0.502 and 0.502. 182360 games so far, 29 s.
+06:18  Generation 117: best candidate 0.538, all 0.453; against the champion 0.476 and 0.470. 183920 games so far, 28 s.
+06:19  Generation 118: best candidate 0.584, all 0.502; against the champion 0.504 and 0.505. 185480 games so far, 27 s.
+06:19  Generation 119: best candidate 0.600, all 0.506; against the champion 0.517 and 0.514. 187040 games so far, 30 s.
+06:20  Generation 120: best candidate 0.593, all 0.511; against the champion 0.498 and 0.485. 188600 games so far, 34 s.
+06:21  Generation 121: best candidate 0.613, all 0.515; against the champion 0.493 and 0.492. 190160 games so far, 35 s.
+06:21  Generation 122: best candidate 0.587, all 0.525; against the champion 0.498 and 0.488. 191720 games so far, 22 s.
+06:21  Generation 123: best candidate 0.628, all 0.493; against the champion 0.495 and 0.519. 193280 games so far, 30 s.
+06:22  Generation 124: best candidate 0.575, all 0.513; against the champion 0.518 and 0.509. 194840 games so far, 26 s.
+06:22  Generation 125: best candidate 0.582, all 0.508; against the champion 0.472 and 0.492. 196400 games so far, 21 s.
+06:23  Generation 126: best candidate 0.559, all 0.445; against the champion 0.489 and 0.475. 197960 games so far, 33 s.
+06:23  Generation 127: best candidate 0.550, all 0.501; against the champion 0.490 and 0.486. 199520 games so far, 28 s.
+06:24  Generation 128: best candidate 0.650, all 0.562; against the champion 0.504 and 0.500. 201080 games so far, 27 s.
+06:24  Generation 129: best candidate 0.492, all 0.417; against the champion 0.423 and 0.464. 202640 games so far, 29 s.
+06:25  Generation 130: best candidate 0.608, all 0.483; against the champion 0.521 and 0.496. 204200 games so far, 35 s.
+06:25  Generation 131: best candidate 0.641, all 0.479; against the champion 0.513 and 0.513. 205760 games so far, 31 s.
+06:26  Generation 132: best candidate 0.637, all 0.514; against the champion 0.473 and 0.507. 207320 games so far, 30 s.
+06:26  Generation 133: best candidate 0.561, all 0.500; against the champion 0.494 and 0.493. 208880 games so far, 31 s.
+06:27  Generation 134: best candidate 0.599, all 0.511; against the champion 0.480 and 0.496. 210440 games so far, 31 s.
+06:27  Generation 135: best candidate 0.622, all 0.507; against the champion 0.505 and 0.505. 212000 games so far, 27 s.
+06:28  Generation 136: best candidate 0.575, all 0.498; against the champion 0.509 and 0.504. 213560 games so far, 25 s.
+06:28  Generation 137: best candidate 0.543, all 0.481; against the champion 0.451 and 0.449. 215120 games so far, 25 s.
+06:29  Generation 138: best candidate 0.564, all 0.477; against the champion 0.502 and 0.508. 216680 games so far, 32 s.
+06:29  Generation 139: best candidate 0.543, all 0.462; against the champion 0.534 and 0.540: NEW CHAMPION (guardNear 0 to 1, tributeAt 136 to 141, Technologist.fairChance 0.523 to 0.562). 218240 games so far, 27 s.
+06:30  Generation 140: best candidate 0.533, all 0.453; against the champion 0.498 and 0.500; champion against the starting table 0.558. 220000 games so far, 36 s.
+06:30  Generation 141: best candidate 0.553, all 0.454; against the champion 0.494 and 0.499. 221560 games so far, 37 s.
+06:31  Generation 142: best candidate 0.561, all 0.483; against the champion 0.477 and 0.495. 223120 games so far, 31 s.
+06:31  Generation 143: best candidate 0.587, all 0.524; against the champion 0.509 and 0.488. 224680 games so far, 32 s.
+06:32  Generation 144: best candidate 0.531, all 0.467; against the champion 0.507 and 0.508. 226240 games so far, 32 s.
+06:32  Generation 145: best candidate 0.540, all 0.429; against the champion 0.488 and 0.469. 227800 games so far, 31 s.
+06:33  Generation 146: best candidate 0.572, all 0.495; against the champion 0.459 and 0.531: NEW CHAMPION (Fortress.fairChance 0.603 to 0.662, Trader.fairChance 0.403 to 0.402). 229360 games so far, 33 s.
+06:33  Generation 147: best candidate 0.646, all 0.508; against the champion 0.505 and 0.486. 230920 games so far, 28 s.
+06:34  Generation 148: best candidate 0.646, all 0.535; against the champion 0.490 and 0.496; champion against the starting table 0.546. 232680 games so far, 37 s.
+06:34  Generation 149: best candidate 0.575, all 0.489; against the champion 0.507 and 0.501. 234240 games so far, 30 s.
+06:35  Generation 150: best candidate 0.614, all 0.512; against the champion 0.426 and 0.499. 235800 games so far, 31 s.
+06:36  Generation 151: best candidate 0.600, all 0.505; against the champion 0.497 and 0.484. 237360 games so far, 32 s.
+06:36  Generation 152: best candidate 0.575, all 0.482; against the champion 0.420 and 0.423. 238920 games so far, 28 s.
+06:37  Generation 153: best candidate 0.625, all 0.505; against the champion 0.489 and 0.518. 240480 games so far, 30 s.
+06:37  Generation 154: best candidate 0.534, all 0.481; against the champion 0.480 and 0.491. 242040 games so far, 34 s.
+06:38  Generation 155: best candidate 0.570, all 0.480; against the champion 0.488 and 0.480. 243600 games so far, 31 s.
+06:38  Generation 156: best candidate 0.574, all 0.505; against the champion 0.510 and 0.488. 245160 games so far, 35 s.
+06:39  Generation 157: best candidate 0.558, all 0.465; against the champion 0.492 and 0.499. 246720 games so far, 37 s.
+06:39  Generation 158: best candidate 0.570, all 0.491; against the champion 0.498 and 0.486. 248280 games so far, 34 s.
+06:40  Generation 159: best candidate 0.569, all 0.473; against the champion 0.494 and 0.504. 249840 games so far, 37 s.
+06:40  Generation 160: best candidate 0.611, all 0.546; against the champion 0.478 and 0.467. 251400 games so far, 28 s.
+06:41  Generation 161: best candidate 0.534, all 0.459; against the champion 0.500 and 0.516. 252960 games so far, 29 s.
+06:42  Generation 162: best candidate 0.637, all 0.492; against the champion 0.499 and 0.504. 254520 games so far, 35 s.
+06:42  Generation 163: best candidate 0.634, all 0.517; against the champion 0.544 and 0.496: NEW CHAMPION (talkTurns 11 to 13, Aggressor.warAt 79 to 117). 256080 games so far, 33 s.
+06:43  Generation 164: best candidate 0.513, all 0.426; against the champion 0.433 and 0.457; champion against the starting table 0.532. 257840 games so far, 38 s.
+06:43  Generation 165: best candidate 0.602, all 0.500; against the champion 0.443 and 0.423. 259400 games so far, 32 s.
+06:44  Generation 166: best candidate 0.595, all 0.465; against the champion 0.489 and 0.485. 260960 games so far, 41 s.
+06:45  Generation 167: best candidate 0.638, all 0.502; against the champion 0.501 and 0.508. 262520 games so far, 35 s.
+06:45  Generation 168: best candidate 0.683, all 0.454; against the champion 0.478 and 0.490. 264080 games so far, 40 s.
+06:46  Generation 169: best candidate 0.575, all 0.493; against the champion 0.487 and 0.489. 265640 games so far, 32 s.
+06:46  Generation 170: best candidate 0.553, all 0.483; against the champion 0.513 and 0.487. 267200 games so far, 36 s.
+06:47  Generation 171: best candidate 0.581, all 0.508; against the champion 0.501 and 0.497. 268760 games so far, 38 s.
+06:47  Generation 172: best candidate 0.550, all 0.510; against the champion 0.518 and 0.515. 270320 games so far, 32 s.
+06:48  Generation 173: best candidate 0.474, all 0.403; against the champion 0.427 and 0.489. 271880 games so far, 46 s.
+06:49  Generation 174: best candidate 0.609, all 0.493; against the champion 0.502 and 0.499. 273440 games so far, 34 s.
+06:49  Generation 175: best candidate 0.622, all 0.495; against the champion 0.484 and 0.507. 275000 games so far, 39 s.
+06:50  Generation 176: best candidate 0.575, all 0.506; against the champion 0.505 and 0.505. 276560 games so far, 33 s.
+06:51  Generation 177: best candidate 0.499, all 0.444; against the champion 0.499 and 0.481. 278120 games so far, 37 s.
+06:51  Generation 178: best candidate 0.537, all 0.485; against the champion 0.477 and 0.488. 279680 games so far, 33 s.
+06:52  Generation 179: best candidate 0.563, all 0.475; against the champion 0.506 and 0.505. 281240 games so far, 34 s.
+06:52  Generation 180: best candidate 0.488, all 0.425; against the champion 0.513 and 0.467. 282800 games so far, 35 s.
+06:53  Generation 181: best candidate 0.582, all 0.503; against the champion 0.450 and 0.509. 284360 games so far, 31 s.
+06:53  Generation 182: best candidate 0.680, all 0.540; against the champion 0.482 and 0.473. 285920 games so far, 37 s.
+06:54  Generation 183: best candidate 0.561, all 0.471; against the champion 0.429 and 0.503. 287480 games so far, 35 s.
+06:55  Generation 184: best candidate 0.576, all 0.441; against the champion 0.521 and 0.467. 289040 games so far, 36 s.
+06:55  Generation 185: best candidate 0.604, all 0.500; against the champion 0.517 and 0.486. 290600 games so far, 34 s.
+06:56  Generation 186: best candidate 0.564, all 0.493; against the champion 0.523 and 0.488. 292160 games so far, 30 s.
+06:56  Generation 187: best candidate 0.534, all 0.467; against the champion 0.476 and 0.538: NEW CHAMPION (savingsPerUpkeep 17 to 16, Fortress.warAt 70 to 89, Technologist.science 6 to 5). 293720 games so far, 33 s.
+06:57  Generation 188: best candidate 0.525, all 0.459; against the champion 0.500 and 0.498; champion against the starting table 0.523. 295480 games so far, 42 s.
+06:58  Generation 189: best candidate 0.576, all 0.523; against the champion 0.490 and 0.516. 297040 games so far, 42 s.
+06:58  Generation 190: best candidate 0.600, all 0.527; against the champion 0.440 and 0.504. 298600 games so far, 44 s.
+06:59  Generation 191: best candidate 0.558, all 0.493; against the champion 0.497 and 0.500. 300160 games so far, 36 s.
+06:59  Generation 192: best candidate 0.511, all 0.428; against the champion 0.411 and 0.447. 301720 games so far, 28 s.
+07:00  Generation 193: best candidate 0.541, all 0.509; against the champion 0.487 and 0.502. 303280 games so far, 38 s.
+07:01  Generation 194: best candidate 0.626, all 0.534; against the champion 0.461 and 0.529. 304840 games so far, 45 s.
+07:02  Generation 195: best candidate 0.583, all 0.497; against the champion 0.487 and 0.501. 306400 games so far, 39 s.
+07:02  Generation 196: best candidate 0.601, all 0.510; against the champion 0.498 and 0.494. 307960 games so far, 37 s.
+07:03  Generation 197: best candidate 0.656, all 0.538; against the champion 0.500 and 0.500. 309520 games so far, 40 s.
+07:03  Generation 198: best candidate 0.520, all 0.444; against the champion 0.458 and 0.508. 311080 games so far, 36 s.
+07:04  Generation 199: best candidate 0.636, all 0.456; against the champion 0.461 and 0.398. 312640 games so far, 37 s.
+07:05  Generation 200: best candidate 0.595, all 0.500; against the champion 0.501 and 0.482. 314200 games so far, 37 s.
+07:05  Generation 201: best candidate 0.692, all 0.552; against the champion 0.504 and 0.488. 315760 games so far, 37 s.
+07:06  Generation 202: best candidate 0.556, all 0.452; against the champion 0.483 and 0.508. 317320 games so far, 38 s.
+07:07  Generation 203: best candidate 0.565, all 0.460; against the champion 0.433 and 0.483. 318880 games so far, 42 s.
+07:07  Generation 204: best candidate 0.499, all 0.423; against the champion 0.491 and 0.486. 320440 games so far, 40 s.
+07:08  Generation 205: best candidate 0.602, all 0.538; against the champion 0.512 and 0.482. 322000 games so far, 40 s.
+07:09  Generation 206: best candidate 0.630, all 0.524; against the champion 0.546 and 0.504: NEW CHAMPION (guardNear 1 to 0, settlersEvery 4 to 3, reserve 72 to 73). 323560 games so far, 41 s.
+07:09  Generation 207: best candidate 0.569, all 0.467; against the champion 0.490 and 0.541: NEW CHAMPION (siteReach 12 to 11, settlersEvery 3 to 2, revolutionGain 14 to 13). 325120 games so far, 39 s.
+07:10  Generation 208: best candidate 0.578, all 0.437; against the champion 0.478 and 0.507; champion against the starting table 0.543. 326880 games so far, 47 s.
+07:11  Generation 209: best candidate 0.574, all 0.489; against the champion 0.489 and 0.481. 328440 games so far, 41 s.
+07:11  Generation 210: best candidate 0.553, all 0.458; against the champion 0.401 and 0.440. 330000 games so far, 43 s.
+07:12  Generation 211: best candidate 0.533, all 0.474; against the champion 0.477 and 0.485. 331560 games so far, 42 s.
+07:13  Generation 212: best candidate 0.574, all 0.489; against the champion 0.435 and 0.483. 333120 games so far, 42 s.
+07:13  Time to finish: 212 generations done, 13 changes of champion. Trying the tables on new worlds.
+07:13  The last champion against the starting table: 0.599 (give or take 0.021) over 400 games.
+07:13  The champion that did best on the kept worlds (generation 56) against the starting table: 0.559 (give or take 0.019) over 400 games.
+07:13  Done. The report is in night-2/report.txt and the final table in night-2/final.json.

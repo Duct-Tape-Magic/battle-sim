@@ -360,9 +360,9 @@ export function strandedOf(game: GameState, nation: number): Unit[] {
 }
 
 /**
- * Rest one side at the end of its turn: a unit that spent no Movement, so
- * neither moved nor attacked, is dug in, and every unit gets its Movement
- * back for the next turn.
+ * Rest one side at the end of its turn: a fortified land unit that spent no
+ * Movement, so neither moved nor attacked, defends better from now on, and
+ * every unit gets its Movement back for the next turn.
  *
  * This is also when a vehicle's turns away from home are counted. Standing
  * in a city of its own, it starts again from nothing; anywhere else it has
@@ -378,7 +378,7 @@ export function restSide(game: GameState, nation: number): GameState {
     if (runsOut(game, unit)) continue
     const movement = numbersOf(unit).movement
     const away = homeLimit(unit) === null || ownsCity(game, nation, unit.hex) ? 0 : unit.away + 1
-    units.push({ ...unit, movesLeft: movement, dugIn: unit.movesLeft >= movement && isLandUnit(unit), away })
+    units.push({ ...unit, movesLeft: movement, dugIn: unit.fortified && unit.movesLeft >= movement && isLandUnit(unit), away })
   }
   return { ...game, units }
 }

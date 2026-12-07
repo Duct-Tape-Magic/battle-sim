@@ -9,7 +9,7 @@
  *   Movement left, and the attack costs it one point. Win or lose, it stays
  *   where it is.
  * - The defender is the unit on that hex with the best Defense. Its Defense
- *   is raised by the land it stands on, by a fort, by being dug in, and by a
+ *   is raised by the land it stands on, by a fort, by being fortified, and by a
  *   river between it and the attacker. The bonuses are added together. A
  *   fort, a Fortress and a wonder that strengthens cities are no help
  *   against a howitzer.
@@ -141,7 +141,7 @@ function bonusesFor(ground: Ground, attacker: Unit, defender: Unit, game?: GameS
       if (wonder.effect === 'cityDefense') bonuses.push({ label: wonder.name, percent: wonder.amount })
     }
   }
-  if (defender.dugIn) bonuses.push({ label: 'Dug in', percent: DUG_IN_PERCENT })
+  if (defender.dugIn) bonuses.push({ label: 'Fortified', percent: DUG_IN_PERCENT })
   return bonuses
 }
 
@@ -387,7 +387,7 @@ export function attackHex(ground: Ground, game: GameState, unitId: number, hex: 
   const units: Unit[] = []
   for (const other of game.units) {
     if (gone.has(other.id)) continue
-    let now = other.id === unit.id ? { ...other, movesLeft: left < SPENT ? 0 : left, dugIn: false } : other
+    let now = other.id === unit.id ? { ...other, movesLeft: left < SPENT ? 0 : left, fortified: false, dugIn: false } : other
     if (other.id === winner) {
       now = afterWin(now)
       if (now.training !== other.training) promoted = now

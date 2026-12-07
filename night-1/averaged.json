@@ -1,0 +1,57 @@
+{
+  "fieldPerCity": 0,
+  "fieldBesides": 1,
+  "fieldAtWar": 2,
+  "siteReach": 11,
+  "siteWorth": 5,
+  "settlersEvery": 3,
+  "settlersFrom": 3,
+  "reserve": 89,
+  "savingsPerUnit": 13,
+  "savingsPerUpkeep": 23,
+  "inHand": 10,
+  "mostBought": 4,
+  "homeGuards": 1,
+  "mostCaravans": 0,
+  "citiesPerCaravan": 3,
+  "revolutionGain": 13,
+  "tributeAt": 127,
+  "talkTurns": 11,
+  "peaceTurns": 19,
+  "warChance": 15,
+  "minds": [
+    {
+      "warAt": 77,
+      "garrison": 1,
+      "fairChance": 0.478,
+      "science": 30
+    },
+    {
+      "warAt": 79,
+      "garrison": 1,
+      "fairChance": 0.58,
+      "science": 60
+    },
+    {
+      "warAt": 108,
+      "garrison": 1,
+      "fairChance": 0.378,
+      "science": 50
+    },
+    {
+      "warAt": 194,
+      "garrison": 1,
+      "fairChance": 0.518,
+      "science": 60
+    }
+  ],
+  "goals": [
+    "lance",
+    "rifle"
+  ],
+  "fieldGuards": 3,
+  "guardNear": 1,
+  "guardQuiet": 0,
+  "stackShy": 0.21,
+  "settlersShy": 2
+}

@@ -21,7 +21,7 @@ export const RATE_STEP = 10
 export const START_RATES: Rates = { tax: 50, science: 50, luxury: 0 }
 
 /** What a unit costs its nation each turn, beyond the ones its cities keep for nothing (how many, its government says). */
-export const UNIT_UPKEEP = 1
+export const UNIT_UPKEEP = 2
 
 /** A trade route gives each of its two cities this much Trade, and this much between cities of two nations. */
 export const ROUTE_TRADE = 2
@@ -38,6 +38,8 @@ export const STIR_TURNS = 3
 
 /** Food each citizen eats a turn. */
 export const FOOD_PER_CITIZEN = 2
+/** Food a unit of Settlers eats a turn, from the city that built it. */
+export const SETTLERS_FOOD = 2
 /** A city gains a citizen when its store reaches this much Food for each citizen it has and one more. */
 export const GROWTH_FOOD = 10
 /** A city needs a Waterworks to grow past this many citizens. */

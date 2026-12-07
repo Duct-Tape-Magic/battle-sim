@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Improvement } from '../data/improvements.ts'
 import { trainingDef } from '../data/soldiers.ts'
 import { DUG_IN_PERCENT } from '../data/terrain.ts'
 import { rearmBar, rearmPrice } from '../engine/city/build.ts'
@@ -43,8 +44,28 @@ interface Props {
   /** The cities the selected aircraft could bomb now, each with its name. */
   bombs: readonly { readonly city: number; readonly name: string }[]
   onBomb: (city: number) => void
+  /** Fortify the selected unit, or wake it. */
+  onFortify: () => void
+  /** The selected unit gets no orders this turn. */
+  onSkip: () => void
+  /** Go to the next unit that waits, and come back to this one. */
+  onWait: () => void
+  /** The selected unit waits for orders this turn: it has not been passed over, fortified or set to work. */
+  waits: boolean
+  /** The key for an action, in brackets with a space before it, or '' if it has none: " (F)". */
+  keyOf: (action: string) => string
   /** Nothing may be ordered just now: the enemy is moving, or the game is over. */
   locked: boolean
+}
+
+/** The key action that orders Settlers to build this. */
+function workAction(build: Build): string {
+  if (build === 'road' || build === 'rail') return 'road'
+  if (build === 'clear' || build === 'plant') return build
+  if (build === Improvement.Farmland) return 'farmland'
+  if (build === Improvement.Mine) return 'mine'
+  if (build === Improvement.LumberCamp) return 'lumber'
+  return build === Improvement.Fort ? 'fort' : ''
 }
 
 /** Something a caravan or an envoy could do, with the words for its button. */
@@ -76,6 +97,11 @@ export function UnitCards({
   onErrand,
   bombs,
   onBomb,
+  onFortify,
+  onSkip,
+  onWait,
+  waits,
+  keyOf,
   locked,
 }: Props) {
   if (units.length === 0) return null
@@ -99,12 +125,52 @@ export function UnitCards({
           onSelect={mine ? onSelect : null}
         />
       ))}
+      {chosen && (
+        <div className="unit-order">
+          <div className="order-buttons">
+            <button
+              type="button"
+              className="button"
+              disabled={locked || (!chosen.fortified && chosen.job !== null)}
+              title={
+                chosen.fortified
+                  ? 'Wake the unit: it waits for orders again, and what it had from fortifying is gone'
+                  : isLandUnit(chosen) && !isUnarmed(chosen)
+                    ? `Stay here until given another order. A fortified unit that has not moved in a turn defends at +${DUG_IN_PERCENT}%`
+                    : 'Stay here until given another order'
+              }
+              onClick={onFortify}
+            >
+              {chosen.fortified ? 'Wake' : isLandUnit(chosen) && !isUnarmed(chosen) ? 'Fortify' : 'Sentry'}
+              {keyOf('fortify')}
+            </button>
+            <button
+              type="button"
+              className="button"
+              disabled={locked || !waits}
+              title="This unit gets no orders this turn: go on to the next unit that waits"
+              onClick={onSkip}
+            >
+              No orders{keyOf('skip')}
+            </button>
+            <button
+              type="button"
+              className="button"
+              disabled={locked}
+              title="Go to the next unit that waits for orders, and come back to this one after the others"
+              onClick={onWait}
+            >
+              Wait{keyOf('wait')}
+            </button>
+          </div>
+        </div>
+      )}
       {chosen && foundBar !== null && (
         <div className="unit-order">
           <div className="order-buttons">
             {works.map((work) => (
               <button key={work.build} type="button" className="button" onClick={() => onWork(work.build)}>
-                {work.name} ({work.turns} turns)
+                {work.name} ({work.turns} turns){keyOf(workAction(work.build))}
               </button>
             ))}
             <button
@@ -114,7 +180,7 @@ export function UnitCards({
               title={foundBar === '' ? undefined : `Cannot: ${foundBar}`}
               onClick={onFound}
             >
-              Found a city
+              Found a city{keyOf('found')}
             </button>
           </div>
           {foundBar !== '' && foundBar !== 'no Movement left' && <span className="muted">No city here: {foundBar}.</span>}
@@ -126,13 +192,14 @@ export function UnitCards({
               onChange={(e) => onAuto(e.target.checked)}
             />
             {autoCity === '' ? 'Auto: you hold no city to work for' : `Auto: improve the land of ${autoCity} by themselves`}
+            {keyOf('auto')}
           </label>
         </div>
       )}
       {chosen && (isCaravan(chosen) || isEnvoy(chosen)) && (
         <div className="unit-order">
           <div className="order-buttons">
-            {errands.map((one) => (
+            {errands.map((one, place) => (
               <button
                 key={`${one.errand} ${one.city}`}
                 type="button"
@@ -142,6 +209,7 @@ export function UnitCards({
                 onClick={() => onErrand(one.errand, one.city)}
               >
                 {one.label}
+                {keyOf(`order-${place + 1}`)}
               </button>
             ))}
           </div>
@@ -158,9 +226,10 @@ export function UnitCards({
         <div className="unit-order">
           {bombs.length > 0 && (
             <div className="order-buttons">
-              {bombs.map((one) => (
+              {bombs.map((one, place) => (
                 <button key={one.city} type="button" className="button" disabled={locked} onClick={() => onBomb(one.city)}>
                   Bomb {one.name}
+                  {keyOf(`order-${place + 1}`)}
                 </button>
               ))}
             </div>
@@ -178,6 +247,7 @@ export function UnitCards({
         <div className="unit-order">
           <button type="button" className="button" onClick={onWreck}>
             {wreckLabel}
+            {keyOf('wreck')}
           </button>
           <span className="muted">Uses up the unit's Movement for this turn.</span>
         </div>
@@ -188,7 +258,7 @@ export function UnitCards({
       {chosen && (
         <div className="unit-order">
           <button type="button" className="button is-quiet" onClick={onDisband}>
-            Disband
+            Disband{keyOf('disband')}
           </button>
           <span className="muted">
             The unit is gone for good, and so is its upkeep.
@@ -199,7 +269,10 @@ export function UnitCards({
         <p className="muted unit-help">
           <span className="mouse-only">
             Click a hex with a green dot to move there, or an enemy ringed in red to attack it. Right-click to move in
-            with your own units.
+            with your own units. The keys step one hex: up{keyOf('move-nw')}
+            {keyOf('move-ne')}, across{keyOf('move-w')}
+            {keyOf('move-e')}, down{keyOf('move-sw')}
+            {keyOf('move-se')}.
           </span>
           <span className="touch-only">
             Tap a hex with a green dot to move there, or an enemy ringed in red to attack it. Press and hold to move in
@@ -233,6 +306,18 @@ function seaLine(game: GameState, unit: Unit, here: readonly Unit[]): string {
   return here.filter((one) => isShip(one) && carriesOf(one) > 0).length > 1
     ? `Carries ${carries} land units · ${aboard} of ${room} aboard the ships here`
     : `${aboard} of ${carries} land units aboard`
+}
+
+/**
+ * What a fortified unit's card says. An armed land unit defends better once
+ * it has stood a whole turn: one that has not moved this turn will have by
+ * the time anyone can attack it. Any other unit only waits.
+ */
+function fortifiedLine(unit: Unit, movement: number): string {
+  if (!isLandUnit(unit) || isUnarmed(unit)) return 'On sentry: waits here for orders'
+  return unit.dugIn || unit.movesLeft >= movement
+    ? `Fortified: Defense +${DUG_IN_PERCENT}%`
+    : `Fortifying: Defense +${DUG_IN_PERCENT}% from your next turn`
 }
 
 /** What a unit's card says of its training: the turns until it rises a level, for a unit of the type its nation trains. */
@@ -340,7 +425,7 @@ function UnitCard({
         </span>
         {training !== '' && <span className="unit-card-line training">{training}</span>}
         {sea !== '' && <span className="unit-card-line dug-in">{sea}</span>}
-        {unit.dugIn && !isUnarmed(unit) && sea === '' && <span className="unit-card-line dug-in">Dug in: Defense +{DUG_IN_PERCENT}%</span>}
+        {unit.fortified && <span className="unit-card-line dug-in">{fortifiedLine(unit, numbers.movement)}</span>}
         {unit.job && (
           <span className="unit-card-line dug-in">
             At work on {workPhrase(unit.job.build)}: {unit.job.left === 1 ? '1 turn' : `${unit.job.left} turns`} left

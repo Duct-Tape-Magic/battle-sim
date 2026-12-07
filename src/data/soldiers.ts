@@ -141,7 +141,7 @@ export const SOLDIERS: readonly SoldierDef[] = [
     defensePercent: 0,
     movement: 1,
     carries: BY_HAND,
-    cost: 10,
+    cost: 30,
     discovery: null,
     special: 'Attack +100% when they attack from hills, +200% from a mountain.',
   },
@@ -169,7 +169,7 @@ export const SOLDIERS: readonly SoldierDef[] = [
     carries: [],
     cost: 30,
     discovery: null,
-    special: 'Carry no weapon: Attack 0, Defense 1, Movement 2 on foot. Take one citizen from the city that builds them.',
+    special: 'Carry no weapon: Attack 0, Defense 1, Movement 2 on foot. Take one citizen from the city that builds them, and eat 2 Food a turn from it.',
   },
   {
     id: Soldier.Caravan,

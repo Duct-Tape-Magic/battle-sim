@@ -74,6 +74,12 @@ export interface MapViewEvents {
   onHover?: (index: number) => void
   /** A hex was clicked or tapped (-1 for a tap off the map). */
   onTap?: (index: number) => void
+  /**
+   * A hex was clicked or tapped a second time, straight after the first. The
+   * first click has been told as a tap already; the second is told here in
+   * its place (or as another tap, if nobody listens for this).
+   */
+  onDoubleTap?: (index: number) => void
   /** A hex was right-clicked, or pressed and held on a touch screen. */
   onAltTap?: (index: number) => void
 }
@@ -90,6 +96,8 @@ const LABEL_EDGE = 'rgba(8, 14, 26, 0.92)'
 const NO_PRESS = -2
 /** How long a finger must rest on a hex to count as press-and-hold, in milliseconds. */
 const HOLD_TIME = 450
+/** Two clicks on a hex no further apart than this, in milliseconds, are a double click. */
+export const DOUBLE_TIME = 400
 
 /** The green ring round a selected unit: one turn of its bright part, in milliseconds. */
 const SPIN_PERIOD = 1500
@@ -194,6 +202,9 @@ export class MapView {
   private mousePress = NO_PRESS
   /** The same for the right button. */
   private altPress = NO_PRESS
+  /** The hex last clicked or tapped and when, to tell a double click. */
+  private lastTap = NO_PRESS
+  private lastTapAt = 0
   /** The timer that turns a resting finger into press-and-hold, or 0. */
   private holdTimer = 0
   /** The finger now down has already counted as press-and-hold, so lifting it is not a tap. */
@@ -500,8 +511,12 @@ export class MapView {
     return { left: c.left * k, top: c.top * k, right: c.right * k, bottom: c.bottom * k }
   }
 
-  /** Slide the view just enough that a hex is on screen and not behind the covering panel. */
-  reveal(index: number): void {
+  /**
+   * Slide the view just enough that a hex is on screen and not behind the
+   * covering panel. With `around`, that many hexes on every side of it are
+   * brought on screen too, as far as the screen has room for them.
+   */
+  reveal(index: number, around = 0): void {
     const map = this.map
     const image = this.image
     if (!map || !image || !this.sized || index < 0 || index >= map.width * map.height) return
@@ -520,13 +535,15 @@ export class MapView {
     const halfW = (HEX_W * s) / 2 + pad
     const halfH = (HEX_H * s) / 2 + pad
 
-    // First back onto the screen...
+    // First back onto the screen, with the room asked for round it...
+    const roomW = Math.min(halfW + around * HEX_W * s, cw / 2)
+    const roomH = Math.min(halfH + around * ROW_STEP * s, ch / 2)
     let moveX = 0
     let moveY = 0
-    if (x - halfW < 0) moveX = halfW - x
-    else if (x + halfW > cw) moveX = cw - halfW - x
-    if (y - halfH < 0) moveY = halfH - y
-    else if (y + halfH > ch) moveY = ch - halfH - y
+    if (x - roomW < 0) moveX = roomW - x
+    else if (x + roomW > cw) moveX = cw - roomW - x
+    if (y - roomH < 0) moveY = roomH - y
+    else if (y + roomH > ch) moveY = ch - roomH - y
 
     // ...then out from under the panel, by the shortest way that stays on screen.
     const c = this.coverPixels()
@@ -1125,7 +1142,7 @@ export class MapView {
       if (pressed === NO_PRESS || e.type !== 'pointerup' || e.button !== 0) return
       // A click counts when the button comes up over the hex it went down on.
       const p = this.position(e)
-      if (this.indexAt(p.x, p.y) === pressed) this.events.onTap?.(pressed)
+      if (this.indexAt(p.x, p.y) === pressed) this.tap(pressed)
       return
     }
     if (!this.pointers.has(e.pointerId)) return
@@ -1138,12 +1155,23 @@ export class MapView {
     this.cancelHold()
     if (this.pointers.size === 0) {
       if (!this.dragMoved && !this.held && e.type === 'pointerup') {
-        this.events.onTap?.(this.indexAt(this.pressX, this.pressY))
+        this.tap(this.indexAt(this.pressX, this.pressY))
       }
     } else {
       // One of two fingers lifted: the other carries on as a drag.
       this.dragMoved = true
     }
+  }
+
+  /** Tell a click or a tap: the second one on the same hex, straight after the first, as a double one. */
+  private tap(index: number): void {
+    const now = performance.now()
+    const double = index >= 0 && index === this.lastTap && now - this.lastTapAt < DOUBLE_TIME && this.events.onDoubleTap !== undefined
+    // A third click starts over: it is not the second half of another double click.
+    this.lastTap = double ? NO_PRESS : index
+    this.lastTapAt = now
+    if (double) this.events.onDoubleTap?.(index)
+    else this.events.onTap?.(index)
   }
 
   private readonly onPointerLeave = (e: PointerEvent): void => {

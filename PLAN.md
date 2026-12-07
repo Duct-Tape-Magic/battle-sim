@@ -58,7 +58,7 @@ You asked for the game to change from a battle simulator that starts in 1800 int
 | 96 | Rollout | In stages, each published to the live site when it plays from turn 1 to the end |
 | 97 | Difficulty, after 1.0 | The five levels are to be five different computer players, each better than the last, in place of five sets of bonuses. Your win on turn 188 is the measure of the easiest. *(Changes decision 82. Built and published: section 0.6, "After 1.0: the five levels".)* |
 | 98 | Better rivals | They are to be trained by tournament: the numbers they decide by are tried against each other in the simulator, and the winners kept. The obvious gaps in how they play are closed first (section 0.6, "After 1.0") |
-| 99 | Smarter rivals | They are to mass before an assault, choose which city to go for, and react to a threat, so that a decoy can draw them off. Six stages, each a switch in the playbook and each measured against the Marshal before the next: the threat picture, the target, massing, reacting, falling back, retraining. They react only to what they see or lately saw. *(Stages 1 to 4 built, not yet published, and used by no level: section 0.6.)* |
+| 99 | Smarter rivals | They are to mass before an assault, choose which city to go for, and react to a threat, so that a decoy can draw them off. Six stages, each a switch in the playbook and each measured against the Marshal before the next: the threat picture, the target, massing, reacting, falling back, retraining. They react only to what they see or lately saw. *(Stages 1 to 4 built and published, and used by no level: section 0.6.)* |
 | 100 | Soldier types, after 1.0 | Four that fight, in place of ten: Defenders, Attackers, Rangers and Operators. Operators run every machine (vehicles, ships, aircraft) and carry nothing else; the other three carry anything held in the hand, ride any horse and serve any gun. No unit is ever "not trained on" its weapon. Defenders have Defense +50%, Attackers Attack +50%, Operators nothing, Rangers 1 more Movement and Attack +100% from hills and +200% from a mountain. This changes decision 89 |
 | 101 | Training, after 1.0 | The generals, their tactics, the staff window, hiring fees and salaries are gone. In their place is one switch: the type of soldier the nation trains now. Every unit of that type rises a level after 10 turns of training, Conscript to Regular to Veteran to Elite, for nothing. A level is also raised by winning 2 fights, attacking or defending. This changes decision 92 |
 | 102 | Automatic Settlers, after 1.0 | When the land of the city they tend is done they go on to the nearest other city with land left, and come off auto only when there is none |
@@ -66,6 +66,20 @@ You asked for the game to change from a battle simulator that starts in 1800 int
 | 104 | Rivers, after 1.0 | Rivers run through the middle of hexes. A river makes its hex better land: 1 more Trade, and water for farmland on it and beside it. It does nothing to units, movement or battle. Bridges, the cost of crossing and the defender's bonus across a river are gone |
 | 105 | Unrest, after 1.0 | Big empires are restless. Each government rules so many cities in peace; past that, one more citizen in every city is unhappy, and another for every 4 cities more. The first 4 citizens of a city are still content. Pollution: not now |
 | 106 | The city screen, after 1.0 | A full screen laid out as Civ 1's is, in our own look: the citizens across the top, what the city makes on the left with its people and its store of Food, the land in the middle, what it builds and its buildings on the right |
+| 107 | Rangers' price, after 1.0 | The men of a unit of Rangers cost 30 Production, three times what Defenders and Attackers cost. Asked for after a win on turn 87 with Rangers: at the same price they were the better tool for attack |
+| 108 | Unit upkeep, after 1.0 | A unit beyond those its cities keep for nothing costs 2 money a turn, in place of 1. The units a city keeps for nothing stay as they were, by government |
+| 109 | Settlers' Food, after 1.0 | Settlers eat 2 Food a turn from the city that built them. As in Civ 1, when that city's store of Food runs out the Settlers are lost before any citizen starves |
+| 110 | Fortify, after 1.0 | As in Civ 1: fortifying is an order, not something that happens to a unit that stands still. A fortified unit stays where it is until it gets another order, the game does not come to it for orders, and once it has stood a whole turn it defends at +50%. A unit that only stands still gets nothing. This changes decision 48's digging in and assumption 19 |
+| 111 | Going from unit to unit, after 1.0 | As in Civ 1: the game goes to each unit that is not fortified, at work or on auto, and the player gives it an order: a move, Fortify, No orders this turn, or Wait |
+| 112 | Keys, after 1.0 | Everything a unit can be told has a key, movement and the Settlers' orders included, and the player can change any key |
+| 113 | Clicking a city, after 1.0 | One click takes a unit from the city. A double click opens the city's screen |
+| 114 | How units are drawn, after 1.0 | A unit's picture does not fill its hex: the edge of the hex shows the land, as in Civ 1. A fortified unit in the open is drawn greyed. Units fortified in a city are inside it and are not drawn over it |
+| 115 | Who the rivals keep where, after 1.0 | A rival holds its cities with Defenders, fortified, and sends Attackers out to fight. Rangers go out to fight too, and it raises them only once in a while. Some Defenders may go out with the field army, as a small part of it (about one in ten at most): training starts at none and finds the share. Defenders and Attackers need not carry the same weapon |
+| 116 | A little tactics for the rivals, after 1.0 | Three light behaviours, to be dropped if a round of training shows they hurt: a city that sees enemies near keeps a slightly larger guard and one that sees none a slightly smaller; units on the move would sooner not stack, except in a city; Settlers move away from where the fighting is |
+| 117 | How the rivals are trained again, after 1.0 | One night, about 8.5 hours, on its own: rounds of two hours with a check and changes between them. It starts from Attackers with lances and then rifles, and may turn to another path if the first check shows that is not working |
+| 118 | The pace of the game, after 1.0 | Games are to end nearer the middle: on small worlds with four nations half of them by about turn 250, not 140. Early defence is stronger: spears and pikes defend better and pikes come with an early discovery. The discoveries are spread out a lot: a rival reaches about three quarters of them by turn 600 (a person will go quicker), so that new weapons still arrive between turn 450 and the end |
+| 119 | Who takes a city, after 1.0 | Any land unit that walks into a city of a nation it is at war with, with nobody in it, takes it: Settlers, Caravans and Envoys too. This changes the 1.0 rule that a unit with no Attack walks in and takes nothing. A ship or an aircraft must still have an Attack |
+| 120 | A click on a ship at sea, after 1.0 | It takes the ship first, always, whatever is aboard and whoever has Movement left. A second click on the same hex goes on to the units aboard, one by one |
 
 These change earlier decisions: no science slider and no wonders (the "deliberately not in the game" list), markets instead of build queues (pillar 4), people as the tech tree (pillar 3), the 1800 to 2000 calendar (decisions 14, 67 and 83), and the trading economy of milestone 6.
 
@@ -218,10 +232,10 @@ You asked for all seven stages in one pass, each published when it plays (5 Dece
 | Carried by | Weapon | Attack | Defense | Movement | Cost | Comes with |
 |---|---|---|---|---|---|---|
 | Foot soldiers | Club | 1 | 1 | 2 | 5 | the start |
-| | Spear | 1 | 2 | 2 | 8 | Bronze working |
+| | Spear | 1 | 3 | 2 | 8 | Bronze working |
 | | Bow | 2 | 1 | 2 | 8 | Bowmaking |
 | | Sword | 3 | 2 | 2 | 12 | Iron working |
-| | Pike | 2 | 4 | 2 | 16 | Feudal levy |
+| | Pike | 2 | 6 | 2 | 16 | Drill |
 | | Crossbow | 4 | 3 | 2 | 20 | The crossbow |
 | Cavalry | Chariot | 4 | 1 | 3 | 18 | The wheel |
 | | Horse and javelin | 3 | 2 | 4 | 18 | Horse riding |
@@ -233,7 +247,7 @@ You asked for all seven stages in one pass, each published when it plays (5 Dece
 - **Soldier types by discovery.** Scouts come with Herding, Cavalry with The wheel, Infantry with Drill, Gunners with Mathematics, Guards with Feudal levy, Assault troops with Standing army. Raiders still wait on the Ambush tactic.
 - **What Settlers build.** Roads from the start; farmland with Farming, lumber camps with Bronze working, mines with Mining, forts with Masonry.
 - **Dress.** Soldiers with a weapon from before gunpowder wear a tunic, bare legs and a bronze helmet or their own hair. Each soldier type now has four kinds of dress.
-- **The pace of science.** The first discovery costs 14 and each one after 14 more. A capital alone makes its first discovery in about 15 turns. In the simulator the leading nations reach the end of the tree around turn 520.
+- **The pace of science.** *(Changed after 1.0, decision 118: the cost now goes by the square, 2 for a nation's first discovery, 8 for its second, 200 for its tenth, 5,000 for its fiftieth. See section 0.6.)* As 1.0 had it: the first discovery costs 14 and each one after 14 more. A capital alone makes its first discovery in about 15 turns. In the simulator the leading nations reach the end of the tree around turn 520.
 - **The rivals** pick the oldest discovery open to them, so they take the ages in order, and arm each unit with the best weapon they know for its job.
 - **Saves.** The save version is 7: the weapon list was renumbered.
 - **The simulator.** 100 games of four nations on small worlds all ran to an end: 91 were won by holding four cities in five, on turn 248 on average, and 9 went to turn 600. The first fight came on turn 23. Farming was discovered on turn 19 on average, Iron working on 121, Gunpowder on 264, Flight on 454 and Computers, the last, on 512 by the 12 nations that got there. A nation still in play at the end had made 31 of the 66 discoveries. The nation that moves first won 39 games and the fourth 10.
@@ -697,6 +711,7 @@ You asked for all seven stages in one pass, each published when it plays (5 Dece
 | Standard, 6 nations | Lances alone | 18 | 13 | 25 | 0.508 |
 | Standard, 6 nations | The Marshal with units first | 14 | 7 | 35 | 0.481 |
 
+  - **Correction, 2026-12-07: the six-nation rows above are wrong.** The duel tool counted only two of a playbook's three seats when six nations played, so a win by its third nation was scored as a loss. A playbook set against itself scored 0.377 where it must score 0.500. Fixed in `tools/duel.ts`. Measured again with today's rules (56 games, standard worlds, six nations): the best player won 40, lost 6, 10 had no winner, score 0.843. The gain does not shrink with more nations as this section says; what follows from it below should be read with that in mind.
   - With six nations the games run to turn 349 on average and a third to a half have no winner. Of the games that are decided the best player still wins about two in three, but three nations of one kind also fight one another (there are no alliances), and a lead in weapons has run out long before turn 349.
 - **Not done, and what I would do next.**
   - A rival that looks at whether it is ahead and changes its plan was asked for as a later step and is not built.
@@ -764,6 +779,190 @@ You asked for all seven stages in one pass, each published when it plays (5 Dece
   - Pollution.
   - The rivals do not plant forests, and do not clear forest for plains.
   - A city on auto never falls into disorder, for the player or for a rival. Unrest shows as citizens who entertain in place of working. A player who places the citizens by hand can still tip a city over.
+
+**After 1.0: dearer Rangers, dearer upkeep, Settlers that eat, and the end of the game seen (built, published).** Decisions 107 to 109. Asked for after a game won on turn 87 with 16 cities against two rivals holding 4.
+
+- **Rangers** cost 30 for their men (`src/data/soldiers.ts`): with swords 42, where Attackers with swords cost 22.
+- **The rivals raise Rangers.** They had raised none: their shopping lists were written before the four types, and no place on them was Rangers. Now one unit in every four that a nation raises for the field is Rangers with the hand weapon that attacks best (`rangersEvery` in the playbook; left out it is `RANGERS_EVERY`, 4; 0 is none). Asked for: "they 100% should build Rangers sometimes."
+  - They use the high ground. Rangers going for an enemy's units or city make for the hill or mountain beside it, the nearest (`perchBeside` in `src/engine/ai/skirmishAi.ts`); among stops equally near they take high ground; and before a fight they go up to high ground within this turn's reach if a fight from there is likelier won (`climbs`).
+  - Measured in 24 games: Rangers attacked 31 times a game, 26% of those from a hill or a mountain, where they won 62%; from level ground they won 48%. Attackers with swords win 59%.
+  - Against the same rivals with no Rangers (Captain, `node tools/duel.ts 3+ranger4 3+ranger0`): 0.509 with four nations (200 games) and 0.483 with six (240 games). Even: at 30 Production the rivals gain nothing by them and lose nothing. One in two scored 0.484 and, before they used the high ground, one in four 0.479.
+- **Upkeep** is `UNIT_UPKEEP = 2` in `src/data/economy.ts`. A nation with no city pays it for its first Settlers too: 2 a turn until they found one.
+- **Settlers' Food** is `SETTLERS_FOOD = 2`. `outputOf` counts it in what the city eats (`Output.settlers`), so the city screen, a city on auto and the rivals all see it. `startSide` takes the newest Settlers of a city whose store cannot cover the turn, one unit at a time, and only then a citizen (event `hungry`). The city screen shows the Food and says so under the Food store.
+  - Settlers eat for as long as they are in the field, at work on the land as well as on their way to found a city.
+  - My own choices, to confirm or change: the Settlers a nation starts with eat nothing (no city built them), and Settlers whose city has been lost to another nation eat nothing.
+- **The rivals.** They reckoned every unit at 1 money: `runEconomy` now divides what tax would pay by the real price, and raises Settlers while it has 20 money in hand even when tax would not pay for another unit (`SETTLERS_PURSE`).
+- **The end of the game was hidden.** The city screen covers the map, and the city that won the game opened its screen over the Victory card: nothing could be ordered and nothing said why. Now a city that wins the game does not open its screen, the screen closes when the game ends, and a city opened afterwards (or while the rivals move) says why nothing can be ordered.
+- **Measured.** 16 games of four computer nations on small worlds at the usual level, cities held by all four together: 16.5 on turn 87 (21.1 before these rules), 28.7 on turn 120 (35.7), 39.6 on turn 160 (45.8). Citizens on turn 160: 91 (122).
+  - The simulator, 24 games: all won by four cities in five, on turn 246 on average (318 before), and on turn 232 once the rivals raised Rangers. The figures that follow are from before the Rangers. A nation still in play at the end held 17 cities and 65 citizens, kept 46 units and paid 15 money for them, and had made 16 of the 66 discoveries (27 before, in longer games). 12 games of six nations, before the Settlers' purse was added: all won, on turn 254.
+  - Taken one at a time, the Settlers' Food cost the rivals little (49 cities founded a game, as before) and the upkeep cost them most (25, before they were taught the price).
+- **Not done.**
+  - The five levels were trained at the old prices. They play the new rules less well than they could: they hold to the units their cities keep for nothing, and make about half the science. Training them again is a night's run, and waits to be asked for.
+  - How a player fares under the new rules has not been measured: every figure here is the computer against itself.
+
+**After 1.0: orders as in Civ 1: fortify, going from unit to unit, keys, and units as counters (built, published).** Decisions 110 to 114. Asked for in one batch.
+
+- **Fortify.** A unit has two marks (`src/engine/units/unit.ts`): `fortified` is the order, and `dugIn` is the +50% in force. `setFortified` in `src/engine/units/fortify.ts` gives or lifts the order, and costs no Movement. When a side's turn ends, `restSide` gives the +50% to a land unit that is fortified and spent no Movement that turn. Any other order lifts both: a move, an attack, a flight, work on the land, wrecking.
+  - A fight shows the bonus as "Fortified".
+  - Ships, aircraft and unarmed units can be given the order too. For them it is "Sentry": they are not gone to for orders, and get no bonus.
+  - Soldiers that board a ship, or are carried by one, go on sentry, as in Civ 1: the ship is gone to, not each unit aboard.
+  - The rivals fortify every land unit of theirs that spent no Movement, at the end of their move (`fortifyRested`, called by `playSide`). That is what standing still did for them before, so they play as they did: the simulator's 24 games end on turn 232 on average, the same as before this change.
+- **Going from unit to unit.** `src/ui/waiting.ts` and `src/ui/App.tsx`. A unit waits for orders if it has Movement left and is not fortified, at work, or on auto. When a turn begins, and each time a unit has nothing more it can do, the game selects the nearest unit that waits and brings it into view.
+  - No orders (Space) passes the unit by for this turn. Wait (W) goes to the next and comes back to this one after the others.
+  - The top bar counts the units that wait, and the button goes to the next. End turn turns solid green when none waits.
+  - The game does not go to a unit while a march or a fight is shown, while the rivals move, or with the city screen open.
+- **Keys.** `src/ui/keys.ts` holds the 43 things a key can do and the usual key for each; `src/ui/KeysDialog.tsx` is the Keys window (the Keys button, or Shift+K). Click a key there and press the new one. Each thing can have two keys, a key does one thing (given to another, it leaves the first), and the choice is kept on this computer (`battle-sim/keys`).
+  - The usual keys. A step: Q and E up, A and D across, Z and C down, and the number pad's 7 9 4 6 1 3. A step onto an enemy attacks. F fortify or wake, Space no orders, W wait, X show the unit, O open the city, Shift+P wreck, Shift+D disband, 1 to 4 the orders listed for a caravan, an envoy or an aircraft.
+  - Settlers: B found a city, R road or railroad, I farmland, M mine, L lumber camp, Shift+F fort, K clear, P plant, Shift+A auto.
+  - Enter ends the turn, the arrows move the map, G grid, Shift+N names, Shift+M sound, Escape lets go. Windows: S science, T training, N nations, V government, U units, Shift+S game, H or ? help.
+  - Each button shows its key.
+- **Clicking a city.** One click on a city of yours selects a unit there: the first that waits for orders, or else one with Movement left, or else the first. Clicking again goes through the others. A double click (two within 0.4 seconds, `DOUBLE_TIME` in `src/render/mapView.ts`) opens the city screen, and so does O.
+- **How units are drawn.** `src/render/unitArt.ts` and `src/render/unitSprites.ts`. A unit's picture is a counter in the middle of its hex, with the corners cut, and the land shows round it. The marks for a stack stay in the top point of the hex. A fortified unit is drawn greyed (`fadedPixels`). Which unit of a stack is drawn is in `src/ui/stacks.ts`: the selected one, or else the first that is not fortified.
+  - Units fortified in a city are not drawn: the city shows, with a small mark for each unit inside. Select one and it is drawn until it is let go.
+- **The manual** tells all of this in its chapter on the controls, and the city screen marks each unit in it "fortified" or "on sentry".
+- **Saves.** The format is still version 11 and older games open. In one, the player's units start awake and the rivals' units keep the bonus they had.
+- **Tests.** `tests/orders.test.ts`, and the fortifying tests in `tests/battle.test.ts`. 580 tests pass.
+- **My own choices, to confirm or change.**
+  - The turn can be ended while units still wait: the button only looks different. Civ 1 holds the turn until every unit has acted.
+  - The +50% counts from the turn after the order, and only if the unit spent no Movement in the turn it was given. A unit told to fortify as its first act has it when the rivals move.
+  - A fortified unit of a rival is greyed too, and rivals' units fortified in their cities are inside them, with the same marks.
+  - A click on an empty city of yours with a unit selected elsewhere sends the unit in, after 0.4 seconds, so that a double click can open the city and move nobody.
+  - Escape lets go of the selected unit, and the game does not go to another until an order is given or the next unit is asked for.
+- **Not done.**
+  - Re-arming a unit has no key: it needs a weapon chosen from a list.
+  - Keys are not shown for touch screens, and there is no way to give a step by key to a whole stack: the key moves the selected unit.
+
+**After 1.0: the rivals keep Defenders in their cities and send Attackers out (built, published).** Decision 115. Asked for before the rivals are trained again.
+
+- **What was wrong.** Counted in games of the Marshal against itself (`node tools/roles.ts`, new): 38% of a rival's units in the field were Defenders, a fifth of its cities had no Defenders in them, and half its Rangers stood in cities. Its shopping lists gave the field army a Defender one time in four (the Fortress-builder two in four), and a city took whatever unit stood in it for its guard.
+- **Now.**
+  - **Cities order Defenders.** A city with fewer Defenders than the nation keeps in each orders them (`defendersIn` in `src/engine/ai/economy.ts`). One with none orders them before anything else, as an empty city does: the soldiers that took it are wanted back in the field.
+  - **The field gets none.** Where a shopping list says `guard`, the field army gets Attackers on foot.
+  - **Who stays.** A Defender stays in a city that has too few other Defenders. Rangers stay only while nobody else is there. Between units that defend equally the capital's guard is Defenders (`garrisons` and `guardsOf` in `src/engine/ai/skirmishAi.ts`).
+  - **Rangers** are one unit in ten raised for the field (`RANGERS_EVERY`, 4 before). A rival that makes for a weapon raises them with that weapon; it raised none before.
+  - **Fortifying.** Every land unit that ends a rival's turn in one of its cities is fortified, also one that marched in that turn (`fortifyRested`). The +50% still waits a turn, so no fight comes out differently.
+  - `mixed: true` in a playbook is the old way, kept so the two can be set against each other (`+mixed` in the duel tool).
+- **Counted afterwards**, nations at war, 24 games each:
+
+| | The Marshal | The Marshal making for lances, then rifles |
+|---|---|---|
+| Of the units in its cities: Defenders | 82% | 87% |
+| Of the units in its cities: fortified | 100% | 100% |
+| Of the units in the field: Attackers | 92% | 92% |
+| Of the units in the field: Defenders | 1% | 6% |
+| Defenders that stand in cities | 99% | 98% |
+| Attackers that are in the field | 79% | 72% |
+| Rangers that are in the field | 82% | 72% |
+| Rangers, of all units | 3% | 1% |
+
+  - The Attackers and Rangers still in cities are mostly alone in a city they have just taken, waiting for its Defenders. At peace the field army goes home, and then most of every type stands in cities.
+- **No weaker for it.** New against old, 400 games each: the Marshal 0.519, the Marshal making for lances and rifles 0.505 (0.500 is even).
+- **Lances, then rifles, under today's rules.** Attackers with lances and then with rifles, Defenders with the same weapons in the cities (`players/attackers-lances-rifles.json`), against the Marshal: 0.778 with four nations (400 games: won 308, lost 88) and 0.851 with six on standard worlds (120 games: won 92, lost 12).
+- **Tests.** 582 pass.
+- **My own choices, to confirm or change.** One in ten for Rangers. That the Fortress-builder's field army is now Attackers and guns: its cities still keep two Defenders each where the others keep one.
+
+**After 1.0: guards' own weapons and three light tactics (built, published).** Decisions 115 and 116. Asked for as the last things before the night of training. Each is a number in the playbook, left out for a rival that plays as before, so the trainer can turn any of them up, down or off.
+
+- **Guards' weapons.** A city's Defenders carry the hand weapon that defends best of those the nation knows, not the weapon its field army makes for (`unitOrder` in `src/engine/ai/economy.ts`). A rival that makes for lances holds its cities with spears, and later with rifles. A goal marked `city=` is still theirs.
+- **Defenders in the field** (`fieldGuards`): this many in a hundred of the field army may be Defenders. A city that has its guard orders one for the field while the share is short, and a Defender its city can spare goes out with the rest. The night starts it at 0 and may take it to 25.
+- **Guards by what a city sees** (`guardNear`, `guardQuiet`; `src/engine/ai/guard.ts`). A city that sees a unit of a nation it is at war with within 3 hexes wants more Defenders, and one that sees none wants fewer, never fewer than one. A Defender a city can spare goes to the nearest city within 8 hexes that is short. The night starts at one more and one fewer.
+- **Not stacking** (`stackShy`). Choosing where to stop on its way, a land unit counts a hex where others of its nation stand, outside a city, as that much Movement farther off. The night starts at half a Movement: enough to choose the empty hex of two equally near.
+- **Settlers and fights** (`settlersShy`). Settlers with an enemy unit in sight within that many hexes make for the nearest city of their nation, and they found no city on a site that near one: they wait, and are not disbanded for it. The night starts at 2 hexes.
+- **Measured before the night**, 400 games each against the rival with lances then rifles and none of these (0.500 is even): all four together 0.551; the guards alone 0.531; not stacking alone 0.511; the Settlers alone 0.499; one Defender in ten in the field 0.506. None hurts, and together they help a little.
+- **The cost of the guards' own weapons.** The rival with lances then rifles scored 0.778 against the Marshal while its Defenders carried lances, and 0.736 with their own weapons (400 games each, give or take 0.025).
+- **The night trainer** is `tools/night.ts`: the tournament tool with these five numbers added to the 36, 24 variants of 40 games each, the best six averaged, and the best champion measured against the starting table remembered and gone back to if the champion falls well behind it.
+
+**After 1.0: the night of training, 7 December 2026 (tables made, nothing installed in the game, nothing published).** Decision 117. Three rounds of two hours with a check after each, run on its own. All scores are of games played to the end, 0.500 is even, and 400 games are sure to about 0.025, 120 games to about 0.045. "Six nations" is six nations on standard worlds; the rest are four nations on small worlds. The folders `night-1`, `night-2` and `night-3` hold each round's tables, report and check.
+
+- **Round 1** (03:18 to 05:14, 332,080 games, from `players/night-start.json`: the Marshal making for lances and then rifles, with the light tactics at their starting numbers).
+  - **Its champion** (`night-1/final.json`) against the table it started from: 0.634 (400 games), and 0.698 with six nations (120). Against the Marshal: 0.871 (400), and 0.901 with six nations (120). Before the round the starting table scored 0.736 against the Marshal.
+  - **The roles held.** Nations at war: 78% of the units in their cities are Defenders, all fortified; 95% of the field army is Attackers, 2% Defenders, 3% Rangers; 99% of Defenders are in cities. Defenders carry spears, the field army lances and later rifles.
+  - **The light tactics neither help nor hurt in the trained table**, each within what 400 games can tell: the table against itself without Defenders in the field 0.501, without the guards by what a city sees 0.510, without the dislike of stacks 0.486, without the Settlers' caution 0.492, without all of them 0.512. None was dropped. The round moved Defenders in the field from 0 to 4 in a hundred, the dislike of stacks from 0.5 to 0.22, and the Settlers' caution from 2 hexes to 1.
+  - **What else it moved:** no field army besides the one per city, one unit at war in place of two, a smaller reserve of money (107 to 89) and almost nothing held in hand (16 to 3), Settlers every third unit in place of every second, the Aggressor at war sooner (95 to 79) and the Trader later (85 to 108).
+  - **What was wrong with the trainer.** All the gain came in the first 64 generations of 328. The candidates, each with all 41 numbers nudged, scored 0.38 on average where a copy of the champion would score about 0.53: about twenty of the numbers are small whole numbers (guards per city, field units per city), and a nudge moved several of them a whole step in every candidate. And the champion remembered as best had been lucky on its 200 games (0.668, really 0.624), so the champion was put back to it 54 times and the round went round in a circle.
+- **The change before round 2** (the trainer only, not the game). A candidate now has one, two or three numbers changed and the rest left alone. The two candidates that score best in the generation's 40 games then play the champion itself on 150 new worlds, 300 games each, and one takes the champion's place only if it scores 0.530 or more. Nothing is averaged and nothing is put back. The search for city sites may now reach 15 hexes (it stood at the edge of its range, 12).
+- **Round 2** (05:18 to 07:13, 333,920 games, from round 1's champion).
+  - **Its champion** (`night-2/final.json`) against round 1's: 0.599 on the trainer's 400 new games and 0.568 in the check's 400. Against the night's first table: 0.701 (400), and 0.683 with six nations (120). Against the Marshal: 0.900 (400), and 0.922 with six nations (120).
+  - **The new method worked as meant, and showed the numbers are nearly settled.** The candidates scored 0.47 on average in place of 0.38. Of 424 candidates tried against the champion only 13 took its place, each by 0.531 to 0.551, and several of those steps undid an earlier one (the extra guard in sight of an enemy went off, on and off again). What it kept: no standing field unit per city but one besides, war declared less readily (the chance a turn from 13 to 4, the Aggressor from 79 to 117), less money kept back (reserve 89 to 73, nothing in hand), Settlers every second unit again, and the Fortress-builder's cities with one Defender in place of two.
+  - **The roles are cleaner still.** Nations at war: 91% of the units in their cities are Defenders, all fortified; 95% of the field army is Attackers, 2% Defenders, 3% Rangers; 87% of Attackers and 93% of Rangers are in the field.
+  - **The light tactics still make no difference that 400 games can tell:** without Defenders in the field 0.499, without the guards by what a city sees 0.500, without the dislike of stacks 0.515, without the Settlers' caution 0.502, without all 0.517. None was dropped.
+- **Variants tried before round 3**, each the round 2 champion with one thing changed, 400 games against the champion:
+
+  | The change | Score |
+  |---|---|
+  | Tanks after rifles | 0.505 |
+  | Javelins on horseback before lances | 0.571 (0.627 with six nations, 120 games) |
+  | The horse line: javelins, lances, sabre and pistol, tanks | 0.568 |
+  | All its Trade it may to science (80% and 100% play the same) | 0.450 |
+  | No Rangers | 0.507 |
+  | Rangers one in five | 0.507 |
+
+  Tanks after javelins, lances and rifles scored 0.507 against the same without them, and 0.535 with six nations (120 games).
+- **The change before round 3.** The rival makes for javelins on horseback, then lances, then rifles, then tanks (`players/night-3-start.json`). The javelins are a clear gain; the tanks cost nothing in these games and give the rival something to make for in a long game. This adds to the path asked for (lances, then rifles); it does not replace it. Rangers stay at one in ten: more or none makes no difference. The trainer is unchanged.
+- **Round 3** (07:22 to 09:18, 304,240 games, from `players/night-3-start.json`).
+  - **It found nothing more.** The champion changed 4 times in 194 generations, and the final table (`night-3/final.json`) is level with the table the round started from: 0.504 on the trainer's 400 new games, 0.480 in the check's 400. The numbers are settled; all of round 3's gain is the javelins added before it.
+  - **The final table** against the night's first table: 0.796 (400), and 0.738 with six nations (120). Against the Marshal: 0.937 (400), and 0.966 with six nations (120).
+  - **The roles.** Nations at war: 88% of the units in their cities are Defenders, all fortified, with spears and clubs; 93% of the field army is Attackers, 3% Defenders, 3% Rangers, with lances, javelins on horseback and later rifles; 98% of Defenders are in cities, 81% of Attackers and 77% of Rangers in the field. At peace nearly everything stands in the cities (96%), fortified.
+- **What the night did with the light tactics.** None ever made a difference that 400 games could tell, for or against, so none was dropped as hurting; but the tournament wore three of the four down to almost nothing.
+  - **Defenders in the field:** from 0 to 4 in a hundred. That lets a Defender out only when the field army is two dozen strong, so in the count 2% to 3% of the field army is Defenders.
+  - **Guards by what a city sees:** the extra Defender in sight of an enemy went to 0 in round 2. The one fewer on a quiet border stands at 1 but changes nothing, because every personality now keeps one Defender a city and a city never keeps fewer than one. Put back at one more, the final table scored 0.493 against itself without it (400 games) and 0.466 with six nations (400 games): a small cost, if any. The table with it on is kept as `night-3/levels/champion-guard.json`.
+  - **Not stacking:** from half a Movement to 0.22. Still on, lightly.
+  - **Settlers and fights:** from 2 hexes to 1. Still on, lightly.
+- **Five tables for the difficulty levels** (`night-3/levels/level-1.json` to `level-5.json`; made with `tools/blend.ts` and `tools/night-levels.sh`). Level 1 is the 1.0 table, as today. The rest were chosen from ten candidates so that each beats the one below by about the same.
+
+  | Level | What it is | Against today's same level | The same, six nations | Against the new level below | Against the 1.0 table |
+  |---|---|---|---|---|---|
+  | 1 | The 1.0 table | the same table | the same table | none | the same table |
+  | 2 | The numbers 35% of the way to the final table, making for lances | 0.648 | 0.661 | 0.622 | 0.622 |
+  | 3 | The numbers 70% of the way, no weapons to make for | 0.788 | 0.756 | 0.625 | 0.806 |
+  | 4 | The numbers 70% of the way, making for lances | 0.833 | 0.819 | 0.724 | 0.900 |
+  | 5 | The final table: javelins on horseback, lances, rifles, tanks | 0.937 | 0.966 | 0.737 | 0.944 |
+
+  Today's levels 2 to 5 scored 0.576, 0.632, 0.725 and 0.797 against the 1.0 table. Other candidates, against the Marshal with four nations: the numbers alone 35% of the way 0.250, 50% 0.278, 60% 0.606, 70% 0.635, all the way 0.711; all the way with rifles only 0.770; 50% with lances 0.427, 60% with lances 0.817; all the way with lances only 0.903. The step between 50% and 60% is where several small whole numbers change at once (one guard a city at home in place of two, no standing field unit a city).
+- **Nothing is installed.** The game still plays today's levels. To install, the five tables would replace `src/engine/ai/trained.ts`, and the manual's words on the rivals would need the weapons path.
+- **My own choices, to confirm or change.** The trainer's change of method after round 1. Javelins before lances and tanks after rifles in round 3, added to the path asked for. Leaving the extra border guard off in level 5, as the tournament left it. The five tables: level 3 makes for no weapons though level 2 makes for lances, because that gave the evenest steps. Every new level is harder than today's of the same number; level 2 is about as strong as today's Marshal (0.461 against it).
+- **Not done.** The night's rivals were not tried against a person, in the browser, or on large worlds. Nothing was measured with the sea or the air mattering more than on these worlds. No tests were added: the game's rules and the rivals' code did not change after the night began, only the trainer and the tables.
+
+**After 1.0: a click on a loaded ship takes the ship (built, published).** Decision 120. A click on a hex of your units took one that waits for orders, or else one with Movement left: on a ship that had moved, that was a soldier aboard. At sea the ship is now taken first, and further clicks on the hex go through those aboard (`shipTaken` and `tapOrder` in `src/ui/stacks.ts`, used by the click in `src/ui/App.tsx`). In a port nothing changes. Two tests added in `tests/orders.test.ts`; 585 pass. Not tried by hand with a loaded ship in the browser.
+
+**After 1.0: Settlers take an empty city (built, published).** Decision 119. Reported as a bug: Settlers could be walked into an enemy city with nobody in it, stood there, and the city stayed the enemy's. Asked whether to keep them out or let them take it: let them take it. `canCapture` in `src/engine/units/movement.ts` is now true for every land unit; a ship or an aircraft still needs an Attack. The manual says so. The test in `tests/cities.test.ts` that Settlers take nothing is turned round. 583 tests pass.
+
+**After 1.0: stronger early defence and the discoveries spread out (built, published).** Decision 118. Asked for after the night's games turned out short: the night's level 5 against itself ended half its games by turn 140 on small worlds, and in rival games every weapon was known by about turn 400 to 450.
+
+- **Spears** defend at 3 (were 2). **Pikes** defend at 6 (were 4) and come with **Drill**, which needs Bronze working only, in place of Feudal levy. No hand weapon defends better than the pike until the rifle (8). Feudal levy brings nothing of its own now; it still leads to Standing army.
+- **A discovery costs by the square** of how many a nation has made: `DISCOVERY_COST` (2) for its first, four times that for its second, nine times for its third (`discoveryCost` in `src/engine/science/science.ts`). It was 14 more each time. The first ten cost 770 in all, as before; the fiftieth alone costs 5,000. The Science window and the manual say so.
+- **What a rival knows at turn 600** (six nations on standard worlds, nations still in play; 66 discoveries in all):
+
+  | | Middle nation, before | Leading quarter, before | Middle nation, now | Leading quarter, now |
+  |---|---|---|---|---|
+  | The Marshal | 53 | all 66, by turn 450 | 30 | 44 to 53 |
+  | The night's level 5 | all 66, by turn 450 | all 66, by turn 400 | 35 | 58 to 64 |
+
+  The leading rivals end at two thirds to nine tenths of the tree and the middle ones at about half. At a cost of 3 the leaders ended at 36 to 38, too few, so 2 stands. The two figures for "now" are two runs of 84 games.
+- **When weapons arrive now** (the middle nation of those that learn it). The Marshal: spears turn 10, pikes 196, lances 319, muskets 399, rifles 451, tanks 527, modern tanks 551. The night's level 5 with pikes for its cities added to what it makes for: pikes 38, lances 81, rifles 252, tanks 373, modern tanks 538. Before, the Marshal had rifles at 324 and modern tanks at 396; level 5 had rifles at 197 and tanks at 266.
+- **How long games last now** (200 games, four nations on small worlds, unless said):
+
+  | | Half over by, before | Half over by, now | Ran to turn 600, now |
+  |---|---|---|---|
+  | The night's level 5 against itself | 140 | 189 | 2% |
+  | The Marshal against itself | 201 | 286 | 18% |
+  | Level 5, six nations on standard worlds (100 games) | 230 | 323 | 22% |
+
+  The rival that rushes with lances is still short of the turn 250 asked for.
+- **More Defense does not get it there.** Tried and put back: pikes at 5 in place of 6 (half over by 193 against 187), spears at 4 (176), and for a test only spears at 5 with pikes at 9 (206). The rival does better without pikes than with them even then (0.594 with pikes at 6, 0.619 at 9, for the table that skips them), and two Defenders a city lose to one (0.177).
+- **Why: cities fall empty.** Counted over 200 games each, who was in a city when the turn of the nation that took it began:
+
+  | | Cities taken a game | Nobody armed inside | One unit | Two or more |
+  |---|---|---|---|---|
+  | The night's level 5 | 27 | 42% | 56% | 2% |
+  | The same with pikes | 31 | 55% | 44% | 1% |
+  | The Marshal | 44 | 69% | 28% | 3% |
+
+  (These counts, and the duels in the line above, were run with the cost at 3, before it was set to 2.) A city changes hands some thirty times a game, and about half the time nobody is in it. What its one guard carries decides little. This is the rivals' play, not the weapons: it is for the next step, with the training.
+- **The rivals' tables are not retrained.** The night's five level tables were made for the old weapons and pace. Today's installed levels play by the same tables as before with the new figures.
+- **Tests.** 583 pass: the two on the cost of a discovery rewritten, one added for spears and pikes.
+- **My own choices, to confirm or change.** Drill as the discovery for pikes. Spears 3 and pikes 6. The square as the shape of the cost, and 2 as its number. Reading "three quarters of the tree" as the leading rivals, not the middle one.
+- **Not done.** Not tried by hand through a whole game. The other weapons are unchanged. Nothing about the rivals' play was changed.
 
 
 ---
@@ -1294,7 +1493,7 @@ Everything a city gets is bought with money: units, buildings and Settlers. Ther
 
 **Settlers (decision 40)**
 
-- Bought in any city of 2 citizens or more for 60. They take one citizen with them. Attack 0, Defense 1, Movement 2 on foot. They cost upkeep like any unit, cannot take a city, and calm nobody.
+- Bought in any city of 2 citizens or more for 60. They take one citizen with them. Attack 0, Defense 1, Movement 2 on foot. They cost upkeep like any unit, cannot take a city *(changed after 1.0, decision 119: they take an empty one like any land unit)*, and calm nobody.
 - **Orders:** Road (2 turns), Farmland (4), Lumber camp (4), Railroad (4, once the military railway is invented), Mine (6), Fort (6). What has been wrecked they build again, in the same number of turns (decision 58). An order uses up the Settlers' Movement for the turn, and marching off abandons the work. A road has to start beside a road or a city (decision 29: a road is its links). An improvement goes only on land that takes it and has none yet.
 - **Auto:** assign Settlers to a city and they improve that city's land by themselves. *(Built: tick Auto on a unit of Settlers and they work for the nearest city you hold, which the tick box names. They walk to the nearest hex of its land that could give more and build farmland, else a mine, else a lumber camp. When nothing is left to improve there, or the city is lost, they come off auto, and you are told.)*
 - **Founding a city:** at least four hexes from any other city, on land a city can stand on, with Movement left. The Settlers are used up and a town of 1 citizen appears, named in the style of its part of the world.

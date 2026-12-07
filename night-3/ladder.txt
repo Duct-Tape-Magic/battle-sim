@@ -1,0 +1,6 @@
+LEVEL    against today's same level    with six nations    against the new level below    against the 1.0 table
+2        0.648                         0.661               0.622                          0.622
+3        0.788                         0.756               0.625                          0.806
+4        0.833                         0.819               0.724                          0.900
+5        0.937                         0.966               0.737                          0.944
+(400 games with four nations on small worlds, 120 with six on standard worlds. 0.500 is even. Level 1 is the 1.0 table, as today.)

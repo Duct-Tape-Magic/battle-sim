@@ -1,0 +1,85 @@
+THE NIGHT TRAINER
+
+The starting table is night-1/final.json.
+The run took 116 minutes: 212 generations and 333920 games.
+The champion changed 13 times.
+A score of 0.500 means level. 1.000 would mean winning every game. Games are called off at turn 300.
+
+ON WORLDS NEVER USED IN THE TOURNAMENT, AGAINST THE STARTING TABLE
+  The last champion                              0.599  (give or take 0.021, 400 games)
+  The champion of generation 56                  0.559  (give or take 0.019, 400 games)
+  The final table is the last champion: 0.599.
+
+THE CHANGES OF CHAMPION (what the candidate scored against the champion before it, 300 games)
+  Generation  21    0.551    savingsPerUnit 13 to 10, Fortress.warAt 81 to 70, Technologist.science 7 to 6
+  Generation  41    0.534    fieldPerCity 1 to 0, warChance 13 to 8, Fortress.garrison 2 to 1
+  Generation  44    0.544    fieldBesides 0 to 1, inHand 3 to 0
+  Generation  53    0.535    settlersShy 1 to 0, tributeAt 130 to 136, warChance 8 to 4
+  Generation  57    0.543    guardNear 1 to 0
+  Generation  62    0.534    siteWorth 5 to 6, settlersEvery 3 to 4
+  Generation  88    0.540    settlersShy 0 to 1, reserve 89 to 72, Fortress.fairChance 0.569 to 0.603
+  Generation 139    0.540    guardNear 0 to 1, tributeAt 136 to 141, Technologist.fairChance 0.523 to 0.562
+  Generation 146    0.531    Fortress.fairChance 0.603 to 0.662, Trader.fairChance 0.403 to 0.402
+  Generation 163    0.544    talkTurns 11 to 13, Aggressor.warAt 79 to 117
+  Generation 187    0.538    savingsPerUpkeep 17 to 16, Fortress.warAt 70 to 89, Technologist.science 6 to 5
+  Generation 206    0.546    guardNear 1 to 0, settlersEvery 4 to 3, reserve 72 to 73
+  Generation 207    0.541    siteReach 12 to 11, settlersEvery 3 to 2, revolutionGain 14 to 13
+
+THE CHAMPION AGAINST THE STARTING TABLE AS THE RUN WENT (200 games each time)
+  Generation   4    0.500
+  Generation  24    0.498
+  Generation  44    0.580
+  Generation  56    0.605
+  Generation  60    0.579
+  Generation  64    0.571
+  Generation  88    0.552
+  Generation 140    0.558
+  Generation 148    0.546
+  Generation 164    0.532
+  Generation 188    0.523
+  Generation 208    0.543
+
+THE NUMBERS                             starting table    final table
+  fieldGuards                                    4              4
+  guardNear                                      1              0   at the edge of its range
+  guardQuiet                                     1              1   at the edge of its range
+  stackShy                                    0.22           0.22
+  settlersShy                                    1              1
+  fieldPerCity                                   1              0   at the edge of its range
+  fieldBesides                                   0              1
+  fieldAtWar                                     1              1
+  siteReach                                     12             11
+  siteWorth                                      5              6
+  settlersEvery                                  3              2   at the edge of its range
+  settlersFrom                                   2              2   at the edge of its range
+  reserve                                       89             73
+  savingsPerUnit                                13             10   at the edge of its range
+  savingsPerUpkeep                              17             16
+  inHand                                         3              0   at the edge of its range
+  mostBought                                     4              4
+  homeGuards                                     1              1   at the edge of its range
+  mostCaravans                                   1              1
+  citiesPerCaravan                               3              3
+  revolutionGain                                14             13
+  tributeAt                                    130            141
+  talkTurns                                     11             13
+  peaceTurns                                    20             20
+  warChance                                     13              4
+  Aggressor.warAt                               79            117
+  Aggressor.garrison                             1              1   at the edge of its range
+  Aggressor.fairChance                        0.49           0.49
+  Aggressor.science                              4              4
+  Fortress.warAt                                81             89
+  Fortress.garrison                              2              1   at the edge of its range
+  Fortress.fairChance                         0.57           0.66
+  Fortress.science                               8              8   at the edge of its range
+  Trader.warAt                                 108            108
+  Trader.garrison                                1              1   at the edge of its range
+  Trader.fairChance                            0.4            0.4
+  Trader.science                                 6              6
+  Technologist.warAt                           185            185
+  Technologist.garrison                          1              1   at the edge of its range
+  Technologist.fairChance                     0.52           0.56
+  Technologist.science                           7              5
+
+(The first five are the numbers of the light tactics. Science is in tens of points: 4 means 40% of Trade to science.)

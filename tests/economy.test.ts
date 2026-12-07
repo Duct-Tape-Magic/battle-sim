@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Building, BUILDINGS, buildingDef } from '../src/data/buildings.ts'
-import { DISCOVERIES, DISCOVERY_COST, startingDiscoveries } from '../src/data/discoveries.ts'
+import { DISCOVERIES, DISCOVERY_COST, discoveryDef, startingDiscoveries } from '../src/data/discoveries.ts'
 import { END_TURN, START_RATES, turnName, WATERWORKS_LIMIT } from '../src/data/economy.ts'
 import { Government, GOVERNMENTS, governmentDef, RESTLESS_STEP, restlessOf } from '../src/data/governments.ts'
 import { Improvement } from '../src/data/improvements.ts'
@@ -712,13 +712,13 @@ describe('growing', () => {
 describe('money', () => {
   const ground = country()
 
-  it('keeps two units for each city for nothing, and costs 1 a turn for every unit beyond', () => {
+  it('keeps two units for each city for nothing, and costs 2 a turn for every unit beyond', () => {
     const units = [0, 1, 2, 3, 4].map((id) => unit(id, 0, at(id, 0)))
     expect(upkeepOf(realm(town(HOME)), 0)).toBe(0)
     expect(upkeepOf(realm(town(HOME), ...units.slice(0, 2)), 0)).toBe(0)
-    expect(upkeepOf(realm(town(HOME), ...units), 0)).toBe(3)
+    expect(upkeepOf(realm(town(HOME), ...units), 0)).toBe(6)
     // A nation with no city pays for every unit it has.
-    expect(upkeepOf(game(settlers(0, 0, HOME)), 0)).toBe(1)
+    expect(upkeepOf(game(settlers(0, 0, HOME)), 0)).toBe(2)
   })
 
   it('adds up over a nation: tax in; buildings and units out', () => {
@@ -730,9 +730,9 @@ describe('money', () => {
       map.rivers[HOME] = 1
     })
     const budget = budgetOf(river, realm(home, ...units), 0)
-    expect(budget).toEqual({ tax: 1, science: 1, buildings: 2, units: 1, net: -2 })
+    expect(budget).toEqual({ tax: 1, science: 1, buildings: 2, units: 2, net: -3 })
     // Without the river its 1 Trade all goes to science, and no tax comes in.
-    expect(budgetOf(ground, realm(home, ...units), 0)).toEqual({ tax: 0, science: 1, buildings: 2, units: 1, net: -3 })
+    expect(budgetOf(ground, realm(home, ...units), 0)).toEqual({ tax: 0, science: 1, buildings: 2, units: 2, net: -4 })
   })
 })
 
@@ -742,9 +742,9 @@ describe('a build order', () => {
 
   it('costs a unit its soldiers and its weapon, and a building its own cost', () => {
     expect(unitCost(Soldier.Attacker, MUSKET)).toBe(35)
-    // The four types cost the same.
+    // Defenders cost the same, and Rangers 20 more.
     expect(unitCost(Soldier.Defender, MUSKET)).toBe(35)
-    expect(unitCost(Soldier.Ranger, MUSKET)).toBe(35)
+    expect(unitCost(Soldier.Ranger, MUSKET)).toBe(55)
     expect(unitCost(Soldier.Settlers, null)).toBe(30)
     expect(orderCost(state, 0, INFANTRY)).toBe(35)
     expect(orderCost(state, 0, building(Building.Granary))).toBe(60)
@@ -870,13 +870,13 @@ describe('the start of a turn', () => {
       map.rivers[HOME] = 1
     })
     const turn = startSide(river, realm(built(town(HOME, 3), Building.Temple), ...units), 0)
-    // 1 for the Temple and 1 for the third unit.
-    expect(turn).toMatchObject({ income: 1, upkeep: 2, science: 1 })
-    expect(turn.game.treasury).toEqual([149, 150])
+    // 1 for the Temple and 2 for the third unit.
+    expect(turn).toMatchObject({ income: 1, upkeep: 3, science: 1 })
+    expect(turn.game.treasury).toEqual([148, 150])
     // Without the river its 1 Trade all goes to science: nothing comes in, and the upkeep is paid all the same.
     const dry = startSide(ground, realm(built(town(HOME, 3), Building.Temple), ...units), 0)
-    expect(dry).toMatchObject({ income: 0, upkeep: 2, science: 1 })
-    expect(dry.game.treasury).toEqual([148, 150])
+    expect(dry).toMatchObject({ income: 0, upkeep: 3, science: 1 })
+    expect(dry.game.treasury).toEqual([147, 150])
   })
 
   it('empties the treasury of a nation that cannot pay, and its newest unit deserts', () => {
@@ -935,6 +935,35 @@ describe('the start of a turn', () => {
     const starved = startSide(ground, short.game, 0)
     expect(townAt(starved.game, HOME)).toMatchObject({ citizens: 2, food: 0 })
     expect(starved.events).toContainEqual({ kind: 'starved', hex: HOME, citizens: 2 })
+  })
+
+  it('feeds the Settlers a city built: 2 Food a turn each, and they are lost before a citizen starves', () => {
+    const sent = (id: number, owner = 0, home = HOME): Unit => ({ ...settlers(id, owner, at(id, 0)), home })
+    const home = town(HOME, 3)
+    // 8 Food come in and the three citizens eat 6.
+    expect(outputOf(ground, realm(home), home)).toMatchObject({ food: 8, eaten: 6, settlers: 0, surplus: 2 })
+    const one = realm(home, sent(0))
+    expect(outputOf(ground, one, home)).toMatchObject({ food: 8, eaten: 8, settlers: 2, surplus: 0 })
+    expect(outputOf(ground, realm(home, sent(0), sent(1)), home)).toMatchObject({ eaten: 10, settlers: 4, surplus: -2 })
+    // The Settlers a nation starts with, another city's and another nation's eat nothing here.
+    expect(outputOf(ground, realm(home, settlers(0, 0, at(0, 0)), sent(1, 0, at(9, 9)), sent(2, 1)), home)).toMatchObject({ settlers: 0, surplus: 2 })
+    // With Food in the store the city only stops growing.
+    const kept = startSide(ground, realm({ ...home, food: 5 }, sent(0)), 0)
+    expect(townAt(kept.game, HOME)).toMatchObject({ citizens: 3, food: 5 })
+    expect(kept.game.units).toHaveLength(1)
+    // Nobody works the land: 2 Food come in, the citizens eat 6 and the Settlers 2. The store of 5 cannot give 6,
+    // so the Settlers are lost, and it gives the 4 the citizens are short of.
+    const idle: Town = { ...home, auto: false, worked: [], food: 5 }
+    const lost = startSide(ground, realm(idle, sent(0)), 0)
+    expect(lost.game.units).toHaveLength(0)
+    expect(lost.events).toContainEqual({ kind: 'hungry', unit: sent(0), hex: HOME })
+    expect(townAt(lost.game, HOME)).toMatchObject({ citizens: 3, food: 1 })
+    // An empty store: both units of Settlers go, the newest first, and then a citizen.
+    const bare = startSide(ground, realm({ ...idle, food: 0 }, sent(0), sent(1), unit(2, 0, HOME)), 0)
+    expect(bare.game.units.map((left) => left.id)).toEqual([2])
+    expect(bare.events.filter((event) => event.kind === 'hungry').map((event) => (event.kind === 'hungry' ? event.unit.id : -1))).toEqual([1, 0])
+    expect(townAt(bare.game, HOME)).toMatchObject({ citizens: 2, food: 0 })
+    expect(bare.events).toContainEqual({ kind: 'starved', hex: HOME, citizens: 2 })
   })
 
   it('puts the Production of a city into its order, and musters a unit when the order is full', () => {
@@ -1062,11 +1091,14 @@ describe('science', () => {
     expect(setResearch(state, 0, 'rifling')).toBe(state)
   })
 
-  it(`costs more with every discovery made: ${DISCOVERY_COST}, then twice that, then three times`, () => {
+  it(`costs more with every discovery made, by the square: ${DISCOVERY_COST}, then four times that, then nine times`, () => {
     expect(discoveryCost(fresh, 0)).toBe(DISCOVERY_COST)
     const one = learn(fresh, 0, 'farming')
-    expect(discoveryCost(one, 0)).toBe(2 * DISCOVERY_COST)
-    expect(discoveryCost(learn(one, 0, 'writing'), 0)).toBe(3 * DISCOVERY_COST)
+    expect(discoveryCost(one, 0)).toBe(4 * DISCOVERY_COST)
+    expect(discoveryCost(learn(one, 0, 'writing'), 0)).toBe(9 * DISCOVERY_COST)
+    // The fiftieth costs 2,500 times the first: the last weapons come late.
+    const many = { ...fresh, science: [{ ...scienceOf(fresh, 0), known: DISCOVERIES.slice(0, 49).map((each) => each.key) }, startScience()] }
+    expect(discoveryCost(many, 0)).toBe(2500 * DISCOVERY_COST)
     // The same for a nation the computer plays, on every difficulty level.
     DIFFICULTIES.forEach((_, id) => {
       expect(discoveryCost({ ...fresh, difficulty: id }, 1)).toBe(DISCOVERY_COST)
@@ -1075,10 +1107,12 @@ describe('science', () => {
   })
 
   it('fills a store turn by turn, and a full store makes the discovery', () => {
-    const working = setResearch(fresh, 0, 'farming')
-    const some = runScience(working, 0, DISCOVERY_COST - 10)
+    // A nation with two discoveries made: its third costs nine times the first.
+    const working = setResearch(learn(learn(fresh, 0, 'writing'), 0, 'masonry'), 0, 'farming')
+    const cost = discoveryCost(working, 0)
+    const some = runScience(working, 0, cost - 10)
     expect(some.discovered).toBeNull()
-    expect(scienceOf(some.game, 0)).toMatchObject({ researching: 'farming', beakers: DISCOVERY_COST - 10 })
+    expect(scienceOf(some.game, 0)).toMatchObject({ researching: 'farming', beakers: cost - 10 })
     const done = runScience(some.game, 0, 14)
     expect(done.discovered).toBe('farming')
     // What was over goes toward the next, which the nation has yet to choose.
@@ -1101,6 +1135,17 @@ describe('science', () => {
     // With everything discovered there is nothing to choose, and nobody is asked.
     const all = { ...fresh, science: [{ ...scienceOf(fresh, 0), known: DISCOVERIES.map((one) => one.key) }, startScience()] }
     expect(startSide(ground, all, 0).events).not.toContainEqual({ kind: 'choose' })
+  })
+
+  it('brings pikes early, and spears and pikes that hold a city', () => {
+    // Pikes come with Drill, the second discovery on the way: a nation can have them well before turn 100.
+    expect(weaponByKey('pike').discovery).toBe('drill')
+    expect(discoveryDef('drill').needs).toEqual(['bronze-working'])
+    expect(weaponByKey('spear')).toMatchObject({ attack: 1, defense: 3 })
+    expect(weaponByKey('pike')).toMatchObject({ attack: 2, defense: 6 })
+    // No hand weapon defends better until the rifle.
+    expect(weaponByKey('musket').defense).toBeLessThan(weaponByKey('pike').defense)
+    expect(weaponByKey('rifle').defense).toBeGreaterThan(weaponByKey('pike').defense)
   })
 
   it('brings weapons, buildings and things Settlers can build', () => {

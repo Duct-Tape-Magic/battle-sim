@@ -50,12 +50,13 @@ export function openDiscoveries(game: GameState, nation: number): DiscoveryDef[]
 }
 
 /**
- * The science a nation's next discovery costs: 30 for the first it makes in
- * play, 60 for the second, and so on. It is the same for every nation.
+ * The science a nation's next discovery costs: 2 for the first it makes in
+ * play, 8 for the second, 18 for the third, and so on by the square. It is
+ * the same for every nation.
  */
 export function discoveryCost(game: GameState, nation: number): number {
   const made = Math.max(0, scienceOf(game, nation).known.length - startingDiscoveries().length)
-  return DISCOVERY_COST * (made + 1)
+  return DISCOVERY_COST * (made + 1) ** 2
 }
 
 /** Set what a nation works toward. Nothing changes if it cannot. What is stored carries over. */

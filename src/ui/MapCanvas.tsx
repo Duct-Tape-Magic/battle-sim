@@ -29,6 +29,8 @@ interface Props {
   /** The hex a new world opens on, or -1 for the middle of its largest land. */
   focus: number
   onTap: (index: number) => void
+  /** A second click or tap on the same hex, straight after the first. */
+  onDoubleTap: (index: number) => void
   /** A right-click, or a press-and-hold on a touch screen. */
   onAltTap: (index: number) => void
   onHover: (index: number) => void
@@ -52,6 +54,7 @@ export function MapCanvas({
   explored,
   focus,
   onTap,
+  onDoubleTap,
   onAltTap,
   onHover,
   onReady,
@@ -62,16 +65,17 @@ export function MapCanvas({
   const shownMap = useRef<GameMap | null>(null)
 
   // The view always calls the newest handlers without being rebuilt.
-  const handlers = useRef({ onTap, onAltTap, onHover })
+  const handlers = useRef({ onTap, onDoubleTap, onAltTap, onHover })
   useEffect(() => {
-    handlers.current = { onTap, onAltTap, onHover }
-  }, [onTap, onAltTap, onHover])
+    handlers.current = { onTap, onDoubleTap, onAltTap, onHover }
+  }, [onTap, onDoubleTap, onAltTap, onHover])
 
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
     const view = new MapView(canvas, {
       onTap: (index) => handlers.current.onTap(index),
+      onDoubleTap: (index) => handlers.current.onDoubleTap(index),
       onAltTap: (index) => handlers.current.onAltTap(index),
       onHover: (index) => handlers.current.onHover(index),
     })

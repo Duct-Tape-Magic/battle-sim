@@ -50,6 +50,43 @@ export interface Playbook {
   readonly inHand: number
   /** It buys no more orders than this in one turn. */
   readonly mostBought: number
+  /**
+   * Of the units it raises for the field, one in every this many is Rangers
+   * with the hand weapon that attacks best, in place of what its shopping
+   * list names. 0: it raises none. Left out: `RANGERS_EVERY`.
+   */
+  readonly rangersEvery?: number
+  /**
+   * True, the way of the first trained levels: Defenders are raised for the
+   * field wherever the shopping list says `guard`, and a city wants any
+   * units in it, not Defenders. Left out: Defenders are raised to hold
+   * cities and nothing else, and a city held by other soldiers orders
+   * Defenders to relieve them. Kept so that the two can be set against each
+   * other.
+   */
+  readonly mixed?: boolean
+  /**
+   * Defenders in its field army: this many in a hundred of the armed land
+   * units it has outside its cities may be Defenders, raised for the field
+   * or spared by a city. Left out: none.
+   */
+  readonly fieldGuards?: number
+  /** A city that sees an enemy unit within `GUARD_SIGHT` hexes (guard.ts) wants this many more Defenders. Left out: no more. */
+  readonly guardNear?: number
+  /** A city that sees none wants this many fewer, though never fewer than one. Left out: no fewer. */
+  readonly guardQuiet?: number
+  /**
+   * How much farther from where it is going, in Movement, a land unit
+   * would stop so as not to stand with others of its nation outside a
+   * city: a stack in the open falls together. Left out: it does not mind.
+   */
+  readonly stackShy?: number
+  /**
+   * Its Settlers keep this many hexes from the enemy units it sees: nearer
+   * than that they make for the nearest city of their nation, and they
+   * found no city on a site that near one. Left out: they take no notice.
+   */
+  readonly settlersShy?: number
   /** How many units stay to guard the city the army started from. */
   readonly homeGuards: number
   /** Caravans it keeps on the road at once, and has in work: this many, or one for every so many cities if that is more. */
@@ -154,6 +191,9 @@ export interface Stage {
   readonly from: number
   readonly change: Partial<Omit<Playbook, 'stages'>>
 }
+
+/** One unit in every this many that a nation raises for the field is Rangers, unless its playbook says otherwise. */
+export const RANGERS_EVERY = 10
 
 /** However bold a playbook makes it, the chance at which a unit always attacks is never less than this share of its personality's. */
 export const LEAST_FAIR_PERCENT = 25

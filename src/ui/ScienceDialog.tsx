@@ -58,8 +58,8 @@ export function ScienceDialog({ ground, game, locked, onResearch, onClose }: Pro
         </button>
         <h2 className="panel-title">Science</h2>
         <p className="muted">
-          Your cities turn the science share of their Trade into discoveries. Each discovery costs {DISCOVERY_COST} science more than
-          the last. Your rate is {rates.science}%: your cities make {made} science a turn.
+          Your cities turn the science share of their Trade into discoveries. Your first discovery costs {DISCOVERY_COST} science, your
+          second four times that, your third nine times: the cost goes by the square of how many you have made. Your rate is {rates.science}%: your cities make {made} science a turn.
         </p>
 
         <h3 className="section-title">Working toward</h3>

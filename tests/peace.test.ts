@@ -146,7 +146,8 @@ describe('governments', () => {
     const units = [0, 1, 2, 3, 4, 5, 6].map((id) => unit(id, 0, at(id, 8)))
     const state = world(...units)
     expect(GOVERNMENTS.map((one) => freeUnitsOf(ruledBy(state, one.id), 0))).toEqual([4, 6, 2, 0, 6])
-    expect(GOVERNMENTS.map((one) => upkeepOf(ruledBy(state, one.id), 0))).toEqual([3, 1, 5, 7, 1])
+    // 2 money a turn for each unit beyond those.
+    expect(GOVERNMENTS.map((one) => upkeepOf(ruledBy(state, one.id), 0))).toEqual([6, 2, 10, 14, 2])
   })
 
   it('give a republic and a democracy 1 Trade more from every hex that gives any', () => {
@@ -448,7 +449,7 @@ describe("the computer's peaceful side", () => {
 
   it('builds a wonder where it makes most when a city has nothing else to build, and caravans to help it', () => {
     // A kingdom that knows no building to put up, with all the units it wants: nothing is left but the peaceful side.
-    const guards = [0, 1, 2, 3, 4, 5].map((id) => unit(id, 0, id % 2 === 0 ? HOME : FAR))
+    const guards = [0, 1, 2, 3, 4, 5].map((id) => unit(id, 0, id % 2 === 0 ? HOME : FAR, Soldier.Defender))
     const peace = ruledBy(as(Personality.Aggressor, { ...world(...guards), relations: PEACE }), Government.Kingdom)
     const state: GameState = {
       ...withTowns(peace, (one) => ({ ...one, citizens: 2 })),

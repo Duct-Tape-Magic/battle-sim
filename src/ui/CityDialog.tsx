@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { CITY_SIZES } from '../data/cities.ts'
-import { isAircraft, unitName } from '../engine/units/unit.ts'
+import { isAircraft, isLandUnit, isUnarmed, unitName } from '../engine/units/unit.ts'
 import type { Unit } from '../engine/units/unit.ts'
 import { BuildChoices, Buildings, BuildNow, Citizens, FoodStore, LandMap, People, Resources, sizeOf } from './CityPanel.tsx'
 import type { CityProps } from './CityPanel.tsx'
@@ -11,6 +11,8 @@ interface Props extends CityProps {
   capital: boolean
   /** The player's units standing in the city. */
   units: readonly Unit[]
+  /** Why nothing may be ordered just now, in words, while the screen is locked. */
+  lockedWhy?: string
   /** Close the screen with one of those units selected, ready for orders. */
   onSelectUnit: (id: number) => void
   /** Step to the player's previous or next city. Missing when this is the only one. */
@@ -20,7 +22,7 @@ interface Props extends CityProps {
 }
 
 /**
- * The screen of a city of the player's own, opened by clicking the city. It
+ * The screen of a city of the player's own, opened by a double click on the city. It
  * covers the whole map. The citizens stand in a row across the top. Below
  * them, on the left, is what the city makes, how its people feel and its
  * store of Food; in the middle its land, and the units that stand in it;
@@ -29,7 +31,7 @@ interface Props extends CityProps {
  * through the player's cities.
  */
 export function CityDialog(props: Props) {
-  const { town, name, capital, units, onSelectUnit, onPrevious, onNext, onClose } = props
+  const { town, name, capital, units, lockedWhy, onSelectUnit, onPrevious, onNext, onClose } = props
   // The right-hand side shows the buildings, or the list to choose a new order from. A city with no order starts on the list.
   const [choosing, setChoosing] = useState<{ hex: number; on: boolean }>({ hex: town.hex, on: town.build === null })
   const listShown = choosing.hex === town.hex ? choosing.on : town.build === null
@@ -120,7 +122,19 @@ export function CityDialog(props: Props) {
                       title="Close the city with this unit selected"
                     >
                       {unitName(unit)}
-                      <span className="muted">{isAircraft(unit) ? (unit.movesLeft > 0 ? ' · can fly' : ' · has flown') : unit.movesLeft > 0 ? ' · can move' : ' · has moved'}</span>
+                      <span className="muted">
+                        {unit.fortified
+                          ? isLandUnit(unit) && !isUnarmed(unit)
+                            ? ' · fortified'
+                            : ' · on sentry'
+                          : isAircraft(unit)
+                            ? unit.movesLeft > 0
+                              ? ' · can fly'
+                              : ' · has flown'
+                            : unit.movesLeft > 0
+                              ? ' · can move'
+                              : ' · has moved'}
+                      </span>
                     </button>
                   </li>
                 ))}
@@ -132,6 +146,7 @@ export function CityDialog(props: Props) {
         <section className="city-column" aria-label="What the city builds, and its buildings">
           <div className="city-box">
             <BuildNow {...props} choosing={listShown} onChoose={(on) => setChoosing({ hex: town.hex, on })} />
+            {lockedWhy && <p className="is-warning">{lockedWhy}</p>}
           </div>
           <div className="city-box is-list">
             {listShown ? <BuildChoices key={town.hex} {...props} /> : <Buildings {...props} />}

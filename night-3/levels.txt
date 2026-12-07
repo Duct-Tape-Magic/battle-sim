@@ -1,0 +1,13 @@
+Wrote night-3/levels/numbers-35.json: 35% of the way from base to night-3/final.json, with nothing but the numbers.
+Wrote night-3/levels/numbers-70.json: 70% of the way from base to night-3/final.json, with nothing but the numbers.
+Wrote night-3/levels/numbers-100.json: 100% of the way from base to night-3/final.json, with nothing but the numbers.
+
+TABLE                 against level 3     against the Marshal     level 3, six nations     the Marshal, six nations
+numbers-35            0.433               0.250                   0.402                    0.264
+numbers-70            0.788               0.635                   0.756                    0.638
+numbers-100           0.845               0.711                   0.846                    0.683
+goals-1               0.943               0.903                   0.965                    0.892
+goals-2               0.942               0.904                   0.940                    0.903
+champion              0.947               0.937                   0.975                    0.966
+(400 games with four nations on small worlds, 120 with six on standard worlds. 0.500 is even.)
+Mon Dec  7 09:36:13 EST 2026

@@ -2,7 +2,7 @@
  * Pictures of units.
  *
  * A unit is soldiers plus a weapon, and its picture is put together from the
- * same two parts, on a hexagon of its nation's colour:
+ * same two parts, on a counter of its nation's colour:
  *
  * - a hand weapon: a figure dressed as its soldier type, carrying the weapon;
  * - a horse weapon: the same figure, mounted;
@@ -22,13 +22,27 @@ import type { SoldierId } from '../data/soldiers.ts'
 import { WEAPONS } from '../data/weapons.ts'
 import type { WeaponAge, WeaponDef } from '../data/weapons.ts'
 import { rgb } from './palette.ts'
-import { HEX_H, HEX_W, inHex, TAPER } from './pixelHex.ts'
+import { HEX_H, HEX_W, TAPER } from './pixelHex.ts'
 
-/** A unit's tile is a hexagon the size and shape of a hex of the map, in art pixels. */
+/** A unit's picture is the size of a hex of the map, in art pixels. */
 export const UNIT_W = HEX_W
 export const UNIT_H = HEX_H
 
-/** The drawing grid: 20 x 18, filling the middle of the hexagon where it is at its full width. */
+/**
+ * The unit itself is a counter in the middle of that hex: a block of its
+ * nation's colour with its corners cut, one pixel larger all round than the
+ * drawing grid. The edge of the hex stays clear, so the land under a unit
+ * still shows round it.
+ */
+export const COUNTER = { left: 3, top: 6, right: 24, bottom: 25 } as const
+
+/** Is pixel (x, y) of the picture part of the counter? */
+export function inCounter(x: number, y: number): boolean {
+  if (x < COUNTER.left || x > COUNTER.right || y < COUNTER.top || y > COUNTER.bottom) return false
+  return !((x === COUNTER.left || x === COUNTER.right) && (y === COUNTER.top || y === COUNTER.bottom))
+}
+
+/** The drawing grid: 20 x 18, in the middle of the hex where it is at its full width. */
 const GRID_W = 20
 const GRID_H = 18
 const GRID_X = (UNIT_W - GRID_W) / 2
@@ -1145,12 +1159,12 @@ function inked(layer: Layer, x: number, y: number): boolean {
   return x >= 0 && x < UNIT_W && y >= 0 && y < UNIT_H && layer[y * UNIT_W + x] >= 0
 }
 
-/** Put a layer on the picture with a dark line round everything in it. Nothing is drawn outside the hexagon. */
+/** Put a layer on the picture with a dark line round everything in it. Nothing is drawn outside the counter. */
 function composite(pixels: Uint32Array, layer: Layer): void {
   const outline = rgb(OUTLINE)
   for (let y = 0; y < UNIT_H; y++) {
     for (let x = 0; x < UNIT_W; x++) {
-      if (!inHex(x, y)) continue
+      if (!inCounter(x, y)) continue
       const to = y * UNIT_W + x
       if (inked(layer, x, y)) {
         pixels[to] = rgb(layer[to])
@@ -1162,7 +1176,7 @@ function composite(pixels: Uint32Array, layer: Layer): void {
 }
 
 /**
- * The hexagon behind a unit: its nation's colour, lit along the upper-left
+ * The counter behind a unit: its nation's colour, lit along the upper-left
  * edges and shaded along the lower-right. Everything outside it stays clear.
  */
 function paintTile(pixels: Uint32Array, nation: number): void {
@@ -1171,10 +1185,10 @@ function paintTile(pixels: Uint32Array, nation: number): void {
   const dark = rgb(darken(nation, 0.55))
   for (let y = 0; y < UNIT_H; y++) {
     for (let x = 0; x < UNIT_W; x++) {
-      if (!inHex(x, y)) continue
+      if (!inCounter(x, y)) continue
       let color = face
-      if (!inHex(x + 1, y) || !inHex(x, y + 1)) color = dark
-      else if (!inHex(x - 1, y) || !inHex(x, y - 1)) color = light
+      if (!inCounter(x + 1, y) || !inCounter(x, y + 1)) color = dark
+      else if (!inCounter(x - 1, y) || !inCounter(x, y - 1)) color = light
       pixels[y * UNIT_W + x] = color
     }
   }
@@ -1184,8 +1198,8 @@ function paintTile(pixels: Uint32Array, nation: number): void {
 export const NEUTRAL_TILE = 0x486478
 
 /**
- * The picture of one unit: these soldiers with this weapon, on a hexagon of the
- * nation's colour (0xRRGGBB). Pixels outside the hexagon are clear. Settlers carry no weapon: pass null.
+ * The picture of one unit: these soldiers with this weapon, on a counter of the
+ * nation's colour (0xRRGGBB). Pixels outside the counter are clear. Settlers carry no weapon: pass null.
  */
 export function paintUnit(soldier: SoldierId, weapon: WeaponDef | null, nation: number): UnitPicture {
   const pixels = new Uint32Array(UNIT_W * UNIT_H)

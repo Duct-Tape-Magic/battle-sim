@@ -19,6 +19,7 @@ import { basesFor, bombCity, bombTargets, canFly, flyTo, razeCity } from '../src
 import type { Bombing } from '../src/engine/units/air.ts'
 import { adrift, attackHex, canAttack, oddsAgainst, rangeOf, targetsOf } from '../src/engine/units/battle.ts'
 import type { Battle } from '../src/engine/units/battle.ts'
+import { setFortified } from '../src/engine/units/fortify.ts'
 import { moveUnit, reachOf, stepCost } from '../src/engine/units/movement.ts'
 import { orderWork, worksFor } from '../src/engine/units/settlers.ts'
 import { hangarOf, isAircraft, isFighter, mobilityOf, standsAs } from '../src/engine/units/unit.ts'
@@ -95,13 +96,14 @@ describe('the aircraft', () => {
     expect(rearmBar(one, 0, weaponByKey('chariot').id)).toBe('an aircraft is re-armed as an aircraft')
   })
 
-  it('stand three to a base, counted apart from the land units there, and never dig in', () => {
+  it('stand three to a base, counted apart from the land units there, and get nothing from fortifying', () => {
     const { state } = twoCities(field(), unit(0, 0, WEST), unit(1, 0, WEST), unit(2, 0, WEST), plane(3, 0, WEST))
     expect(roomToLand(state, 0, WEST)).toBe(HANGAR - 1)
     expect(roomToLand(state, 0, EAST)).toBe(0)
     expect(roomToLand(state, 0, MIDDLE)).toBe(0)
-    const rested = restSide(state, 0)
+    const rested = restSide(setFortified(setFortified(state, 0, true), 3, true), 0)
     expect(unitById(rested, 0)!.dugIn).toBe(true)
+    expect(unitById(rested, 3)!.fortified).toBe(true)
     expect(unitById(rested, 3)!.dugIn).toBe(false)
   })
 })

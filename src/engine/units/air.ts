@@ -48,7 +48,7 @@ export function basesFor(ground: Ground, game: GameState, unit: Unit): number[] 
 export function flyTo(ground: Ground, game: GameState, unitId: number, hex: number): GameState | null {
   const unit = unitById(game, unitId)
   if (!unit || !basesFor(ground, game, unit).includes(hex)) return null
-  return { ...game, units: game.units.map((other) => (other.id === unitId ? { ...other, hex, movesLeft: 0 } : other)) }
+  return { ...game, units: game.units.map((other) => (other.id === unitId ? { ...other, hex, movesLeft: 0, fortified: false } : other)) }
 }
 
 /** The cities an aircraft could bomb now: those of a nation its own is at war with, in its range, that its nation has seen. */
@@ -136,7 +136,7 @@ export function bombCity(ground: Ground, game: GameState, unitId: number, hex: n
       report: { unit, city: hex, odds, roll, won, razed: false, destroyed: [unit] },
     }
   }
-  const flown = game.units.map((other) => (other.id === unitId ? { ...afterWin(other), movesLeft: 0 } : other))
+  const flown = game.units.map((other) => (other.id === unitId ? { ...afterWin(other), movesLeft: 0, fortified: false } : other))
   let after: GameState = { ...game, rng, units: flown }
   if (town.citizens > 1) {
     after = { ...after, towns: after.towns.map((other) => (other.hex === hex ? { ...other, citizens: other.citizens - 1 } : other)) }

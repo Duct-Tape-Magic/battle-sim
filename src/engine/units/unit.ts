@@ -23,7 +23,17 @@ export interface Unit {
   readonly weapon: number | null
   /** Movement it can still spend this turn. */
   readonly movesLeft: number
-  /** It neither moved nor attacked last turn, and defends better until it does. */
+  /**
+   * It has been told to fortify: it stays where it is until it gets another
+   * order. (A ship, an aircraft or an unarmed unit told the same stands on
+   * sentry: it waits, and gets nothing for it.)
+   */
+  readonly fortified: boolean
+  /**
+   * Its fortifying counts in a fight: a fortified land unit that neither
+   * moved nor attacked in its last turn. It defends better until it gets
+   * another order.
+   */
   readonly dugIn: boolean
   /** Turns it has ended away from home since it last stood in a city of its own. Only vehicles are held to it. */
   readonly away: number
@@ -40,7 +50,10 @@ export interface Unit {
    * themselves: Settlers on auto. -1 for a unit under orders.
    */
   readonly tends: number
-  /** The hex of the city that built it, for a caravan: its trade routes start there. -1 for any other unit. */
+  /**
+   * The hex of the city that built it: Settlers eat from it, and a caravan's
+   * trade routes start there. -1 for a unit no city built.
+   */
   readonly home: number
 }
 
@@ -59,6 +72,7 @@ export interface Job {
 
 /** The parts of a new unit that start the same for every unit: a Regular, at no work, with no record. */
 export const FRESH = {
+  fortified: false,
   dugIn: false,
   away: 0,
   training: Training.Regular,

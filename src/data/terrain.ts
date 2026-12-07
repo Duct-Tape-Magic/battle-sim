@@ -196,5 +196,5 @@ export function terrainDef(id: number): TerrainDef {
   return def
 }
 
-/** Bonus, in percent, to a defender that neither moved nor attacked last turn. */
+/** Bonus, in percent, to a fortified defender that neither moved nor attacked in its last turn. */
 export const DUG_IN_PERCENT = 50

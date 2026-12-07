@@ -148,6 +148,10 @@ const trainedUp = FIGHTERS_FOUR.map(() => 0)
 const discoveredBy = new Map<string, { sides: number; turns: number }>()
 /** Fights in which Rangers attacked from hills or a mountain. */
 let rangerStrikes = 0
+let rangerStrikesWon = 0
+/** Fights in which Rangers attacked at all, and those they won from level ground. */
+let rangerFights = 0
+let rangerLevelWon = 0
 /** Cities sampled as each side's turn begins, and those in disorder and with no order. */
 let townSamples = 0
 let inDisorderSamples = 0
@@ -220,7 +224,13 @@ function record(report: BattleReport, sheltered: boolean): void {
   for (const unit of report.destroyed) tallyOf(unit).lost++
   if (report.won) lostInStacks += report.destroyed.length - 1
   if (report.bonuses.length === 0) noHelp++
-  if (report.attackBonuses.some((bonus) => bonus.label.startsWith('Rangers from'))) rangerStrikes++
+  if (report.attacker.soldier === Soldier.Ranger) {
+    rangerFights++
+    if (report.attackBonuses.some((bonus) => bonus.label.startsWith('Rangers from'))) {
+      rangerStrikes++
+      if (report.won) rangerStrikesWon++
+    } else if (report.won) rangerLevelWon++
+  }
   for (const bonus of report.bonuses) helped.set(bonus.label, (helped.get(bonus.label) ?? 0) + 1)
   if (sheltered) inShelter++
   const band = report.chance < 0.4 ? 0 : report.chance < 0.5 ? 1 : report.chance < 0.6 ? 2 : report.chance < 0.7 ? 3 : 4
@@ -528,7 +538,7 @@ out.push('  Levels risen by training       a nation a game')
 FIGHTERS_FOUR.forEach((soldier, at) => {
   out.push(`    ${SOLDIERS[soldier].name.padEnd(28)} ${average(trainedUp[at], nationsPlayed).padStart(6)}`)
 })
-out.push(`  Rangers attacked from hills or a mountain in ${percent(rangerStrikes, fights).trim()} of the fights.`)
+out.push(`  Rangers attacked ${average(rangerFights, played)} times a game: ${percent(rangerStrikes, rangerFights).trim()} of those from hills or a mountain, where they won ${percent(rangerStrikesWon, rangerStrikes).trim()}; from level ground they won ${percent(rangerLevelWon, rangerFights - rangerStrikes).trim()}.`)
 out.push('')
 out.push('FIGHTS')
 out.push(`  ${average(fights, played)} fights a game; the first on turn ${average(firstFightTurn, gamesWithFights)} on average.`)

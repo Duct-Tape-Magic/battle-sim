@@ -21,6 +21,7 @@
  * stored but what `Town` holds.
  */
 
+import { Soldier } from '../../data/soldiers.ts'
 import {
   Building,
   BUILDINGS,
@@ -34,6 +35,7 @@ import { CITY_WORK_RADIUS } from '../../data/cities.ts'
 import {
   CONTENT_CITIZENS,
   FOOD_PER_CITIZEN,
+  SETTLERS_FOOD,
   GROWTH_FOOD,
   LUXURY_PER_STEP,
   MARTIAL_LAW_UNITS,
@@ -206,6 +208,8 @@ export interface Output {
   readonly food: number
   readonly eaten: number
   readonly surplus: number
+  /** How much of the Food eaten goes to the Settlers the city built. */
+  readonly settlers: number
   /** Production toward what it is building. 0 in disorder. */
   readonly production: number
   /** Trade before it is split. 0 in disorder. */
@@ -230,6 +234,15 @@ function garrisonOf(game: GameState, town: Town, holder: number): number {
     if (unit.hex === town.hex && unit.owner === holder && numbersOf(unit).attack > 0) garrison++
   }
   return Math.min(MARTIAL_LAW_UNITS, garrison)
+}
+
+/** The Settlers a city feeds: the ones it built, while its holder still has them. */
+export function settlersOf(game: GameState, town: Town, holder: number): number {
+  let settlers = 0
+  for (const unit of game.units) {
+    if (unit.home === town.hex && unit.owner === holder && unit.soldier === Soldier.Settlers) settlers++
+  }
+  return settlers
 }
 
 /** The Trade a city gets from one trade route: more with a city of another nation, and none while the two are at war. */
@@ -339,13 +352,15 @@ function tally(
     calm(garrison === 1 ? '1 unit stationed' : `${garrison} units stationed`, garrison * rule.calmPerUnit)
   }
   const disorder = unhappy > happy || (town.stirred ?? 0) > 0
-  const eaten = town.citizens * FOOD_PER_CITIZEN
+  const settlers = settlersOf(game, town, holder) * SETTLERS_FOOD
+  const eaten = town.citizens * FOOD_PER_CITIZEN + settlers
   return {
     worked,
     mood: { happy, content, unhappy, war, restless, entertainers, taxmen: tax1, scientists: sci1, disorder, calmed },
     food,
     eaten,
     surplus: food - eaten,
+    settlers,
     production: disorder ? 0 : production,
     trade: disorder ? 0 : trade,
     tax: disorder ? 0 : tax,
@@ -395,7 +410,8 @@ function autoPlaced(ground: Ground, game: GameState, town: Town): Output {
  * game that differs in nothing an output is worked out from. That is: the
  * city, the land, who holds which city, the rates, governments,
  * revolutions, wonders and relations, and of the units only how many keep
- * order in the city and which nations are still in play.
+ * order in the city, how many Settlers it feeds and which nations are still
+ * in play.
  */
 interface KeptOutput {
   readonly game: GameState
@@ -403,15 +419,17 @@ interface KeptOutput {
   readonly development: Ground['development']
   readonly neighbors: Int32Array
   readonly garrison: number
+  readonly settlers: number
   readonly alive: number
   readonly output: Output
 }
 const OUTPUTS = new WeakMap<Town, KeptOutput>()
 
-/** What of the units an output depends on: the armed units of its holder in the city, and the nations in play, one bit each. */
-function unitsFor(game: GameState, town: Town): { garrison: number; alive: number } {
+/** What of the units an output depends on: the armed units of its holder in the city, the Settlers it feeds, and the nations in play, one bit each. */
+function unitsFor(game: GameState, town: Town): { garrison: number; settlers: number; alive: number } {
   const holder = holderOf(game, town.hex)
   let garrison = 0
+  let settlers = 0
   let alive = 0
   game.cities.forEach((held, nation) => {
     if (held.length > 0) alive |= 1 << nation
@@ -419,8 +437,9 @@ function unitsFor(game: GameState, town: Town): { garrison: number; alive: numbe
   for (const unit of game.units) {
     alive |= 1 << unit.owner
     if (unit.hex === town.hex && unit.owner === holder && numbersOf(unit).attack > 0) garrison++
+    if (unit.home === town.hex && unit.owner === holder && unit.soldier === Soldier.Settlers) settlers++
   }
-  return { garrison, alive }
+  return { garrison, settlers, alive }
 }
 
 /** What a city comes to in a turn, as its citizens are placed now. The answer is kept: nobody may change it. */
@@ -439,7 +458,7 @@ export function outputOf(ground: Ground, game: GameState, town: Town): Output {
       before.nations === game.nations
     ) {
       const now = before.units === game.units ? kept : unitsFor(game, town)
-      if (now.garrison === kept.garrison && now.alive === kept.alive) {
+      if (now.garrison === kept.garrison && now.settlers === kept.settlers && now.alive === kept.alive) {
         OUTPUTS.set(town, { ...kept, game })
         return kept.output
       }

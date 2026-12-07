@@ -114,7 +114,7 @@ export function orderWork(ground: Ground, game: GameState, unitId: number, build
   const job = { build, left: workTurns(build, ground.map.terrain[unit.hex]) }
   return {
     ...game,
-    units: game.units.map((other) => (other.id === unitId ? { ...other, movesLeft: 0, dugIn: false, job } : other)),
+    units: game.units.map((other) => (other.id === unitId ? { ...other, movesLeft: 0, fortified: false, dugIn: false, job } : other)),
   }
 }
 
@@ -143,7 +143,7 @@ export function setAutoSettlers(ground: Ground, game: GameState, unitId: number,
   if (auto && city < 0) return game
   return {
     ...game,
-    units: game.units.map((other) => (other.id === unitId ? { ...other, tends: city, job: auto ? other.job : null } : other)),
+    units: game.units.map((other) => (other.id === unitId ? { ...other, tends: city, job: auto ? other.job : null, fortified: auto ? false : other.fortified } : other)),
   }
 }
 

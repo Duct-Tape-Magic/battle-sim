@@ -48,7 +48,8 @@
  */
 
 import { Improvement } from '../../data/improvements.ts'
-import { terrainDef } from '../../data/terrain.ts'
+import { Soldier } from '../../data/soldiers.ts'
+import { Terrain, terrainDef } from '../../data/terrain.ts'
 import { nextUint32 } from '../core/rng.ts'
 import { disband, unitCost } from '../city/build.ts'
 import { townsOf } from '../city/city.ts'
@@ -93,6 +94,7 @@ import {
   unitWeapon,
 } from '../units/unit.ts'
 import { wreck } from '../units/wreck.ts'
+import { fortifyRested } from '../units/fortify.ts'
 import { END_TURN } from '../../data/economy.ts'
 import { talkFrom } from '../diplomacy/diplomacy.ts'
 import { runDiplomacy, settleMeetings } from './diplomacyAi.ts'
@@ -115,6 +117,7 @@ import {
   SUPPOSED_DEFENDERS,
 } from './picture.ts'
 import { LEAST_FAIR_PERCENT, personalityOf, playbookOf } from './playbook.ts'
+import { fieldArmy, fieldTakesGuard, guardPlan, POST_REACH } from './guard.ts'
 import { isCarrier, isFerry, LANDING_REACH, seaPorts } from './navy.ts'
 import { basesFor, bombCity, bombTargets, canFly, flyTo } from '../units/air.ts'
 import type { BombReport } from '../units/air.ts'
@@ -243,9 +246,12 @@ export interface SideTurn {
 export function guardsOf(game: GameState, nation: number): number[] {
   const home = game.home[nation]
   if (!ownsCity(game, nation, home)) return []
+  // Between units that defend equally well, Defenders are the guard.
+  const mixed = playbookOf(game, nation).mixed === true
+  const defender = (unit: Unit): number => (unit.soldier === Soldier.Defender ? 1 : 0)
   const armed = game.units
     .filter((unit) => unit.owner === nation && !isUnarmed(unit) && isLandUnit(unit))
-    .sort((a, b) => numbersOf(b).defense - numbersOf(a).defense || a.id - b.id)
+    .sort((a, b) => numbersOf(b).defense - numbersOf(a).defense || (mixed ? 0 : defender(b) - defender(a)) || a.id - b.id)
   const { homeGuards } = playbookOf(game, nation)
   const guards = armed.slice(0, homeGuards)
   const missing = guards.filter((unit) => unit.hex !== home).length
@@ -336,15 +342,54 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
     other !== nation && atWar(game, nation, other) && !(other === game.player && talkFrom(game, nation) !== null)
 
   /**
+   * The hill or mountain beside an enemy's units or city that Rangers would
+   * attack it from: the nearest to them with nobody else's unit on it, a
+   * mountain before a hill at the same distance. The hex itself if it holds
+   * no enemy or has no high ground beside it.
+   */
+  const perchBeside = (unit: Unit, target: number): number => {
+    const holder = holderOf(game, target)
+    const hostile = (holder >= 0 && foe(holder)) || game.units.some((other) => other.hex === target && foe(other.owner))
+    if (!hostile) return target
+    let best = target
+    let least = Infinity
+    for (let d = 0; d < 6; d++) {
+      const hex = ground.neighbors[target * 6 + d]
+      if (hex < 0) continue
+      const land = ground.map.terrain[hex]
+      if (land !== Terrain.Hills && land !== Terrain.Mountain) continue
+      if (ground.development.cityAt[hex] >= 0 || game.units.some((other) => other.hex === hex && other.owner !== nation)) continue
+      const far = gridDistance(ground.map, unit.hex, hex) - (land === Terrain.Mountain ? 0.5 : 0)
+      if (far < least) {
+        least = far
+        best = hex
+      }
+    }
+    return best
+  }
+
+  /**
    * Move a unit as near a hex as it can get this turn. Says whether it
    * moved. A `wary` unit halts at the first hex from which it sees an enemy.
    */
   const approach = (unit: Unit, target: number, wary: boolean, gather = false): boolean => {
     const mobility = mobilityOf(unit)
     if (mobility === null || unit.movesLeft < SPENT || unit.hex === target) return false
-    const cost = costTo(target, mobility)
+    // Rangers going for an enemy make for the high ground beside it, to attack from there.
+    const goal = unit.soldier === Soldier.Ranger && !gather ? perchBeside(unit, target) : target
+    if (unit.hex === goal) return false
+    const cost = costTo(goal, mobility)
     const from = costFor(unit, cost)
     const reach = reachBriefly(ground, game, unit, knowledgeOf(ground, game, nation))
+    // A land unit would sooner not stop where others of its nation stand, outside a city: a stack in the open falls together.
+    const stackShy = isLandUnit(unit) ? (playbookOf(game, nation).stackShy ?? 0) : 0
+    const taken = new Set<number>()
+    if (stackShy > 0) {
+      for (const other of game.units) {
+        if (other.owner === nation && other.id !== unit.id && isLandUnit(other) && !isUnarmed(other) && ground.development.cityAt[other.hex] < 0) taken.add(other.hex)
+      }
+    }
+    const farness = (hex: number): number => cost.at(hex) + (taken.has(hex) ? stackShy : 0)
     /** For a unit that gathers: how many units of its nation stand on a hex within the gathering ground, and 0 outside it. */
     const crowd = (hex: number): number =>
       gather && gridDistance(ground.map, hex, target) <= READY_DISTANCE
@@ -371,6 +416,10 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
     steps.push({ kind: 'move', unit, path: move.path, captured: move.captured, game })
     return true
 
+    function high(hex: number): boolean {
+      const land = ground.map.terrain[hex]
+      return land === Terrain.Hills || land === Terrain.Mountain
+    }
     // Nearer first; then with more Movement left; then on ground that defends better.
     // A unit that gathers would sooner stand where fewer of its own do: a stack in the open falls together.
     function better(a: number, b: number): boolean {
@@ -379,7 +428,9 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
         if (ready(a) !== ready(b)) return ready(a)
         if (crowd(a) !== crowd(b)) return crowd(a) < crowd(b)
       }
-      if (cost.at(a) !== cost.at(b)) return cost.at(a) < cost.at(b)
+      if (farness(a) !== farness(b)) return farness(a) < farness(b)
+      // Rangers would sooner stop on a hill or a mountain: they attack far better from one.
+      if (unit.soldier === Soldier.Ranger && high(a) !== high(b)) return high(a)
       if (reach.left[a] !== reach.left[b]) return reach.left[a] > reach.left[b]
       return terrainDef(ground.map.terrain[a]).defensePercent > terrainDef(ground.map.terrain[b]).defensePercent
     }
@@ -540,6 +591,8 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
   }
 
   const guards = guardsOf(game, nation)
+  // The Defenders each of its cities wants now: more where it sees an enemy near, fewer where it sees none (guard.ts).
+  const wantedIn = guardPlan(ground, game, nation)
   /**
    * Does the unit stay to hold the city of its side it stands in? It does
    * while the city has fewer other units than its nation keeps in each.
@@ -549,6 +602,13 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
     if (!town) return false
     // The capital's guards count only at home: anywhere else they are on their way there.
     const atHome = unit.hex === game.home[nation]
+    // Defenders hold a city before anyone else does: one stays while the city has too few other Defenders.
+    if (unit.soldier === Soldier.Defender && !playbookOf(game, nation).mixed) {
+      const beside = game.units.filter(
+        (other) => other.id !== unit.id && other.hex === unit.hex && other.owner === nation && other.soldier === Soldier.Defender && (atHome || !guards.includes(other.id)),
+      ).length
+      if (beside < (wantedIn.get(unit.hex) ?? personality.garrison)) return true
+    }
     const others = game.units.filter(
       (other) =>
         other.id !== unit.id &&
@@ -558,6 +618,7 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
         numbersOf(other).attack > 0 &&
         (atHome || !guards.includes(other.id)),
     ).length
+    if (unit.soldier === Soldier.Ranger && !playbookOf(game, nation).mixed) return others === 0
     return others < personality.garrison
   }
 
@@ -667,6 +728,37 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
       }
     }
     return best
+  }
+
+  /** A fight must be this much likelier won from high ground for Rangers to climb to it first. */
+  const CLIMB_GAIN = 0.05
+
+  /**
+   * Rangers attack far better from a hill or a mountain. Before they fight,
+   * they go up to one they can reach this turn with Movement left to attack
+   * from, if a fight from there is likelier won than any from where they
+   * stand. Says whether they moved.
+   */
+  const climbs = (unit: Unit, now: Odds | null): boolean => {
+    if (unit.soldier !== Soldier.Ranger || unit.movesLeft < SPENT) return false
+    const reach = reachBriefly(ground, game, unit, knowledgeOf(ground, game, nation))
+    let perch = -1
+    let chance = (now ? now.chance : 0) + CLIMB_GAIN
+    for (const hex of reach.stops) {
+      const land = ground.map.terrain[hex]
+      if (hex === unit.hex || (land !== Terrain.Hills && land !== Terrain.Mountain) || reach.left[hex] < SPENT) continue
+      const there = fightFor({ ...unit, hex, movesLeft: reach.left[hex] })
+      if (there && there.chance > chance) {
+        perch = hex
+        chance = there.chance
+      }
+    }
+    if (perch < 0) return false
+    const move = moveUnit(ground, game, unit.id, perch)
+    if (!move || move.path.length < 2) return false
+    game = settleMeetings(ground, move.game)
+    steps.push({ kind: 'move', unit, path: move.path, captured: move.captured, game })
+    return true
   }
 
   /** Does it start that fight? By chance, as `will` has it; by value, when the fight is worth more than nothing. */
@@ -1037,6 +1129,35 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
   // nearest of the others are called to it, the worst-off city first, as many as it has room for.
   const held = new Set<number>()
   const called = new Map<number, number>()
+  // Defenders their cities can spare: where they are sent this turn, and those let go to the field.
+  const mixed = playbookOf(game, nation).mixed === true
+  const army = fieldArmy(game, nation)
+  const posted = new Map<number, number>()
+  const released = new Set<number>()
+  /** The nearest city of the nation, within `POST_REACH` hexes and with room, that has fewer Defenders than it wants: or -1. */
+  const postFor = (unit: Unit): number => {
+    const mobility = mobilityOf(unit)
+    if (mobility === null) return -1
+    let best = -1
+    let least = Infinity
+    for (const [city, wanted] of wantedIn) {
+      if (city === unit.hex || !ownsCity(game, nation, city)) continue
+      const far = gridDistance(ground.map, unit.hex, city)
+      if (far > POST_REACH || far > least || (far === least && city > best)) continue
+      let defenders = posted.get(city) ?? 0
+      let standing = 0
+      for (const other of game.units) {
+        if (other.hex !== city || !isLandUnit(other)) continue
+        standing++
+        if (other.owner === nation && other.soldier === Soldier.Defender) defenders++
+      }
+      if (defenders >= wanted || standing >= STACK_LIMIT) continue
+      if (!(costTo(city, mobility).at(unit.hex) < Infinity)) continue
+      best = city
+      least = far
+    }
+    return best
+  }
   if (reactRatio > 0) {
     const defense = (id: number): number => {
       const unit = unitById(game, id)
@@ -1079,8 +1200,9 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
       const unit = unitById(game, id)
       if (!unit || winnerOf(game) !== null) break
 
-      // Attack the unit beside it that it is likeliest to beat, if it has the will to.
+      // Attack the unit beside it that it is likeliest to beat, if it has the will to. Rangers take the high ground first.
       const best = fightFor(unit)
+      if (climbs(unit, best)) continue
       if (best && wills(best)) {
         const battle = attackHex(ground, game, id, best.defender.hex)
         if (!battle) break
@@ -1103,6 +1225,23 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
       // Aboard a ship it holds nothing, and goes where the ship goes until there is somewhere to land.
       const afloat = isWater(ground, unit.hex)
       if (!afloat && garrisons(unit)) break
+
+      // A Defender its city can spare goes to the nearest city that is short of them. With none short it stays where
+      // it is, unless the field army may have one more Defender: then it goes out with the rest.
+      if (!afloat && !mixed && unit.soldier === Soldier.Defender && !released.has(id)) {
+        const post = postFor(unit)
+        if (post >= 0) {
+          posted.set(post, (posted.get(post) ?? 0) + 1)
+          if (!approach(unit, post, false)) break
+          continue
+        }
+        if (ownsCity(game, nation, unit.hex)) {
+          if (!fieldTakesGuard(game, nation, army)) break
+          army.defenders++
+          army.all++
+          released.add(id)
+        }
+      }
 
       // A vehicle that will soon be lost for want of supply turns for home.
       const left = turnsFromLoss(unit)
@@ -1225,6 +1364,8 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
   }
   // And what its own march has brought into sight.
   if (memoryTurns > 0) game = look(ground, game, nation, memoryTurns)
+  // Last of all, every unit that has stood still this turn fortifies.
+  game = fortifyRested(game, nation)
   return { game, ground, steps }
 }
 

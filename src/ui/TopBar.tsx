@@ -1,4 +1,4 @@
-import { END_TURN, RATE_STEP } from '../data/economy.ts'
+import { END_TURN, RATE_STEP, UNIT_UPKEEP } from '../data/economy.ts'
 import type { Rates } from '../data/economy.ts'
 import type { WorldChoice } from './world.ts'
 
@@ -49,6 +49,13 @@ interface Props {
   enemyMoving: boolean
   /** The skirmish has been won or lost. */
   over: boolean
+  /** How many of the player's units still wait for orders this turn. */
+  waiting: number
+  /** Go to the next unit that waits for orders. */
+  onNextUnit: () => void
+  onOpenKeys: () => void
+  /** The key for an action as it is shown, in brackets with a space before it, or '' if it has none: " (Enter)". */
+  keyOf: (action: string) => string
 }
 
 export function TopBar(props: Props) {
@@ -67,7 +74,7 @@ export function TopBar(props: Props) {
     props.onRates(next)
   }
   const keep =
-    props.freeUnits === 0 ? '1 for every unit' : `1 for every unit beyond ${props.freeUnits === 1 ? 'one' : props.freeUnits === 2 ? 'two' : 'three'} a city`
+    props.freeUnits === 0 ? `${UNIT_UPKEEP} for every unit` : `${UNIT_UPKEEP} for every unit beyond ${props.freeUnits === 1 ? 'one' : props.freeUnits === 2 ? 'two' : 'three'} a city`
   const limit = most < 100 ? ` A ${props.government.toLowerCase()} puts no more than ${most}% into one of the three.` : ''
   return (
     <header className="topbar">
@@ -179,8 +186,8 @@ export function TopBar(props: Props) {
         onClick={props.onOpenScience}
         title={
           props.researchAlert
-            ? 'Your scholars have nothing to work toward: choose a discovery (L)'
-            : 'What your scholars work toward, and everything you have discovered (L)'
+            ? `Your scholars have nothing to work toward: choose a discovery${props.keyOf('science')}`
+            : `What your scholars work toward, and everything you have discovered${props.keyOf('science')}`
         }
       >
         {props.research}
@@ -188,12 +195,24 @@ export function TopBar(props: Props) {
       <span className="turn-value" title="The cities you hold, of all the cities in the world.">
         <span className="turn-label">Cities</span> {props.cities} of {props.allCities}
       </span>
+      {props.waiting > 0 && !props.enemyMoving && !props.over && (
+        <button
+          type="button"
+          className="button second-row waiting-button"
+          onClick={props.onNextUnit}
+          title={`${props.waiting === 1 ? '1 unit waits' : `${props.waiting} units wait`} for orders this turn. Go to the next one${props.keyOf('wait')}`}
+        >
+          {props.waiting === 1 ? '1 unit waits' : `${props.waiting} units wait`}
+        </button>
+      )}
       <button
         type="button"
-        className="button end-turn second-row"
+        className={props.waiting === 0 && !props.enemyMoving && !props.over ? 'button end-turn second-row is-ready' : 'button end-turn second-row'}
         onClick={props.onEndTurn}
         disabled={props.enemyMoving || props.over}
-        title="End the turn: your rivals move, then your cities grow, build and pay their tax, and your units get their Movement back (Enter)"
+        title={`End the turn: your rivals move, then your cities grow, build and pay their tax, and your units get their Movement back${props.keyOf('end-turn')}${
+          props.waiting > 0 ? '. Units that wait for orders are left where they are' : ''
+        }`}
       >
         {props.enemyMoving ? 'Rivals move' : 'End turn'}
       </button>
@@ -202,7 +221,7 @@ export function TopBar(props: Props) {
         type="button"
         className="button second-row staff-button"
         onClick={props.onOpenTraining}
-        title={`Your nation trains its ${props.training} now: they rise a level every 10 turns. Choose the type to train (T)`}
+        title={`Your nation trains its ${props.training} now: they rise a level every 10 turns. Choose the type to train${props.keyOf('training')}`}
       >
         Training: {props.training}
       </button>
@@ -213,8 +232,8 @@ export function TopBar(props: Props) {
         onClick={props.onOpenGovernment}
         title={
           props.revolution
-            ? 'A revolution is under way: your nation makes no science until it is over (V)'
-            : 'How your nation is ruled, the governments you could change to, and the wonders of the world (V)'
+            ? `A revolution is under way: your nation makes no science until it is over${props.keyOf('government')}`
+            : `How your nation is ruled, the governments you could change to, and the wonders of the world${props.keyOf('government')}`
         }
       >
         {props.revolution ? 'Revolution' : props.government}
@@ -224,12 +243,16 @@ export function TopBar(props: Props) {
         type="button"
         className="button second-row"
         onClick={props.onOpenNations}
-        title={props.atWar ? 'The nations you have met: you are at war (R)' : 'The nations you have met, and war and peace with them (R)'}
+        title={
+          props.atWar
+            ? `The nations you have met: you are at war${props.keyOf('nations')}`
+            : `The nations you have met, and war and peace with them${props.keyOf('nations')}`
+        }
       >
         Nations
       </button>
 
-      <button type="button" className="button second-row" onClick={props.onOpenSaves} title="Save or load a game">
+      <button type="button" className="button second-row" onClick={props.onOpenSaves} title={`Save or load a game${props.keyOf('game')}`}>
         Game
       </button>
 
@@ -237,13 +260,22 @@ export function TopBar(props: Props) {
         type="button"
         className="button second-row"
         onClick={props.onOpenUnits}
-        title="See every soldier type and weapon (U)"
+        title={`See every soldier type and weapon${props.keyOf('units')}`}
       >
         Units
       </button>
 
-      <button type="button" className="button second-row" onClick={props.onOpenHelp} title="How to play (H)">
+      <button type="button" className="button second-row" onClick={props.onOpenHelp} title={`How to play${props.keyOf('help')}`}>
         Help
+      </button>
+
+      <button
+        type="button"
+        className="button second-row"
+        onClick={props.onOpenKeys}
+        title={`Everything the keyboard can do, and the keys that do it: change any of them${props.keyOf('keys')}`}
+      >
+        Keys
       </button>
 
       <button
@@ -251,7 +283,7 @@ export function TopBar(props: Props) {
         className={props.names ? 'button names-button is-on' : 'button names-button'}
         aria-pressed={props.names}
         onClick={props.onToggleNames}
-        title="Show or hide city names (N)"
+        title={`Show or hide city names${props.keyOf('names')}`}
       >
         Names
       </button>
@@ -261,7 +293,7 @@ export function TopBar(props: Props) {
         className={props.grid ? 'button grid-button is-on' : 'button grid-button'}
         aria-pressed={props.grid}
         onClick={props.onToggleGrid}
-        title="Show or hide the hex grid (G)"
+        title={`Show or hide the hex grid${props.keyOf('grid')}`}
       >
         Grid
       </button>

@@ -5,18 +5,18 @@ import { WEAPON_KINDS, weaponByKey, WEAPONS } from '../src/data/weapons.ts'
 import { UNARMED, unitNumbers } from '../src/engine/units/numbers.ts'
 import { rgb } from '../src/render/palette.ts'
 import { HEX_H, HEX_W, inHex } from '../src/render/pixelHex.ts'
-import { BADGE_BOX, paintSoldier, paintUnit, UNIT_H, UNIT_W, weaponsWithoutArt } from '../src/render/unitArt.ts'
+import { BADGE_BOX, COUNTER, inCounter, paintSoldier, paintUnit, UNIT_H, UNIT_W, weaponsWithoutArt } from '../src/render/unitArt.ts'
 
 const TILE = 0xc0392b
 
-/** How many pixels of its box a hexagon covers, and how many of those are its edge. */
+/** How many pixels of its box a unit's counter covers, and how many of those are its edge. */
 let HEX_AREA = 0
 let HEX_EDGE = 0
 for (let y = 0; y < HEX_H; y++) {
   for (let x = 0; x < HEX_W; x++) {
-    if (!inHex(x, y)) continue
+    if (!inCounter(x, y)) continue
     HEX_AREA++
-    if (!inHex(x - 1, y) || !inHex(x + 1, y) || !inHex(x, y - 1) || !inHex(x, y + 1)) HEX_EDGE++
+    if (!inCounter(x - 1, y) || !inCounter(x + 1, y) || !inCounter(x, y - 1) || !inCounter(x, y + 1)) HEX_EDGE++
   }
 }
 
@@ -69,10 +69,10 @@ describe('the soldier and weapon tables', () => {
       expect(soldier.cost, soldier.key).toBeGreaterThan(0)
       if (soldier.discovery !== null) expect(() => discoveryDef(soldier.discovery as string), soldier.key).not.toThrow()
     }
-    // The four fighting types and Settlers can be raised from the first turn, and the four cost the same.
+    // The four fighting types and Settlers can be raised from the first turn. Rangers cost three times the others.
     for (const type of FIGHTERS_FOUR) {
       expect(soldierDef(type).discovery).toBeNull()
-      expect(soldierDef(type).cost).toBe(10)
+      expect(soldierDef(type).cost).toBe(type === Soldier.Ranger ? 30 : 10)
     }
     expect(soldierDef(Soldier.Settlers).discovery).toBeNull()
   })
@@ -135,7 +135,7 @@ describe('unit pictures', () => {
     expect(weaponsWithoutArt()).toEqual([])
   })
 
-  it('are hexagons the size and shape of a hex of the map', () => {
+  it('are counters in the middle of a picture the size of a hex of the map', () => {
     expect(UNIT_W).toBe(HEX_W)
     expect(UNIT_H).toBe(HEX_H)
     for (const picture of [
@@ -146,8 +146,9 @@ describe('unit pictures', () => {
     ]) {
       for (let y = 0; y < UNIT_H; y++) {
         for (let x = 0; x < UNIT_W; x++) {
-          // Solid inside the hexagon, clear outside it.
-          expect(picture.pixels[y * UNIT_W + x] >>> 24, `${x},${y}`).toBe(inHex(x, y) ? 0xff : 0)
+          // Solid inside the counter, clear outside it: the edge of the hex shows the land.
+          expect(picture.pixels[y * UNIT_W + x] >>> 24, `${x},${y}`).toBe(inCounter(x, y) ? 0xff : 0)
+          if (inCounter(x, y)) expect(inHex(x, y)).toBe(true)
         }
       }
     }
@@ -167,7 +168,7 @@ describe('unit pictures', () => {
         }
         // Something is drawn, and the nation's color still shows around it.
         expect(HEX_AREA - tile).toBeGreaterThan(HEX_EDGE + 40)
-        expect(tile).toBeGreaterThan(200)
+        expect(tile).toBeGreaterThan(60)
         expect(clear).toBe(UNIT_W * UNIT_H - HEX_AREA)
       }
     }
@@ -222,12 +223,12 @@ describe('unit pictures', () => {
     }
   })
 
-  it('take the hexagon\'s color from the nation and nothing else', () => {
+  it('take the counter\'s color from the nation and nothing else', () => {
     const musket = weaponByKey('musket')
     const red = paintUnit(Soldier.Attacker, musket, 0xc0392b)
     const blue = paintUnit(Soldier.Attacker, musket, 0x2e6fd6)
-    // In the top point of the hexagon, clear of the figure.
-    const point = 4 * UNIT_W + UNIT_W / 2
+    // In the top left corner of the counter, inside its lit edge and clear of the figure.
+    const point = (COUNTER.top + 1) * UNIT_W + COUNTER.left + 1
     expect(red.pixels[point]).toBe(rgb(0xc0392b))
     expect(blue.pixels[point]).toBe(rgb(0x2e6fd6))
     // The figure in the middle is the same on both.

@@ -108,5 +108,9 @@ export function loadGame(saved: unknown, hexes?: number): GameState | null {
   if (!lists.every(Array.isArray) || typeof game.turn !== 'number' || typeof game.rng !== 'object') return null
   const explored = game.explored.map((runs) => unpack(runs))
   if (hexes !== undefined && explored.some((seen) => seen.length !== hexes)) return null
-  return { ...game, explored }
+  // A save from before units fortified: the rivals' units that stood still had done what fortifying is now.
+  const units = game.units.map((unit) =>
+    typeof unit.fortified === 'boolean' ? unit : { ...unit, fortified: unit.dugIn && unit.owner !== game.player },
+  )
+  return { ...game, units, explored }
 }

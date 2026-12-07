@@ -2,9 +2,10 @@
  * The start of a nation's turn (PLAN.md, sections 0.3 and 3.1).
  *
  * 0. A revolution moves on a turn, and at its end the new government begins.
- * 1. Cities: citizens bring in Food and eat. What is left over is stored,
- *    and a full store makes a new citizen. A city short of Food empties its
- *    store and then loses a citizen. Production goes into what the city is
+ * 1. Cities: citizens bring in Food and eat, and so do the Settlers the
+ *    city built. What is left over is stored, and a full store makes a new
+ *    citizen. A city short of Food empties its store and then loses its
+ *    newest Settlers, and with none to lose a citizen. Production goes into what the city is
  *    building, and a full order is done: a unit musters, a building or a
  *    wonder stands. A wonder is built once in the world: when it stands,
  *    every other city working on it is left without an order.
@@ -23,7 +24,7 @@
  */
 
 import { Building, BUILDINGS, GRANARY_PERCENT } from '../../data/buildings.ts'
-import { FOUNDING_CITIZENS } from '../../data/economy.ts'
+import { FOUNDING_CITIZENS, SETTLERS_FOOD } from '../../data/economy.ts'
 import { Soldier } from '../../data/soldiers.ts'
 import { drillOf, runDrill } from '../units/training.ts'
 import { ownsCity, STACK_LIMIT } from '../game/game.ts'
@@ -42,6 +43,8 @@ import { wonderCity, wonderSum } from './wonders.ts'
 /** Something that happened at the start of a turn, for the screen to tell the player. */
 export type TurnEvent =
   | { readonly kind: 'deserted'; readonly unit: Unit }
+  /** Settlers lost: the city that built them had no Food left for them. */
+  | { readonly kind: 'hungry'; readonly unit: Unit; readonly hex: number }
   /** A building the nation could not pay for is lost. */
   | { readonly kind: 'ruined'; readonly hex: number; readonly building: number }
   | { readonly kind: 'starved'; readonly hex: number; readonly citizens: number }
@@ -130,7 +133,17 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
     science += output.science
     upkeep += output.upkeep
     const granary = has(was, Building.Granary) || wonderSum(game, nation, hex, 'granary') > 0
-    const result = fed(was, output.surplus, granary)
+    // Settlers eat from the city that built them. When its store runs out they are lost, before any citizen starves.
+    let surplus = output.surplus
+    while (was.food + surplus < 0) {
+      const fedHere = game.units.filter((unit) => unit.home === hex && unit.owner === nation && isSettlers(unit))
+      const hungry = fedHere[fedHere.length - 1]
+      if (!hungry) break
+      game = { ...game, units: game.units.filter((unit) => unit.id !== hungry.id) }
+      events.push({ kind: 'hungry', unit: hungry, hex })
+      surplus += SETTLERS_FOOD
+    }
+    const result = fed(was, surplus, granary)
     if (result.event) events.push({ kind: result.event, hex, citizens: result.town.citizens })
     let town: Town = {
       ...result.town,

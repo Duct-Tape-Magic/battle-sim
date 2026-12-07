@@ -6,13 +6,14 @@
  * Numbers that the rules keep in one place are read from there.
  */
 
+import { DISCOVERY_COST } from '../data/discoveries.ts'
 import { DIFFICULTIES } from '../data/nations.ts'
-import { END_TURN, START_TREASURY, WINS_PER_PROMOTION } from '../data/economy.ts'
+import { END_TURN, SETTLERS_FOOD, START_TREASURY, UNIT_UPKEEP, WINS_PER_PROMOTION } from '../data/economy.ts'
 import { GOVERNMENTS, RESTLESS_STEP, REVOLUTION_TURNS } from '../data/governments.ts'
 import { CLEAR, IMPROVE_TURNS, IMPROVE_TURNS_USUAL, MINE_PRODUCTION, PLANT, POOR_RULE_FROM, RAIL_PERCENT, SPECIALS, TERRAIN_YIELD } from '../data/land.ts'
-import { Terrain, terrainDef } from '../data/terrain.ts'
+import { DUG_IN_PERCENT, Terrain, terrainDef } from '../data/terrain.ts'
 import { RAIL_TURNS } from '../data/routes.ts'
-import { RANGER_HILLS_PERCENT, RANGER_MOUNTAIN_PERCENT, TRAIN_TURNS } from '../data/soldiers.ts'
+import { RANGER_HILLS_PERCENT, RANGER_MOUNTAIN_PERCENT, Soldier, soldierDef, TRAIN_TURNS } from '../data/soldiers.ts'
 import { HANGAR } from '../data/weapons.ts'
 import { STACK_LIMIT } from '../engine/game/game.ts'
 
@@ -57,10 +58,10 @@ export const MANUAL: readonly Chapter[] = [
         `You lead a nation from its first city to the present day, in ${END_TURN} turns. You start with one unit of Settlers, ${START_TREASURY} in money and an empty world. Here is a good way to begin.`,
       ),
       steps(
-        'Click your Settlers and press Found a city. They stand on good land already. This city is your capital.',
+        'Your Settlers are selected when the game opens. Press Found a city (or the B key). They stand on good land already. This city is your capital.',
         'The city window opens. Under Build a unit, order Defenders with clubs: a city with nobody in it can be walked into.',
         'Press End turn (or Enter). The Science window comes up: choose Farming or Bronze working to work toward.',
-        'When the Defenders are ready, change the order to Settlers. They need a city of 2 citizens and take one with them.',
+        `When the Defenders are ready, change the order to Settlers. They need a city of 2 citizens and take one with them. Until they found a city they eat ${SETTLERS_FOOD} Food a turn from the city that built them, and if its store of Food runs out they are lost.`,
         'Found a second city a few hexes away, on grassland or plains, with a river, the sea or a special resource in reach. Keep doing this: more cities mean more of everything, until your government can rule no more of them in peace.',
         'Set a unit of Settlers to Auto in a city. They lay roads and farmland, dig mines and clear jungle on its land by themselves, and go on to your nearest other city when it is done.',
         'When your cities grow and people turn unhappy, build a Temple, or move a little of your Trade to Luxury with the arrows in the top bar.',
@@ -81,7 +82,7 @@ export const MANUAL: readonly Chapter[] = [
         `Otherwise the game ends when turn ${END_TURN} ends, and the highest score wins: 10 for a city, 1 for a citizen, 1 for a unit, 5 for a discovery and 20 for a wonder.`,
         'You are out of the game when you lose your last city.',
       ),
-      text('The Nations window (R) shows every nation you have met, its score and how you stand with it.'),
+      text('The Nations window (N) shows every nation you have met, its score and how you stand with it.'),
     ],
   },
   {
@@ -89,14 +90,20 @@ export const MANUAL: readonly Chapter[] = [
     title: 'The map and the controls',
     blocks: [
       points(
-        'Move the map with a two-finger swipe, the scroll wheel, the arrow keys or W A S D. On a touch screen, drag it. Click or drag on the small map to jump.',
+        'Move the map with a two-finger swipe, the scroll wheel or the arrow keys. On a touch screen, drag it. Click or drag on the small map to jump.',
+        'The game goes from unit to unit. A unit waits for orders while it has Movement left and is not fortified, at work or on auto. When the unit you are on has nothing left to do, the map goes to the nearest one that still waits. The top bar counts them.',
+        'Give each unit an order: move it, Fortify it (F), tell it No orders for this turn (Space), or Wait (W) to come back to it after the others. You may end the turn at any time: units that still wait are left where they are.',
         'Click a hex to see what it is. Click a hex with your units to select one; click it again for the next unit there.',
         'With a unit selected, the hexes it can reach have a green dot. Click one to go there. An enemy it can attack is ringed in red: click it to attack.',
-        'To move in with your own units, or to board a ship, right-click the hex (press and hold on a touch screen).',
-        'Click a city of yours to open its screen.',
+        'Or step one hex with the keys: Q and E go up, A and D across, Z and C down. The number pad does the same with 7 and 9, 4 and 6, 1 and 3. A step onto an enemy attacks it.',
+        'To move in with your own units, or to board a ship, right-click the hex (press and hold on a touch screen), or step there with a key.',
+        'Click a city of yours to take a unit from it. Double-click the city to open its screen (or press O).',
+        'A unit is a counter in its nation\'s colour, with the land showing round it. Dots above it count the units on the hex. A fortified unit is greyed. Units fortified in a city are inside it: the city shows, with a dot for each of them.',
         'You see only the land you have explored and the units your own units and cities can see.',
       ),
-      text('Keys: Enter ends the turn. L opens Science, T the Training, R the Nations, V the Government and wonders, U the Units, H this Help. G shows the grid, N the city names, M turns the sound on or off. Esc closes a window.'),
+      text('Keys: Enter ends the turn. S opens Science, T the Training, N the Nations, V the Government and wonders, U the Units, H this Help. G shows the grid, Shift+N the city names, Shift+M turns the sound on or off. Esc closes a window.'),
+      text('Settlers: B founds a city, R builds a road or a railroad, I lays farmland, M digs a mine, L builds a lumber camp, Shift+F a fort, K clears the land, P plants a forest, Shift+A puts them on auto or takes them off it. Shift+P wrecks what a unit stands on, and Shift+D disbands it.'),
+      text('Every one of these keys can be changed. Open Keys in the top bar (Shift+K), click a key and press the one you want.'),
     ],
   },
   {
@@ -161,14 +168,16 @@ export const MANUAL: readonly Chapter[] = [
     title: 'Money',
     blocks: [
       text('Tax comes in. The keep of your buildings (1 to 3 each a turn), and of your units goes out. The top bar shows your money and what it gains or loses a turn.'),
-      text('Each city keeps a few units for nothing, by your government; every unit beyond that costs 1 a turn. If you cannot pay, you lose what you are paying for: first your newest unit beyond the free ones, then a building.'),
+      text(`Each city keeps a few units for nothing, by your government; every unit beyond that costs ${UNIT_UPKEEP} a turn. If you cannot pay, you lose what you are paying for: first your newest unit beyond the free ones, then a building.`),
     ],
   },
   {
     key: 'science',
     title: 'Science',
     blocks: [
-      text('The science of all your cities adds up toward one discovery you have chosen in the Science window (L). Each discovery needs one or two earlier ones and costs more than the one before.'),
+      text(
+        `The science of all your cities adds up toward one discovery you have chosen in the Science window (L). Each discovery needs one or two earlier ones. The cost goes by the square of how many you have made: ${DISCOVERY_COST} science for your first, ${(100 * DISCOVERY_COST).toLocaleString('en-US')} for your tenth, ${(400 * DISCOVERY_COST).toLocaleString('en-US')} for your twentieth, ${(2500 * DISCOVERY_COST).toLocaleString('en-US')} for your fiftieth. The early ones come quickly and the last ones take the whole game.`,
+      ),
       text('There are 66 discoveries in six ages, from Farming to Computers. A discovery brings weapons, buildings, wonders, governments or things Settlers can build. The window says what each one brings and what it leads to.'),
       text('Libraries and Universities raise a city\'s science. So do citizens set to study.'),
     ],
@@ -180,7 +189,7 @@ export const MANUAL: readonly Chapter[] = [
       text('A unit is soldiers plus a weapon. A city builds it for the Production cost of the two together. The Units window (U) shows the four types of soldier and every weapon with its numbers.'),
       points(
         'Defenders have Defense +50%. Attackers have Attack +50%. Both carry anything held in the hand, ride any horse and serve any gun.',
-        `Rangers carry the same weapons and have 1 more Movement. Attacking from hills their Attack is +${RANGER_HILLS_PERCENT}%, and from a mountain +${RANGER_MOUNTAIN_PERCENT}%.`,
+        `Rangers carry the same weapons and have 1 more Movement. Attacking from hills their Attack is +${RANGER_HILLS_PERCENT}%, and from a mountain +${RANGER_MOUNTAIN_PERCENT}%. Their men cost ${soldierDef(Soldier.Ranger).cost} Production, where Defenders and Attackers cost ${soldierDef(Soldier.Defender).cost}.`,
         'Operators run the machines: chariots, armored cars and tanks, every ship and every aircraft. Nobody else can, and Operators carry nothing else. They have no bonus.',
         'Attack and Defense come from the weapon, changed by the soldiers who carry it. Movement is how far it goes in a turn.',
         'A unit is raised as Conscripts (80% of its numbers), as Regulars (100%) in a city with a Barracks and as Veterans (120%) in a city with an Academy.',
@@ -200,10 +209,11 @@ export const MANUAL: readonly Chapter[] = [
       text('A fight is one roll. The attacker wins with a chance of its Attack divided by its Attack plus the defender\'s Defense, and the loser is destroyed. Nobody is worn down and nobody retreats. The report shows the numbers and what went into them.'),
       points(
         'The defender is the unit on the hex with the best Defense.',
-        'The land helps the defender: forest, hills and mountains most. So does a fort, a Fortress in a city, and being dug in (a unit that has not moved digs in). A river makes no difference.',
+        `The land helps the defender: forest, hills and mountains most. So does a fort, a Fortress in a city, and being fortified. A river makes no difference.`,
+        `Fortify is an order (F). The unit stays where it is until you give it another order, and the game no longer comes to it for orders. Once it has stood a whole turn without moving or attacking it defends at +${DUG_IN_PERCENT}%. A unit that only stands still, without the order, gets nothing. A ship, an aircraft or an unarmed unit given the same order stands on sentry: it waits, and gets nothing for it.`,
         'If the defender is destroyed, every unit on its hex is destroyed with it, unless the hex is a city or a fort: there only the defender is lost.',
         'A unit may not step from one hex beside an enemy unit straight to another hex beside one.',
-        'Walk into a city with nobody in it and it is yours.',
+        'Walk into a city with nobody in it and it is yours. Any land unit takes it, Settlers, Caravans and Envoys too.',
         'A howitzer takes no notice of forts and Fortresses.',
       ),
     ],
@@ -222,6 +232,7 @@ export const MANUAL: readonly Chapter[] = [
         'A fort (with Masonry): units in it defend better and are not lost together.',
         `A railroad over a road (with The railroad), in ${RAIL_TURNS} turns, starting from a city or from a railroad on the next hex. Moving along it costs almost nothing, and its hex gives half as much Production again.`,
       ),
+      text(`Settlers eat ${SETTLERS_FOOD} Food a turn from the city that built them, for as long as they are in the field. A city with no Food left in its store loses its Settlers before it loses a citizen. The Settlers you start with eat nothing.`),
       text('A special resource stays with its hex when the land changes, and becomes the resource of the new land: clear a forest with Game and you have plains with Horses.'),
       text('Tick Auto on a unit of Settlers in a city and they improve that city\'s land by themselves. When it is done they go on to your nearest other city with land left to improve, and come off Auto only when there is none. An enemy unit can wreck what stands on a hex.'),
     ],
@@ -233,6 +244,7 @@ export const MANUAL: readonly Chapter[] = [
       text('Sailors crew ships, and a ship is built in a city beside the water. A ship keeps to the water and may put in at a city of yours. A galley keeps to the coast.'),
       points(
         'Some ships carry land units. Right-click a ship beside your unit to go aboard. When the ship sails, those aboard go with it, and they step off onto the land beside it.',
+        'Units aboard a ship stand on sentry: the game does not come to them for orders. To land one, click the ship\'s hex until that unit is selected, then send it ashore.',
         'A ship attacks a ship beside it, or the land units on a shore hex beside it. When a ship is sunk, everything on its hex goes down with it.',
         'A submarine attacks ships only, and is seen only from the next hex. A destroyer\'s Attack is doubled against one.',
         'A Harbor gives a city 1 more Food from every water hex it works.',

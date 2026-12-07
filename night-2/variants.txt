@@ -1,0 +1,21 @@
+--- tank
+  night-2/variants/tank.json won 195 (49%), night-2/final.json won 191 (48%), and 14 had no winner by turn 600.
+  Score of night-2/variants/tank.json, counting a game with no winner by the share of cities held: 0.505 (0.500 is even).
+--- horse
+  night-2/variants/horse.json won 213 (53%), night-2/final.json won 164 (41%), and 23 had no winner by turn 600.
+  Score of night-2/variants/horse.json, counting a game with no winner by the share of cities held: 0.568 (0.500 is even).
+--- jav
+  night-2/variants/jav.json won 222 (56%), night-2/final.json won 168 (42%), and 10 had no winner by turn 600.
+  Score of night-2/variants/jav.json, counting a game with no winner by the share of cities held: 0.571 (0.500 is even).
+--- sci100
+  night-2/variants/sci100.json won 175 (44%), night-2/final.json won 216 (54%), and 9 had no winner by turn 600.
+  Score of night-2/variants/sci100.json, counting a game with no winner by the share of cities held: 0.450 (0.500 is even).
+--- sci80
+  night-2/variants/sci80.json won 175 (44%), night-2/final.json won 216 (54%), and 9 had no winner by turn 600.
+  Score of night-2/variants/sci80.json, counting a game with no winner by the share of cities held: 0.450 (0.500 is even).
+--- ranger0
+  night-2/variants/ranger0.json won 197 (49%), night-2/final.json won 190 (48%), and 13 had no winner by turn 600.
+  Score of night-2/variants/ranger0.json, counting a game with no winner by the share of cities held: 0.507 (0.500 is even).
+--- ranger5
+  night-2/variants/ranger5.json won 198 (50%), night-2/final.json won 193 (48%), and 9 had no winner by turn 600.
+  Score of night-2/variants/ranger5.json, counting a game with no winner by the share of cities held: 0.507 (0.500 is even).

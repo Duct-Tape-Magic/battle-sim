@@ -23,8 +23,11 @@ export const Personality = {
  * - guard: Defenders with the hand weapon that defends best.
  * - fast: Attackers on the horse, or Operators in the vehicle, that attacks best.
  * - guns: Attackers with the artillery that attacks best.
+ * - ranger: Rangers with the hand weapon that attacks best. No list names
+ *   them: a nation raises them in every so many of its units for the field,
+ *   as its playbook says (`rangersEvery`).
  */
-export type Shopping = 'foot' | 'guard' | 'fast' | 'guns'
+export type Shopping = 'foot' | 'guard' | 'fast' | 'guns' | 'ranger'
 
 export interface PersonalityDef {
   readonly id: number

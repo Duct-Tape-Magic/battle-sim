@@ -256,6 +256,50 @@ dd {
   white-space: nowrap;
 }
 
+/* Every unit has its orders: ending the turn is what is left to do. */
+.button.end-turn.is-ready {
+  background: #14592a;
+  color: #ffffff;
+}
+
+/* How many units still wait for orders: a click goes to the next one. */
+.button.waiting-button {
+  border-color: #d9a441;
+  color: #ffd98a;
+  white-space: nowrap;
+}
+
+/* The Keys window: every action with its one or two keys. It is laid out as the Government window is. */
+.key-list {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+}
+
+.key-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.key-what {
+  flex: 1;
+  min-width: 0;
+}
+
+.button.key-cap {
+  min-width: 92px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.button.key-cap.is-empty {
+  color: var(--muted);
+  font-weight: 400;
+}
+
 /* The units on the selected hex. */
 .unit-cards {
   margin-top: 10px;

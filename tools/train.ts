@@ -51,8 +51,8 @@ interface Param {
   readonly set: (book: Draft, value: number) => void
 }
 
-/** The numbers of a playbook: all of it but the minds and what was added after the run: the rule its units attack by, how bold they are at stacks and cities, its memory and its objective. */
-type Plain = Exclude<keyof Playbook, 'minds' | 'byValue' | 'boldAtStack' | 'boldAtCity' | 'memoryTurns' | 'objectiveTurns' | 'unitAim' | 'massRatio' | 'massWait' | 'assaultBold' | 'reactRatio' | 'alarmTurns' | 'rush' | 'rushSoldier' | 'goals' | 'stages'>
+/** The numbers of a playbook: all of it but the minds and what was added after the run: the rule its units attack by, how bold they are at stacks and cities, its memory, its objective and its Rangers. */
+type Plain = Exclude<keyof Playbook, 'minds' | 'mixed' | 'fieldGuards' | 'guardNear' | 'guardQuiet' | 'stackShy' | 'settlersShy' | 'byValue' | 'boldAtStack' | 'boldAtCity' | 'memoryTurns' | 'objectiveTurns' | 'unitAim' | 'massRatio' | 'massWait' | 'assaultBold' | 'reactRatio' | 'alarmTurns' | 'rangersEvery' | 'rush' | 'rushSoldier' | 'goals' | 'stages'>
 type Draft = { -readonly [K in Plain]: Playbook[K] } & { minds: { -readonly [K in keyof Mind]: Mind[K] }[] }
 
 declare const process: { readonly argv: readonly string[]; readonly env: Readonly<Record<string, string | undefined>>; exit(code: number): never }

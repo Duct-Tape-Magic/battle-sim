@@ -94,7 +94,7 @@ interface Param {
 /** The numbers of the new behaviours. */
 type Fresh = 'boldAtStack' | 'boldAtCity' | 'memoryTurns' | 'objectiveTurns' | 'massRatio' | 'massWait' | 'assaultBold' | 'reactRatio' | 'alarmTurns'
 /** The numbers the Marshal was trained on. */
-type Plain = Exclude<keyof Playbook, 'minds' | 'byValue' | 'unitAim' | 'rush' | 'rushSoldier' | 'goals' | 'stages' | Fresh>
+type Plain = Exclude<keyof Playbook, 'minds' | 'mixed' | 'fieldGuards' | 'guardNear' | 'guardQuiet' | 'stackShy' | 'settlersShy' | 'byValue' | 'unitAim' | 'rangersEvery' | 'rush' | 'rushSoldier' | 'goals' | 'stages' | Fresh>
 type Draft = { -readonly [K in Plain]: Playbook[K] } & { -readonly [K in Fresh]?: number } & { minds: { -readonly [K in keyof Mind]: Mind[K] }[] }
 
 const plain = (name: Plain, min: number, max: number): Param => ({

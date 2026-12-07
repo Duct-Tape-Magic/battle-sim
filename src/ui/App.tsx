@@ -50,7 +50,8 @@ import { bringsOf, discoveryCost, openDiscoveries, scienceOf, setResearch } from
 import { attackHex, targetsOf } from '../engine/units/battle.ts'
 import { basesFor, bombCity, bombTargets, flyTo } from '../engine/units/air.ts'
 import type { BattleReport } from '../engine/units/battle.ts'
-import { destinations, isWater, moveUnit, reachOf } from '../engine/units/movement.ts'
+import { setFortified } from '../engine/units/fortify.ts'
+import { destinations, moveUnit, reachOf } from '../engine/units/movement.ts'
 import {
   autoCityFor,
   autoSettle,
@@ -63,13 +64,14 @@ import {
 } from '../engine/units/settlers.ts'
 import type { Work } from '../engine/units/settlers.ts'
 import { drillOf, setDrill } from '../engine/units/training.ts'
-import { isAircraft, isCaravan, isEnvoy, isSettlers, isShip, unitName } from '../engine/units/unit.ts'
+import { isAircraft, isCaravan, isEnvoy, isSettlers, unitName } from '../engine/units/unit.ts'
 import type { Build, Unit } from '../engine/units/unit.ts'
 import { wreck, wreckTarget } from '../engine/units/wreck.ts'
 import { buildMapImage, repaintMapImage } from '../render/mapImage.ts'
 import type { MapImage } from '../render/mapImage.ts'
+import { DOUBLE_TIME } from '../render/mapView.ts'
 import type { MapLabel, MapUnit, MapView } from '../render/mapView.ts'
-import { unitSprite } from '../render/unitSprites.ts'
+import { garrisonSprite, unitSprite } from '../render/unitSprites.ts'
 import { BattleReportCard } from './BattleReportCard.tsx'
 import type { News } from './BattleReportCard.tsx'
 import { CityDialog } from './CityDialog.tsx'
@@ -97,9 +99,34 @@ import { UnitCards } from './UnitCards.tsx'
 import { UnitGallery } from './UnitGallery.tsx'
 import { randomSeed, readWorldFromUrl, writeWorldToUrl } from './world.ts'
 import type { WorldChoice } from './world.ts'
+import { actionOf, keyHint, keyName, readBindings, writeBindings } from './keys.ts'
+import type { Bindings } from './keys.ts'
+import { KeysDialog } from './KeysDialog.tsx'
+import { drawnStacks, shipTaken, tapOrder } from './stacks.ts'
+import { awaitsOrders, nextWaiting, waitingUnits } from './waiting.ts'
 
 const NO_HEXES: readonly number[] = []
 const NO_WORKS: readonly Work[] = []
+const NO_IDS: ReadonlySet<number> = new Set()
+/** The direction each movement key steps in: a place in the table of a hex's six neighbors. */
+const STEPS: Readonly<Record<string, number>> = { 'move-e': 0, 'move-ne': 1, 'move-nw': 2, 'move-w': 3, 'move-sw': 4, 'move-se': 5 }
+/** What each of the Settlers' keys builds. The road key builds a railroad where the road is laid. */
+const WORK_KEYS: Readonly<Record<string, readonly Build[]>> = {
+  road: ['road', 'rail'],
+  farmland: [Improvement.Farmland],
+  mine: [Improvement.Mine],
+  lumber: [Improvement.LumberCamp],
+  fort: [Improvement.Fort],
+  clear: ['clear'],
+  plant: ['plant'],
+}
+/** How far the map moves for one press of a key: hexes right and down. */
+const PANS: Readonly<Record<string, readonly [number, number]>> = {
+  'pan-left': [-2, 0],
+  'pan-right': [2, 0],
+  'pan-up': [0, -2],
+  'pan-down': [0, 2],
+}
 
 /** The world to open with: the one in the page address, or the one of the last game played here, or a new one. */
 function firstWorld(): WorldChoice {
@@ -133,6 +160,30 @@ export function App() {
     if (help !== null) markGuideShown()
   }, [help])
   const closeScience = useCallback(() => setScienceOpen(false), [])
+  /** The keys the player has chosen, and the window that changes them. */
+  const [bindings, setBindings] = useState<Bindings>(readBindings)
+  const changeBindings = useCallback((next: Bindings) => {
+    setBindings(next)
+    writeBindings(next)
+  }, [])
+  const [keysOpen, setKeysOpen] = useState(false)
+  const closeKeys = useCallback(() => setKeysOpen(false), [])
+  /** The key for an action, in brackets, for the words of a button: " (F)", or '' if it has none. */
+  const keyOf = useCallback(
+    (action: string): string => {
+      const hint = keyHint(bindings, action)
+      return hint === '' ? '' : ` (${hint})`
+    },
+    [bindings],
+  )
+  /** The units told "no orders this turn", and those told to wait, in the order they were told. */
+  const [passed, setPassed] = useState<ReadonlySet<number>>(NO_IDS)
+  const [later, setLater] = useState<readonly number[]>(NO_HEXES)
+  /**
+   * The game is to go to the next unit that waits for orders, once nothing is playing out on the map:
+   * 1 if the selected unit has nothing left to do, 2 whether it has or not. 0 for no.
+   */
+  const [seek, setSeek] = useState<0 | 1 | 2>(1)
   /** The window of the player's city on the selected hex is open. */
   const [cityOpen, setCityOpen] = useState(false)
   const closeCity = useCallback(() => setCityOpen(false), [])
@@ -238,6 +289,9 @@ export function App() {
     clearReport()
     setEnemyMoving(false)
     fighting.current = false
+    setPassed(NO_IDS)
+    setLater(NO_HEXES)
+    setSeek(1)
   }
   const winner = winnerOf(game)
   /** The game is over for the player: somebody has won, or the player's last city has fallen. */
@@ -245,6 +299,8 @@ export function App() {
   // The end of the game is heard once, when it comes.
   useEffect(() => {
     if (over) playSound(winner === game.player ? 'victory' : 'defeat')
+    // The city screen covers the map: it closes, so that the end of the game is seen.
+    if (over) setCityOpen(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [over])
   /** What a rival has said and waits to have answered. Nothing else can be done until it is. */
@@ -331,23 +387,17 @@ export function App() {
     [ground, game, selected, sight],
   )
 
-  // One picture per occupied hex: the selected unit if it stands there, or else the first to arrive.
+  // One picture per occupied hex: the selected unit if it stands there, or else the first that is not fortified.
+  // A fortified unit is greyed. Units fortified in a city are inside it: the city shows, with a mark for each.
   const mapUnits = useMemo<readonly MapUnit[]>(() => {
-    const stacks = new Map<number, Unit[]>()
-    for (const one of game.units) {
-      if (one.id === marching || !seesUnit(ground, sight, one)) continue
-      const stack = stacks.get(one.hex)
-      if (stack) stack.push(one)
-      else stacks.set(one.hex, [one])
-    }
-    const list: MapUnit[] = []
-    for (const [hex, stack] of stacks) {
-      // At sea the ship is shown, not the soldiers aboard it.
-      const top = stack.find((one) => one.id === unitId) ?? (isWater(ground, hex) ? stack.find(isShip) : undefined) ?? stack[0]
-      list.push({ hex, picture: unitSprite(top.soldier, top.weapon, game.nations[top.owner].color, stack.length) })
-    }
-    return list
+    const seen = game.units.filter((one) => one.id !== marching && seesUnit(ground, sight, one))
+    return drawnStacks(ground, seen, unitId).map(({ hex, top, count, faded }) => ({
+      hex,
+      picture: top ? unitSprite(top.soldier, top.weapon, game.nations[top.owner].color, count, faded) : garrisonSprite(count),
+    }))
   }, [ground, game, sight, unitId, marching])
+  /** How many of the player's units still wait for orders this turn. */
+  const waiting = useMemo(() => (over ? 0 : waitingUnits(game, passed).length), [game, passed, over])
 
   const changeWorld = useCallback((next: WorldChoice) => {
     setWorld((current) =>
@@ -398,6 +448,7 @@ export function App() {
         setGame(flown)
         clearReport()
         setSelected(index)
+        setSeek(1)
         return true
       }
       const move = moveUnit(ground, game, unit.id, index)
@@ -411,6 +462,8 @@ export function App() {
       setNews(cityNews(move.captured, unit.owner, game))
       // It may have stopped short of where it was sent, on meeting an enemy it had not seen.
       setSelected(move.path[move.path.length - 1])
+      // Once it has arrived with nothing left to do, the game goes to the next unit that waits.
+      setSeek(1)
       if (view) {
         const id = unit.id
         setMarching(id)
@@ -440,6 +493,7 @@ export function App() {
         setGame((current) => (current === before ? battle.game : current))
         setMarching((current) => (current === unit.id ? -1 : current))
         setReports([result])
+        setSeek(1)
         if (result.won) return
         // The selected unit is gone: the next of its stack takes over, or nothing is selected.
         const rest = unitsAt(battle.game, unit.hex)
@@ -479,6 +533,7 @@ export function App() {
     if (!next) return
     setGame(next)
     clearReport()
+    setSeek(1)
   }, [ground, game, unit, over])
 
   /** May the player give an order now? Not while a fight or the enemy's turn plays out, nor once the game is over. */
@@ -508,7 +563,9 @@ export function App() {
     (build: Build) => {
       if (!unit || !free()) return
       const next = orderWork(ground, game, unit.id, build)
-      if (next) setGame(next)
+      if (!next) return
+      setGame(next)
+      setSeek(1)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [ground, game, unit, over],
@@ -524,8 +581,9 @@ export function App() {
     const name = founded.ground.development.cities[founded.ground.development.cityAt[unit.hex]]?.name ?? 'a city'
     setNews([{ text: `You founded ${name}.`, good: true }])
     playSound('found')
-    // The new city's window opens, as it does on a click.
-    setCityOpen(true)
+    // The new city's screen opens: unless this city has won the game. When it closes, the next unit that waits is gone to.
+    if (winnerOf(founded.game) === null) setCityOpen(true)
+    setSeek(1)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ground, game, unit, over, clearReport])
 
@@ -538,6 +596,7 @@ export function App() {
       setGame(next)
       const now = unitById(next, unit.id)
       if (now && now.hex !== unit.hex) setSelected(now.hex)
+      if (auto) setSeek(1)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [ground, game, unit, over],
@@ -586,6 +645,7 @@ export function App() {
       setGame(done.game)
       setUnitId(-1)
       clearReport()
+      setSeek(1)
       setNews([{ text, good: errand !== 'steal' || done.stolen !== null }])
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -615,6 +675,7 @@ export function App() {
           : `Your ${unitName(unit)} bombed ${name}${chance}: it has ${left} ${left === 1 ? 'citizen' : 'citizens'} left.`
       setGame(bombing.game)
       clearReport()
+      setSeek(1)
       setNews([{ text, good: report.won }])
       playSound('clash')
       window.setTimeout(() => playSound(report.won ? 'won' : 'lost'), 220)
@@ -643,8 +704,35 @@ export function App() {
     if (!unit || !free()) return
     setGame(disband(game, game.player, unit.id))
     setUnitId(-1)
+    setSeek(1)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game, unit, over])
+
+  /** Fortify the selected unit, or wake it. Fortified, it is not gone to for orders again until it is woken. */
+  const handleFortify = useCallback(() => {
+    if (!unit || !free()) return
+    const next = setFortified(game, unit.id, !unit.fortified)
+    if (next === game) return
+    setGame(next)
+    if (!unit.fortified) setSeek(1)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [game, unit, over])
+
+  /** The selected unit gets no orders this turn: the game goes on to the next that waits. */
+  const handleSkip = useCallback(() => {
+    if (!unit || !free()) return
+    setPassed((ids) => new Set(ids).add(unit.id))
+    setSeek(1)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unit, over])
+
+  /** Go to the next unit that waits for orders. The selected one, if it waits too, is come back to after the others. */
+  const handleWait = useCallback(() => {
+    if (!free()) return
+    if (unit) setLater((ids) => [...ids.filter((id) => id !== unit.id), unit.id])
+    setSeek(2)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unit, over])
 
   // Orders for the city on the selected hex.
   const handleSetBuild = useCallback(
@@ -741,6 +829,8 @@ export function App() {
         switch (event.kind) {
           case 'deserted':
             return { text: `Your ${unitName(event.unit)} deserted: there was no money for upkeep.`, good: false }
+          case 'hungry':
+            return { text: `${named(event.hex)} had no Food left for its Settlers: they are lost.`, good: false }
           case 'ruined':
             return {
               text: `There was no money for upkeep: the ${buildingDef(event.building).name} in ${named(event.hex)} has fallen into ruin.`,
@@ -790,14 +880,31 @@ export function App() {
   // A click selects. With a unit selected, a click on an enemy beside it attacks, and a click on a hex
   // it may go to sends it there.
   // A click on your own units always selects them: moving in with them is the right-click.
+  // A click on a city of your own takes a unit from it; a double click opens the city.
+  /** The timer of a click that waits to see whether it is the first half of a double click, or 0. */
+  const cityTap = useRef(0)
+  /** The newest way to handle a click, for a click that has waited. */
+  const tapNow = useRef<(index: number, sure: boolean) => void>(() => {})
   const handleTap = useCallback(
-    (index: number) => {
+    (index: number, sure = false) => {
+      window.clearTimeout(cityTap.current)
+      cityTap.current = 0
       if (fighting.current) return
-      const mine = index >= 0 ? unitsAt(game, index).filter((one) => one.owner === game.player) : []
+      const mine = index >= 0 ? tapOrder(ground, index, unitsAt(game, index).filter((one) => one.owner === game.player)) : []
+      // A click on an empty city of your own would send the selected unit there. It waits a moment first:
+      // a second click makes it a double click, which opens the city and sends nobody.
+      if (!sure && mine.length === 0 && unit && unit.hex !== index && index >= 0 && ownsCity(game, game.player, index)) {
+        cityTap.current = window.setTimeout(() => {
+          cityTap.current = 0
+          tapNow.current(index, true)
+        }, DOUBLE_TIME + 30)
+        return
+      }
       if (mine.length === 0 && (fight(index) || march(index))) return
       if (index === selected) {
         // The same hex again: the next unit of the stack, and after the last one, let go.
-        const next = unit ? mine[mine.findIndex((one) => one.id === unit.id) + 1] : undefined
+        // With the hex selected and no unit of it (a city just looked into), the first unit there.
+        const next = unit ? mine[mine.findIndex((one) => one.id === unit.id) + 1] : mine[0]
         if (next) {
           setUnitId(next.id)
         } else {
@@ -807,12 +914,36 @@ export function App() {
         return
       }
       setSelected(index)
-      setUnitId((mine.find((one) => one.movesLeft > 0) ?? mine[0])?.id ?? -1)
+      // At sea the ship is taken, always: its soldiers come after it. Anywhere else the unit taken is one that
+      // waits for orders, if there is one; or else one with Movement left; or else the first.
+      const ship = shipTaken(ground, index, mine)
+      const taken = ship ?? mine.find((one) => awaitsOrders(one) && !passed.has(one.id)) ?? mine.find((one) => one.movesLeft > 0) ?? mine[0]
+      setUnitId(taken?.id ?? -1)
       if (mine.length > 0) playSound('select')
-      // A click on a city of the player's own opens its window.
-      if (index >= 0 && ownsCity(game, game.player, index)) setCityOpen(true)
     },
-    [game, fight, march, selected, unit],
+    [ground, game, fight, march, selected, unit, passed],
+  )
+  useEffect(() => {
+    tapNow.current = handleTap
+  }, [handleTap])
+
+  /** A double click: on a city of the player's own it opens the city's screen. Anywhere else it is one more click. */
+  const handleDoubleTap = useCallback(
+    (index: number) => {
+      if (fighting.current) return
+      if (index < 0 || !ownsCity(game, game.player, index)) {
+        handleTap(index)
+        return
+      }
+      window.clearTimeout(cityTap.current)
+      cityTap.current = 0
+      if (selected !== index) {
+        setSelected(index)
+        setUnitId(-1)
+      }
+      setCityOpen(true)
+    },
+    [game, selected, handleTap],
   )
 
   const handleAltTap = useCallback(
@@ -883,6 +1014,10 @@ export function App() {
           setScienceOpen(true)
         }
         if (winnerOf(end.game) === null && inPlay(end.game, player)) autosave(world, end.game)
+        // A new turn: every unit that is not fortified, at work or on auto waits for orders again.
+        setPassed(NO_IDS)
+        setLater(NO_HEXES)
+        setSeek(1)
       }
       const finish = (): void => {
         if (gameShown.current !== mine) return
@@ -1069,6 +1204,9 @@ export function App() {
     clearReport()
     setEnemyMoving(false)
     setSavesOpen(false)
+    setPassed(NO_IDS)
+    setLater(NO_HEXES)
+    setSeek(1)
     if (view && home >= 0) view.reveal(home)
   }, [fresh, world, view, home, clearReport])
 
@@ -1124,95 +1262,200 @@ export function App() {
     })
   }, [])
 
-  // Keyboard: arrows or WASD move the map, G toggles the grid, N the names, M the sound, U opens the units,
-  // Enter ends the turn.
-  // While the units or the saved games are open the map's keys rest; those screens close themselves on Escape.
+  // Going from unit to unit, as in Civilization: when the selected unit has nothing left to do this turn,
+  // the nearest unit that still waits for orders is selected, and the map goes to it. It waits for whatever
+  // is playing out on the map, and for the city screen to close.
   useEffect(() => {
-    if (!view || unitsOpen || savesOpen || trainingOpen || nationsOpen || scienceOpen || governmentOpen || help !== null || cityShown || talk !== null) return
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return
-      const target = e.target
-      if (
-        target instanceof HTMLElement &&
-        (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
-      ) {
-        return
+    if (seek === 0 || !view || marching !== -1 || enemyMoving || cityShown || talk !== null) return
+    setSeek(0)
+    if (over) return
+    let done = passed
+    if (unit && awaitsOrders(unit) && !passed.has(unit.id)) {
+      // It has Movement left. If there is anything it could do with it, it keeps the player's attention.
+      const idle = marks.length === 0 && targets.length === 0 && works.length === 0 && cityBar !== '' && errands.length === 0 && bombs.length === 0
+      if (!idle && seek === 1) return
+      // A unit that can do nothing where it stands is not come back to this turn.
+      if (idle) {
+        done = new Set(passed).add(unit.id)
+        setPassed(done)
       }
-      switch (e.key) {
-        case 'ArrowLeft':
-        case 'a':
-        case 'A':
-          view.panBy(-2, 0)
-          break
-        case 'ArrowRight':
-        case 'd':
-        case 'D':
-          view.panBy(2, 0)
-          break
-        case 'ArrowUp':
-        case 'w':
-        case 'W':
-          view.panBy(0, -2)
-          break
-        case 'ArrowDown':
-        case 's':
-        case 'S':
-          view.panBy(0, 2)
-          break
-        case 'g':
-        case 'G':
-          setGrid((on) => !on)
-          break
-        case 'n':
-        case 'N':
-          setNames((on) => !on)
-          break
-        case 'm':
-        case 'M':
-          toggleSound()
-          break
-        case 'h':
-        case 'H':
-        case '?':
-          setHelp(FIRST_CHAPTER)
-          break
-        case 'u':
-        case 'U':
-          setUnitsOpen(true)
-          break
-        case 't':
-        case 'T':
-          setTrainingOpen(true)
-          break
-        case 'r':
-        case 'R':
-          setNationsOpen(true)
-          break
-        case 'l':
-        case 'L':
-          setScienceOpen(true)
-          break
-        case 'v':
-        case 'V':
-          setGovernmentOpen(true)
-          break
-        case 'Enter':
+    }
+    const next = nextWaiting(ground, game, done, later, unit ? unit.hex : selected >= 0 ? selected : home)
+    if (!next) return
+    setSelected(next.hex)
+    setUnitId(next.id)
+    view.reveal(next.hex, 2)
+  }, [seek, view, marching, enemyMoving, cityShown, talk, over, unit, passed, later, marks, targets, works, cityBar, errands, bombs, ground, game, selected, home])
+
+  // The keyboard: every action has a key, and the player may change any of them (see keys.ts and the Keys window).
+  // While a window is open the map's keys rest; the windows close themselves on Escape.
+  useEffect(() => {
+    if (!view || unitsOpen || savesOpen || trainingOpen || nationsOpen || scienceOpen || governmentOpen || keysOpen || help !== null || cityShown || talk !== null) return
+    /** Do what a key is for. Says whether there was anything to do. */
+    const act = (action: string): boolean => {
+      if (action in PANS) {
+        view.panBy(PANS[action][0], PANS[action][1])
+        return true
+      }
+      if (action in STEPS) {
+        if (!unit || fighting.current) return false
+        const hex = neighbors[unit.hex * 6 + STEPS[action]]
+        return hex >= 0 && (fight(hex) || march(hex))
+      }
+      if (action in WORK_KEYS) {
+        const build = WORK_KEYS[action].find((one) => works.some((work) => work.build === one))
+        if (build === undefined) return false
+        handleWork(build)
+        return true
+      }
+      if (action.startsWith('order-')) {
+        const place = Number(action.slice(6)) - 1
+        if (!unit) return false
+        if (isAircraft(unit)) {
+          if (!bombs[place]) return false
+          handleBomb(bombs[place].city)
+          return true
+        }
+        const errand = errands[place]
+        if (!errand || errand.bar !== '') return false
+        handleErrand(errand.errand, errand.city)
+        return true
+      }
+      switch (action) {
+        case 'fortify':
+          handleFortify()
+          return unit !== null
+        case 'skip':
+          handleSkip()
+          return unit !== null
+        case 'wait':
+          handleWait()
+          return true
+        case 'show-unit':
+          if (selected >= 0) view.reveal(selected, 2)
+          return selected >= 0
+        case 'open-city':
+          if (selected < 0 || !ownsCity(game, game.player, selected)) return false
+          setCityOpen(true)
+          return true
+        case 'wreck':
+          handleWreck()
+          return wreckLabel !== ''
+        case 'disband':
+          handleDisband()
+          return unit !== null
+        case 'found':
+          if (cityBar !== '') return false
+          handleFound()
+          return true
+        case 'auto':
+          if (!unit || !isSettlers(unit)) return false
+          handleAutoSettlers(unit.tends < 0)
+          return true
+        case 'end-turn':
           handleEndTurn()
-          break
-        case 'Escape':
+          return true
+        case 'grid':
+          setGrid((on) => !on)
+          return true
+        case 'names':
+          setNames((on) => !on)
+          return true
+        case 'sound':
+          toggleSound()
+          return true
+        case 'let-go':
           setSelected(-1)
           setUnitId(-1)
           setDialogOpen(false)
           clearReport()
-          break
+          return true
+        case 'science':
+          setScienceOpen(true)
+          return true
+        case 'training':
+          setTrainingOpen(true)
+          return true
+        case 'nations':
+          setNationsOpen(true)
+          return true
+        case 'government':
+          setGovernmentOpen(true)
+          return true
+        case 'units':
+          setUnitsOpen(true)
+          return true
+        case 'game':
+          setSavesOpen(true)
+          return true
+        case 'help':
+          setHelp(FIRST_CHAPTER)
+          return true
+        case 'keys':
+          setKeysOpen(true)
+          return true
         default:
-          return
+          return false
       }
-      e.preventDefault()
+    }
+    const onKey = (e: KeyboardEvent): void => {
+      const name = keyName(e)
+      if (name === null) return
+      const target = e.target
+      if (target instanceof HTMLElement) {
+        if (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return
+        // A button reached with the keyboard is pressed by Enter and Space, as everywhere.
+        if ((name === 'Enter' || name === 'Space') && /^(BUTTON|A|SUMMARY)$/.test(target.tagName) && target.matches(':focus-visible')) return
+      }
+      const action = actionOf(bindings, name)
+      if (action === null) return
+      // A key held down moves the map on and on, and does nothing else twice.
+      if (e.repeat && !(action in PANS)) {
+        e.preventDefault()
+        return
+      }
+      if (act(action)) e.preventDefault()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [view, unitsOpen, savesOpen, trainingOpen, nationsOpen, scienceOpen, governmentOpen, help, cityShown, talk, handleEndTurn, clearReport, toggleSound])
+  }, [
+    handleWork,
+    handleFortify,
+    handleSkip,
+    handleWait,
+    handleBomb,
+    handleErrand,
+    handleFound,
+    handleAutoSettlers,
+    handleWreck,
+    handleDisband,
+    view,
+    unitsOpen,
+    savesOpen,
+    trainingOpen,
+    nationsOpen,
+    scienceOpen,
+    governmentOpen,
+    keysOpen,
+    help,
+    cityShown,
+    talk,
+    bindings,
+    unit,
+    selected,
+    game,
+    neighbors,
+    works,
+    errands,
+    bombs,
+    cityBar,
+    wreckLabel,
+    fight,
+    march,
+    handleEndTurn,
+    clearReport,
+    toggleSound,
+  ])
 
   let hoverLabel = ''
   if (hover >= 0 && hover < map.terrain.length) {
@@ -1266,6 +1509,10 @@ export function App() {
         onEndTurn={handleEndTurn}
         enemyMoving={enemyMoving}
         over={over || talk !== null}
+        waiting={talk === null ? waiting : 0}
+        onNextUnit={handleWait}
+        onOpenKeys={() => setKeysOpen(true)}
+        keyOf={keyOf}
       />
       <main className="stage" ref={stageRef}>
         <MapCanvas
@@ -1283,6 +1530,7 @@ export function App() {
           explored={explored}
           focus={home}
           onTap={handleTap}
+          onDoubleTap={handleDoubleTap}
           onAltTap={handleAltTap}
           onHover={setHover}
           onReady={setView}
@@ -1359,6 +1607,11 @@ export function App() {
                 onErrand={handleErrand}
                 bombs={bombs}
                 onBomb={handleBomb}
+                onFortify={handleFortify}
+                onSkip={handleSkip}
+                onWait={handleWait}
+                waits={unit !== null && awaitsOrders(unit) && !passed.has(unit.id)}
+                keyOf={keyOf}
                 locked={enemyMoving || over}
               />
             )
@@ -1379,6 +1632,13 @@ export function App() {
             holder="You"
             mine
             locked={enemyMoving || over}
+            lockedWhy={
+              over
+                ? 'The game is over: no more orders can be given.'
+                : enemyMoving
+                  ? 'Your rivals are moving: orders wait until they have finished.'
+                  : undefined
+            }
             units={unitsHere.filter((one) => one.owner === game.player)}
             onSelectUnit={(id) => {
               setUnitId(id)
@@ -1409,6 +1669,7 @@ export function App() {
           />
         )}
         {help !== null && <HelpDialog chapter={help} onClose={() => setHelp(null)} />}
+        {keysOpen && <KeysDialog bindings={bindings} onChange={changeBindings} onClose={closeKeys} />}
         {governmentOpen && (
           <GovernmentDialog
             game={game}

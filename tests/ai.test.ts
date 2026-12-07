@@ -3,7 +3,7 @@ import { FIRST_YEAR } from '../src/data/cities.ts'
 import { Personality, personalityDef } from '../src/data/nations.ts'
 import { Soldier } from '../src/data/soldiers.ts'
 import { Terrain } from '../src/data/terrain.ts'
-import { DEFAULT_PLAYBOOK, playbookOf } from '../src/engine/ai/playbook.ts'
+import { DEFAULT_PLAYBOOK, playbookOf, RANGERS_EVERY } from '../src/engine/ai/playbook.ts'
 import type { Playbook } from '../src/engine/ai/playbook.ts'
 import { attackWill, endPlayerTurn, FAIR_CHANCE, guardsOf, HOME_GUARDS, playSide, valueOf, worthOf } from '../src/engine/ai/skirmishAi.ts'
 import { oddsAgainst } from '../src/engine/units/battle.ts'
@@ -235,7 +235,8 @@ describe("the computer's hunters", () => {
     const state = game(unit(0, 1, MIDDLE), { ...unit(1, 0, at(5, 4), Soldier.Defender), dugIn: true })
     const held = playSide(ground, state, 1, () => 0)
     expect(held.steps).toEqual([])
-    expect(held.game.units).toEqual(state.units)
+    // The hunter that held fortifies where it stands.
+    expect(held.game.units).toEqual([{ ...state.units[0], fortified: true }, state.units[1]])
     expect(playSide(ground, state, 1, () => 1).steps[0].kind).toBe('fight')
   })
 
@@ -277,6 +278,34 @@ describe("the computer's hunters", () => {
     expect(fight.kind === 'fight' && fight.report.defender.id).toBe(1)
   })
 
+  it('send Rangers to the high ground beside an enemy, and attack from it', () => {
+    // The player's city, with a hill beside it, off the straight way to it.
+    const city = at(6, 4)
+    const hill = toward(field(), city, 2)
+    const ground = settle(
+      field((map) => {
+        map.terrain[hill] = Terrain.Hills
+      }),
+      city,
+    )
+    /** Where a unit of these soldiers fights the city's guard from, marching on it from the west. */
+    const fightsFrom = (soldier: typeof Soldier.Ranger | typeof Soldier.Attacker) => {
+      let now = homes(game(unit(0, 1, at(2, 4), soldier, 'sword'), unit(1, 0, city, Soldier.Defender, 'club')), city, -1)
+      for (let turn = 0; turn < 5; turn++) {
+        const played = playSide(ground, { ...now, turn: now.turn + 1 }, 1)
+        const fight = played.steps.find((step) => step.kind === 'fight')
+        if (fight?.kind === 'fight') return { hex: fight.report.attacker.hex, bonuses: fight.report.attackBonuses.map((bonus) => bonus.label) }
+        now = restSide(played.game, 1)
+      }
+      return { hex: -1, bonuses: [] as string[] }
+    }
+    expect(fightsFrom(Soldier.Ranger)).toEqual({ hex: hill, bonuses: ['Rangers from hills'] })
+    // Attackers go straight at it, and fight from the flat.
+    const plain = fightsFrom(Soldier.Attacker)
+    expect(plain.hex).toBeGreaterThanOrEqual(0)
+    expect(plain.hex).not.toBe(hill)
+  })
+
   it('send the hardest hitters in first', () => {
     const ground = field()
     const target = unit(9, 0, MIDDLE, Soldier.Defender)
@@ -313,22 +342,65 @@ describe("the computer's money", () => {
     expect(build(bare)).toEqual({ kind: 'unit', soldier: Soldier.Defender, weapon: weaponByKey('club').id })
   })
 
+  it('raises Rangers as one in every ten of its units for the field, unless its playbook says otherwise', () => {
+    // A city with enough built that a unit is next, a guard in it, Settlers out, and money put by to keep more units.
+    const home: Town = { ...town(MIDDLE, 3), buildings: town(MIDDLE).buildings.map((_, id) => (id < 6 ? 1 : 0)) }
+    // Its playbook lets it keep many units for the field, so that the next order is always a unit.
+    const roomy = (every?: number) => ({ ...DEFAULT_PLAYBOOK, fieldBesides: 12, ...(every === undefined ? {} : { rangersEvery: every }) })
+    const realmOf = (armed: number, every?: number): GameState => ({
+      ...realm(home, 900, unit(0, 1, MIDDLE, Soldier.Defender), ...Array.from({ length: armed - 1 }, (_, k) => unit(k + 1, 1, at(0, k + 1))), settlers(9, 1, at(0, 0))),
+      playbooks: [null, roomy(every)],
+    })
+    // Left to itself, the tenth unit is Rangers. With a playbook that says every fourth, the fourth is.
+    expect(RANGERS_EVERY).toBe(10)
+    expect(build(realmOf(3))).not.toMatchObject({ soldier: Soldier.Ranger })
+    const order = build(realmOf(3, 4))
+    expect(order).toMatchObject({ kind: 'unit', soldier: Soldier.Ranger })
+    // The fifth is Attackers on foot, and the Rangers carry the weapon they do.
+    const foot = build(realmOf(4, 4))
+    expect(foot).toMatchObject({ kind: 'unit', soldier: Soldier.Attacker })
+    expect(order?.kind === 'unit' && order.weapon).toBe(foot?.kind === 'unit' ? foot.weapon : -1)
+    // None at all for a playbook that says 0, and one in five for one that says 5.
+    expect(build(realmOf(3, 0))).toMatchObject({ kind: 'unit' })
+    expect(build(realmOf(3, 0))).not.toMatchObject({ soldier: Soldier.Ranger })
+    expect(build(realmOf(4, 5))).toMatchObject({ kind: 'unit', soldier: Soldier.Ranger })
+  })
+
+  it('raises Defenders for its cities and nobody else for the field', () => {
+    const PIKE = weaponByKey('pike').id
+    const home: Town = { ...town(MIDDLE, 3), buildings: town(MIDDLE).buildings.map((_, id) => (id < 6 ? 1 : 0)) }
+    const roomy = { ...DEFAULT_PLAYBOOK, fieldBesides: 12 }
+    // A city that only Attackers hold orders Defenders before anything else: the Attackers are wanted in the field.
+    const taken = { ...realm(home, 900, unit(0, 1, MIDDLE), settlers(9, 1, at(0, 0))), playbooks: [null, roomy] }
+    expect(build(taken)).toEqual({ kind: 'unit', soldier: Soldier.Defender, weapon: PIKE })
+    // The old way took any unit for a guard.
+    expect(build({ ...taken, playbooks: [null, { ...roomy, mixed: true }] })).not.toMatchObject({ soldier: Soldier.Defender })
+    // Whatever place of its shopping list comes up, the field gets no Defenders.
+    for (let armed = 1; armed <= 4; armed++) {
+      const others = Array.from({ length: armed - 1 }, (_, k) => unit(k + 1, 1, at(0, k + 1)))
+      const state = { ...realm(home, 900, unit(0, 1, MIDDLE, Soldier.Defender), ...others, settlers(9, 1, at(0, 0))), playbooks: [null, roomy] }
+      const order = build(state)
+      expect(order).toMatchObject({ kind: 'unit' })
+      expect(order).not.toMatchObject({ soldier: Soldier.Defender })
+    }
+  })
+
   it('then sends out Settlers, from a city of three citizens or more, and only one unit of them', () => {
     const settlersOrder = { kind: 'unit', soldier: Soldier.Settlers, weapon: null }
-    expect(build(realm(town(MIDDLE, 3), 50, unit(0, 1, MIDDLE)))).toEqual(settlersOrder)
-    expect(build(realm(town(MIDDLE, 2), 50, unit(0, 1, MIDDLE)))).not.toEqual(settlersOrder)
-    expect(build(realm(town(MIDDLE, 3), 50, unit(0, 1, MIDDLE), settlers(1, 1, at(0, 0))))).not.toEqual(settlersOrder)
+    expect(build(realm(town(MIDDLE, 3), 50, unit(0, 1, MIDDLE, Soldier.Defender)))).toEqual(settlersOrder)
+    expect(build(realm(town(MIDDLE, 2), 50, unit(0, 1, MIDDLE, Soldier.Defender)))).not.toEqual(settlersOrder)
+    expect(build(realm(town(MIDDLE, 3), 50, unit(0, 1, MIDDLE, Soldier.Defender), settlers(1, 1, at(0, 0))))).not.toEqual(settlersOrder)
   })
 
   it("then puts up the buildings its personality likes, while it can pay their keep and its science has not given way", () => {
     // A Trader starts with a Market hall.
-    const state = realm(town(MIDDLE, 3), 50, unit(0, 1, MIDDLE), settlers(1, 1, at(0, 0)))
+    const state = realm(town(MIDDLE, 3), 50, unit(0, 1, MIDDLE, Soldier.Defender), settlers(1, 1, at(0, 0)))
     expect(build(state)).toEqual({ kind: 'building', building: Building.MarketHall })
     // Two more units to keep take its tax. A chiefdom puts no more than 60 percent into tax, so it stays short,
     // and orders nothing it would have to keep: a wonder costs no keep.
     const stretched = runEconomy(ground, { ...state, units: [...state.units, unit(2, 1, at(0, 1)), unit(3, 1, at(0, 2))] }, 1)
     expect(stretched.rates[1]).toEqual({ tax: 60, science: 40, luxury: 0 })
-    expect(budgetOf(ground, stretched, 1).net).toBe(-1)
+    expect(budgetOf(ground, stretched, 1).net).toBe(-3)
     expect(townAt(stretched, MIDDLE)!.build).toEqual({ kind: 'wonder', wonder: 0 })
   })
 
@@ -340,14 +412,14 @@ describe("the computer's money", () => {
   })
 
   it('calms a city that keeps entertainers, with a Temple', () => {
-    const state = realm(town(MIDDLE, 8), 50, unit(0, 1, MIDDLE), settlers(1, 1, at(0, 0)))
+    const state = realm(town(MIDDLE, 8), 50, unit(0, 1, MIDDLE, Soldier.Defender), settlers(1, 1, at(0, 0)))
     expect(outputOf(ground, state, state.towns[0]).mood.entertainers).toBeGreaterThan(0)
     expect(build(state)).toEqual({ kind: 'building', building: Building.Temple })
   })
 
   it('buys what a city has begun, while it keeps 40 back', () => {
     const begun: Town = { ...town(MIDDLE, 2), shields: 10, build: { kind: 'building', building: Building.MarketHall } }
-    const state = realm(begun, 1000, unit(0, 1, MIDDLE), settlers(1, 1, at(0, 0)))
+    const state = realm(begun, 1000, unit(0, 1, MIDDLE, Soldier.Defender), settlers(1, 1, at(0, 0)))
     const price = buyPrice(state, 1, begun)!
     expect(price).toBe((buildingDef(Building.MarketHall).cost - 10) * 2)
     const next = runEconomy(ground, state, 1)
@@ -355,7 +427,7 @@ describe("the computer's money", () => {
     expect(townAt(next, MIDDLE)!.shields).toBe(buildingDef(Building.MarketHall).cost)
     // Not with too little over, and not an order nothing has gone into yet.
     expect(runEconomy(ground, { ...state, treasury: [0, price + 39] }, 1).treasury[1]).toBe(price + 39)
-    const fresh = realm(town(MIDDLE, 2), 1000, unit(0, 1, MIDDLE), settlers(1, 1, at(0, 0)))
+    const fresh = realm(town(MIDDLE, 2), 1000, unit(0, 1, MIDDLE, Soldier.Defender), settlers(1, 1, at(0, 0)))
     expect(runEconomy(ground, fresh, 1).treasury[1]).toBe(1000)
   })
 
@@ -529,16 +601,16 @@ describe('ending the turn', () => {
     // Three citizens on grassland: the 2 Trade of the city's own hex (1 as a road would bring, 1 for the river),
     // half of it tax, and its one unit kept for nothing.
     expect(end).toMatchObject({ income: 1, upkeep: 0 })
-    // The computer has no city: it only pays for its unit.
-    expect(end.game.treasury).toEqual([101, 99])
+    // The computer has no city: it only pays for its unit, 2 a turn.
+    expect(end.game.treasury).toEqual([101, 98])
     // 8 Food come in (2 from the city's own hex under a chiefdom, 2 from each of three hexes) and 6 are eaten.
     expect(townAt(end.game, MIDDLE)!.food).toBe(2)
   })
 
 
-  it('digs in the units of the player that stayed put before the computer attacks them', () => {
+  it('counts the fortifying of the player\'s units that stayed put before the computer attacks them', () => {
     const ground = field()
-    const mine = unit(0, 0, MIDDLE, Soldier.Defender)
+    const mine = { ...unit(0, 0, MIDDLE, Soldier.Defender), fortified: true }
     const gun = unit(1, 1, toward(ground, MIDDLE, 0), Soldier.Attacker, 'cannon')
     const end = endPlayerTurn(ground, game(mine, gun))
     expect(end.rested.units[0].dugIn).toBe(true)
@@ -548,10 +620,13 @@ describe('ending the turn', () => {
     expect(hard.kind === 'fight' && hard.report.defense).toBe(9)
     expect(end.game.units.every((one) => one.movesLeft === numbersOf(one).movement)).toBe(true)
     // Against plain infantry, dug in (6), it is fair, and the report shows the digging in.
-    const soft = endPlayerTurn(ground, game(unit(0, 0, MIDDLE), gun))
+    const soft = endPlayerTurn(ground, game({ ...unit(0, 0, MIDDLE), fortified: true }, gun))
     expect(soft.steps).toHaveLength(1)
     const step = soft.steps[0]
-    expect(step.kind === 'fight' && step.report.bonuses).toEqual([{ label: 'Dug in', percent: 50 }])
+    expect(step.kind === 'fight' && step.report.bonuses).toEqual([{ label: 'Fortified', percent: 50 }])
+    // Without the order, standing still gives nothing.
+    const bare = endPlayerTurn(ground, game(unit(0, 0, MIDDLE), gun)).steps[0]
+    expect(bare.kind === 'fight' && bare.report.bonuses).toEqual([])
   })
 
   it('moves nobody once the game is won', () => {
@@ -695,11 +770,17 @@ describe('a rival that makes for a weapon', () => {
     expect(first).toContain('stirrup')
     expect(first).not.toContain('rifling')
     expect(townAt(runEconomy(ground, start, 1), MIDDLE)!.build).not.toEqual({ kind: 'unit', soldier: Soldier.Attacker, weapon: weaponByKey('lance').id })
-    // With lances its empty city is given Defenders with lances, and it works toward Rangers with rifles.
+    // With lances its empty city is given Defenders, and it works toward Rangers with rifles. The Defenders carry
+    // the hand weapon that defends best, not the lance its field army makes for.
     const lancers = first.reduce((now, key) => learn(now, 1, key), start)
     const second = rushNeeds(lancers, 1)
     expect(second).toContain('rifling')
-    expect(townAt(runEconomy(ground, lancers, 1), MIDDLE)!.build).toEqual({ kind: 'unit', soldier: Soldier.Defender, weapon: weaponByKey('lance').id })
+    const guard = townAt(runEconomy(ground, lancers, 1), MIDDLE)!.build
+    expect(guard).toMatchObject({ kind: 'unit', soldier: Soldier.Defender })
+    expect(guard).not.toMatchObject({ weapon: weaponByKey('lance').id })
+    // The old way gave them the lance too.
+    const old: GameState = { ...lancers, playbooks: [null, { ...LANCERS, mixed: true }] }
+    expect(townAt(runEconomy(ground, old, 1), MIDDLE)!.build).toEqual({ kind: 'unit', soldier: Soldier.Defender, weapon: weaponByKey('lance').id })
     // With both it holds the city with rifles, and has nothing left to make for.
     const both = second.reduce((now, key) => learn(now, 1, key), lancers)
     expect(rushNeeds(both, 1)).toEqual([])

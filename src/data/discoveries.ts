@@ -131,5 +131,10 @@ export function startingDiscoveries(): string[] {
   return DISCOVERIES.filter((one) => one.age < START_AGE).map((one) => one.key)
 }
 
-/** Science the first discovery costs. Each one after costs this much more than the last. */
-export const DISCOVERY_COST = 14
+/**
+ * Science the first discovery costs. A nation's second costs four times
+ * this, its third nine times: this times the square of which discovery it
+ * is. The early ones come quickly and the late ones slowly, so that the
+ * last weapons arrive in the last hundred turns, not by turn 400.
+ */
+export const DISCOVERY_COST = 2

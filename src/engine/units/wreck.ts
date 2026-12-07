@@ -41,7 +41,7 @@ export function wreck(ground: Ground, game: GameState, unitId: number): GameStat
   if (!unit || wreckTarget(ground, unit, game) === null) return null
   return {
     ...game,
-    units: game.units.map((other) => (other.id === unitId ? { ...other, movesLeft: 0, dugIn: false, job: null } : other)),
+    units: game.units.map((other) => (other.id === unitId ? { ...other, movesLeft: 0, fortified: false, dugIn: false, job: null } : other)),
     changes: [...game.changes, { kind: 'wreck', hex: unit.hex }],
   }
 }

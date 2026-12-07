@@ -89,18 +89,22 @@ describe('walking into a city', () => {
     expect(move.game.cities[0]).toEqual([MINE, FREE])
   })
 
-  it('takes nothing when the city is its own, or when the unit cannot fight', () => {
+  it('takes nothing when the city is its own, and takes an empty city even with Settlers', () => {
     const state = war(unit(0, 0, toward(ground, MINE, 0)), unit(1, 1, at(8, 8)))
     const home = moveUnit(ground, state, 0, MINE)!
     expect(home.captured).toEqual([])
     expect(home.game.cities).toEqual(state.cities)
 
     const settlers: Unit = { ...unit(0, 0, toward(ground, FREE, 3)), soldier: Soldier.Settlers, weapon: null }
-    expect(canCapture(settlers)).toBe(false)
+    // Any land unit takes a city nobody is in: Settlers, Caravans and Envoys have no Attack, and take it all the same.
+    expect(canCapture(settlers)).toBe(true)
+    expect(canCapture({ ...settlers, soldier: Soldier.Caravan })).toBe(true)
+    expect(canCapture({ ...settlers, soldier: Soldier.Envoy })).toBe(true)
     expect(canCapture(unit(0, 0, MIDDLE))).toBe(true)
     const walk = moveUnit(ground, war(settlers, unit(1, 1, at(8, 8))), 0, FREE)!
-    expect(walk.captured).toEqual([])
-    expect(walk.game.cities[0]).toEqual([MINE])
+    expect(walk.captured).toEqual([FREE])
+    expect(walk.game.cities[0]).toEqual([MINE, FREE])
+    expect(walk.game.cities[1]).not.toContain(FREE)
   })
 
   it('starts a vehicle’s count again in a city it has just taken', () => {

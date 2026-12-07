@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BUILDINGS, buildingDef } from '../data/buildings.ts'
 import { CITY_SIZES, CitySize } from '../data/cities.ts'
-import { WATERWORKS_LIMIT } from '../data/economy.ts'
+import { SETTLERS_FOOD, UNIT_UPKEEP, WATERWORKS_LIMIT } from '../data/economy.ts'
 import { restlessOf } from '../data/governments.ts'
 import { Improvement, improvementDef } from '../data/improvements.ts'
 import { POOR_RULE_FROM } from '../data/land.ts'
@@ -184,7 +184,10 @@ export function Resources({ ground, game, town }: Props) {
     <>
       <h3 className="section-title">City resources</h3>
       <div className="resource-rows">
-        <div className="resource-row" title={`${output.food} Food comes in and the citizens eat ${output.eaten}.`}>
+        <div
+          className="resource-row"
+          title={`${output.food} Food comes in and the citizens eat ${output.eaten - output.settlers}${output.settlers > 0 ? `, the Settlers this city built ${output.settlers}` : ''}.`}
+        >
           <span className="resource-name key-food">Food</span>
           <span className="resource-marks">
             <Pips count={fed} kind="food" used={fed} short={Math.max(0, -output.surplus)} />
@@ -302,6 +305,11 @@ export function FoodStore({ ground, game, town }: Props) {
       <p className={output.surplus < 0 ? 'is-warning' : undefined}>
         {town.food} of {need} · {growthText(town, output)}
       </p>
+      {output.settlers > 0 && (
+        <p className="muted">
+          The Settlers this city built eat {output.settlers} Food a turn until they found a city. If the store runs out they are lost.
+        </p>
+      )}
     </>
   )
 }
@@ -623,7 +631,7 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
       </div>
       <p className="buy-numbers">
         {soldier === Soldier.Settlers
-          ? 'Attack 0 · Defense 1 · Movement 2. Build roads and improvements, and found cities. They take one citizen with them.'
+          ? `Attack 0 · Defense 1 · Movement 2. Build roads and improvements, and found cities. They take one citizen with them, and eat ${SETTLERS_FOOD} Food a turn from this city until they found one.`
           : settlers
             ? soldierDef(soldier).special
           : `${trainingDef(training).name}s · Attack ${trim(numbers.attack)} · Defense ${trim(numbers.defense)} · ${weapon?.travel === 'air' ? `Flies ${numbers.movement} hexes from its base` : `Movement ${numbers.movement}`}${weapon && weapon.special !== '' ? `. ${weapon.special}.` : ''}`}
@@ -644,8 +652,8 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
       <p className="muted">
         A city keeps building the same unit until you change its order.{' '}
         {free === 0
-          ? 'Under your government every unit costs 1 money a turn.'
-          : `Under your government each city keeps ${free === 1 ? '1 unit' : `${free} units`} for nothing; every unit beyond costs 1 money a turn.`}{town.port ? '' : ' Ships are built only in a city beside water.'}
+          ? `Under your government every unit costs ${UNIT_UPKEEP} money a turn.`
+          : `Under your government each city keeps ${free === 1 ? '1 unit' : `${free} units`} for nothing; every unit beyond costs ${UNIT_UPKEEP} money a turn.`}{town.port ? '' : ' Ships are built only in a city beside water.'}
       </p>
 
       <h3 className="section-title">Build a building</h3>
