@@ -36,7 +36,7 @@ export interface City {
   readonly port: boolean
   /** The direction of the water its harbor faces, or -1 with no harbor. */
   readonly harbor: number
-  /** Has a river along one of its sides. */
+  /** Has a river running through its hex. */
   readonly river: boolean
 }
 
@@ -86,9 +86,8 @@ export function routeAt(development: Development, hex: number, direction: number
 /**
  * Join up the routes, as in Civilization: a hex either has a road or it has
  * not, and two neighboring hexes that both have one are linked without
- * anyone having to order it. Nothing keeps them apart: where a river runs
- * between them, the link is a bridge. A city always has a road, so a road
- * that passes beside one runs into it. Railroads work the same way, and a
+ * anyone having to order it. Nothing keeps them apart. A city always has a
+ * road, so a road that passes beside one runs into it. Railroads work the same way, and a
  * railroad hex beside a road hex is joined to it by road.
  *
  * Sets the missing links in `roads` and `rails` in place. Call it whenever a
@@ -146,7 +145,7 @@ export function wreckableAt(development: Development, hex: number): Wreckable | 
  * if nothing there can be wrecked. What is wrecked is simply gone.
  *
  * A road is its links to the roads beside it, so wrecking a hex's road cuts
- * every link it had, and the bridges with them. A neighbor left with no link
+ * every link it had. A neighbor left with no link
  * at all has no road any more: a stretch cut off on every side leads nowhere.
  * A city keeps its road whatever happens next to it.
  */
@@ -184,6 +183,8 @@ export type LandChange =
   | { readonly kind: 'road'; readonly hex: number }
   | { readonly kind: 'rail'; readonly hex: number }
   | { readonly kind: 'raze'; readonly hex: number }
+  /** Settlers changed the land itself: cleared it, drained it or planted a forest. */
+  | { readonly kind: 'terrain'; readonly hex: number; readonly terrain: number }
   | {
       readonly kind: 'city'
       readonly hex: number
@@ -277,6 +278,25 @@ export function cityBar(map: GameMap, development: Development, hex: number): st
   return near ? `too close to ${near.name}` : ''
 }
 
+/**
+ * Can a city be founded on a hex? What `cityBar` says with no words, and
+ * quicker for whoever asks about many hexes: whether a city stands too near
+ * a hex is kept, hex by hex, until a city is founded or lost.
+ */
+export function canFound(map: GameMap, development: Development, hex: number): boolean {
+  if (development.cityAt[hex] >= 0 || !(SITE_ON[map.terrain[hex]] > 0)) return false
+  let kept = CROWDED.get(development.cities)
+  if (!kept || kept.map !== map) {
+    kept = { map, crowded: new Int8Array(map.width * map.height).fill(-1) }
+    CROWDED.set(development.cities, kept)
+  }
+  if (kept.crowded[hex] < 0) kept.crowded[hex] = crowdingCity(map, development, hex) ? 1 : 0
+  return kept.crowded[hex] === 0
+}
+
+/** For each hex asked about so far, whether a city stands too near it (1) or not (0), by the list of cities: -1 where nobody has asked. */
+const CROWDED = new WeakMap<readonly City[], { readonly map: GameMap; readonly crowded: Int8Array }>()
+
 /** The city that stands too near a hex for another to be founded there, or null. */
 export function crowdingCity(map: GameMap, development: Development, hex: number): City | null {
   for (const city of development.cities) {
@@ -368,6 +388,14 @@ export function changeLand(
       return canTakeRail(development, neighbors, change.hex) ? railAt(development, neighbors, change.hex) : development
     case 'raze':
       return razeAt(map, development, neighbors, change.hex)
+    case 'terrain': {
+      // What stood on the hex goes if the new land cannot hold it.
+      const standing = development.improvements[change.hex]
+      if (standing === Improvement.None || improvementDef(standing).terrains.includes(change.terrain)) return development
+      const improvements = development.improvements.slice()
+      improvements[change.hex] = Improvement.None
+      return { ...development, improvements }
+    }
     case 'city':
       return development.cityAt[change.hex] >= 0
         ? development
@@ -375,22 +403,44 @@ export function changeLand(
   }
 }
 
-/** The world with every change of a game carried out on it, in order. */
+/** The map after one change: the same map, unless Settlers changed the land of a hex. */
+export function mapAfter(map: GameMap, change: LandChange): GameMap {
+  if (change.kind !== 'terrain' || map.terrain[change.hex] === change.terrain) return map
+  const terrain = map.terrain.slice()
+  terrain[change.hex] = change.terrain
+  return { ...map, terrain }
+}
+
+/** The world with every change of a game carried out on it, in order: the land itself, and what stands on it. */
+export function worldAfter(
+  map: GameMap,
+  development: Development,
+  neighbors: Int32Array,
+  changes: readonly LandChange[],
+): { map: GameMap; development: Development } {
+  let land = map
+  let now = development
+  for (const change of changes) {
+    land = mapAfter(land, change)
+    now = changeLand(land, now, neighbors, change)
+  }
+  return { map: land, development: now }
+}
+
+/** What stands on the world with every change of a game carried out on it, in order. */
 export function landAfter(
   map: GameMap,
   development: Development,
   neighbors: Int32Array,
   changes: readonly LandChange[],
 ): Development {
-  let now = development
-  for (const change of changes) now = changeLand(map, now, neighbors, change)
-  return now
+  return worldAfter(map, development, neighbors, changes).development
 }
 
 /**
- * Does a hex have water next door, as farmland needs? Water is a river along
- * one of its sides, a lake or the sea beside it, a city beside it, or a
- * neighboring hex of the same improvement that has water itself.
+ * Does a hex have water, as farmland needs? Water is a river through the
+ * hex or through one beside it, a lake or the sea beside it, a city beside
+ * it, or a neighboring hex of the same improvement that has water itself.
  */
 export function hasWaterNextDoor(
   map: GameMap,
@@ -408,7 +458,7 @@ export function hasWaterNextDoor(
     for (let d = 0; d < 6; d++) {
       const next = neighbors[here * 6 + d]
       if (next < 0) continue
-      if (TERRAIN[map.terrain[next]].water || development.cityAt[next] >= 0) return true
+      if (TERRAIN[map.terrain[next]].water || map.rivers[next] !== 0 || development.cityAt[next] >= 0) return true
       if (development.improvements[next] === improvement && !seen.has(next)) {
         seen.add(next)
         queue.push(next)

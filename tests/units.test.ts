@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { carriesNoWeapon, Soldier, SOLDIERS, soldierDef, UNTRAINED_CUT } from '../src/data/soldiers.ts'
+import { carries, carriesNoWeapon, crewFor, FIGHTERS_FOUR, Soldier, SOLDIERS, soldierDef } from '../src/data/soldiers.ts'
 import { discoveryDef, startingDiscoveries } from '../src/data/discoveries.ts'
 import { WEAPON_KINDS, weaponByKey, WEAPONS } from '../src/data/weapons.ts'
 import { UNARMED, unitNumbers } from '../src/engine/units/numbers.ts'
@@ -27,8 +27,9 @@ function differingPixels(a: Uint32Array, b: Uint32Array): number {
 }
 
 describe('the soldier and weapon tables', () => {
-  it('hold the thirteen soldier types and 38 weapons, clubs to jet bombers', () => {
-    expect(SOLDIERS).toHaveLength(13)
+  it('hold the four fighting types, three that carry no weapon, and 38 weapons, clubs to jet bombers', () => {
+    expect(SOLDIERS).toHaveLength(7)
+    expect(FIGHTERS_FOUR.map((type) => soldierDef(type).name)).toEqual(['Defenders', 'Attackers', 'Rangers', 'Operators'])
     expect(WEAPONS).toHaveLength(38)
     const perKind = WEAPON_KINDS.map((kind) => WEAPONS.filter((weapon) => weapon.kind === kind).length)
     expect(perKind).toEqual([10, 3, 7, 4, 9, 5])
@@ -68,8 +69,11 @@ describe('the soldier and weapon tables', () => {
       expect(soldier.cost, soldier.key).toBeGreaterThan(0)
       if (soldier.discovery !== null) expect(() => discoveryDef(soldier.discovery as string), soldier.key).not.toThrow()
     }
-    // Militia and Settlers can be raised from the first turn.
-    expect(soldierDef(Soldier.Militia).discovery).toBeNull()
+    // The four fighting types and Settlers can be raised from the first turn, and the four cost the same.
+    for (const type of FIGHTERS_FOUR) {
+      expect(soldierDef(type).discovery).toBeNull()
+      expect(soldierDef(type).cost).toBe(10)
+    }
     expect(soldierDef(Soldier.Settlers).discovery).toBeNull()
   })
 
@@ -86,48 +90,43 @@ describe('the soldier and weapon tables', () => {
     expect(weaponByKey('aircraft-carrier').defense).toBe(30)
   })
 
-  it('train every kind of weapon to at least one soldier type', () => {
+  it('give machines to Operators and to nobody else, and everything else to the other three alike', () => {
     for (const kind of WEAPON_KINDS) {
-      expect(SOLDIERS.some((soldier) => soldier.trainedOn.includes(kind))).toBe(true)
+      const machine = kind === 'vehicle' || kind === 'ship' || kind === 'aircraft'
+      expect(carries(Soldier.Operator, kind), kind).toBe(machine)
+      for (const type of [Soldier.Defender, Soldier.Attacker, Soldier.Ranger]) expect(carries(type, kind), kind).toBe(!machine)
+      expect(carries(crewFor(kind), kind), kind).toBe(true)
     }
+    expect(crewFor('ship')).toBe(Soldier.Operator)
+    expect(crewFor('hand')).toBe(Soldier.Attacker)
+    // Those who carry no weapon carry none of any kind.
+    for (const kind of WEAPON_KINDS) expect(carries(Soldier.Settlers, kind)).toBe(false)
   })
 })
 
 describe('the three numbers of a unit', () => {
   const musket = weaponByKey('musket')
 
-  it('are the weapon\'s own for the baseline soldier', () => {
-    expect(unitNumbers(Soldier.Infantry, musket)).toEqual({ attack: 6, defense: 4, movement: 2, trained: true })
+  it('are the weapon\'s own for Operators, who have no bonus', () => {
+    expect(unitNumbers(Soldier.Operator, weaponByKey('tank'))).toEqual({ attack: 36, defense: 16, movement: 4 })
   })
 
-  it('shift with the soldier type', () => {
-    expect(unitNumbers(Soldier.Assault, musket)).toMatchObject({ attack: 9, defense: 4, movement: 2 })
-    expect(unitNumbers(Soldier.Guards, musket)).toMatchObject({ attack: 6, defense: 6, movement: 2 })
-    expect(unitNumbers(Soldier.Scouts, musket)).toMatchObject({ attack: 6, defense: 4, movement: 3 })
-    expect(unitNumbers(Soldier.Militia, musket)).toMatchObject({ attack: 4.5, defense: 3, movement: 2 })
+  it('shift with the soldier type: Defense +50% for Defenders, Attack +50% for Attackers, 1 more Movement for Rangers', () => {
+    expect(unitNumbers(Soldier.Attacker, musket)).toEqual({ attack: 9, defense: 4, movement: 2 })
+    expect(unitNumbers(Soldier.Defender, musket)).toEqual({ attack: 6, defense: 6, movement: 2 })
+    expect(unitNumbers(Soldier.Ranger, musket)).toEqual({ attack: 6, defense: 4, movement: 3 })
   })
 
-  it('are cut for soldiers using a weapon they are not trained on, but never in Movement', () => {
-    expect(unitNumbers(Soldier.Gunners, musket)).toEqual({ attack: 3, defense: 2, movement: 2, trained: false })
-    const tank = weaponByKey('tank')
-    const crewed = unitNumbers(Soldier.Cavalry, tank)
-    const misused = unitNumbers(Soldier.Assault, tank)
-    expect(crewed).toMatchObject({ attack: 36, defense: 16, movement: 4, trained: true })
-    // 90% off for a machine, and then the Assault troops' own +50% Attack.
-    expect(misused.attack).toBeCloseTo(36 * 0.1 * 1.5)
-    expect(misused.defense).toBeCloseTo(16 * 0.1)
-    expect(misused.movement).toBe(4)
-    expect(UNTRAINED_CUT.aircraft).toBe(90)
-  })
-
-  it('give a foot bonus only on foot', () => {
-    expect(unitNumbers(Soldier.Scouts, weaponByKey('sabre-and-pistol')).movement).toBe(4)
-    expect(unitNumbers(Soldier.Scouts, weaponByKey('frigate')).movement).toBe(6)
+  it('give Rangers their Movement whatever they carry', () => {
+    const sabre = weaponByKey('sabre-and-pistol')
+    expect(unitNumbers(Soldier.Ranger, sabre).movement).toBe(sabre.movement + 1)
+    const cannon = weaponByKey('cannon')
+    expect(unitNumbers(Soldier.Ranger, cannon).movement).toBe(cannon.movement + 1)
   })
 
   it('leave unarmed soldiers at Attack 0, Defense 1, Movement 2', () => {
     expect(unitNumbers(Soldier.Settlers, null)).toBe(UNARMED)
-    expect(soldierDef(Soldier.Settlers).trainedOn).toHaveLength(0)
+    expect(soldierDef(Soldier.Settlers).carries).toHaveLength(0)
   })
 })
 
@@ -141,9 +140,9 @@ describe('unit pictures', () => {
     expect(UNIT_H).toBe(HEX_H)
     for (const picture of [
       paintSoldier(Soldier.Settlers, 0, TILE),
-      paintUnit(Soldier.Infantry, weaponByKey('musket'), TILE),
-      paintUnit(Soldier.Sailors, weaponByKey('battleship'), TILE),
-      paintUnit(Soldier.Aircrew, weaponByKey('bomber'), TILE),
+      paintUnit(Soldier.Attacker, weaponByKey('musket'), TILE),
+      paintUnit(Soldier.Operator, weaponByKey('battleship'), TILE),
+      paintUnit(Soldier.Operator, weaponByKey('bomber'), TILE),
     ]) {
       for (let y = 0; y < UNIT_H; y++) {
         for (let x = 0; x < UNIT_W; x++) {
@@ -175,10 +174,9 @@ describe('unit pictures', () => {
   })
 
   it('draw every weapon differently', () => {
-    const crewOf = { hand: Soldier.Infantry, horse: Soldier.Cavalry, artillery: Soldier.Gunners, vehicle: Soldier.Cavalry, ship: Soldier.Sailors, aircraft: Soldier.Aircrew }
     const seen = new Map<string, string>()
     for (const weapon of WEAPONS) {
-      const picture = paintUnit(crewOf[weapon.kind], weapon, TILE)
+      const picture = paintUnit(crewFor(weapon.kind), weapon, TILE)
       const print = Array.from(picture.pixels).join(',')
       expect(seen.get(print), `${weapon.key} looks like ${seen.get(print)}`).toBeUndefined()
       seen.set(print, weapon.key)
@@ -197,8 +195,8 @@ describe('unit pictures', () => {
 
   it('keep the crew of a machine to a badge in the corner', () => {
     const tank = weaponByKey('tank')
-    const a = paintUnit(Soldier.Cavalry, tank, TILE)
-    const b = paintUnit(Soldier.Sailors, tank, TILE)
+    const a = paintUnit(Soldier.Operator, tank, TILE)
+    const b = paintUnit(Soldier.Ranger, tank, TILE)
     for (let y = 0; y < UNIT_H; y++) {
       for (let x = 0; x < UNIT_W; x++) {
         // One pixel of outline may stand outside the badge itself.
@@ -218,7 +216,7 @@ describe('unit pictures', () => {
     expect(weaponByKey('musket').age).toBe(1)
     expect(weaponByKey('machine-gun').age).toBe(2)
     expect(weaponByKey('assault-rifle').age).toBe(3)
-    const pictures = ([0, 1, 2, 3] as const).map((era) => paintSoldier(Soldier.Infantry, era, TILE))
+    const pictures = ([0, 1, 2, 3] as const).map((era) => paintSoldier(Soldier.Attacker, era, TILE))
     for (let era = 1; era < pictures.length; era++) {
       expect(differingPixels(pictures[era - 1].pixels, pictures[era].pixels), `era ${era}`).toBeGreaterThan(0)
     }
@@ -226,8 +224,8 @@ describe('unit pictures', () => {
 
   it('take the hexagon\'s color from the nation and nothing else', () => {
     const musket = weaponByKey('musket')
-    const red = paintUnit(Soldier.Infantry, musket, 0xc0392b)
-    const blue = paintUnit(Soldier.Infantry, musket, 0x2e6fd6)
+    const red = paintUnit(Soldier.Attacker, musket, 0xc0392b)
+    const blue = paintUnit(Soldier.Attacker, musket, 0x2e6fd6)
     // In the top point of the hexagon, clear of the figure.
     const point = 4 * UNIT_W + UNIT_W / 2
     expect(red.pixels[point]).toBe(rgb(0xc0392b))
@@ -240,6 +238,6 @@ describe('unit pictures', () => {
 
   it('paint the same picture every time', () => {
     const weapon = weaponByKey('battleship')
-    expect(paintUnit(Soldier.Sailors, weapon, TILE).pixels).toEqual(paintUnit(Soldier.Sailors, weapon, TILE).pixels)
+    expect(paintUnit(Soldier.Operator, weapon, TILE).pixels).toEqual(paintUnit(Soldier.Operator, weapon, TILE).pixels)
   })
 })

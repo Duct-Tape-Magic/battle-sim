@@ -430,6 +430,112 @@ export function waveFor(ground: number, h: number): Sprite | null {
 }
 
 // ---------------------------------------------------------------------------
+// Special resources
+// ---------------------------------------------------------------------------
+
+/** A sprite with a dark line drawn round it, so that it reads on any ground. */
+function outlined(inner: Sprite, line: number): Sprite {
+  const width = inner.width + 2
+  const height = inner.height + 2
+  const pixels = new Uint32Array(width * height)
+  const filled = (x: number, y: number): boolean =>
+    x >= 0 && y >= 0 && x < inner.width && y < inner.height && inner.pixels[y * inner.width + x] !== 0
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const ix = x - 1
+      const iy = y - 1
+      if (filled(ix, iy)) pixels[y * width + x] = inner.pixels[iy * inner.width + ix]
+      else if (filled(ix - 1, iy) || filled(ix + 1, iy) || filled(ix, iy - 1) || filled(ix, iy + 1)) pixels[y * width + x] = line
+    }
+  }
+  return { width, height, anchorX: width >> 1, anchorY: height >> 1, pixels }
+}
+
+const INK = rgb(0x1a1c26)
+const SEA_INK = rgb(0x143258)
+
+/** The picture of each special resource, by its key (see SPECIALS in src/data/land.ts). */
+export const SPECIAL_SPRITES: Readonly<Record<string, Sprite>> = {
+  fish: outlined(
+    sprite(['..lll...s', '.lelll.ss', 'llllllss.', '.sssss.ss', '..sss...s'], {
+      l: rgb(0xeef2f6),
+      s: rgb(0xaebccc),
+      e: rgb(0x1a1c26),
+    }),
+    SEA_INK,
+  ),
+  game: outlined(
+    sprite(['a.a.....', '.aa.....', '.hh.....', '.hbbbbb.', '..bbbbbt', '..bbbbb.', '..d..d..', '..d..d..'], {
+      a: rgb(0xeadfc4),
+      h: rgb(0xb87a44),
+      b: rgb(0xa8683a),
+      t: rgb(0xf4f0e4),
+      d: rgb(0x5c3a22),
+    }),
+    INK,
+  ),
+  gems: outlined(
+    sprite(['..c....', '.cwc.m.', '..c.mwm', '.g...m.', 'gwg....', '.g.....'], {
+      c: rgb(0x3cd8f0),
+      m: rgb(0xf062c4),
+      g: rgb(0x58e07a),
+      w: rgb(0xffffff),
+    }),
+    INK,
+  ),
+  coal: outlined(
+    sprite(['..kk...', '.kgkk.k', 'kkkkkkk', 'kgkkkgk', '.kkkkk.'], { k: rgb(0x24242c), g: rgb(0x62626e) }),
+    rgb(0x08080c),
+  ),
+  gold: outlined(
+    sprite(['..yy...', '.ywyy.y', 'yyyyoyy', '.oyyoo.'], { y: rgb(0xf6cc2e), w: rgb(0xfff6b0), o: rgb(0xb8881a) }),
+    INK,
+  ),
+  oasis: outlined(
+    sprite(['.ggg.gg..', 'g..tg..g.', '...t.....', '...t.....', '.bbtbbbb.', 'bbwbbbbbb', '.bbbbbbb.'], {
+      g: rgb(0x3a9a3e),
+      t: rgb(0x7a5a30),
+      b: rgb(0x3a8ad2),
+      w: rgb(0xa4d6f4),
+    }),
+    INK,
+  ),
+  oil: outlined(
+    sprite(['..kkkk..', '.kkpkkkk', 'kkkkkbkk', '.kkkkkk.'], { k: rgb(0x16161c), p: rgb(0x7a56ac), b: rgb(0x3274a8) }),
+    rgb(0x3a3024),
+  ),
+  herds: outlined(
+    sprite(['.a......', 'hbbb....', '.bbb.a..', '.d.dhbbb', '.....bbb', '.....d.d'], {
+      a: rgb(0xeadfc4),
+      h: rgb(0x9a7650),
+      b: rgb(0x8a6846),
+      d: rgb(0x4a3422),
+    }),
+    INK,
+  ),
+  seals: outlined(
+    sprite(['..ss....', '.sssss..', 'sdssssss', '.ssss.ss'], { s: rgb(0x727a8c), d: rgb(0x1a1c26) }),
+    rgb(0x2c3040),
+  ),
+  horses: outlined(
+    sprite(['......mh.', '.....mhhh', 'tbbbbbh..', 'tbbbbbb..', '.bbbbbb..', '.d....d..', '.d....d..'], {
+      m: rgb(0x3a2414),
+      h: rgb(0xa8642e),
+      b: rgb(0x9a5a2c),
+      t: rgb(0x3a2414),
+      d: rgb(0x4a2c16),
+    }),
+    INK,
+  ),
+}
+
+/** The mark of grassland with rich soil, which gives Production: a clump of ripe grain. */
+export const RICH_SOIL: Sprite = outlined(
+  sprite(['y.y.y', 'yoyoy', '.g.g.', '.g.g.'], { y: rgb(0xf4d848), o: rgb(0xd0a422), g: rgb(0x8a7a2c) }),
+  rgb(0x2a3a1a),
+)
+
+// ---------------------------------------------------------------------------
 // Hills and mountains
 // ---------------------------------------------------------------------------
 

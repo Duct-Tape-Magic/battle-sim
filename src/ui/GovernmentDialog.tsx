@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { discoveryDef } from '../data/discoveries.ts'
-import { GOVERNMENTS, REVOLUTION_TURNS } from '../data/governments.ts'
+import { GOVERNMENTS, RESTLESS_STEP, restlessOf, REVOLUTION_TURNS } from '../data/governments.ts'
 import { WONDERS } from '../data/wonders.ts'
-import { chosenGovernment, revolutionBar, revolutionOf } from '../engine/city/government.ts'
+import { chosenGovernment, governmentOf, revolutionBar, revolutionOf } from '../engine/city/government.ts'
 import { wonderCity, wonderHolder } from '../engine/city/wonders.ts'
 import { hasMet } from '../engine/game/game.ts'
 import type { GameState } from '../engine/game/game.ts'
@@ -39,6 +39,10 @@ export function GovernmentDialog({ game, locked, cityName, onRevolution, onClose
 
   const now = chosenGovernment(game, player)
   const revolution = revolutionOf(game, player)
+  // How restless the nation is goes by who rules it now: a chiefdom, while a revolution lasts.
+  const ruling = governmentOf(game, player)
+  const held = game.cities[player]?.length ?? 0
+  const restless = restlessOf(ruling, held)
   const mine = WONDERS.filter((wonder) => wonderHolder(game, wonder.id) === player).length
   /** Where a wonder stands, in words. */
   const standing = (wonder: number): string => {
@@ -69,6 +73,11 @@ export function GovernmentDialog({ game, locked, cityName, onRevolution, onClose
                 revolution.left === 1 ? '1 turn' : `${revolution.left} turns`
               } it becomes a ${GOVERNMENTS[revolution.to].name.toLowerCase()}.`
             : `Your nation is a ${now.name.toLowerCase()}. Changing government takes a revolution: for ${REVOLUTION_TURNS} turns the nation is ruled as a chiefdom and makes no science, and then the new government begins.`}
+        </p>
+        <p className={restless > 0 ? 'is-warning' : 'muted'}>
+          {restless > 0
+            ? `You hold ${held} cities, and a ${ruling.name.toLowerCase()} rules ${ruling.calmCities} in peace: ${restless} more ${restless === 1 ? 'citizen is' : 'citizens are'} unhappy in every city of yours. Another is for every ${RESTLESS_STEP} cities more.`
+            : `You hold ${held} ${held === 1 ? 'city' : 'cities'}, and a ${ruling.name.toLowerCase()} rules ${ruling.calmCities} in peace. Past that, one more citizen is unhappy in every city of yours, and another for every ${RESTLESS_STEP} cities more.`}
         </p>
         <ul className="building-list">
           {GOVERNMENTS.map((one) => {

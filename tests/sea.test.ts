@@ -30,7 +30,7 @@ const OFFSHORE = at(5, 4)
 const FURTHER = at(6, 4)
 const DEEP = at(7, 4)
 
-const ship = (id: number, owner: number, hex: number, weapon = 'galley'): Unit => unit(id, owner, hex, Soldier.Sailors, weapon)
+const ship = (id: number, owner: number, hex: number, weapon = 'galley'): Unit => unit(id, owner, hex, Soldier.Operator, weapon)
 
 /** A game in which nation 0 holds the city at MIDDLE. */
 function withPort(ground: Ground, ...units: Unit[]): { ground: Ground; state: GameState } {
@@ -214,7 +214,7 @@ describe('a fight at sea', () => {
     const ground = shore()
     const frigate = ship(0, 0, FURTHER, 'frigate')
     // Guards with pikes would defend better than a galley, but aboard they do not fight.
-    const state = game(frigate, ship(1, 1, OFFSHORE), unit(2, 1, OFFSHORE, Soldier.Guards, 'pike'), unit(3, 1, OFFSHORE))
+    const state = game(frigate, ship(1, 1, OFFSHORE), unit(2, 1, OFFSHORE, Soldier.Defender, 'pike'), unit(3, 1, OFFSHORE))
     const odds = oddsAgainst(ground, state, frigate, OFFSHORE)
     expect(odds?.defender.id).toBe(1)
     expect(odds?.chance).toBeCloseTo(6 / 7)
@@ -262,7 +262,7 @@ describe('a fight at sea', () => {
 
   it('finds a ship in port defended with the city, where only the defender falls', () => {
     const frigate = ship(0, 1, OFFSHORE, 'frigate')
-    const { ground, state } = withPort(shore(), frigate, ship(1, 0, MIDDLE), unit(2, 0, MIDDLE, Soldier.Guards, 'pike'))
+    const { ground, state } = withPort(shore(), frigate, ship(1, 0, MIDDLE), unit(2, 0, MIDDLE, Soldier.Defender, 'pike'))
     const odds = oddsAgainst(ground, state, frigate, MIDDLE)
     expect(odds?.defender.id).toBe(2)
     const { report } = fight(ground, state, 0, MIDDLE, true)

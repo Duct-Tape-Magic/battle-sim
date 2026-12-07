@@ -938,7 +938,7 @@ select {
 }
 
 .land-hex text {
-  font: 700 9px var(--font);
+  font: 700 7.5px var(--font);
   text-anchor: middle;
   paint-order: stroke;
   stroke: rgba(5, 8, 15, 0.85);
@@ -1133,20 +1133,7 @@ select {
   color: var(--muted);
 }
 
-/* ---------- War Cabinet ---------- */
-
-.cabinet-dialog {
-  position: relative;
-  width: min(720px, 100%);
-  max-height: 100%;
-  overflow-y: auto;
-}
-
-.cabinet-dialog .close {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-}
+/* ---------- Lists in the Science window ---------- */
 
 .official-list,
 .fact-list {
@@ -1256,7 +1243,7 @@ select {
   min-width: 0;
 }
 
-.unit-card-line.commander {
+.unit-card-line.training {
   color: var(--accent);
 }
 
@@ -1698,54 +1685,269 @@ select {
   gap: 4px;
 }
 
-/* ---------- The city window ---------- */
+/* ---------- The city screen ---------- */
 
-.city-dialog {
-  width: min(1080px, 100%);
-  max-height: 100%;
-  overflow: auto;
+/* It covers the whole map: the bar above stays, so the rates can be set with the city open. */
+.city-screen {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px 12px;
+  background: var(--backdrop);
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .city-head {
   display: flex;
   align-items: center;
   gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
 }
 
-.city-head .panel-title {
-  margin: 0 4px;
+.city-name {
+  flex: none;
+  margin: 0 8px 0 4px;
 }
 
-.city-head .spacer {
+.city-name .panel-title {
+  margin: 0;
+}
+
+.city-head .citizen-row {
   flex: 1;
+  min-width: 0;
+  margin: 0;
+  justify-content: center;
 }
 
 .city-columns {
+  flex: 1;
+  min-height: 0;
   display: grid;
-  grid-template-columns: minmax(240px, 1fr) minmax(260px, 1.1fr) minmax(280px, 1.2fr);
-  gap: 16px;
-  align-items: start;
+  grid-template-columns: minmax(230px, 300px) minmax(300px, 1fr) minmax(280px, 380px);
+  gap: 10px;
 }
 
 .city-column {
   min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: auto;
 }
 
-.city-column > .section-title:first-child,
-.city-column > :first-child .section-title:first-child {
+.city-box {
+  flex: none;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+/* The list on the right takes what room is left, and scrolls by itself. */
+.city-box.is-list {
+  flex: 1;
+  min-height: 160px;
+  overflow: auto;
+}
+
+.city-box > .section-title:first-child,
+.city-box > :first-child .section-title:first-child {
   margin-top: 0;
+}
+
+.city-box p {
+  margin: 6px 0 0;
+}
+
+/* The land is drawn as large as the screen has room for. */
+.city-column.is-land .land-map {
+  width: min(100%, calc((100vh - 480px) * 1.09));
+  min-width: 240px;
+  margin: 0 auto;
+}
+
+.land-key {
+  text-align: center;
+}
+
+/* What the city makes: a row of marks for each of Food, Production and Trade. */
+.resource-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.resource-row {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.resource-name {
+  font-weight: 700;
+}
+
+.resource-marks {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.resource-number {
+  min-width: 22px;
+  text-align: right;
+  font-weight: 700;
+}
+
+.resource-number.is-bad {
+  color: #ff8f7a;
+}
+
+/* Marks in a long row close up and overlap, so that the row always fits. */
+.pips {
+  display: flex;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.pips:empty {
+  display: none;
+}
+
+.pip {
+  position: relative;
+  flex: 0 1 11px;
+  width: 11px;
+  min-width: 2px;
+  height: 12px;
+}
+
+.pip::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 1px;
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--line-dark);
+  background: currentColor;
+}
+
+.pip.is-food {
+  color: #9df58a;
+}
+
+.pip.is-food::before {
+  border-radius: 50%;
+}
+
+.pip.is-production {
+  color: #f0b27a;
+}
+
+.pip.is-trade {
+  color: #8fd3ff;
+}
+
+.pip.is-trade::before,
+.pip.is-luxury::before,
+.pip.is-tax::before,
+.pip.is-science::before {
+  transform: rotate(45deg) scale(0.8);
+}
+
+.pip.is-luxury,
+.key-luxury {
+  color: #c79af0;
+}
+
+.pip.is-tax,
+.key-tax {
+  color: #e9bb4d;
+}
+
+.pip.is-science,
+.key-science {
+  color: #6fb4f0;
+}
+
+.pip.is-used::before {
+  opacity: 0.45;
+}
+
+.pip.is-short::before {
+  background: transparent;
+  border-color: #ff8f7a;
+}
+
+.key-happy {
+  color: #e9bb4d;
+}
+
+.key-content {
+  color: #6fd07b;
+}
+
+.key-unhappy {
+  color: #ff8f7a;
+}
+
+/* A bar that fills: the store of Food, and the Production put into an order. */
+.meter {
+  height: 12px;
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  background: var(--field);
+}
+
+.meter span {
+  display: block;
+  height: 100%;
+  max-width: 100%;
+  background: #f0b27a;
+}
+
+.meter.is-food span {
+  background: #9df58a;
+}
+
+.land-pip {
+  stroke: rgba(5, 8, 15, 0.9);
+  stroke-width: 0.6;
+  pointer-events: none;
+}
+
+.land-pip.is-food {
+  fill: #9df58a;
+}
+
+.land-pip.is-production {
+  fill: #f0b27a;
+}
+
+.land-pip.is-trade {
+  fill: #8fd3ff;
 }
 
 .citizen-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 3px;
+  gap: 4px;
   margin-top: 8px;
 }
 
 .citizen {
-  width: 15px;
-  height: 24px;
+  width: 20px;
+  height: 32px;
   image-rendering: pixelated;
   shape-rendering: crispEdges;
 }
@@ -1813,8 +2015,30 @@ select {
   justify-content: flex-start;
 }
 
+/* On a narrow screen the three columns follow one another, and the whole screen scrolls. */
 @media (max-width: 900px) {
+  .city-screen {
+    overflow: auto;
+  }
+
+  .city-head {
+    flex-wrap: wrap;
+  }
+
   .city-columns {
+    flex: none;
     grid-template-columns: 1fr;
+  }
+
+  .city-column {
+    overflow: visible;
+  }
+
+  .city-column.is-land .land-map {
+    width: min(100%, 420px);
+  }
+
+  .city-box.is-list {
+    overflow: visible;
   }
 }

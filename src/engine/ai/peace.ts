@@ -30,6 +30,7 @@ import { gridDistance } from '../hex/grid.ts'
 import { routeBar, stealable } from '../units/errands.ts'
 import { isCaravan, isEnvoy } from '../units/unit.ts'
 import type { Unit } from '../units/unit.ts'
+import { playbookOf } from './playbook.ts'
 
 /** Caravans a nation keeps on the road at once, and has in work: this many, or one for every so many cities if that is more. */
 export const MOST_CARAVANS = 2
@@ -66,7 +67,7 @@ export function governmentFor(ground: Ground, game: GameState, nation: number, p
     // A kingdom and a party state only add to what it had. The others give and take: it counts first.
     if (to === Government.Kingdom || to === Government.PartyState) return to
     if (having < 0) having = worthUnder(ground, game, nation, chosenGovernment(game, nation).id)
-    if (worthUnder(ground, game, nation, to) * 100 >= having * (100 + REVOLUTION_GAIN) && worthUnder(ground, game, nation, to) > having) return to
+    if (worthUnder(ground, game, nation, to) * 100 >= having * (100 + playbookOf(game, nation).revolutionGain) && worthUnder(ground, game, nation, to) > having) return to
   }
   return -1
 }
@@ -186,7 +187,8 @@ export function peaceOrder(ground: Ground, game: GameState, nation: number, town
   if (spare < 0) return null
   if (plan.envoyFrom === town.hex && can(ENVOY)) return ENVOY
   const caravans = game.units.filter((unit) => unit.owner === nation && isCaravan(unit)).length + inWork(game, nation, Soldier.Caravan)
-  const most = Math.max(MOST_CARAVANS, Math.floor((game.cities[nation]?.length ?? 0) / CITIES_PER_CARAVAN))
+  const book = playbookOf(game, nation)
+  const most = Math.max(book.mostCaravans, Math.floor((game.cities[nation]?.length ?? 0) / book.citiesPerCaravan))
   if (caravans >= most || !can(CARAVAN)) return null
   // A caravan for the wonder, or for a trade route to another of its cities.
   if (plan.wonderCity >= 0 && plan.wonderCity !== town.hex) return CARAVAN

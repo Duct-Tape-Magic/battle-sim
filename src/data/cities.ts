@@ -105,9 +105,12 @@ export function industryDef(id: number): IndustryDef {
 // ---------------------------------------------------------------------------
 
 /** How good a place each terrain is for a city to stand on, and to have nearby. Index = terrain id. */
-//                                 Ocean Coast Grass Forest Jungle Hills Mountain Desert Wetland Tundra Snow
-export const SITE_ON: readonly number[] = [0, 0, 1, 0.6, 0.3, 0.75, 0, 0.3, 0.2, 0.25, 0]
-export const SITE_NEAR: readonly number[] = [0.1, 0.35, 1, 0.5, 0.25, 0.5, 0.2, 0.1, 0.15, 0.15, 0]
+//                                 Ocean Coast Grass Forest Jungle Hills Mountain Desert Wetland Tundra Snow Plains
+export const SITE_ON: readonly number[] = [0, 0, 1, 0.4, 0.3, 0.75, 0, 0.3, 0.2, 0.25, 0, 1]
+export const SITE_NEAR: readonly number[] = [0.2, 0.35, 1, 0.5, 0.25, 0.5, 0.2, 0.1, 0.15, 0.15, 0, 0.9]
+/** What a special resource within a city's reach adds to the worth of its site, and a river through a hex of it. */
+export const SITE_SPECIAL = 0.6
+export const SITE_RIVER = 0.3
 
 /** Every knob of the settlement planner in one place. */
 export const SETTLEMENT = {

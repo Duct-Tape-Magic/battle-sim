@@ -1,0 +1,80 @@
+TOURNAMENT OF THE FULLY BUILT RIVALS
+
+The run took 53 minutes: 49 generations and 21396 games.
+A score of 0.500 means level. 1.000 would mean winning every game. Games are called off at turn 300.
+
+ON WORLDS NEVER USED IN THE TOURNAMENT
+  The final table against the Marshal            0.464  (give or take 0.025, 200 games)
+  The final table against the starting table     0.607  (give or take 0.026, 200 games)
+  The starting table against the Marshal         0.376  (give or take 0.026, 200 games)
+
+THE CHAMPION AS THE RUN WENT (60 games each time)      against the Marshal   against the starting table
+  Generation   3                                          0.437                 0.514
+  Generation   6                                          0.454                 0.535
+  Generation   9                                          0.331                 0.511
+  Generation  12                                          0.420                 0.481
+  Generation  15                                          0.383                 0.422
+  Generation  18                                          0.409                 0.460
+  Generation  21                                          0.346                 0.481
+  Generation  24                                          0.506                 0.482
+  Generation  27                                          0.417                 0.545
+  Generation  30                                          0.494                 0.558
+  Generation  33                                          0.443                 0.500
+  Generation  36                                          0.396                 0.458
+  Generation  39                                          0.427                 0.563
+  Generation  42                                          0.431                 0.508
+  Generation  45                                          0.493                 0.529
+  Generation  48                                          0.374                 0.500
+
+THE NUMBERS                             starting table    final table
+  memoryTurns                                    6              6
+  objectiveTurns                                10             17
+  massRatio                                    200            286
+  massWait                                      10              3
+  assaultBold                                   50             62
+  reactRatio                                   200             46
+  alarmTurns                                     5              3
+  boldAtStack                                    0              2
+  boldAtCity                                     0             13
+  fieldPerCity                                   1              1
+  fieldBesides                                   1              0
+  fieldAtWar                                     2              2
+  siteReach                                     11             10
+  siteWorth                                      4              4
+  settlersEvery                                  2              3
+  settlersFrom                                   2              2
+  reserve                                      107             95
+  savingsPerUnit                                13             14
+  savingsPerUpkeep                              24             32
+  inHand                                        16              8
+  mostBought                                     3              2
+  homeGuards                                     1              1
+  mostCaravans                                   1              0
+  citiesPerCaravan                               3              6
+  revolutionGain                                11              9
+  tributeAt                                    137            139
+  talkTurns                                     12              9
+  peaceTurns                                    18             17
+  warChance                                     19             18
+  Aggressor.warAt                               95            132
+  Aggressor.garrison                             1              2
+  Aggressor.fairChance                        0.47           0.49
+  Aggressor.salaryShare                         20             26
+  Aggressor.science                              4              4
+  Fortress.warAt                                75            101
+  Fortress.garrison                              1              1
+  Fortress.fairChance                         0.56           0.52
+  Fortress.salaryShare                          28             23
+  Fortress.science                               8              7
+  Trader.warAt                                  85            102
+  Trader.garrison                                2              1
+  Trader.fairChance                           0.48           0.46
+  Trader.salaryShare                            11             10
+  Trader.science                                 6              8
+  Technologist.warAt                           174            159
+  Technologist.garrison                          1              1
+  Technologist.fairChance                     0.56           0.56
+  Technologist.salaryShare                      13             10
+  Technologist.science                           8              8
+
+(The first nine are the numbers of the new behaviours. Science is in tens of points: 4 means 40% of Trade to science.)

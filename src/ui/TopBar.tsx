@@ -4,7 +4,7 @@ import type { WorldChoice } from './world.ts'
 
 interface Props {
   world: WorldChoice
-  /** The player's treasury, and what it gains or loses each turn as things stand: tax less upkeep and salaries. */
+  /** The player's treasury, and what it gains or loses each turn as things stand: tax less upkeep. */
   money: number
   net: number
   /** How the player splits the Trade of its cities: tax, science and Luxury, in percent. */
@@ -33,7 +33,9 @@ interface Props {
   onOpenWorldDialog: () => void
   onOpenUnits: () => void
   onOpenHelp: () => void
-  onOpenCabinet: () => void
+  /** The type of soldier the player's nation trains now: "Defenders". */
+  training: string
+  onOpenTraining: () => void
   onOpenNations: () => void
   /** The player is at war with a nation it has met. */
   atWar: boolean
@@ -107,7 +109,7 @@ export function TopBar(props: Props) {
 
       <span
         className={props.net < 0 ? 'turn-value money is-losing' : 'turn-value money'}
-        title={`Your treasury, and what it gains or loses each turn: the tax your cities pay, less the upkeep of their buildings, ${keep}, and the salaries of your generals.`}
+        title={`Your treasury, and what it gains or loses each turn: the tax your cities pay, less the upkeep of their buildings and ${keep}.`}
       >
         <span className="turn-label">Money</span> {props.money}{' '}
         <span className="money-net">
@@ -199,10 +201,10 @@ export function TopBar(props: Props) {
       <button
         type="button"
         className="button second-row staff-button"
-        onClick={props.onOpenCabinet}
-        title="Your general staff: the generals you have hired, and those you could (C)"
+        onClick={props.onOpenTraining}
+        title={`Your nation trains its ${props.training} now: they rise a level every 10 turns. Choose the type to train (T)`}
       >
-        Generals
+        Training: {props.training}
       </button>
 
       <button

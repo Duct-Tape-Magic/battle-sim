@@ -3,7 +3,9 @@
  *
  * A hex holds at most one improvement, and a city hex holds none. Roads and
  * railroads are separate (see routes.ts) and can share a hex with any of
- * these. This is a data table: values are starting points to be tuned.
+ * these. What farmland and mines add depends on the land, and so does how
+ * long they take: see land.ts. Settlers no longer build lumber camps: they
+ * stand only on worlds made before the land was reworked.
  */
 
 import { Terrain } from './terrain.ts'
@@ -25,14 +27,14 @@ export interface ImprovementDef {
   /** Terrain ids it can stand on. */
   readonly terrains: readonly number[]
   /**
-   * Needs water next door: a river along one side of the hex, a lake or the
-   * sea beside it, a city beside it, or a neighboring hex of the same
-   * improvement that already has water.
+   * Needs water: a river through the hex or through one beside it, a lake
+   * or the sea beside it, a city beside it, or a neighboring hex of the
+   * same improvement that already has water.
    */
   readonly needsWater: boolean
   /** What it is for: 'city' adds to what the hex gives the city that works it (see land.ts), 'engineers' is a work of defense. */
   readonly builtBy: 'city' | 'engineers'
-  /** Turns it takes Settlers to build. */
+  /** Turns it takes Settlers to build, where land.ts does not say otherwise. */
   readonly turns: number
   /** The key of the discovery a nation needs before its Settlers can build it, or null for none. */
   readonly discovery: string | null
@@ -58,10 +60,10 @@ export const IMPROVEMENTS: readonly ImprovementDef[] = [
     id: Improvement.Farmland,
     key: 'farmland',
     name: 'Farmland',
-    terrains: [Terrain.Grassland, Terrain.Desert],
+    terrains: [Terrain.Grassland, Terrain.Plains, Terrain.Desert, Terrain.Hills],
     needsWater: true,
     builtBy: 'city',
-    turns: 4,
+    turns: 5,
     discovery: 'farming',
     defensePercent: 0,
     notes: 'Fields and pasture. More Food for the city that works it, which lets it grow.',
@@ -70,25 +72,25 @@ export const IMPROVEMENTS: readonly ImprovementDef[] = [
     id: Improvement.Mine,
     key: 'mine',
     name: 'Mine',
-    terrains: [Terrain.Hills, Terrain.Mountain],
+    terrains: [Terrain.Hills, Terrain.Mountain, Terrain.Desert],
     needsWater: false,
     builtBy: 'city',
-    turns: 6,
+    turns: 10,
     discovery: 'mining',
     defensePercent: 0,
-    notes: 'Iron, coal and stone. More Production for the city that works it.',
+    notes: 'Iron, coal and stone. More Production for the city that works it: most in hills.',
   },
   {
     id: Improvement.LumberCamp,
     key: 'lumber-camp',
     name: 'Lumber camp',
-    terrains: [Terrain.Forest],
+    terrains: [],
     needsWater: false,
     builtBy: 'city',
     turns: 4,
-    discovery: 'bronze-working',
+    discovery: null,
     defensePercent: 0,
-    notes: 'Timber for building and for shipyards. More Production for the city that works it. The forest around the camp still hides units.',
+    notes: 'Timber for building and for shipyards. No longer built.',
   },
   {
     id: Improvement.Fort,
@@ -96,6 +98,7 @@ export const IMPROVEMENTS: readonly ImprovementDef[] = [
     name: 'Fort',
     terrains: [
       Terrain.Grassland,
+      Terrain.Plains,
       Terrain.Forest,
       Terrain.Jungle,
       Terrain.Hills,
@@ -108,7 +111,7 @@ export const IMPROVEMENTS: readonly ImprovementDef[] = [
     turns: 6,
     discovery: 'masonry',
     defensePercent: 50,
-    notes: 'Walls and gun positions. A strong point to hold a pass, a bridge or a road.',
+    notes: 'Walls and gun positions. A strong point to hold a pass or a road.',
   },
 ]
 

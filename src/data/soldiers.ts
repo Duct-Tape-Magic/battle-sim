@@ -2,8 +2,12 @@
  * Soldier types: who the men of a unit are.
  *
  * A unit is soldiers plus a weapon. The weapon sets the unit's Attack,
- * Defense and Movement; the soldier type shifts them, and decides which kinds
- * of weapon the unit handles at full value (PLAN.md, section 3.3).
+ * Defense and Movement; the soldier type shifts them, and decides which
+ * kinds of weapon the unit can be given (PLAN.md, section 3.3). There are
+ * four types that fight: Defenders, Attackers and Rangers carry what is
+ * held in the hand, ridden or served as a gun; Operators run every machine:
+ * vehicles, ships and aircraft. Nobody is given a weapon of the other sort,
+ * so no unit is ever worse for what it carries.
  *
  * This is a data table. Values are starting points to be tuned by playtesting.
  */
@@ -11,22 +15,19 @@
 import type { WeaponKind } from './weapons.ts'
 
 export const Soldier = {
-  Militia: 0,
-  Infantry: 1,
-  Assault: 2,
-  Guards: 3,
-  Scouts: 4,
-  Raiders: 5,
-  Cavalry: 6,
-  Gunners: 7,
-  Sailors: 8,
-  Aircrew: 9,
-  Settlers: 10,
-  Caravan: 11,
-  Envoy: 12,
+  Defender: 0,
+  Attacker: 1,
+  Ranger: 2,
+  Operator: 3,
+  Settlers: 4,
+  Caravan: 5,
+  Envoy: 6,
 } as const
 
 export type SoldierId = (typeof Soldier)[keyof typeof Soldier]
+
+/** The four types that fight, in the order they are listed. */
+export const FIGHTERS_FOUR: readonly SoldierId[] = [Soldier.Defender, Soldier.Attacker, Soldier.Ranger, Soldier.Operator]
 
 /** Soldier types that carry no weapon: a unit of them is its men alone, and does not fight. */
 export const UNARMED: readonly number[] = [Soldier.Settlers, Soldier.Caravan, Soldier.Envoy]
@@ -45,10 +46,10 @@ export interface SoldierDef {
   readonly attackPercent: number
   /** Change to the weapon's Defense, in percent. */
   readonly defensePercent: number
-  /** Extra Movement when the unit travels on foot. */
-  readonly movementOnFoot: number
-  /** The kinds of weapon this type uses at full value. */
-  readonly trainedOn: readonly WeaponKind[]
+  /** Extra Movement, whatever the unit carries. */
+  readonly movement: number
+  /** The kinds of weapon this type can be given. It is given no other. */
+  readonly carries: readonly WeaponKind[]
   /** The Production its men cost. A unit costs this and its weapon. */
   readonly cost: number
   /** The key of the discovery that lets a nation raise it, or null for a type every nation has from the start. */
@@ -60,8 +61,9 @@ export interface SoldierDef {
 /**
  * Training: how good the men are at their trade. It multiplies the unit's
  * Attack and Defense. A unit is raised as Conscripts, as Regulars from a
- * city with a Barracks and as Veterans from one with an Academy, and rises
- * a level for every two fights it wins.
+ * city with a Barracks and as Veterans from one with an Academy. It rises
+ * a level for every two fights it wins, attacking or defending, and for
+ * every `TRAIN_TURNS` turns its nation spends training its type.
  */
 export const Training = {
   Conscript: 0,
@@ -92,146 +94,69 @@ export function trainingDef(id: number): TrainingDef {
   return def
 }
 
-/** Cut to Attack and Defense for a type using a weapon it is not trained on, in percent. */
-export const UNTRAINED_CUT: Readonly<Record<WeaponKind, number>> = {
-  hand: 50,
-  horse: 50,
-  artillery: 50,
-  vehicle: 90,
-  ship: 90,
-  aircraft: 90,
-}
+/** What soldiers on foot, on horses and at the guns carry, and what Operators run. */
+const BY_HAND: readonly WeaponKind[] = ['hand', 'horse', 'artillery']
+const MACHINES: readonly WeaponKind[] = ['vehicle', 'ship', 'aircraft']
+
+/** What a Ranger adds to its Attack when it attacks from hills, and from a mountain, in percent. */
+export const RANGER_HILLS_PERCENT = 100
+export const RANGER_MOUNTAIN_PERCENT = 200
+
+/** A nation trains one of the four types at a time: its units of that type rise a level every this many turns. */
+export const TRAIN_TURNS = 10
 
 export const SOLDIERS: readonly SoldierDef[] = [
   {
-    id: Soldier.Militia,
-    key: 'militia',
-    name: 'Militia',
-    goodAt: 'Being cheap',
-    attackPercent: -25,
-    defensePercent: -25,
-    movementOnFoot: 0,
-    trainedOn: ['hand'],
-    cost: 5,
-    discovery: null,
-    special: '',
-  },
-  {
-    id: Soldier.Infantry,
-    key: 'infantry',
-    name: 'Infantry',
-    goodAt: 'Nothing special; the baseline',
-    attackPercent: 0,
-    defensePercent: 0,
-    movementOnFoot: 0,
-    trainedOn: ['hand'],
-    cost: 10,
-    discovery: 'drill',
-    special: '',
-  },
-  {
-    id: Soldier.Assault,
-    key: 'assault',
-    name: 'Assault troops',
-    goodAt: 'Attacking',
-    attackPercent: 50,
-    defensePercent: 0,
-    movementOnFoot: 0,
-    trainedOn: ['hand'],
-    cost: 15,
-    discovery: 'standing-army',
-    special: '',
-  },
-  {
-    id: Soldier.Guards,
-    key: 'guards',
-    name: 'Guards',
-    goodAt: 'Defending',
+    id: Soldier.Defender,
+    key: 'defender',
+    name: 'Defenders',
+    goodAt: 'Holding a city or a hill',
     attackPercent: 0,
     defensePercent: 50,
-    movementOnFoot: 0,
-    trainedOn: ['hand'],
-    cost: 15,
-    discovery: 'feudal-levy',
-    special: '',
-  },
-  {
-    id: Soldier.Scouts,
-    key: 'scouts',
-    name: 'Scouts',
-    goodAt: 'Moving',
-    attackPercent: 0,
-    defensePercent: 0,
-    movementOnFoot: 1,
-    trainedOn: ['hand'],
+    movement: 0,
+    carries: BY_HAND,
     cost: 10,
-    discovery: 'herding',
-    special: '',
-  },
-  {
-    id: Soldier.Raiders,
-    key: 'raiders',
-    name: 'Raiders',
-    goodAt: 'Ambush',
-    attackPercent: 0,
-    defensePercent: 0,
-    movementOnFoot: 0,
-    trainedOn: ['hand'],
-    cost: 15,
     discovery: null,
-    special: 'Attack ×2 when attacking out of forest, jungle, hills or mountain. Needs the Ambush tactic.',
-  },
-  {
-    id: Soldier.Cavalry,
-    key: 'cavalry',
-    name: 'Cavalry',
-    goodAt: 'Riding horses, and later driving vehicles',
-    attackPercent: 0,
-    defensePercent: 0,
-    movementOnFoot: 0,
-    trainedOn: ['horse', 'vehicle'],
-    cost: 10,
-    discovery: 'the-wheel',
     special: '',
   },
   {
-    id: Soldier.Gunners,
-    key: 'gunners',
-    name: 'Gunners',
-    goodAt: 'Serving artillery',
-    attackPercent: 0,
+    id: Soldier.Attacker,
+    key: 'attacker',
+    name: 'Attackers',
+    goodAt: 'Taking what the enemy holds',
+    attackPercent: 50,
     defensePercent: 0,
-    movementOnFoot: 0,
-    trainedOn: ['artillery'],
+    movement: 0,
+    carries: BY_HAND,
     cost: 10,
-    discovery: 'mathematics',
+    discovery: null,
     special: '',
   },
   {
-    id: Soldier.Sailors,
-    key: 'sailors',
-    name: 'Sailors',
-    goodAt: 'Crewing ships',
+    id: Soldier.Ranger,
+    key: 'ranger',
+    name: 'Rangers',
+    goodAt: 'Moving fast and striking from high ground',
     attackPercent: 0,
     defensePercent: 0,
-    movementOnFoot: 0,
-    trainedOn: ['ship'],
+    movement: 1,
+    carries: BY_HAND,
     cost: 10,
-    discovery: 'oars',
-    special: '',
+    discovery: null,
+    special: 'Attack +100% when they attack from hills, +200% from a mountain.',
   },
   {
-    id: Soldier.Aircrew,
-    key: 'aircrew',
-    name: 'Aircrew',
-    goodAt: 'Flying aircraft',
+    id: Soldier.Operator,
+    key: 'operator',
+    name: 'Operators',
+    goodAt: 'Running machines: vehicles, ships and aircraft',
     attackPercent: 0,
     defensePercent: 0,
-    movementOnFoot: 0,
-    trainedOn: ['aircraft'],
+    movement: 0,
+    carries: MACHINES,
     cost: 10,
-    discovery: 'flight',
-    special: '',
+    discovery: null,
+    special: 'The only soldiers who run a vehicle, a ship or an aircraft, and they carry nothing else.',
   },
   {
     id: Soldier.Settlers,
@@ -240,8 +165,8 @@ export const SOLDIERS: readonly SoldierDef[] = [
     goodAt: 'Improving land and founding cities',
     attackPercent: 0,
     defensePercent: 0,
-    movementOnFoot: 0,
-    trainedOn: [],
+    movement: 0,
+    carries: [],
     cost: 30,
     discovery: null,
     special: 'Carry no weapon: Attack 0, Defense 1, Movement 2 on foot. Take one citizen from the city that builds them.',
@@ -253,8 +178,8 @@ export const SOLDIERS: readonly SoldierDef[] = [
     goodAt: 'Carrying goods to a wonder or to a far city',
     attackPercent: 0,
     defensePercent: 0,
-    movementOnFoot: 0,
-    trainedOn: [],
+    movement: 0,
+    carries: [],
     cost: 50,
     discovery: 'trade',
     special: 'Carries no weapon: Attack 0, Defense 1, Movement 2 on foot. Adds its Production to a wonder, or opens a trade route.',
@@ -266,8 +191,8 @@ export const SOLDIERS: readonly SoldierDef[] = [
     goodAt: 'Embassies, stolen discoveries and unrest abroad',
     attackPercent: 0,
     defensePercent: 0,
-    movementOnFoot: 0,
-    trainedOn: [],
+    movement: 0,
+    carries: [],
     cost: 30,
     discovery: 'writing',
     special: 'Carries no weapon: Attack 0, Defense 1, Movement 2 on foot. Beside a city of another nation it opens an embassy, steals a discovery or stirs up the city.',
@@ -278,4 +203,14 @@ export function soldierDef(id: number): SoldierDef {
   const def = SOLDIERS[id]
   if (!def) throw new Error(`Unknown soldier type ${id}`)
   return def
+}
+
+/** Can soldiers of this type be given this kind of weapon? */
+export function carries(soldier: number, kind: WeaponKind): boolean {
+  return soldierDef(soldier).carries.includes(kind)
+}
+
+/** The plain type for a kind of weapon: Operators for a machine, and Attackers for the rest. */
+export function crewFor(kind: WeaponKind): SoldierId {
+  return MACHINES.includes(kind) ? Soldier.Operator : Soldier.Attacker
 }

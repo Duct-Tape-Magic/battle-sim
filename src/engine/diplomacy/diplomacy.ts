@@ -143,8 +143,15 @@ export function meetingsOf(ground: Ground, game: GameState): [number, number][] 
     }
   }
   if (!anyUnmet) return []
-  const unitOwner = new Map<number, number>()
-  for (const unit of game.units) unitOwner.set(unit.hex, unit.owner)
+  // Only a nation with a unit or a city on the map can be met. A nation that has met all of those has nobody
+  // left to meet, and its units need not be looked at: late in a game that is nearly every unit.
+  const present = game.nations.map((_, nation) => (game.cities[nation]?.length ?? 0) > 0)
+  for (const unit of game.units) present[unit.owner] = true
+  const seeks = game.nations.map((_, a) => game.nations.some((_, b) => b !== a && present[b] && !hasMet(game, a, b)))
+  if (!seeks.some((any) => any)) return []
+  // Who has a unit on each hex, or -1: the last such unit in the list, where there are several.
+  const unitOwner = new Int16Array(ground.map.width * ground.map.height).fill(-1)
+  for (const unit of game.units) unitOwner[unit.hex] = unit.owner
   const pairs: [number, number][] = []
   const meet = (a: number, b: number): void => {
     if (a < 0 || b < 0 || a === b || hasMet(game, a, b)) return
@@ -153,11 +160,12 @@ export function meetingsOf(ground: Ground, game: GameState): [number, number][] 
     if (!pairs.some(([x, y]) => x === low && y === high)) pairs.push([low, high])
   }
   for (const unit of game.units) {
+    if (!seeks[unit.owner]) continue
     for (let d = 0; d < 6; d++) {
       const beside = ground.neighbors[unit.hex * 6 + d]
       if (beside < 0) continue
-      const other = unitOwner.get(beside)
-      if (other !== undefined) meet(unit.owner, other)
+      const other = unitOwner[beside]
+      if (other >= 0) meet(unit.owner, other)
       if (ground.development.cityAt[beside] >= 0) meet(unit.owner, holderOf(game, beside))
     }
   }

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { Building, BUILDINGS, buildingDef } from '../src/data/buildings.ts'
 import { DISCOVERIES, DISCOVERY_COST, startingDiscoveries } from '../src/data/discoveries.ts'
-import { END_TURN, START_RATES, turnName } from '../src/data/economy.ts'
+import { END_TURN, START_RATES, turnName, WATERWORKS_LIMIT } from '../src/data/economy.ts'
+import { Government, GOVERNMENTS, governmentDef, RESTLESS_STEP, restlessOf } from '../src/data/governments.ts'
 import { Improvement } from '../src/data/improvements.ts'
+import { improvementAdds, POOR_RULE_FROM, RAIL_PERCENT } from '../src/data/land.ts'
 import { DIFFICULTIES } from '../src/data/nations.ts'
 import { Soldier, Training } from '../src/data/soldiers.ts'
 import { Terrain } from '../src/data/terrain.ts'
@@ -36,6 +38,9 @@ import {
   inDisorder,
   landOf,
   outputOf,
+  richGrass,
+  ruledYield,
+  specialAt,
   upkeepOf,
   workedOf,
   yieldOf,
@@ -55,6 +60,7 @@ import {
   wonOnScore,
 } from '../src/engine/game/game.ts'
 import type { BuildOrder, GameState, Ground, Town } from '../src/engine/game/game.ts'
+import { SPECIAL_RESOURCE, SPECIAL_SHIELD } from '../src/engine/map/types.ts'
 import {
   bringsOf,
   discoveryCost,
@@ -70,16 +76,15 @@ import {
   startScience,
   weaponsOf,
 } from '../src/engine/science/science.ts'
-import { canRaise } from '../src/engine/cabinet/cabinet.ts'
 import { afterWin, attackHex, oddsBetween } from '../src/engine/units/battle.ts'
 import { numbersOf, unitName } from '../src/engine/units/unit.ts'
 import type { Unit } from '../src/engine/units/unit.ts'
-import { at, field, game, MIDDLE, NO_CABINET, settlers, toward, town, unit } from './field.ts'
+import { at, field, game, MIDDLE, settlers, toward, town, unit } from './field.ts'
 
 const HOME = MIDDLE
 const MUSKET = weaponByKey('musket').id
 const RIFLE = weaponByKey('rifle').id
-const INFANTRY: BuildOrder = { kind: 'unit', soldier: Soldier.Infantry, weapon: MUSKET }
+const INFANTRY: BuildOrder = { kind: 'unit', soldier: Soldier.Attacker, weapon: MUSKET }
 const SETTLERS: BuildOrder = { kind: 'unit', soldier: Soldier.Settlers, weapon: null }
 const building = (id: number): BuildOrder => ({ kind: 'building', building: id })
 
@@ -97,6 +102,18 @@ const built = (home: Town, ...buildings: number[]): Town => ({
   ...home,
   buildings: home.buildings.map((level, id) => (buildings.includes(id) ? 1 : level)),
 })
+
+/** The same game with the first nation under another government. */
+const ruledBy = (state: GameState, government: number): GameState => ({
+  ...state,
+  government: state.government.map((had, nation) => (nation === 0 ? government : had)),
+})
+
+/** The same game with the first nation holding this many cities, the one in the middle among them. */
+function holding(state: GameState, cities: number): GameState {
+  const others = [...Array(cities - 1).keys()].map((k) => at(k % 9, k < 9 ? 0 : 8))
+  return { ...state, cities: [[HOME, ...others], []], towns: [...state.towns, ...others.map((hex) => town(hex))] }
+}
 
 /** A city off auto with its citizens on the first hexes of its land. */
 const manual = (ground: Ground, home: Town, working: number): Town => ({
@@ -135,55 +152,251 @@ describe("a city's land", () => {
         }),
         beside,
       )
-    expect(as(Terrain.Forest)).toEqual({ food: 1, production: 2, trade: 0 })
-    expect(as(Terrain.Hills)).toEqual({ food: 1, production: 1, trade: 0 })
-    expect(as(Terrain.Desert)).toEqual({ food: 0, production: 1, trade: 0 })
+    // The whole chart, with no special resource and nothing built.
     expect(as(Terrain.Ocean)).toEqual({ food: 1, production: 0, trade: 2 })
+    expect(as(Terrain.Coast)).toEqual({ food: 1, production: 0, trade: 2 })
+    expect(as(Terrain.Forest)).toEqual({ food: 1, production: 2, trade: 0 })
+    expect(as(Terrain.Jungle)).toEqual({ food: 1, production: 0, trade: 0 })
+    expect(as(Terrain.Hills)).toEqual({ food: 1, production: 0, trade: 0 })
+    expect(as(Terrain.Mountain)).toEqual({ food: 0, production: 1, trade: 0 })
+    expect(as(Terrain.Desert)).toEqual({ food: 0, production: 1, trade: 0 })
+    expect(as(Terrain.Wetland)).toEqual({ food: 1, production: 0, trade: 0 })
+    expect(as(Terrain.Tundra)).toEqual({ food: 1, production: 0, trade: 0 })
     expect(as(Terrain.Snow)).toEqual({ food: 0, production: 0, trade: 0 })
+    expect(as(Terrain.Plains)).toEqual({ food: 1, production: 1, trade: 0 })
   })
 
-  it('gives more with farmland, a mine or a lumber camp', () => {
+  it('gives 2 Food on plain grassland, and 1 Production more where the soil is rich', () => {
+    const plain = country((map) => {
+      map.specials[beside] = 0
+    })
+    expect(richGrass(plain.map, beside)).toBe(false)
+    expect(yieldOf(plain, beside)).toEqual({ food: 2, production: 0, trade: 0 })
+    expect(richGrass(ground.map, beside)).toBe(true)
+    expect(yieldOf(ground, beside)).toEqual({ food: 2, production: 1, trade: 0 })
+    // Rich soil is grassland's alone: the same mark on plains adds nothing to their 1 Food and 1 Production.
+    const plains = country((map) => {
+      map.terrain[beside] = Terrain.Plains
+    })
+    expect(plains.map.specials[beside]).toBe(SPECIAL_SHIELD)
+    expect(richGrass(plains.map, beside)).toBe(false)
+    expect(yieldOf(plains, beside)).toEqual({ food: 1, production: 1, trade: 0 })
+  })
+
+  it('gives what its special resource gives, in place of what the bare land gives', () => {
+    const holds = (terrain: number, specials = SPECIAL_RESOURCE): Ground =>
+      country((map) => {
+        map.terrain[beside] = terrain
+        map.specials[beside] = specials
+      })
+    const chart: [number, string, number, number, number][] = [
+      [Terrain.Ocean, 'Fish', 3, 0, 2],
+      [Terrain.Coast, 'Fish', 3, 0, 2],
+      [Terrain.Forest, 'Game', 3, 2, 0],
+      [Terrain.Jungle, 'Gems', 1, 0, 4],
+      [Terrain.Hills, 'Coal', 1, 2, 0],
+      [Terrain.Mountain, 'Gold', 0, 1, 6],
+      [Terrain.Desert, 'Oasis', 3, 1, 0],
+      [Terrain.Wetland, 'Oil', 1, 4, 0],
+      [Terrain.Tundra, 'Herds', 3, 0, 0],
+      [Terrain.Snow, 'Seals', 2, 0, 0],
+      [Terrain.Plains, 'Horses', 1, 3, 0],
+    ]
+    for (const [terrain, name, food, production, trade] of chart) {
+      const there = holds(terrain)
+      expect(specialAt(there.map, beside)?.name).toBe(name)
+      expect(yieldOf(there, beside), name).toEqual({ food, production, trade })
+      // Without the mark the same land holds nothing special.
+      expect(specialAt(holds(terrain, 0).map, beside)).toBeNull()
+    }
+    // Horses on plains: 1 Food and 3 Production, where bare plains give 1 and 1.
+    expect(yieldOf(holds(Terrain.Plains, 0), beside)).toEqual({ food: 1, production: 1, trade: 0 })
+    // Fish in the ocean: 3 Food and 2 Trade, where bare ocean gives 1 and 2.
+    expect(yieldOf(holds(Terrain.Ocean, 0), beside)).toEqual({ food: 1, production: 0, trade: 2 })
+    // Grassland has no special resource: the mark for one changes nothing, with rich soil or without.
+    expect(specialAt(holds(Terrain.Grassland).map, beside)).toBeNull()
+    expect(yieldOf(holds(Terrain.Grassland), beside)).toEqual({ food: 2, production: 0, trade: 0 })
+    expect(specialAt(holds(Terrain.Grassland, SPECIAL_RESOURCE | SPECIAL_SHIELD).map, beside)).toBeNull()
+    expect(yieldOf(holds(Terrain.Grassland, SPECIAL_RESOURCE | SPECIAL_SHIELD), beside)).toEqual({ food: 2, production: 1, trade: 0 })
+  })
+
+  it('gives 1 Food more with farmland, more Production with a mine, and nothing more with a lumber camp', () => {
+    const improved = (terrain: number, improvement: number, specials = 0) =>
+      yieldOf(
+        groundAfter(
+          country((map) => {
+            map.terrain[beside] = terrain
+            map.specials[beside] = specials
+          }),
+          { kind: 'improve', hex: beside, improvement },
+        ),
+        beside,
+      )
+    // Farmland: 1 Food more on grassland (2, and 1 Production on rich soil), plains (1/1), desert (0/1) and hills (1/0).
     const farmed = groundAfter(ground, { kind: 'improve', hex: beside, improvement: Improvement.Farmland })
     expect(yieldOf(farmed, beside)).toEqual({ food: 3, production: 1, trade: 0 })
-    const hills = country((map) => {
-      map.terrain[beside] = Terrain.Hills
-    })
-    const mined = groundAfter(hills, { kind: 'improve', hex: beside, improvement: Improvement.Mine })
-    expect(yieldOf(mined, beside)).toEqual({ food: 1, production: 3, trade: 0 })
-    const woods = country((map) => {
-      map.terrain[beside] = Terrain.Forest
-    })
-    const camp = groundAfter(woods, { kind: 'improve', hex: beside, improvement: Improvement.LumberCamp })
-    expect(yieldOf(camp, beside)).toEqual({ food: 1, production: 3, trade: 0 })
+    expect(improved(Terrain.Grassland, Improvement.Farmland)).toEqual({ food: 3, production: 0, trade: 0 })
+    expect(improved(Terrain.Plains, Improvement.Farmland)).toEqual({ food: 2, production: 1, trade: 0 })
+    expect(improved(Terrain.Desert, Improvement.Farmland)).toEqual({ food: 1, production: 1, trade: 0 })
+    expect(improved(Terrain.Hills, Improvement.Farmland)).toEqual({ food: 2, production: 0, trade: 0 })
+    // A mine: 3 Production more in hills (1/0), and 1 more on a mountain (0/1) and in a desert (0/1).
+    expect(improved(Terrain.Hills, Improvement.Mine)).toEqual({ food: 1, production: 3, trade: 0 })
+    expect(improved(Terrain.Mountain, Improvement.Mine)).toEqual({ food: 0, production: 2, trade: 0 })
+    expect(improved(Terrain.Desert, Improvement.Mine)).toEqual({ food: 0, production: 2, trade: 0 })
+    // What is built adds to a special resource as it does to the bare land: coal (1/2) with a mine, an oasis (3/1) with farmland.
+    expect(improved(Terrain.Hills, Improvement.Mine, SPECIAL_RESOURCE)).toEqual({ food: 1, production: 5, trade: 0 })
+    expect(improved(Terrain.Desert, Improvement.Farmland, SPECIAL_RESOURCE)).toEqual({ food: 4, production: 1, trade: 0 })
+    // Land that takes neither gets nothing from them.
+    expect(improvementAdds(Improvement.Farmland, Terrain.Forest)).toEqual({ food: 0, production: 0, trade: 0 })
+    expect(improvementAdds(Improvement.Mine, Terrain.Grassland)).toEqual({ food: 0, production: 0, trade: 0 })
+    // Lumber camps are no longer built: one left standing in a forest adds nothing to its 1 Food and 2 Production.
+    expect(improved(Terrain.Forest, Improvement.LumberCamp)).toEqual({ food: 1, production: 2, trade: 0 })
   })
 
-  it('gives 1 Trade more along a river, and with a road on open land', () => {
+  it('gives 1 Trade more with a river through it, and with a road on open land', () => {
     const river = country((map) => {
       map.rivers[beside] = 1
     })
     expect(yieldOf(river, beside).trade).toBe(1)
+    // A river that ends in the sea gives the water nothing: the ocean's own 2 Trade.
+    const mouth = country((map) => {
+      map.terrain[beside] = Terrain.Ocean
+      map.rivers[beside] = 1
+    })
+    expect(yieldOf(mouth, beside).trade).toBe(2)
     const road = groundAfter(ground, { kind: 'road', hex: beside })
     expect(yieldOf(road, beside)).toEqual({ food: 2, production: 1, trade: 1 })
-    // A road through forest brings no Trade.
-    const woods = groundAfter(
-      country((map) => {
-        map.terrain[beside] = Terrain.Forest
-      }),
-      { kind: 'road', hex: beside },
-    )
-    expect(yieldOf(woods, beside).trade).toBe(0)
+    const roadOn = (terrain: number) =>
+      yieldOf(
+        groundAfter(
+          country((map) => {
+            map.terrain[beside] = terrain
+          }),
+          { kind: 'road', hex: beside },
+        ),
+        beside,
+      )
+    // Open land is grassland, plains and desert.
+    expect(roadOn(Terrain.Plains)).toEqual({ food: 1, production: 1, trade: 1 })
+    expect(roadOn(Terrain.Desert)).toEqual({ food: 0, production: 1, trade: 1 })
+    // A road through forest brings no Trade, nor does one in the hills.
+    expect(roadOn(Terrain.Forest).trade).toBe(0)
+    expect(roadOn(Terrain.Hills).trade).toBe(0)
   })
 
-  it('is worked for nothing on the city\'s own hex: farmed where it can be, with 2 Trade of its own', () => {
-    expect(centerYield(ground, HOME)).toEqual({ food: 3, production: 1, trade: 2 })
+  it('gives half as much Production again with a railroad, rounded down', () => {
+    expect(RAIL_PERCENT).toBe(50)
+    const railed = (terrain: number, specials: number, improvement: number = Improvement.None) => {
+      let land = country((map) => {
+        map.terrain[beside] = terrain
+        map.specials[beside] = specials
+      })
+      if (improvement !== Improvement.None) land = groundAfter(land, { kind: 'improve', hex: beside, improvement })
+      land = groundAfter(groundAfter(land, { kind: 'road', hex: beside }), { kind: 'rail', hex: beside })
+      expect(land.development.rails[beside]).not.toBe(0)
+      return yieldOf(land, beside)
+    }
+    // Rich grassland: 1 Production, and one and a half rounds down to 1. The road under the rails brings its 1 Trade.
+    expect(railed(Terrain.Grassland, SPECIAL_SHIELD)).toEqual({ food: 2, production: 1, trade: 1 })
+    // Plain grassland: none, and none with rails.
+    expect(railed(Terrain.Grassland, 0).production).toBe(0)
+    // Forest: 2 becomes 3.
+    expect(railed(Terrain.Forest, 0)).toEqual({ food: 1, production: 3, trade: 0 })
+    // Horses on plains: 3 becomes 4 (4.5 rounded down).
+    expect(railed(Terrain.Plains, SPECIAL_RESOURCE).production).toBe(4)
+    // Hills with a mine: 3 becomes 4. Oil in a wetland: 4 becomes 6. Coal with a mine: 5 becomes 7.
+    expect(railed(Terrain.Hills, 0, Improvement.Mine).production).toBe(4)
+    expect(railed(Terrain.Wetland, SPECIAL_RESOURCE).production).toBe(6)
+    expect(railed(Terrain.Hills, SPECIAL_RESOURCE, Improvement.Mine).production).toBe(7)
+  })
+
+  it('is worked for nothing on the city\'s own hex: farmed where it can be, with a road\'s Trade on open land, and no Trade of its own', () => {
+    // Rich grassland: 2 Food and 1 for the farmland, 1 Production, and 1 Trade as a road would bring.
+    expect(centerYield(ground, HOME)).toEqual({ food: 3, production: 1, trade: 1 })
+    // Hills: 1 Food and 1 for the farmland, never less than 1 Production, and no Trade: a road brings none there.
     const onHills = country((map) => {
       map.terrain[HOME] = Terrain.Hills
     })
-    expect(centerYield(onHills, HOME)).toEqual({ food: 1, production: 1, trade: 2 })
+    expect(centerYield(onHills, HOME)).toEqual({ food: 2, production: 1, trade: 0 })
+    // Forest takes no farmland and its road brings no Trade: only what the forest gives.
+    const inWoods = country((map) => {
+      map.terrain[HOME] = Terrain.Forest
+    })
+    expect(centerYield(inWoods, HOME)).toEqual({ food: 1, production: 2, trade: 0 })
+    // A river through the city adds its 1 Trade.
     const onRiver = country((map) => {
       map.rivers[HOME] = 1
     })
-    expect(centerYield(onRiver, HOME).trade).toBe(3)
+    expect(centerYield(onRiver, HOME).trade).toBe(2)
+    // A special resource under the city counts in place of the land: horses on plains, farmed and with a road.
+    const onHorses = country((map) => {
+      map.terrain[HOME] = Terrain.Plains
+      map.specials[HOME] = SPECIAL_RESOURCE
+    })
+    expect(centerYield(onHorses, HOME)).toEqual({ food: 2, production: 3, trade: 1 })
+  })
+})
+
+describe('the land under a government', () => {
+  const ground = country()
+  const beside = toward(ground, HOME, 0)
+  const chiefdom = governmentDef(Government.Chiefdom)
+  const kingdom = governmentDef(Government.Kingdom)
+
+  it('gives a chiefdom 1 less of whatever a hex gives 3 or more of, and no other government', () => {
+    expect(POOR_RULE_FROM).toBe(3)
+    expect(GOVERNMENTS.filter((one) => one.poorLand).map((one) => one.name)).toEqual(['Chiefdom'])
+    // Each of Food, Production and Trade is cut by itself, and only from 3 up.
+    expect(ruledYield({ food: 3, production: 2, trade: 0 }, chiefdom)).toEqual({ food: 2, production: 2, trade: 0 })
+    expect(ruledYield({ food: 1, production: 3, trade: 2 }, chiefdom)).toEqual({ food: 1, production: 2, trade: 2 })
+    expect(ruledYield({ food: 4, production: 5, trade: 6 }, chiefdom)).toEqual({ food: 3, production: 4, trade: 5 })
+    expect(ruledYield({ food: 2, production: 2, trade: 2 }, chiefdom)).toEqual({ food: 2, production: 2, trade: 2 })
+    for (const rule of GOVERNMENTS.filter((one) => !one.poorLand && one.tradeBonus === 0)) {
+      expect(ruledYield({ food: 4, production: 5, trade: 6 }, rule), rule.name).toEqual({ food: 4, production: 5, trade: 6 })
+    }
+    // A republic's 1 Trade more from a hex that gives any is not a cut either.
+    expect(ruledYield({ food: 3, production: 3, trade: 2 }, governmentDef(Government.Republic))).toEqual({ food: 3, production: 3, trade: 3 })
+    expect(ruledYield({ food: 3, production: 3, trade: 0 }, governmentDef(Government.Republic))).toEqual({ food: 3, production: 3, trade: 0 })
+    expect(kingdom.poorLand).toBe(false)
+  })
+
+  it("cuts the city's own hex and the hexes its citizens work alike", () => {
+    // One citizen, on the hex beside the city.
+    const home: Town = { ...town(HOME, 1), auto: false, worked: [beside] }
+    const makes = (land: Ground, government: number) => {
+      const { food, production, trade } = outputOf(land, ruledBy(realm(home), government), home)
+      return { food, production, trade }
+    }
+    // The city on rich grassland gives 3 Food, 1 Production and 1 Trade, and the rich grassland beside it 2 and 1.
+    // A chiefdom gets 2 of the city's 3 Food; a kingdom gets them all.
+    expect(makes(ground, Government.Chiefdom)).toEqual({ food: 4, production: 2, trade: 1 })
+    expect(makes(ground, Government.Kingdom)).toEqual({ food: 5, production: 2, trade: 1 })
+    // Farmland beside it gives 3 Food: 2 to a chiefdom.
+    const farmed = groundAfter(ground, { kind: 'improve', hex: beside, improvement: Improvement.Farmland })
+    expect(makes(farmed, Government.Chiefdom)).toEqual({ food: 4, production: 2, trade: 1 })
+    expect(makes(farmed, Government.Kingdom)).toEqual({ food: 6, production: 2, trade: 1 })
+    // A mine in the hills gives 1 Food and 3 Production: 2 to a chiefdom.
+    const mined = groundAfter(
+      country((map) => {
+        map.terrain[beside] = Terrain.Hills
+      }),
+      { kind: 'improve', hex: beside, improvement: Improvement.Mine },
+    )
+    expect(makes(mined, Government.Chiefdom)).toEqual({ food: 3, production: 3, trade: 1 })
+    expect(makes(mined, Government.Kingdom)).toEqual({ food: 4, production: 4, trade: 1 })
+    // Gold in a mountain gives 1 Production and 6 Trade: 5 to a chiefdom.
+    const gold = country((map) => {
+      map.terrain[beside] = Terrain.Mountain
+      map.specials[beside] = SPECIAL_RESOURCE
+    })
+    expect(makes(gold, Government.Chiefdom)).toEqual({ food: 2, production: 2, trade: 6 })
+    expect(makes(gold, Government.Kingdom)).toEqual({ food: 3, production: 2, trade: 7 })
+    // The ocean's 1 Food and 2 Trade are under 3: every government gets them whole.
+    const coast = country((map) => {
+      map.terrain[beside] = Terrain.Ocean
+    })
+    expect(makes(coast, Government.Chiefdom)).toEqual({ food: 3, production: 1, trade: 3 })
+    expect(makes(coast, Government.Kingdom)).toEqual({ food: 4, production: 1, trade: 3 })
   })
 })
 
@@ -193,10 +406,15 @@ describe('what a city makes', () => {
   it('is the sum of its own hex and the hexes its citizens work', () => {
     const output = outputOf(ground, realm(town(HOME, 3)), town(HOME, 3))
     expect(output.worked).toHaveLength(3)
-    // Its own hex gives 3 Food, 1 Production and 2 Trade; each of three grassland hexes 2 Food and 1 Production.
-    expect(output).toMatchObject({ food: 9, eaten: 6, surplus: 3, production: 4, trade: 2 })
-    // Half the Trade is tax and half science.
-    expect(output).toMatchObject({ tax: 1, science: 1, luxury: 0 })
+    // Its own hex gives a chiefdom 2 Food (3, less 1), 1 Production and 1 Trade; each of three grassland hexes 2 Food and 1 Production.
+    expect(output).toMatchObject({ food: 8, eaten: 6, surplus: 2, production: 4, trade: 1 })
+    // Half the Trade is tax and half science. One Trade cannot be halved: science is rounded up, and tax is what is left.
+    expect(output).toMatchObject({ tax: 0, science: 1, luxury: 0 })
+    // With a river through the city its own hex gives 2 Trade: 1 tax and 1 science.
+    const river = country((map) => {
+      map.rivers[HOME] = 1
+    })
+    expect(outputOf(river, realm(town(HOME, 3)), town(HOME, 3))).toMatchObject({ food: 8, production: 4, trade: 2, tax: 1, science: 1, luxury: 0 })
   })
 
   it('puts its citizens, on auto, on the land that gives most: Food first', () => {
@@ -211,6 +429,27 @@ describe('what a city makes', () => {
     expect(workedOf(desert, realm(town(HOME, 17)), town(HOME, 17))).not.toContain(beside)
   })
 
+  it('feeds itself first on auto: a city that can grow stores 2 Food a turn if its land can give it', () => {
+    const [a, b] = [0, 1].map((d) => toward(ground, HOME, d))
+    // Plain grassland (2 Food) with two hexes of forest (1 Food, 2 Production).
+    const woods = country((map) => {
+      map.specials.fill(0)
+      map.terrain[a] = Terrain.Forest
+      map.terrain[b] = Terrain.Forest
+    })
+    const home = town(HOME, 2)
+    // By what the land gives, the forest comes first: but then 2 + 1 + 1 Food feed two citizens and nothing is stored.
+    // On grassland it is 2 + 2 + 2: 2 Food over. So the city takes the grassland.
+    const worked = workedOf(woods, realm(home), home)
+    expect(worked).not.toContain(a)
+    expect(worked).not.toContain(b)
+    expect(outputOf(woods, realm(home), home)).toMatchObject({ food: 6, surplus: 2, production: 1 })
+    // A city that cannot grow has no use for a store: it keeps the forest as long as nobody goes hungry.
+    const full = town(HOME, WATERWORKS_LIMIT)
+    expect(canGrow(full)).toBe(false)
+    expect(workedOf(woods, realm(full), full)).toEqual(expect.arrayContaining([a, b]))
+  })
+
   it('is worked as the player says once the city is off auto', () => {
     const [a, b] = landOf(ground, HOME)
     const home: Town = { ...town(HOME, 3), auto: false, worked: [a, at(0, 0), a, b] }
@@ -218,19 +457,22 @@ describe('what a city makes', () => {
     expect(workedOf(ground, realm(home), home)).toEqual([a, b])
     // The citizen with no hex is an entertainer: 2 Luxury, which makes one content citizen happy.
     const output = outputOf(ground, realm(home), home)
-    expect(output.food).toBe(7)
+    // 2 Food from its own hex under a chiefdom, and 2 from each of the two hexes.
+    expect(output.food).toBe(6)
     expect(output.luxury).toBe(2)
     expect(output.mood).toMatchObject({ happy: 1, content: 1, unhappy: 0, entertainers: 1, taxmen: 0, scientists: 0 })
   })
 
   it('splits its Trade as its nation has set', () => {
+    // A city at the mouth of a river, with the sea on three sides.
     const coast = country((map) => {
       for (const hex of [0, 1, 2].map((d) => toward(ground, HOME, d))) map.terrain[hex] = Terrain.Ocean
+      map.rivers[HOME] = 1
     })
     const home = manual(coast, town(HOME, 3), 0)
     const working = { ...home, worked: [0, 1, 2].map((d) => toward(ground, HOME, d)) }
     const state = realm(working)
-    // 2 Trade from its own hex and 2 from each of three hexes of sea.
+    // 2 Trade from its own hex (1 as a road would bring, 1 for the river) and 2 from each of three hexes of sea.
     expect(outputOf(coast, state, working)).toMatchObject({ trade: 8, tax: 4, science: 4, luxury: 0 })
     const rich = setRates(state, 0, { tax: 60, science: 40, luxury: 0 })
     expect(outputOf(coast, rich, working)).toMatchObject({ tax: 5, science: 3, luxury: 0 })
@@ -245,16 +487,20 @@ describe('what a city makes', () => {
   })
 
   it('is raised by a Market hall, a Library and a Workshop', () => {
+    // A city at the mouth of a river, with the sea on three sides.
     const coast = country((map) => {
       for (const hex of [0, 1, 2].map((d) => toward(ground, HOME, d))) map.terrain[hex] = Terrain.Ocean
+      map.rivers[HOME] = 1
     })
     const home: Town = { ...town(HOME, 3), auto: false, worked: [0, 1, 2].map((d) => toward(ground, HOME, d)) }
     const of = (...buildings: number[]) => outputOf(coast, realm(built(home, ...buildings)), built(home, ...buildings))
+    // 8 Trade: 2 from its own hex on the river and 2 from each of three hexes of sea. Half is 4 tax and half 4 science.
+    expect(of()).toMatchObject({ trade: 8, tax: 4, science: 4 })
     expect(of(Building.MarketHall)).toMatchObject({ tax: 6, science: 4 })
     expect(of(Building.MarketHall, Building.Exchange)).toMatchObject({ tax: 8, science: 4 })
     expect(of(Building.Library)).toMatchObject({ tax: 4, science: 6 })
     expect(of(Building.Library, Building.University)).toMatchObject({ tax: 4, science: 8 })
-    // Production: 4 on plain land, a quarter more with a Workshop, and half more again with a Factory.
+    // Production: 4 with nothing built (1 from its own hex and 1 from each of three hexes of rich grassland), a quarter more with a Workshop, and half more again with a Factory.
     const plain = town(HOME, 3)
     const made = (...buildings: number[]) => outputOf(ground, realm(built(plain, ...buildings)), built(plain, ...buildings)).production
     expect(made()).toBe(4)
@@ -266,14 +512,14 @@ describe('what a city makes', () => {
     )
   })
 
-  it("is more or less for a nation the computer plays, by the difficulty level, and never for the player", () => {
+  it('is the same for a nation the computer plays as for the player, on every difficulty level', () => {
     const home = town(HOME, 3)
     const state = { ...realm(home), cities: [[], [HOME]] }
-    DIFFICULTIES.forEach((level, id) => {
+    DIFFICULTIES.forEach((_, id) => {
       const hard = { ...state, difficulty: id }
-      expect(outputOf(ground, hard, home).production).toBe(Math.floor((4 * level.incomePercent) / 100))
+      expect(outputOf(ground, hard, home).production).toBe(4)
       expect(outputOf(ground, { ...realm(home), difficulty: id }, home).production).toBe(4)
-      expect(orderCost(hard, 1, INFANTRY)).toBe(Math.round((35 * level.pricePercent) / 100))
+      expect(orderCost(hard, 1, INFANTRY)).toBe(35)
       expect(orderCost(hard, 0, INFANTRY)).toBe(35)
     })
   })
@@ -310,13 +556,16 @@ describe('putting citizens to work', () => {
   it('gives a citizen who works no land a trade: entertainer, tax collector or scientist', () => {
     const home: Town = { ...town(HOME, 3), auto: false, worked: [] }
     const state = realm(home)
-    expect(outputOf(ground, state, home)).toMatchObject({ luxury: 6, tax: 1, science: 1 })
+    // The city's own hex gives 1 Trade, which at half and half goes to science. Each of three entertainers gives 2 Luxury.
+    expect(outputOf(ground, state, home)).toMatchObject({ luxury: 6, tax: 0, science: 1 })
     const taxing = changeTrade(ground, state, 0, HOME, 'entertainer')
     expect(townAt(taxing, HOME)).toMatchObject({ taxmen: 1, scientists: 0 })
-    expect(outputOf(ground, taxing, townAt(taxing, HOME)!)).toMatchObject({ luxury: 4, tax: 3, science: 1 })
+    // A tax collector gives 2 tax in place of 2 Luxury.
+    expect(outputOf(ground, taxing, townAt(taxing, HOME)!)).toMatchObject({ luxury: 4, tax: 2, science: 1 })
     const studying = changeTrade(ground, taxing, 0, HOME, 'taxman')
     expect(townAt(studying, HOME)).toMatchObject({ taxmen: 0, scientists: 1 })
-    expect(outputOf(ground, studying, townAt(studying, HOME)!)).toMatchObject({ luxury: 4, tax: 1, science: 3 })
+    // A scientist gives 2 science on top of the 1 from Trade.
+    expect(outputOf(ground, studying, townAt(studying, HOME)!)).toMatchObject({ luxury: 4, tax: 0, science: 3 })
     const back = changeTrade(ground, studying, 0, HOME, 'scientist')
     expect(townAt(back, HOME)).toMatchObject({ taxmen: 0, scientists: 0 })
     // There is nobody of that trade to change.
@@ -338,7 +587,8 @@ describe('the mood of a city', () => {
     const five = manual(ground, town(HOME, 5), 5)
     const state = realm(five)
     expect(inDisorder(ground, state, five)).toBe(true)
-    expect(outputOf(ground, state, five)).toMatchObject({ production: 0, trade: 0, tax: 0, science: 0, food: 13 })
+    // The Food still comes in: 2 from its own hex under a chiefdom and 2 from each of five hexes.
+    expect(outputOf(ground, state, five)).toMatchObject({ production: 0, trade: 0, tax: 0, science: 0, food: 12 })
   })
 
   it('is kept in order by a city on auto, which takes citizens off the land as entertainers', () => {
@@ -351,8 +601,10 @@ describe('the mood of a city', () => {
 
   it('is raised by Luxury: 2 make a content citizen happy, or an unhappy one content', () => {
     const five = manual(ground, town(HOME, 5), 5)
+    // A city on a river: 2 Trade from its own hex and 2 from each of five hexes of sea.
     const coast = country((map) => {
       for (const hex of landOf(ground, HOME).slice(0, 5)) map.terrain[hex] = Terrain.Ocean
+      map.rivers[HOME] = 1
     })
     // 12 Trade, all of it Luxury: six steps. Four make the content happy, one makes the unhappy one content, and the last makes that one happy too.
     const merry = { ...realm(five), rates: [{ tax: 0, science: 0, luxury: 100 }, START_RATES] }
@@ -384,6 +636,69 @@ describe('the mood of a city', () => {
   })
 })
 
+describe('a nation with more cities than its government rules in peace', () => {
+  const ground = country()
+
+  it('has 1 more citizen unhappy in every city, and 1 more again for every four cities beyond', () => {
+    expect(RESTLESS_STEP).toBe(4)
+    expect(GOVERNMENTS.map((one) => [one.name, one.calmCities])).toEqual([
+      ['Chiefdom', 4],
+      ['Kingdom', 6],
+      ['Republic', 8],
+      ['Democracy', 10],
+      ['Party state', 8],
+    ])
+    const restless = (government: number, cities: number): number => restlessOf(governmentDef(government), cities)
+    // A chiefdom rules 4: none up to there, 1 from the fifth city to the eighth, 2 from the ninth to the twelfth, then 3.
+    expect([1, 4, 5, 8, 9, 12, 13].map((cities) => restless(Government.Chiefdom, cities))).toEqual([0, 0, 1, 1, 2, 2, 3])
+    // A kingdom rules 6: 1 from the seventh to the tenth, 2 from the eleventh.
+    expect([4, 6, 7, 10, 11, 14, 15].map((cities) => restless(Government.Kingdom, cities))).toEqual([0, 0, 1, 1, 2, 2, 3])
+    // A republic and a party state rule 8: 1 from the ninth to the twelfth, 2 from the thirteenth.
+    for (const government of [Government.Republic, Government.PartyState]) {
+      expect([6, 8, 9, 12, 13, 16, 17].map((cities) => restless(government, cities))).toEqual([0, 0, 1, 1, 2, 2, 3])
+    }
+    // A democracy rules 10: 1 from the eleventh to the fourteenth, 2 from the fifteenth.
+    expect([8, 10, 11, 14, 15, 18, 19].map((cities) => restless(Government.Democracy, cities))).toEqual([0, 0, 1, 1, 2, 2, 3])
+  })
+
+  it('has fewer content citizens in a city, and more unhappy ones', () => {
+    const six = manual(ground, town(HOME, 6), 6)
+    const mood = (cities: number, government: number = Government.Chiefdom) =>
+      outputOf(ground, holding(ruledBy(realm(six), government), cities), six).mood
+    // A chiefdom with the 4 cities it rules in peace: four content, and the other two unhappy as in any city.
+    expect(holding(realm(six), 4).cities[0]).toHaveLength(4)
+    expect(mood(4)).toMatchObject({ content: 4, unhappy: 2, restless: 0 })
+    // With a fifth city one of the four is unhappy instead; with a ninth, two of them.
+    expect(mood(5)).toMatchObject({ content: 3, unhappy: 3, restless: 1, disorder: true })
+    expect(mood(8)).toMatchObject({ content: 3, unhappy: 3, restless: 1 })
+    expect(mood(9)).toMatchObject({ content: 2, unhappy: 4, restless: 2 })
+    // A kingdom rules 6 in peace: the same five cities trouble nobody, and seven do.
+    expect(mood(5, Government.Kingdom)).toMatchObject({ content: 4, unhappy: 2, restless: 0 })
+    expect(mood(6, Government.Kingdom)).toMatchObject({ content: 4, unhappy: 2, restless: 0 })
+    expect(mood(7, Government.Kingdom)).toMatchObject({ content: 3, unhappy: 3, restless: 1 })
+    // A party state rules 8: nine cities make one more unhappy.
+    expect(mood(8, Government.PartyState)).toMatchObject({ content: 4, unhappy: 2, restless: 0 })
+    expect(mood(9, Government.PartyState)).toMatchObject({ content: 3, unhappy: 3, restless: 1 })
+  })
+
+  it('troubles a small city too: one that four cities would leave all content', () => {
+    // Three citizens, all at work. A chiefdom with nine cities has two content citizens to a city, not four.
+    const three = manual(ground, town(HOME, 3), 3)
+    const mood = (cities: number) => outputOf(ground, holding(realm(three), cities), three).mood
+    expect(mood(4)).toMatchObject({ content: 3, unhappy: 0, restless: 0, disorder: false })
+    expect(mood(5)).toMatchObject({ content: 3, unhappy: 0, restless: 0, disorder: false })
+    expect(mood(9)).toMatchObject({ content: 2, unhappy: 1, restless: 1, disorder: true })
+    // A unit stationed in the city makes the restless citizen content, as it does any unhappy one.
+    const kept = outputOf(ground, holding(realm(three, unit(0, 0, HOME)), 9), three).mood
+    expect(kept).toMatchObject({ content: 3, unhappy: 0, restless: 1, disorder: false })
+    // A city on auto keeps order by itself: it takes a citizen off the land as an entertainer.
+    const auto = town(HOME, 3)
+    const output = outputOf(ground, holding(realm(auto), 9), auto)
+    expect(output.worked).toHaveLength(2)
+    expect(output.mood).toMatchObject({ happy: 1, content: 1, unhappy: 0, restless: 0, entertainers: 1, disorder: false })
+  })
+})
+
 describe('growing', () => {
   it('needs a store of 10 Food for every citizen and one more, and a Waterworks past ten', () => {
     expect(growthNeed(town(HOME, 1))).toBe(20)
@@ -406,11 +721,18 @@ describe('money', () => {
     expect(upkeepOf(game(settlers(0, 0, HOME)), 0)).toBe(1)
   })
 
-  it('adds up over a nation: tax in; buildings, units and generals out', () => {
+  it('adds up over a nation: tax in; buildings and units out', () => {
     const home = built(town(HOME, 3), Building.Temple, Building.Library)
     const units = [0, 1, 2].map((id) => unit(id, 0, at(id, 0)))
-    const budget = budgetOf(ground, realm(home, ...units), 0)
-    expect(budget).toEqual({ tax: 1, science: 1, buildings: 2, units: 1, salaries: 0, net: -2 })
+    // A city on a river: 2 Trade from its own hex (1 as a road would bring, 1 for the river), 1 tax and 1 science.
+    // The Library's half more of 1 science rounds down to nothing.
+    const river = country((map) => {
+      map.rivers[HOME] = 1
+    })
+    const budget = budgetOf(river, realm(home, ...units), 0)
+    expect(budget).toEqual({ tax: 1, science: 1, buildings: 2, units: 1, net: -2 })
+    // Without the river its 1 Trade all goes to science, and no tax comes in.
+    expect(budgetOf(ground, realm(home, ...units), 0)).toEqual({ tax: 0, science: 1, buildings: 2, units: 1, net: -3 })
   })
 })
 
@@ -419,12 +741,14 @@ describe('a build order', () => {
   const state = realm(town(HOME, 3))
 
   it('costs a unit its soldiers and its weapon, and a building its own cost', () => {
-    expect(unitCost(Soldier.Infantry, MUSKET)).toBe(35)
-    expect(unitCost(Soldier.Militia, MUSKET)).toBe(30)
+    expect(unitCost(Soldier.Attacker, MUSKET)).toBe(35)
+    // The four types cost the same.
+    expect(unitCost(Soldier.Defender, MUSKET)).toBe(35)
+    expect(unitCost(Soldier.Ranger, MUSKET)).toBe(35)
     expect(unitCost(Soldier.Settlers, null)).toBe(30)
     expect(orderCost(state, 0, INFANTRY)).toBe(35)
     expect(orderCost(state, 0, building(Building.Granary))).toBe(60)
-    expect(orderName(INFANTRY)).toBe('Infantry with musket')
+    expect(orderName(INFANTRY)).toBe('Attackers with musket')
     expect(orderName(SETTLERS)).toBe('Settlers')
     expect(orderName(building(Building.MarketHall))).toBe('Market hall')
   })
@@ -432,22 +756,30 @@ describe('a build order', () => {
   it('is refused for what the nation has not discovered, has built already, or lacks the building for', () => {
     expect(orderBar(state, 0, HOME, INFANTRY)).toBe('')
     expect(orderBar(state, 0, HOME, SETTLERS)).toBe('')
-    expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Infantry, weapon: RIFLE })).toBe('not yet discovered')
-    expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Assault, weapon: MUSKET })).toBe('not yet discovered')
-    expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Raiders, weapon: MUSKET })).toBe('needs the Ambush tactic')
-    expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Infantry, weapon: null })).toBe('needs a weapon')
+    expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Attacker, weapon: RIFLE })).toBe('not yet discovered')
+    // Every one of the four types can be raised from the first turn.
+    expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Defender, weapon: MUSKET })).toBe('')
+    expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Ranger, weapon: MUSKET })).toBe('')
+    // Horses and guns go to Defenders, Attackers and Rangers alike.
+    for (const soldier of [Soldier.Defender, Soldier.Attacker, Soldier.Ranger]) {
+      expect(orderBar(state, 0, HOME, { kind: 'unit', soldier, weapon: weaponByKey('lance').id })).toBe('')
+      expect(orderBar(state, 0, HOME, { kind: 'unit', soldier, weapon: weaponByKey('cannon').id })).toBe('')
+      expect(orderBar(state, 0, HOME, { kind: 'unit', soldier, weapon: weaponByKey('chariot').id })).toBe('only Operators run a machine')
+    }
+    expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Operator, weapon: weaponByKey('chariot').id })).toBe('')
+    expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Attacker, weapon: null })).toBe('needs a weapon')
     expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Settlers, weapon: MUSKET })).toBe('carries no weapon')
-    // Ships: only Sailors crew them, Sailors crew nothing else, and they are built only on the coast.
+    // Ships: only Operators run them, Operators run nothing a soldier carries, and ships are built only on the coast.
     const galley = weaponByKey('galley').id
-    expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Sailors, weapon: weaponByKey('frigate').id })).toBe('not yet discovered')
-    expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Sailors, weapon: galley })).toBe('needs a city on the coast')
-    expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Infantry, weapon: galley })).toBe('only Sailors crew a ship')
-    expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Sailors, weapon: MUSKET })).toBe('Sailors need a ship')
+    expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Operator, weapon: weaponByKey('frigate').id })).toBe('not yet discovered')
+    expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Operator, weapon: galley })).toBe('needs a city on the coast')
+    expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Attacker, weapon: galley })).toBe('only Operators run a machine')
+    expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Operator, weapon: MUSKET })).toBe('Operators run only vehicles, ships and aircraft')
     expect(orderBar(state, 0, HOME, building(Building.Harbor))).toBe('needs a city on the coast')
     const port = realm({ ...town(HOME), port: true })
-    expect(orderBar(port, 0, HOME, { kind: 'unit', soldier: Soldier.Sailors, weapon: galley })).toBe('')
+    expect(orderBar(port, 0, HOME, { kind: 'unit', soldier: Soldier.Operator, weapon: galley })).toBe('')
     expect(orderBar(port, 0, HOME, building(Building.Harbor))).toBe('')
-    expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Aircrew, weapon: weaponByKey('bomber').id })).toBe('not yet discovered')
+    expect(orderBar(state, 0, HOME, { kind: 'unit', soldier: Soldier.Operator, weapon: weaponByKey('bomber').id })).toBe('not yet discovered')
     expect(orderBar(state, 0, HOME, building(Building.Granary))).toBe('')
     expect(orderBar(state, 0, HOME, building(Building.Factory))).toBe('not yet discovered')
     expect(orderBar(state, 0, HOME, building(Building.Exchange))).toBe('needs a Market hall')
@@ -455,7 +787,7 @@ describe('a build order', () => {
     expect(orderBar(state, 1, HOME, INFANTRY)).toBe('not your city')
     // With the discovery, the weapon can be built.
     const learned = learn(state, 0, 'rifling')
-    expect(orderBar(learned, 0, HOME, { kind: 'unit', soldier: Soldier.Infantry, weapon: RIFLE })).toBe('')
+    expect(orderBar(learned, 0, HOME, { kind: 'unit', soldier: Soldier.Attacker, weapon: RIFLE })).toBe('')
   })
 
   it('can be changed at any time, and what is stored carries over', () => {
@@ -533,9 +865,18 @@ describe('the start of a turn', () => {
 
   it('brings in the tax and pays for buildings and for units beyond the free ones', () => {
     const units = [0, 1, 2].map((id) => unit(id, 0, at(id, 0)))
-    const turn = startSide(ground, realm(built(town(HOME, 3), Building.Temple), ...units), 0)
+    // A city on a river: 2 Trade from its own hex (1 as a road would bring, 1 for the river), 1 tax and 1 science.
+    const river = country((map) => {
+      map.rivers[HOME] = 1
+    })
+    const turn = startSide(river, realm(built(town(HOME, 3), Building.Temple), ...units), 0)
+    // 1 for the Temple and 1 for the third unit.
     expect(turn).toMatchObject({ income: 1, upkeep: 2, science: 1 })
     expect(turn.game.treasury).toEqual([149, 150])
+    // Without the river its 1 Trade all goes to science: nothing comes in, and the upkeep is paid all the same.
+    const dry = startSide(ground, realm(built(town(HOME, 3), Building.Temple), ...units), 0)
+    expect(dry).toMatchObject({ income: 0, upkeep: 2, science: 1 })
+    expect(dry.game.treasury).toEqual([148, 150])
   })
 
   it('empties the treasury of a nation that cannot pay, and its newest unit deserts', () => {
@@ -570,7 +911,11 @@ describe('the start of a turn', () => {
   it('stores what the citizens do not eat, and a full store makes a new citizen', () => {
     const home = town(HOME, 3)
     const fed = startSide(ground, realm(home), 0)
-    expect(townAt(fed.game, HOME)).toMatchObject({ citizens: 3, food: 3 })
+    // 8 Food come in (2 from its own hex under a chiefdom, 2 from each of three hexes) and 6 are eaten.
+    expect(townAt(fed.game, HOME)).toMatchObject({ citizens: 3, food: 2 })
+    // One short of the 40 a fourth citizen needs, the store only fills.
+    const nearly = startSide(ground, realm({ ...home, food: 37 }), 0)
+    expect(townAt(nearly.game, HOME)).toMatchObject({ citizens: 3, food: 39 })
     const grown = startSide(ground, realm({ ...home, food: 38 }), 0)
     expect(townAt(grown.game, HOME)).toMatchObject({ citizens: 4, food: 0 })
     expect(grown.events).toContainEqual({ kind: 'grew', hex: HOME, citizens: 4 })
@@ -585,7 +930,8 @@ describe('the start of a turn', () => {
   it('empties the store of a city short of Food, and then takes a citizen', () => {
     const idle: Town = { ...town(HOME, 3), auto: false, worked: [], food: 5 }
     const short = startSide(ground, realm(idle), 0)
-    expect(townAt(short.game, HOME)).toMatchObject({ citizens: 3, food: 2 })
+    // Nobody works the land: 2 Food from the city's own hex under a chiefdom, and 6 eaten. The store of 5 falls by 4.
+    expect(townAt(short.game, HOME)).toMatchObject({ citizens: 3, food: 1 })
     const starved = startSide(ground, short.game, 0)
     expect(townAt(starved.game, HOME)).toMatchObject({ citizens: 2, food: 0 })
     expect(starved.events).toContainEqual({ kind: 'starved', hex: HOME, citizens: 2 })
@@ -600,7 +946,7 @@ describe('the start of a turn', () => {
     // 38 stored, 35 spent: the rest goes into the next one, and the order stands.
     expect(townAt(second.game, HOME)).toMatchObject({ shields: 3, build: INFANTRY })
     const made = second.game.units[0]
-    expect(made).toMatchObject({ owner: 0, hex: HOME, soldier: Soldier.Infantry, weapon: MUSKET, training: Training.Conscript, movesLeft: 2 })
+    expect(made).toMatchObject({ owner: 0, hex: HOME, soldier: Soldier.Attacker, weapon: MUSKET, training: Training.Conscript, movesLeft: 2 })
     expect(second.events).toContainEqual({ kind: 'completed', hex: HOME, order: INFANTRY, unit: made })
     expect(second.game.nextId).toBe(1)
   })
@@ -660,13 +1006,12 @@ describe('science', () => {
   /** The same game as it really starts: nothing discovered. */
   const fresh: GameState = { ...state, science: [startScience(), startScience()] }
 
-  it('starts every nation knowing nothing: clubs, Militia and Settlers, and no building', () => {
+  it('starts every nation knowing nothing: clubs, the three types that carry them, Settlers, and no building', () => {
     expect(startingDiscoveries()).toEqual([])
     expect(scienceOf(fresh, 0)).toEqual({ known: [], researching: null, beakers: 0 })
     expect(weaponsOf(fresh, 0).map((weapon) => weapon.key)).toEqual(['club'])
-    // Raiders wait on a tactic, not on a discovery.
-    expect(soldiersOf(fresh, 0).map((soldier) => soldier.name)).toEqual(['Militia', 'Raiders', 'Settlers'])
-    expect(canRaise(fresh, 0, Soldier.Raiders)).toBe(false)
+    // Operators need no discovery either, but there is no machine for them to run yet.
+    expect(soldiersOf(fresh, 0).map((soldier) => soldier.name)).toEqual(['Defenders', 'Attackers', 'Rangers', 'Operators', 'Settlers'])
     expect(buildingsOf(fresh, 0)).toEqual([])
     // With the first three ages and the first firearms, as the nations of these tests have:
     expect(weaponsOf(state, 0).map((weapon) => weapon.key)).toEqual([
@@ -687,19 +1032,7 @@ describe('science', () => {
       'galley',
       'sailing-ship',
     ])
-    expect(soldiersOf(state, 0).map((soldier) => soldier.name)).toEqual([
-      'Militia',
-      'Infantry',
-      'Guards',
-      'Scouts',
-      'Raiders',
-      'Cavalry',
-      'Gunners',
-      'Sailors',
-      'Settlers',
-      'Caravan',
-      'Envoy',
-    ])
+    expect(soldiersOf(state, 0).map((soldier) => soldier.name)).toEqual(['Defenders', 'Attackers', 'Rangers', 'Operators', 'Settlers', 'Caravan', 'Envoy'])
   })
 
   it('has a tree in which everything a discovery needs comes before it, in the same age or an earlier one', () => {
@@ -734,9 +1067,9 @@ describe('science', () => {
     const one = learn(fresh, 0, 'farming')
     expect(discoveryCost(one, 0)).toBe(2 * DISCOVERY_COST)
     expect(discoveryCost(learn(one, 0, 'writing'), 0)).toBe(3 * DISCOVERY_COST)
-    // Dearer or cheaper for a nation the computer plays, by the difficulty level.
-    DIFFICULTIES.forEach((level, id) => {
-      expect(discoveryCost({ ...fresh, difficulty: id }, 1)).toBe(Math.ceil((DISCOVERY_COST * level.pricePercent) / 100))
+    // The same for a nation the computer plays, on every difficulty level.
+    DIFFICULTIES.forEach((_, id) => {
+      expect(discoveryCost({ ...fresh, difficulty: id }, 1)).toBe(DISCOVERY_COST)
       expect(discoveryCost({ ...fresh, difficulty: id }, 0)).toBe(DISCOVERY_COST)
     })
   })
@@ -770,20 +1103,21 @@ describe('science', () => {
     expect(startSide(ground, all, 0).events).not.toContainEqual({ kind: 'choose' })
   })
 
-  it('brings weapons, soldiers, buildings and things Settlers can build', () => {
-    expect(bringsOf('farming')).toEqual(['Granary', 'Settlers build farmland'])
-    expect(bringsOf('bronze-working')).toEqual(['Spear', 'Settlers build lumber camps'])
+  it('brings weapons, buildings and things Settlers can build', () => {
+    expect(bringsOf('farming')).toEqual(['Granary', 'Settlers build farmland', 'Settlers clear forest, jungle and wetland'])
+    // Lumber camps are no longer built: bronze lets Settlers plant forests instead.
+    expect(bringsOf('bronze-working')).toEqual(['Spear', 'Settlers plant forests'])
     expect(bringsOf('mining')).toEqual(['Settlers build mines'])
     expect(bringsOf('masonry')).toEqual(['Fortress', 'The Great Storehouse (a wonder)', 'Settlers build forts'])
-    expect(bringsOf('the-wheel')).toEqual(['Cavalry', 'Chariot'])
+    expect(bringsOf('the-wheel')).toEqual(['Chariot'])
     expect(bringsOf('rifling')).toEqual(['Rifle'])
-    expect(bringsOf('standing-army')).toEqual(['Assault troops', 'Academy'])
+    expect(bringsOf('standing-army')).toEqual(['Academy'])
     expect(bringsOf('factory-system')).toEqual(['Factory', 'The Great Exhibition (a wonder)'])
     expect(bringsOf('republic')).toEqual(['the republic (a government)'])
     expect(hasWeapon(state, 0, RIFLE)).toBe(false)
     expect(hasWeapon(learn(state, 0, 'rifling'), 0, RIFLE)).toBe(true)
     // Ships come with their discoveries, and so does the carrier.
-    expect(bringsOf('oars')).toEqual(['Sailors', 'Galley', "The Pilots' Tower (a wonder)"])
+    expect(bringsOf('oars')).toEqual(['Galley', "The Pilots' Tower (a wonder)"])
     expect(bringsOf('compass')).toEqual(['Harbor'])
     expect(bringsOf('naval-gunnery')).toEqual(['Frigate'])
     expect(hasWeapon(learn(state, 0, 'naval-gunnery'), 0, weaponByKey('frigate').id)).toBe(true)
@@ -804,7 +1138,7 @@ describe('a Fortress', () => {
     expect(within.bonuses).toContainEqual({ label: 'Fortress', percent: 100 })
     expect(within.defense).toBeCloseTo(without.defense * 2)
     // A howitzer's shells come down over the walls.
-    const howitzer = unit(0, 1, toward(ground, HOME, 0), Soldier.Gunners, 'howitzer')
+    const howitzer = unit(0, 1, toward(ground, HOME, 0), Soldier.Attacker, 'howitzer')
     expect(oddsBetween(ground, howitzer, defender, walled).bonuses.map((bonus) => bonus.label)).not.toContain('Fortress')
   })
 })
@@ -812,14 +1146,14 @@ describe('a Fortress', () => {
 describe('training', () => {
   it('multiplies Attack and Defense, and is part of the name', () => {
     const regular = unit(0, 0, HOME)
-    expect(numbersOf(regular)).toMatchObject({ attack: 6, defense: 4 })
-    expect(numbersOf({ ...regular, training: Training.Conscript })).toMatchObject({ attack: 4.8, defense: 3.2 })
+    expect(numbersOf(regular)).toMatchObject({ attack: 9, defense: 4 })
+    expect(numbersOf({ ...regular, training: Training.Conscript })).toMatchObject({ attack: 7.2, defense: 3.2 })
     const elite = numbersOf({ ...regular, training: Training.Elite })
-    expect(elite.attack).toBeCloseTo(8.4)
+    expect(elite.attack).toBeCloseTo(12.6)
     expect(elite.defense).toBeCloseTo(5.6)
     expect(elite.movement).toBe(numbersOf(regular).movement)
-    expect(unitName(regular)).toBe('Infantry with musket')
-    expect(unitName({ ...regular, training: Training.Veteran })).toBe('Veteran Infantry with musket')
+    expect(unitName(regular)).toBe('Attackers with musket')
+    expect(unitName({ ...regular, training: Training.Veteran })).toBe('Veteran Attackers with musket')
   })
 
   it('goes up a level with every second fight won, as far as Elite', () => {
@@ -882,18 +1216,17 @@ describe('winning', () => {
     expect(withTown(out, town(five[0], 9)).towns[0].citizens).toBe(9)
   })
 
-  it('scores 10 for each city and tactic, 5 for each discovery, and 1 for each citizen and armed unit', () => {
+  it('scores 10 for each city, 5 for each discovery, and 1 for each citizen and armed unit', () => {
     const plain = world([five[0], five[1]], [five[4]], unit(0, 0, five[0]), unit(1, 0, five[1]), settlers(2, 0, five[0]), unit(3, 1, five[4]))
     const state: GameState = {
       ...plain,
       towns: plain.towns.map((one) => (one.hex === five[0] ? town(five[0], 7) : one)),
-      cabinets: [{ ...NO_CABINET, tactics: [0, 1] }, NO_CABINET],
       science: [{ ...startScience(), known: [...startScience().known, 'rifling'] }, startScience()],
     }
     const known = startingDiscoveries().length
     // Settlers are not part of the army.
-    expect(scorePartsOf(state, 0)).toEqual({ cities: 2, citizens: 10, units: 2, discoveries: known + 1, tactics: 2, wonders: 0 })
-    expect(scoreOf(state, 0)).toBe(20 + 10 + 2 + 5 * (known + 1) + 20)
+    expect(scorePartsOf(state, 0)).toEqual({ cities: 2, citizens: 10, units: 2, discoveries: known + 1, wonders: 0 })
+    expect(scoreOf(state, 0)).toBe(20 + 10 + 2 + 5 * (known + 1))
     expect(scoreOf(state, 1)).toBe(10 + 3 + 1 + 5 * known)
   })
 

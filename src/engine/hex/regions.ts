@@ -77,6 +77,42 @@ export function forEachWithin(
   radius: number,
   visit: (index: number, distance: number) => void,
 ): void {
+  // Near rings are asked for over and over, round the same cells: they are kept, by the table of neighbors.
+  if (radius <= RING_KEPT) {
+    let rings = RINGS.get(neighbors)
+    if (!rings || rings.cells > CELLS_KEPT) {
+      rings = { cells: 0, of: new Map() }
+      RINGS.set(neighbors, rings)
+    }
+    let ring = rings.of.get(start)
+    if (!ring || ring.radius < radius) {
+      const cells: number[] = []
+      const far: number[] = []
+      walkWithin(neighbors, start, radius, (index, distance) => {
+        cells.push(index)
+        far.push(distance)
+      })
+      rings.cells += cells.length - (ring?.cells.length ?? 0)
+      ring = { radius, cells: Int32Array.from(cells), far: Uint8Array.from(far) }
+      rings.of.set(start, ring)
+    }
+    const { cells, far } = ring
+    for (let k = 0; k < cells.length && far[k] <= radius; k++) visit(cells[k], far[k])
+    return
+  }
+  walkWithin(neighbors, start, radius, visit)
+}
+
+/** The widest ring of cells that is kept, and how many cells are kept in all before the store starts afresh. */
+const RING_KEPT = 16
+const CELLS_KEPT = 1_000_000
+/** The cells round a cell, nearest first, and how far each is: out to the widest radius asked for so far. */
+const RINGS = new WeakMap<
+  Int32Array,
+  { cells: number; readonly of: Map<number, { readonly radius: number; readonly cells: Int32Array; readonly far: Uint8Array }> }
+>()
+
+function walkWithin(neighbors: Int32Array, start: number, radius: number, visit: (index: number, distance: number) => void): void {
   const found = [start]
   const seen = new Set(found)
   visit(start, 0)

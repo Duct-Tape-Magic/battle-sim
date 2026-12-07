@@ -1,17 +1,19 @@
 /**
- * Rivers, roads, railroads, bridges and harbors: the lines on the map.
+ * Rivers, roads, railroads and harbors: the lines on the map.
  *
  * They are drawn straight onto the picture of the world, after the ground
  * and before anything that stands on it. Every pixel they use is noted in
  * the `built` layer, so that trees and hills leave them showing.
  *
- * Rivers follow the hex sides the map gives them, with their corners rounded
- * off and a slight wander, and they widen as other streams join. Roads and
- * railroads run from the middle of one hex to the middle of the next.
+ * Rivers run through the middle of the hexes the map gives them, bending
+ * through each with a slight wander, and they widen as other streams join.
+ * Roads and railroads run from the middle of one hex to the middle of the
+ * next, and cross a river on planks.
  */
 
+import { TERRAIN } from '../data/terrain.ts'
 import type { Development } from '../engine/map/development.ts'
-import type { RiverNetwork } from '../engine/map/riverNetwork.ts'
+import type { RiverCourses } from '../engine/map/riverNetwork.ts'
 import type { GameMap } from '../engine/map/types.ts'
 import { Ground, groundTone, isWaterGround, RAMP_BASE } from './groundArt.ts'
 import { hash2, SmoothField } from './noise.ts'
@@ -28,7 +30,7 @@ export const Built = {
   Rail: 3,
   /** The dark line along the lower right of a road or railroad. */
   Verge: 4,
-  /** Bridges, piers, cleared ground: things that are not a line but still keep trees off. */
+  /** Piers, cleared ground: things that are not a line but still keep trees off. */
   Works: 5,
 } as const
 
@@ -88,6 +90,8 @@ const SALT_NODE = 34
 const SALT_CROSSING = 35
 const SALT_BEND = 36
 const SALT_ROAD = 37
+const SALT_RIVER_NODE = 38
+const SALT_RIVER_CROSSING = 39
 
 // ---------------------------------------------------------------------------
 // Rivers
@@ -118,32 +122,47 @@ export function riverWander(width: number, height: number, wrap: boolean): River
   }
 }
 
-export function paintRivers(layers: Layers, map: GameMap, network: RiverNetwork, span: Span, wander: RiverWander): void {
-  const { stretches } = network
-  if (stretches.length === 0) return
-  const { width, height, wrap, pixels, grounds, built } = layers
+/** Where a river passes through a hex: a little off its middle, so that no two bends are alike. */
+function riverNodeX(map: GameMap, hex: number): number {
+  const col = hex % map.width
+  return hexOriginX(col, (hex - col) / map.width) + HALF_W + ((hash2(hex, 0, SALT_RIVER_NODE) % 7) - 3)
+}
+
+function riverNodeY(map: GameMap, hex: number): number {
+  return hexOriginY(Math.floor(hex / map.width)) + HEX_H / 2 + ((hash2(hex, 1, SALT_RIVER_NODE) % 5) - 2)
+}
+
+/**
+ * Rivers run through the middle of hexes. In each river hex the water comes
+ * in over the sides it is joined by, bends through the hex and leaves by
+ * the side it runs down to. Where rivers meet they leave together. A spring
+ * starts as a trickle in the middle of its hex, and a mouth spreads into
+ * the sea.
+ */
+export function paintRivers(
+  layers: Layers,
+  map: GameMap,
+  neighbors: Int32Array,
+  courses: RiverCourses,
+  span: Span,
+  wander: RiverWander,
+): void {
+  const { width, height, pixels, grounds, built } = layers
   const wanderX = wander.x
   const wanderY = wander.y
-  const { inside } = span
+  const { down, flow } = courses
 
-  // Where a corner is: the north or south tip of the hex that owns it.
-  const cornerX = (corner: number): number => {
-    const hex = corner >> 1
+  /** Where a river crosses the side of a hex in a direction: the same seen from either hex. */
+  const crossing = (hex: number, d: number): [number, number] => {
+    const other = neighbors[hex * 6 + d]
+    const owner = d < 3 || other < 0 ? hex : other
+    const shift = ((hash2(owner, d % 3, SALT_RIVER_CROSSING) % 61) / 60) * 6 - 3
+    const along = ALONG[d % 3]
     const col = hex % map.width
-    return hexOriginX(col, (hex - col) / map.width) + HALF_W
+    const cx = hexOriginX(col, (hex - col) / map.width) + HALF_W
+    const cy = hexOriginY((hex - col) / map.width) + HEX_H / 2
+    return [cx + NEIGHBOR_PIXEL_OFFSET[d][0] / 2 + along[0] * shift, cy + NEIGHBOR_PIXEL_OFFSET[d][1] / 2 + along[1] * shift]
   }
-  const cornerY = (corner: number): number =>
-    hexOriginY(Math.floor((corner >> 1) / map.width)) + ((corner & 1) === 0 ? 1 : HEX_H - 1)
-  /** On a world that wraps, the copy of x nearest to a reference point. */
-  const near = (x: number, reference: number): number => {
-    if (!wrap) return x
-    while (x - reference > width / 2) x -= width
-    while (reference - x > width / 2) x += width
-    return x
-  }
-
-  const fed = new Uint8Array(stretches.length)
-  for (const stretch of stretches) if (stretch.next >= 0) fed[stretch.next] = 1
 
   const mark = (x: number, y: number): void => {
     const g = pixelAt(layers, x, y)
@@ -165,41 +184,51 @@ export function paintRivers(layers: Layers, map: GameMap, network: RiverNetwork,
     strokePixels(points, radii, mark)
   }
 
-  for (let s = 0; s < stretches.length; s++) {
-    const stretch = stretches[s]
-    // Only the stretches that run by a hex being painted.
-    const after = stretch.next >= 0 ? stretches[stretch.next].to >> 1 : stretch.to >> 1
-    if (inside[stretch.from >> 1] === 0 && inside[stretch.to >> 1] === 0 && inside[after] === 0) continue
-    const ax = cornerX(stretch.from)
-    const ay = cornerY(stretch.from)
-    const bx = near(cornerX(stretch.to), ax)
-    const by = cornerY(stretch.to)
-    const midX = (ax + bx) / 2
-    const midY = (ay + by) / 2
-    const radius = riverRadius(stretch.flow)
-
-    if (fed[s] === 0) {
+  let any = false
+  for (const hex of span.hexes) {
+    if (map.rivers[hex] === 0) continue
+    any = true
+    const nodeX = riverNodeX(map, hex)
+    const nodeY = riverNodeY(map, hex)
+    const radius = riverRadius(flow[hex])
+    const out = down[hex]
+    const exit = out >= 0 ? crossing(hex, out) : null
+    let fed = false
+    for (let d = 0; d < 6; d++) {
+      if (d === out || (map.rivers[hex] & (1 << d)) === 0) continue
+      const other = neighbors[hex * 6 + d]
+      if (other < 0 || map.rivers[other] === 0) continue
+      fed = true
+      const [inX, inY] = crossing(hex, d)
+      const points: Points = []
+      // In over one side, round through the hex, out over another. A river that ends here stops in the middle.
+      if (exit) curvePoints(points, inX, inY, nodeX, nodeY, exit[0], exit[1])
+      else linePoints(points, inX, inY, nodeX, nodeY)
+      stroke(points, riverRadius(flow[other]), radius)
+    }
+    if (!exit) continue
+    if (!fed) {
       // A spring: the stream starts as a trickle.
       const points: Points = []
-      linePoints(points, ax, ay, midX, midY)
+      linePoints(points, nodeX, nodeY, exit[0], exit[1])
       stroke(points, 0.5, radius)
     }
-    if (stretch.next >= 0) {
-      // Round the corner into the next stretch, growing to its width.
-      const next = stretches[stretch.next]
-      const cx = near(cornerX(next.to), bx)
-      const cy = cornerY(next.to)
+    const beyond = neighbors[hex * 6 + out]
+    if (beyond >= 0 && map.rivers[beyond] === 0 && TERRAIN[map.terrain[beyond]].water) {
+      // The mouth: run on a little way into the sea, spreading out. A river that ends at the ice just runs under it.
+      const length = Math.hypot(exit[0] - nodeX, exit[1] - nodeY) || 1
       const points: Points = []
-      curvePoints(points, midX, midY, bx, by, (bx + cx) / 2, (by + cy) / 2)
-      stroke(points, radius, riverRadius(next.flow))
-    } else {
-      // The mouth: run on a little way into the sea, spreading out.
-      const length = Math.hypot(bx - ax, by - ay) || 1
-      const points: Points = []
-      linePoints(points, midX, midY, bx + ((bx - ax) / length) * 4, by + ((by - ay) / length) * 4)
+      linePoints(
+        points,
+        exit[0],
+        exit[1],
+        exit[0] + ((exit[0] - nodeX) / length) * 5,
+        exit[1] + ((exit[1] - nodeY) / length) * 5,
+      )
       stroke(points, radius, radius * 1.7)
     }
   }
+  if (!any) return
 
   // Colour: bright water, darker under the upper-left bank of a wide river, the odd glint.
   const river = rgb(RIVER)
@@ -252,9 +281,6 @@ export const RAIL_TIE = 0x5e4832
 export const RAIL_STEEL = 0x22222a
 export const BRIDGE_DECK = 0xe6d4a6
 export const BRIDGE_PLANK = 0xc9b386
-export const BRIDGE_SIDE = 0x4c3e32
-export const BRIDGE_STONE = 0xaaa69e
-export const GIRDER = 0x565a66
 export const PIER = 0xa5825a
 export const PIER_POST = 0x4a3826
 export const HULL = 0x4a3020
@@ -410,7 +436,6 @@ export function paintRoutes(
   map: GameMap,
   development: Development,
   neighbors: Int32Array,
-  network: RiverNetwork,
   span: Span,
 ): void {
   const { width, pixels, grounds, built } = layers
@@ -423,14 +448,23 @@ export function paintRoutes(
   // --- Roads: two pixels of packed earth -------------------------------------------
   const road = rgb(ROAD)
   const rut = rgb(ROAD_RUT)
+  const deck = rgb(BRIDGE_DECK)
+  const plank = rgb(BRIDGE_PLANK)
+  const planked = new Set<number>()
   for (const line of all) {
     if (line.rail) continue
     tracePixels(line.points, (x, y, flat) => {
       for (let k = 0; k < 2; k++) {
         const g = pixelAt(layers, flat ? x : x + k, flat ? y + k : y)
         if (!onLand(g)) continue
+        // Over a river the road runs on planks, and stays on them where two runs of road overlap.
+        if (built[g] === Built.River) {
+          pixels[g] = (x + y) % 2 === 0 ? plank : deck
+          planked.add(g)
+        } else if (!planked.has(g)) {
+          pixels[g] = hash2(x, y + k, SALT_ROAD) % 6 === 0 ? rut : road
+        }
         built[g] = Built.Road
-        pixels[g] = hash2(x, y + k, SALT_ROAD) % 6 === 0 ? rut : road
       }
     })
   }
@@ -486,25 +520,6 @@ export function paintRoutes(
     }
   }
 
-  // --- Bridges wherever a route crosses a river ----------------------------------------
-  for (const hex of span.hexes) {
-    // East, north-east and north-west only: the other sides belong to the neighbors.
-    for (let d = 0; d < 3; d++) {
-      const bit = 1 << d
-      if ((development.roads[hex] & bit) === 0 || (map.rivers[hex] & bit) === 0) continue
-      paintBridge(
-        layers,
-        lines.crossingX(hex, d),
-        lines.crossingY(hex, d),
-        NEIGHBOR_PIXEL_OFFSET[d][0],
-        NEIGHBOR_PIXEL_OFFSET[d][1],
-        // Long enough to clear the water and its wandering, with a footing on each bank.
-        riverRadius(network.flowBySide[hex * 6 + d]) + 3.4,
-        (development.rails[hex] & bit) !== 0,
-      )
-    }
-  }
-
   // --- Harbors: a pier out from every port, with a boat alongside ------------------------
   for (const city of development.cities) {
     if (!city.port || city.harbor < 0 || span.inside[city.hex] === 0) continue
@@ -531,49 +546,6 @@ function around(
       visit(px, py, dx * ux + dy * uy, dy * ux - dx * uy)
     }
   }
-}
-
-function paintBridge(
-  layers: Layers,
-  x: number,
-  y: number,
-  dirX: number,
-  dirY: number,
-  half: number,
-  rail: boolean,
-): void {
-  const { pixels, grounds, built } = layers
-  const deck = rgb(BRIDGE_DECK)
-  const plank = rgb(BRIDGE_PLANK)
-  const side = rgb(BRIDGE_SIDE)
-  const stone = rgb(BRIDGE_STONE)
-  const girder = rgb(GIRDER)
-  const bed = rgb(RAIL_BED)
-  const tie = rgb(RAIL_TIE)
-  const steel = rgb(RAIL_STEEL)
-  around(x, y, dirX, dirY, 7, (px, py, along, across) => {
-    const far = Math.abs(along)
-    const wide = Math.abs(across)
-    if (far > half || wide > 2.5) return
-    const g = pixelAt(layers, px, py)
-    if (g < 0 || grounds[g] === Ground.None) return
-    let color: number
-    if (far > half - 1.1) {
-      // Stone footings at either end.
-      if (wide > 2.1) return
-      color = stone
-    } else if (rail) {
-      if (wide <= 0.55) color = steel
-      else if (wide <= 1.5) color = Math.floor(along + 16) % 2 === 0 ? tie : bed
-      else color = girder
-    } else if (wide <= 1.25) {
-      color = Math.floor(along + 16) % 2 === 0 ? plank : deck
-    } else {
-      color = side
-    }
-    pixels[g] = color
-    built[g] = Built.Works
-  })
 }
 
 function paintHarbor(layers: Layers, lines: RouteLines, hex: number, direction: number, year: number): void {

@@ -3,7 +3,10 @@ import { FIRST_YEAR } from '../src/data/cities.ts'
 import { Personality, personalityDef } from '../src/data/nations.ts'
 import { Soldier } from '../src/data/soldiers.ts'
 import { Terrain } from '../src/data/terrain.ts'
-import { attackWill, endPlayerTurn, FAIR_CHANCE, guardsOf, HOME_GUARDS, playSide } from '../src/engine/ai/skirmishAi.ts'
+import { DEFAULT_PLAYBOOK, playbookOf } from '../src/engine/ai/playbook.ts'
+import type { Playbook } from '../src/engine/ai/playbook.ts'
+import { attackWill, endPlayerTurn, FAIR_CHANCE, guardsOf, HOME_GUARDS, playSide, valueOf, worthOf } from '../src/engine/ai/skirmishAi.ts'
+import { oddsAgainst } from '../src/engine/units/battle.ts'
 import { seedFromString } from '../src/engine/core/rng.ts'
 import { Building, buildingDef } from '../src/data/buildings.ts'
 import { discoveryDef } from '../src/data/discoveries.ts'
@@ -12,7 +15,7 @@ import { buyPrice, rearmPrice } from '../src/engine/city/build.ts'
 import { budgetOf, outputOf } from '../src/engine/city/city.ts'
 import { learn, openDiscoveries, scienceOf, startScience } from '../src/engine/science/science.ts'
 import { Improvement } from '../src/data/improvements.ts'
-import { runEconomy, runSettlers, siteNear } from '../src/engine/ai/economy.ts'
+import { runEconomy, runSettlers, rushNeeds, siteNear } from '../src/engine/ai/economy.ts'
 import { END_TURN } from '../src/data/economy.ts'
 import { groundAfter, groundOf, restSide, townAt, unitById, winnerOf, wonOnScore } from '../src/engine/game/game.ts'
 import type { GameState, Ground, Town } from '../src/engine/game/game.ts'
@@ -45,12 +48,12 @@ describe("the computer's guard", () => {
     expect(HOME_GUARDS).toBe(2)
     const state = homes(
       game(
-        unit(0, 1, MIDDLE, Soldier.Cavalry, 'sabre-and-pistol'),
+        unit(0, 1, MIDDLE, Soldier.Attacker, 'sabre-and-pistol'),
         unit(1, 1, MIDDLE),
-        unit(2, 1, MIDDLE, Soldier.Gunners, 'cannon'),
-        unit(3, 1, at(5, 4), Soldier.Guards),
+        unit(2, 1, MIDDLE, Soldier.Attacker, 'cannon'),
+        unit(3, 1, at(5, 4), Soldier.Defender),
         unit(4, 1, at(5, 5)),
-        unit(5, 0, at(0, 0), Soldier.Guards),
+        unit(5, 0, at(0, 0), Soldier.Defender),
       ),
       at(0, 0),
       MIDDLE,
@@ -67,7 +70,7 @@ describe("the computer's guard", () => {
     const ground = field()
     const home = at(6, 4)
     const state = homes(
-      game(unit(0, 1, MIDDLE, Soldier.Guards), unit(1, 1, at(7, 4)), unit(2, 0, toward(ground, MIDDLE, 4))),
+      game(unit(0, 1, MIDDLE, Soldier.Defender), unit(1, 1, at(7, 4)), unit(2, 0, toward(ground, MIDDLE, 4))),
       at(0, 0),
       home,
     )
@@ -86,7 +89,8 @@ describe("the computer's hunters", () => {
   it('attack a unit beside them when the chance is fair', () => {
     const ground = field()
     expect(FAIR_CHANCE).toBe(0.5)
-    const gun = unit(0, 1, MIDDLE, Soldier.Gunners, 'cannon')
+    // A cannon's own Attack of 12 (Defenders add nothing to it) against a musket's Defense of 4.
+    const gun = unit(0, 1, MIDDLE, Soldier.Defender, 'cannon')
     const state = game(gun, unit(1, 0, toward(ground, MIDDLE, 0)))
     const turn = playSide(ground, state, 1)
     expect(turn.steps[0].kind).toBe('fight')
@@ -98,9 +102,9 @@ describe("the computer's hunters", () => {
 
   it('pick the unit they are likeliest to beat', () => {
     const ground = field()
-    const cavalry = unit(0, 1, MIDDLE, Soldier.Cavalry, 'sabre-and-pistol')
-    const weak = unit(2, 0, toward(ground, MIDDLE, 3), Soldier.Gunners, 'cannon')
-    const state = game(cavalry, unit(1, 0, toward(ground, MIDDLE, 0), Soldier.Guards), weak)
+    const cavalry = unit(0, 1, MIDDLE, Soldier.Attacker, 'sabre-and-pistol')
+    const weak = unit(2, 0, toward(ground, MIDDLE, 3), Soldier.Attacker, 'cannon')
+    const state = game(cavalry, unit(1, 0, toward(ground, MIDDLE, 0), Soldier.Defender), weak)
     const first = playSide(ground, state, 1).steps[0]
     expect(first.kind === 'fight' && first.report.defender.id).toBe(2)
   })
@@ -121,8 +125,8 @@ describe("the computer's hunters", () => {
     const ground = field((map) => {
       map.terrain[at(5, 4)] = Terrain.Hills
     })
-    // Attack 6 against Guards dug in on hills (12): one chance in three, and a will of four in nine.
-    const state = game(unit(0, 1, MIDDLE), { ...unit(1, 0, at(5, 4), Soldier.Guards), dugIn: true })
+    // A musket's own Attack of 6 against Defenders dug in on hills (12): one chance in three, and a will of four in nine.
+    const state = game(unit(0, 1, MIDDLE, Soldier.Defender), { ...unit(1, 0, at(5, 4), Soldier.Defender), dugIn: true })
     let attacks = 0
     const games = 2000
     for (let k = 0; k < games; k++) {
@@ -138,11 +142,97 @@ describe("the computer's hunters", () => {
     expect(playSide(ground, state, 1)).toEqual(playSide(ground, state, 1))
   })
 
+  it('decide by what a fight is worth when their playbook says so: what they would destroy against what they would lose', () => {
+    const ground = field((map) => {
+      map.terrain[at(5, 4)] = Terrain.Hills
+    })
+    const mine = unit(0, 1, MIDDLE, Soldier.Defender)
+    const guards = { ...unit(1, 0, at(5, 4), Soldier.Defender), dugIn: true }
+    const gun = unit(2, 0, at(5, 4), Soldier.Attacker, 'cannon')
+    const byValue = (state: GameState): GameState => ({ ...state, playbooks: [null, { ...DEFAULT_PLAYBOOK, byValue: true }] })
+
+    // Alone, the Guards are not worth one chance in three: twice as likely to lose a unit as to destroy one.
+    const alone = game(mine, guards)
+    const odds = oddsAgainst(ground, alone, mine, at(5, 4))
+    if (!odds) throw new Error('no fight')
+    expect(odds.chance).toBeCloseTo(1 / 3)
+    expect(worthOf(ground, alone, odds, at(5, 4))).toBeCloseTo(valueOf(guards) / 3 - (valueOf(mine) * 2) / 3)
+    expect(worthOf(ground, alone, odds, at(5, 4))).toBeLessThan(0)
+    // With a cannon on the same hex the whole stack falls with them, and the same chance is worth taking.
+    const stacked = game(mine, guards, gun)
+    const more = oddsAgainst(ground, stacked, mine, at(5, 4))
+    if (!more) throw new Error('no fight')
+    expect(more.defender.id).toBe(guards.id)
+    expect(worthOf(ground, stacked, more, at(5, 4))).toBeCloseTo((valueOf(guards) + valueOf(gun)) / 3 - (valueOf(mine) * 2) / 3)
+    expect(worthOf(ground, stacked, more, at(5, 4))).toBeGreaterThan(0)
+
+    // It never attacks the one and always attacks the other, whatever the luck of the game.
+    for (let k = 0; k < 40; k++) {
+      const rng = seedFromString(`worth ${k}`)
+      expect(playSide(ground, byValue({ ...alone, rng }), 1).steps).toEqual([])
+      expect(playSide(ground, byValue({ ...stacked, rng }), 1).steps[0].kind).toBe('fight')
+    }
+    // In a city or a fort only the defender falls, so the stack counts for nothing there.
+    const walled = settle(ground, at(5, 4))
+    const inside = oddsAgainst(walled, stacked, mine, at(5, 4))
+    if (!inside) throw new Error('no fight')
+    expect(worthOf(walled, stacked, inside, at(5, 4))).toBeCloseTo(inside.chance * valueOf(inside.defender) - (1 - inside.chance) * valueOf(mine))
+  })
+
+  it('are readier to attack a stack and a city when their playbook makes them bolder there', () => {
+    const ground = field((map) => {
+      map.terrain[at(5, 4)] = Terrain.Hills
+    })
+    const mine = unit(0, 1, MIDDLE, Soldier.Defender)
+    const guards = { ...unit(1, 0, at(5, 4), Soldier.Defender), dugIn: true }
+    const gun = unit(2, 0, at(5, 4), Soldier.Attacker, 'cannon')
+    /** How often it attacks, at one chance in three, over many games. */
+    const share = (land: Ground, state: GameState, book: Playbook | null): number => {
+      let attacks = 0
+      const games = 2000
+      for (let k = 0; k < games; k++) {
+        const turn = playSide(land, { ...state, rng: seedFromString(`bold ${k}`), playbooks: [null, book] }, 1)
+        if (turn.steps.length > 0) attacks++
+      }
+      return attacks / games
+    }
+    const near = (got: number, want: number): void => {
+      expect(got).toBeGreaterThan(want - 0.04)
+      expect(got).toBeLessThan(want + 0.04)
+    }
+    const bold: Playbook = { ...DEFAULT_PLAYBOOK, boldAtStack: 25, boldAtCity: 20 }
+    const stacked = game(mine, guards, gun)
+    // A will of four in nine at one chance in three. Against two on a hex it asks for 37.5% and not 50%: a will of 79%.
+    near(share(ground, stacked, null), 4 / 9)
+    near(share(ground, stacked, bold), (1 / 3 / 0.375) ** 2)
+    // One unit alone is no stack.
+    near(share(ground, game(mine, guards), bold), 4 / 9)
+    // In a city the stack does not count, and the city does.
+    const walled = settle(ground, at(5, 4))
+    const held = { ...stacked, cities: [[at(5, 4)], []], towns: [town(at(5, 4))] }
+    const chance = oddsAgainst(walled, held, mine, at(5, 4))?.chance ?? 0
+    expect(chance).toBeGreaterThan(0)
+    expect(chance).toBeLessThan(0.4)
+    near(share(walled, held, null), (chance / 0.5) ** 2)
+    near(share(walled, held, bold), (chance / 0.4) ** 2)
+    near(share(walled, held, { ...DEFAULT_PLAYBOOK, boldAtStack: 25 }), (chance / 0.5) ** 2)
+  })
+
+  it('pick by value the fight worth most, not the one they are likeliest to win', () => {
+    const ground = field()
+    const mine = unit(0, 1, MIDDLE, Soldier.Attacker, 'sabre-and-pistol')
+    const lone = unit(1, 0, toward(ground, MIDDLE, 3), Soldier.Attacker, 'cannon')
+    const pile = [2, 3, 4].map((id) => unit(id, 0, toward(ground, MIDDLE, 0), Soldier.Attacker, 'cannon'))
+    const state = game(mine, lone, ...pile)
+    const first = playSide(ground, { ...state, playbooks: [null, { ...DEFAULT_PLAYBOOK, byValue: true }] }, 1).steps[0]
+    expect(first.kind === 'fight' && first.report.hex).toBe(pile[0].hex)
+  })
+
   it('hold where they stand when they will not attack, and attack whatever the chance when told to', () => {
     const ground = field((map) => {
       map.terrain[at(5, 4)] = Terrain.Hills
     })
-    const state = game(unit(0, 1, MIDDLE), { ...unit(1, 0, at(5, 4), Soldier.Guards), dugIn: true })
+    const state = game(unit(0, 1, MIDDLE), { ...unit(1, 0, at(5, 4), Soldier.Defender), dugIn: true })
     const held = playSide(ground, state, 1, () => 0)
     expect(held.steps).toEqual([])
     expect(held.game.units).toEqual(state.units)
@@ -163,7 +253,7 @@ describe("the computer's hunters", () => {
   it('take a free city by walking in, and go on to the next', () => {
     const free = at(3, 4)
     const ground = settle(field(), free, at(8, 4))
-    const cavalry = unit(0, 1, at(1, 4), Soldier.Cavalry, 'sabre-and-pistol')
+    const cavalry = unit(0, 1, at(1, 4), Soldier.Attacker, 'sabre-and-pistol')
     const state = homes(game(cavalry, unit(1, 0, at(8, 0))), at(8, 4), -1)
     const turn = playSide(ground, state, 1)
     expect(turn.game.cities[1]).toEqual([free])
@@ -176,9 +266,9 @@ describe("the computer's hunters", () => {
 
   it('halt on the way when a unit comes into sight, and attack it in the same turn if they can', () => {
     const ground = settle(field(), at(8, 4))
-    const cavalry = unit(0, 1, at(2, 4), Soldier.Cavalry, 'sabre-and-pistol')
+    const cavalry = unit(0, 1, at(2, 4), Soldier.Attacker, 'sabre-and-pistol')
     // The player's gun stands beside the way to the city, out of sight at first.
-    const gun = unit(1, 0, toward(ground, at(5, 4), 1), Soldier.Gunners, 'cannon')
+    const gun = unit(1, 0, toward(ground, at(5, 4), 1), Soldier.Attacker, 'cannon')
     const state = homes(game(cavalry, gun), at(8, 4), -1)
     const turn = playSide(ground, state, 1)
     expect(turn.steps.map((step) => step.kind)).toEqual(['move', 'fight'])
@@ -189,9 +279,9 @@ describe("the computer's hunters", () => {
 
   it('send the hardest hitters in first', () => {
     const ground = field()
-    const target = unit(9, 0, MIDDLE, Soldier.Guards)
+    const target = unit(9, 0, MIDDLE, Soldier.Defender)
     const infantry = unit(0, 1, toward(ground, MIDDLE, 0))
-    const gun = unit(1, 1, toward(ground, MIDDLE, 3), Soldier.Gunners, 'cannon')
+    const gun = unit(1, 1, toward(ground, MIDDLE, 3), Soldier.Attacker, 'cannon')
     const first = playSide(ground, game(infantry, gun, target), 1).steps[0]
     expect(first.kind === 'fight' && first.report.attacker.id).toBe(1)
   })
@@ -214,13 +304,13 @@ describe("the computer's money", () => {
   it('gives a city with nobody in it a defender before anything else', () => {
     // Of the weapons it knows the pike defends as well as the musket, and costs less.
     const PIKE = weaponByKey('pike').id
-    expect(build(realm(town(MIDDLE, 3), 50))).toEqual({ kind: 'unit', soldier: Soldier.Infantry, weapon: PIKE })
+    expect(build(realm(town(MIDDLE, 3), 50))).toEqual({ kind: 'unit', soldier: Soldier.Defender, weapon: PIKE })
     // Even with more units in the field than it can pay for.
     const many = [0, 1, 2, 3, 4, 5, 6, 7].map((id) => unit(id, 1, at(id, 0)))
-    expect(build(realm(town(MIDDLE, 3), 50, ...many))).toEqual({ kind: 'unit', soldier: Soldier.Infantry, weapon: PIKE })
-    // A nation that has discovered nothing yet raises Militia with clubs.
+    expect(build(realm(town(MIDDLE, 3), 50, ...many))).toEqual({ kind: 'unit', soldier: Soldier.Defender, weapon: PIKE })
+    // A nation that has discovered nothing yet raises Defenders with clubs.
     const bare = { ...realm(town(MIDDLE, 3), 50), science: [startScience(), startScience()] }
-    expect(build(bare)).toEqual({ kind: 'unit', soldier: Soldier.Militia, weapon: weaponByKey('club').id })
+    expect(build(bare)).toEqual({ kind: 'unit', soldier: Soldier.Defender, weapon: weaponByKey('club').id })
   })
 
   it('then sends out Settlers, from a city of three citizens or more, and only one unit of them', () => {
@@ -316,7 +406,8 @@ describe("the computer's Settlers", () => {
     const beside = toward(shut, MIDDLE, 3)
     const went = runSettlers(shut, realm(settlers(0, 1, beside)), 1)
     expect(went.ground).toBe(shut)
-    expect(unitById(went.game, 0)).toMatchObject({ hex: beside, job: { build: Improvement.Farmland, left: 4 } })
+    // Farmland takes 5 turns on grassland.
+    expect(unitById(went.game, 0)).toMatchObject({ hex: beside, job: { build: Improvement.Farmland, left: 5 } })
     // At work already, they are left to it.
     expect(runSettlers(shut, went.game, 1).game).toBe(went.game)
   })
@@ -326,7 +417,7 @@ describe('a city the computer has just taken', () => {
   it('keeps the hunter that took it, as the one unit its nation leaves in each city', () => {
     const free = at(3, 4)
     const ground = settle(field(), free, at(8, 4))
-    const cavalry = unit(0, 1, at(1, 4), Soldier.Cavalry, 'sabre-and-pistol')
+    const cavalry = unit(0, 1, at(1, 4), Soldier.Attacker, 'sabre-and-pistol')
     const plain = homes(game(cavalry, unit(1, 0, at(8, 0))), at(8, 4), -1)
     const state: GameState = {
       ...plain,
@@ -337,7 +428,7 @@ describe('a city the computer has just taken', () => {
     expect(turn.game.cities[1]).toEqual([free])
     expect(unitById(turn.game, 0)!.hex).toBe(free)
     // It is still there twenty turns on; a second unit that comes into the city marches on.
-    const second = unit(2, 1, free, Soldier.Cavalry, 'sabre-and-pistol')
+    const second = unit(2, 1, free, Soldier.Attacker, 'sabre-and-pistol')
     const rested = restSide(turn.game, 1)
     const later = playSide(ground, { ...rested, units: [...rested.units, second], turn: 20 }, 1)
     expect(later.game.units.filter((one) => one.owner === 1 && one.hex === free)).toHaveLength(1)
@@ -356,7 +447,7 @@ describe("the computer's wrecking", () => {
     )
   /** The computer's hunter on that hex, beside a guard dug in in the city, which `holder` holds (-1: nobody). */
   const siege = (holder: number): GameState => ({
-    ...game(unit(0, 1, farm), { ...unit(1, 0, MIDDLE, Soldier.Guards), dugIn: true }),
+    ...game(unit(0, 1, farm), { ...unit(1, 0, MIDDLE, Soldier.Defender), dugIn: true }),
     home: [holder === 0 ? MIDDLE : -1, -1],
     cities: [holder === 0 ? [MIDDLE] : [], holder === 1 ? [MIDDLE] : []],
     towns: [town(MIDDLE), town(far)],
@@ -401,7 +492,7 @@ describe("the computer's wrecking", () => {
     // Its own city, with one of your units beside the hunter on the far side.
     const own: GameState = {
       ...siege(1),
-      units: [unit(0, 1, farm), { ...unit(1, 0, toward(ground, farm, 0), Soldier.Guards), dugIn: true }],
+      units: [unit(0, 1, farm), { ...unit(1, 0, toward(ground, farm, 0), Soldier.Defender), dugIn: true }],
     }
     expect(playSide(ground, own, 1, never).steps).toEqual([])
   })
@@ -418,7 +509,13 @@ describe("the computer's wrecking", () => {
 
 describe('ending the turn', () => {
   it('starts each nation\'s turn with its tax and upkeep, and counts the turn', () => {
-    const ground = groundAfter(field(), { kind: 'city', hex: MIDDLE, name: 'Home' })
+    // A city on a river.
+    const ground = groundAfter(
+      field((map) => {
+        map.rivers[MIDDLE] = 1
+      }),
+      { kind: 'city', hex: MIDDLE, name: 'Home' },
+    )
     const state: GameState = {
       ...game(unit(0, 0, MIDDLE), unit(1, 1, at(0, 0))),
       home: [MIDDLE, -1],
@@ -429,18 +526,20 @@ describe('ending the turn', () => {
     }
     const end = endPlayerTurn(ground, state)
     expect(end.game.turn).toBe(1)
-    // Three citizens on grassland: the city's own 2 Trade, half of it tax, and its one unit kept for nothing.
+    // Three citizens on grassland: the 2 Trade of the city's own hex (1 as a road would bring, 1 for the river),
+    // half of it tax, and its one unit kept for nothing.
     expect(end).toMatchObject({ income: 1, upkeep: 0 })
     // The computer has no city: it only pays for its unit.
     expect(end.game.treasury).toEqual([101, 99])
-    expect(townAt(end.game, MIDDLE)!.food).toBe(3)
+    // 8 Food come in (2 from the city's own hex under a chiefdom, 2 from each of three hexes) and 6 are eaten.
+    expect(townAt(end.game, MIDDLE)!.food).toBe(2)
   })
 
 
   it('digs in the units of the player that stayed put before the computer attacks them', () => {
     const ground = field()
-    const mine = unit(0, 0, MIDDLE, Soldier.Guards)
-    const gun = unit(1, 1, toward(ground, MIDDLE, 0), Soldier.Gunners, 'cannon')
+    const mine = unit(0, 0, MIDDLE, Soldier.Defender)
+    const gun = unit(1, 1, toward(ground, MIDDLE, 0), Soldier.Attacker, 'cannon')
     const end = endPlayerTurn(ground, game(mine, gun))
     expect(end.rested.units[0].dugIn).toBe(true)
     // Attack 12 against Guards dug in (9, not 6): the gun attacks, and meets them dug in.
@@ -529,5 +628,95 @@ describe('a skirmish against the computer', () => {
       return state
     }
     expect(play()).toEqual(play())
+  })
+})
+
+describe('a rival that makes for a weapon', () => {
+  const ground = groundAfter(field(), { kind: 'city', hex: MIDDLE, name: 'Home' })
+  const RIFLES: Playbook = { ...DEFAULT_PLAYBOOK, rush: 'rifle' }
+  /** A game in which the computer holds the city in the middle and makes for rifles, knowing only what every nation starts with. */
+  const realm = (money: number, ...units: Unit[]): GameState => ({
+    ...game(...units),
+    home: [-1, MIDDLE],
+    cities: [[], [MIDDLE]],
+    towns: [town(MIDDLE, 3)],
+    treasury: [0, money],
+    science: [startScience(), startScience()],
+    playbooks: [null, RIFLES],
+  })
+  /** The same with every discovery made that rifles need. */
+  const armed = (state: GameState): GameState => rushNeeds(state, 1).reduce((now, key) => learn(now, 1, key), state)
+
+  it('needs rifling and everything it rests on, and nothing else', () => {
+    const needs = rushNeeds(realm(50), 1)
+    expect(needs).toContain('rifling')
+    expect(needs).toContain('gunpowder')
+    expect(needs).not.toContain('farming')
+    expect(needs).not.toContain('feudal-levy')
+    // Far fewer than the discoveries older than rifling, which it would otherwise make first.
+    expect(needs.length).toBeLessThan(20)
+    expect(rushNeeds({ ...realm(50), playbooks: [null, DEFAULT_PLAYBOOK] }, 1)).toEqual([])
+    expect(rushNeeds(armed(realm(50)), 1)).toEqual([])
+  })
+
+  it('works only toward what leads there, and leaves anything else it was at', () => {
+    const next = runEconomy(ground, realm(50, unit(0, 1, MIDDLE)), 1)
+    expect(rushNeeds(next, 1)).toContain(scienceOf(next, 1).researching)
+    const astray = realm(50, unit(0, 1, MIDDLE))
+    const farming = { ...astray, science: [startScience(), { ...startScience(), researching: 'farming', beakers: 7 }] }
+    const back = runEconomy(ground, farming, 1)
+    expect(rushNeeds(back, 1)).toContain(scienceOf(back, 1).researching)
+    // What it had stored carries over.
+    expect(scienceOf(back, 1).beakers).toBe(7)
+  })
+
+  it('puts all the Trade its government allows into science until it is there', () => {
+    const rushing = runEconomy(ground, realm(150, unit(0, 1, MIDDLE)), 1)
+    expect(rushing.rates[1]).toEqual({ tax: 40, science: 60, luxury: 0 })
+    const there = runEconomy(ground, armed(realm(150, unit(0, 1, MIDDLE))), 1)
+    expect(there.rates[1]).toEqual(personalityDef(Personality.Trader).rates)
+  })
+
+  it('then orders nothing on land but soldiers with rifles, and rearms its soldiers with them', () => {
+    const RIFLE = weaponByKey('rifle').id
+    // An empty city wants a defender: of the weapons it knows a pike would do, and its Defenders are given rifles.
+    const state = armed(realm(50))
+    expect(townAt(runEconomy(ground, state, 1), MIDDLE)!.build).toEqual({ kind: 'unit', soldier: Soldier.Defender, weapon: RIFLE })
+    // The unit in its city, armed with a club, is given rifles while there is money for it.
+    const rich = armed(realm(2000, { ...unit(0, 1, MIDDLE), weapon: weaponByKey('club').id }))
+    expect(unitById(runEconomy(ground, rich, 1), 0)?.weapon).toBe(RIFLE)
+  })
+
+  it('with several goals works toward the first it cannot raise, and orders the last it can', () => {
+    const LANCERS: Playbook = { ...DEFAULT_PLAYBOOK, goals: ['lance', 'ranger:rifle'] }
+    const start: GameState = { ...realm(50), playbooks: [null, LANCERS] }
+    // Lances first: the stirrup and what it rests on. The soldiers need no discovery.
+    const first = rushNeeds(start, 1)
+    expect(first).toContain('stirrup')
+    expect(first).not.toContain('rifling')
+    expect(townAt(runEconomy(ground, start, 1), MIDDLE)!.build).not.toEqual({ kind: 'unit', soldier: Soldier.Attacker, weapon: weaponByKey('lance').id })
+    // With lances its empty city is given Defenders with lances, and it works toward Rangers with rifles.
+    const lancers = first.reduce((now, key) => learn(now, 1, key), start)
+    const second = rushNeeds(lancers, 1)
+    expect(second).toContain('rifling')
+    expect(townAt(runEconomy(ground, lancers, 1), MIDDLE)!.build).toEqual({ kind: 'unit', soldier: Soldier.Defender, weapon: weaponByKey('lance').id })
+    // With both it holds the city with rifles, and has nothing left to make for.
+    const both = second.reduce((now, key) => learn(now, 1, key), lancers)
+    expect(rushNeeds(both, 1)).toEqual([])
+    expect(townAt(runEconomy(ground, both, 1), MIDDLE)!.build).toEqual({ kind: 'unit', soldier: Soldier.Defender, weapon: weaponByKey('rifle').id })
+  })
+
+  it('changes its numbers with the turn when its playbook has stages', () => {
+    const STAGED: Playbook = { ...DEFAULT_PLAYBOOK, settlersEvery: 1, stages: [{ from: 50, change: { goals: ['lance'] } }, { from: 80, change: { settlersEvery: 5 } }] }
+    const at = (turn: number): GameState => ({ ...realm(50), turn, playbooks: [null, STAGED] })
+    expect(playbookOf(at(49), 1).goals).toBeUndefined()
+    expect(rushNeeds(at(49), 1)).toEqual([])
+    expect(rushNeeds(at(50), 1)).toContain('stirrup')
+    expect(playbookOf(at(50), 1).settlersEvery).toBe(1)
+    // A later stage keeps what the earlier ones changed.
+    expect(playbookOf(at(80), 1).settlersEvery).toBe(5)
+    expect(playbookOf(at(80), 1).goals).toEqual(['lance'])
+    // The same table comes back each time.
+    expect(playbookOf(at(60), 1)).toBe(playbookOf(at(70), 1))
   })
 })

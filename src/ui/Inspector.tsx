@@ -3,21 +3,14 @@ import type { ReactNode } from 'react'
 import { CITY_SIZES } from '../data/cities.ts'
 import { Improvement, improvementDef } from '../data/improvements.ts'
 import type { ImprovementDef } from '../data/improvements.ts'
-import { IMPROVEMENT_YIELD } from '../data/land.ts'
+import { CLEAR, improvementAdds, PLANT, RIVER_TRADE } from '../data/land.ts'
 import { Route, routeDef } from '../data/routes.ts'
-import {
-  MOBILITY_CLASSES,
-  MOBILITY_LABELS,
-  RIVER_DEFENSE_PERCENT,
-  RIVER_CROSSING_COST,
-  terrainDef,
-} from '../data/terrain.ts'
-import { centerYield, yieldOf } from '../engine/city/city.ts'
+import { MOBILITY_CLASSES, MOBILITY_LABELS, terrainDef } from '../data/terrain.ts'
+import { centerYield, richGrass, specialAt, yieldOf } from '../engine/city/city.ts'
 import { buildNeighborTable } from '../engine/hex/grid.ts'
 import { ALL_DIRECTIONS, DIRECTION_LABELS } from '../engine/hex/hex.ts'
 import { improvementBar, possibleImprovements, routeAt } from '../engine/map/development.ts'
 import type { Development } from '../engine/map/development.ts'
-import { hasRiver } from '../engine/map/types.ts'
 import type { GameMap } from '../engine/map/types.ts'
 import { hexPixels } from '../render/mapImage.ts'
 import type { MapImage } from '../render/mapImage.ts'
@@ -68,9 +61,9 @@ export function Inspector({ map, image, development, index, units, known = true,
   const def = terrainDef(map.terrain[index])
   const col = index % map.width
   const row = (index - col) / map.width
-  const riverSides = ALL_DIRECTIONS.filter((d) => hasRiver(map, index, d)).map(
-    (d) => DIRECTION_LABELS[d],
-  )
+  const river = map.rivers[index] !== 0
+  const special = specialAt(map, index)
+  const rich = richGrass(map, index)
   const cityId = development.cityAt[index]
   const city = cityId >= 0 ? development.cities[cityId] : null
   const improvement = improvementDef(development.improvements[index])
@@ -111,7 +104,7 @@ export function Inspector({ map, image, development, index, units, known = true,
           <p>{improvement.notes}</p>
           <dl className="facts">
             <dt>Gives</dt>
-            <dd>{yieldText(improvement)}</dd>
+            <dd>{yieldText(improvement, map.terrain[index]) || 'Nothing on this land'}</dd>
             <dt>{improvement.builtBy === 'city' ? 'Worked by' : 'Built by'}</dt>
             <dd>{improvement.builtBy === 'city' ? (worker ? worker.name : 'No city') : 'Settlers'}</dd>
           </dl>
@@ -177,18 +170,32 @@ export function Inspector({ map, image, development, index, units, known = true,
               {warmthWord(map.temperature[index])}, {wetnessWord(map.moisture[index])},{' '}
               {heightWord(map.elevation[index])}
             </dd>
-            {riverSides.length > 0 && (
+            {special && (
               <>
-                <dt>River</dt>
+                <dt>{special.name}</dt>
                 <dd>
-                  On the {joinWords(riverSides)} side{riverSides.length > 1 ? 's' : ''}. Crossing costs +
-                  {RIVER_CROSSING_COST} movement, and a defender attacked across it gets +{RIVER_DEFENSE_PERCENT}%.
+                  A special resource: with it the hex gives {special.gives.food} Food, {special.gives.production} Production
+                  and {special.gives.trade} Trade before anything is built.
                 </dd>
               </>
             )}
-            {!city && improvement.id === Improvement.None && (
+            {rich && (
               <>
-                <dt>Could take</dt>
+                <dt>Rich soil</dt>
+                <dd>This grassland gives 1 Production as well as its Food.</dd>
+              </>
+            )}
+            {river && (
+              <>
+                <dt>River</dt>
+                <dd>
+                  A river runs through it: +{RIVER_TRADE} Trade, and water for farmland here and on the hexes beside it.
+                </dd>
+              </>
+            )}
+            {!city && (
+              <>
+                <dt>Settlers could</dt>
                 <dd>{couldTake(map, development, neighbors, index)}</dd>
               </>
             )}
@@ -199,26 +206,36 @@ export function Inspector({ map, image, development, index, units, known = true,
   )
 }
 
-/** What an improvement gives, in a few words. */
-function yieldText(def: ImprovementDef): string {
+/** What an improvement gives on a kind of land, in a few words. */
+function yieldText(def: ImprovementDef, terrain: number): string {
   const parts: string[] = []
-  const adds = IMPROVEMENT_YIELD[def.id]
-  if (adds && adds.food > 0) parts.push(`+${adds.food} Food`)
-  if (adds && adds.production > 0) parts.push(`+${adds.production} Production`)
-  if (adds && adds.trade > 0) parts.push(`+${adds.trade} Trade`)
+  const adds = improvementAdds(def.id, terrain)
+  if (adds.food > 0) parts.push(`+${adds.food} Food`)
+  if (adds.production > 0) parts.push(`+${adds.production} Production`)
   if (def.defensePercent > 0) parts.push(`+${def.defensePercent}% defense`)
   return parts.join(', ')
 }
 
-/** The improvements a bare hex could be given, with what each would bring. */
+/** What Settlers could do to a hex: the improvements it could be given, and the land it could be turned into. */
 function couldTake(map: GameMap, development: Development, neighbors: Int32Array, index: number): string {
-  const options = possibleImprovements(map, development, neighbors, index).map((id) => {
-    const def = improvementDef(id)
-    return `${def.name} (${yieldText(def)})`
-  })
+  const terrain = map.terrain[index]
+  const options =
+    development.improvements[index] === Improvement.None
+      ? possibleImprovements(map, development, neighbors, index).map((id) => {
+          const def = improvementDef(id)
+          return `build ${def.name.toLowerCase()} (${yieldText(def, terrain)})`
+        })
+      : []
+  for (const work of [CLEAR[terrain], PLANT[terrain]]) {
+    if (work) options.push(`${work.name.toLowerCase()}, making ${terrainDef(work.to).name.toLowerCase()} of it`)
+  }
   const dry = improvementBar(map, development, neighbors, index, Improvement.Farmland) === 'no water next door'
-  const text = options.length > 0 ? joinWords(options) : 'Nothing'
-  return dry ? `${text}. Farmland needs water next door.` : text
+  const text = options.length > 0 ? sentence(joinWords(options)) : 'Nothing'
+  return dry ? `${text}. Farmland needs water: a river, a lake, the sea, a city or other farmland beside it.` : text
+}
+
+function sentence(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
 /** A close-up of one hex, copied straight from the world picture. */

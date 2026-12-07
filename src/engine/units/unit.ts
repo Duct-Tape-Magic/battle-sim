@@ -2,8 +2,7 @@
  * A unit on the map: these soldiers, with this weapon, on this hex.
  *
  * Units are plain values that are never changed in place; a move makes a new
- * one. A unit may be led by a general, in person or through a subordinate
- * (see src/engine/cabinet/cabinet.ts).
+ * one.
  */
 
 import { Soldier, soldierDef, Training, trainingDef } from '../../data/soldiers.ts'
@@ -32,6 +31,8 @@ export interface Unit {
   readonly training: number
   /** Fights won since it was last promoted. */
   readonly wins: number
+  /** Turns its nation has spent training its type since it was last promoted (see TRAIN_TURNS). */
+  readonly drilled: number
   /** What Settlers are building where they stand, and the turns of work still to do. Null for a unit at no work. */
   readonly job: Job | null
   /**
@@ -39,18 +40,16 @@ export interface Unit {
    * themselves: Settlers on auto. -1 for a unit under orders.
    */
   readonly tends: number
-  /** The id of the general it is led by, in person or through a subordinate, or -1 for nobody. */
-  readonly commander: number
-  /** The general leads it in person. */
-  readonly inPerson: boolean
-  /** The turn it was given its commander, whose bonus starts with its nation's next turn. */
-  readonly commandSince: number
   /** The hex of the city that built it, for a caravan: its trade routes start there. -1 for any other unit. */
   readonly home: number
 }
 
-/** What Settlers can be set to build: a road, a railroad over a road, or an improvement by its id. */
-export type Build = 'road' | 'rail' | number
+/**
+ * What Settlers can be set to do: a road, a railroad over a road, an
+ * improvement by its id, or a change to the land itself: clearing it (forest
+ * to plains, jungle or wetland to grassland) or planting a forest on it.
+ */
+export type Build = 'road' | 'rail' | 'clear' | 'plant' | number
 
 export interface Job {
   readonly build: Build
@@ -64,11 +63,9 @@ export const FRESH = {
   away: 0,
   training: Training.Regular,
   wins: 0,
+  drilled: 0,
   job: null,
   tends: -1,
-  commander: -1,
-  inPerson: false,
-  commandSince: -1000,
   home: -1,
 } as const
 
@@ -76,7 +73,7 @@ export function unitWeapon(unit: Unit): WeaponDef | null {
   return unit.weapon === null ? null : weaponDef(unit.weapon)
 }
 
-/** The unit's Attack, Defense and Movement. A commander's bonus comes on top, in battle. */
+/** The unit's Attack, Defense and Movement. */
 export function numbersOf(unit: Unit): UnitNumbers {
   return unitNumbers(unit.soldier, unitWeapon(unit), unit.training)
 }

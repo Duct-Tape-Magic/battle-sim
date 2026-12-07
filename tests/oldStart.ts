@@ -3,7 +3,7 @@
  * with its cities already built, each nation in a capital with a small army,
  * and every other city free. The game itself no longer
  * starts this way (see src/engine/game/start.ts); the tests of marching,
- * fighting, the cabinet and diplomacy still play on it, because it puts
+ * fighting and diplomacy still play on it, because it puts
  * armies and cities next to one another from the first turn.
  */
 
@@ -16,7 +16,6 @@ import { Soldier } from '../src/data/soldiers.ts'
 import type { SoldierId } from '../src/data/soldiers.ts'
 import { terrainDef } from '../src/data/terrain.ts'
 import { weaponByKey } from '../src/data/weapons.ts'
-import { EMPTY_CABINET, freshCandidates } from '../src/engine/cabinet/cabinet.ts'
 import { seedFromString } from '../src/engine/core/rng.ts'
 import { gridDistance } from '../src/engine/hex/grid.ts'
 import { HexPathfinder } from '../src/engine/hex/path.ts'
@@ -34,13 +33,13 @@ import { KNOWN } from './field.ts'
  * The first three stand in the capital; the rest camp around it.
  */
 export const SKIRMISH_ARMY: readonly (readonly [SoldierId, string])[] = [
-  [Soldier.Infantry, 'musket'],
-  [Soldier.Infantry, 'musket'],
-  [Soldier.Gunners, 'cannon'],
-  [Soldier.Guards, 'musket'],
-  [Soldier.Scouts, 'musket'],
-  [Soldier.Cavalry, 'sabre-and-pistol'],
-  [Soldier.Cavalry, 'sabre-and-pistol'],
+  [Soldier.Attacker, 'musket'],
+  [Soldier.Attacker, 'musket'],
+  [Soldier.Attacker, 'cannon'],
+  [Soldier.Defender, 'musket'],
+  [Soldier.Ranger, 'musket'],
+  [Soldier.Attacker, 'sabre-and-pistol'],
+  [Soldier.Attacker, 'sabre-and-pistol'],
 ]
 
 /**
@@ -193,19 +192,14 @@ export function startGame(ground: Ground, setup: GameSetup): GameState {
     science: nations.map(() => KNOWN),
     changes: [],
     nextId: units.length,
-    cabinets: nations.map(() => EMPTY_CABINET),
-    nextOfficial: 0,
+    drills: nations.map(() => Soldier.Defender),
     relations: allRelations(nations.length, setup.war ? Relation.War : Relation.Unmet),
     spoke: allRelations(nations.length, 0),
     talks: [],
     difficulty: setup.difficulty,
     ...freshRule(nations.length),
   }
-  // Nobody is in office: candidates wait to be hired.
-  // Who they are comes from luck of its own, so that it does not shift the luck of the fights.
-  const people = { ...game, rng: seedFromString(`${ground.map.seed}/cabinet`) }
-  const staffed = nations.reduce((now, _, nation) => freshCandidates(now, nation), people)
-  return { ...staffed, rng: game.rng }
+  return game
 }
 
 function placeArmy(ground: Ground, base: number, owner: number, placed: readonly Unit[]): Unit[] {

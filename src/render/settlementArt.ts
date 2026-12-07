@@ -657,9 +657,14 @@ export function paintImprovements(layers: Layers, map: GameMap, development: Dev
       }
     } else if (kind === Improvement.Mine) {
       // The mouth of the mine at the foot of the slope, with its heap of spoil.
-      const left = cx + 1 + (h % 3)
-      const top = cy + 4 + ((h >>> 3) % 3)
-      if (areaIsFree(layers, left, top, 9, 5)) stampRows(layers, MINE_ROWS, MINE_COLORS, left, top)
+      // Lower right for choice; where the sea, a road or a river is in the way, the next free place.
+      const right = 1 + (h % 3)
+      const low = 4 + ((h >>> 3) % 3)
+      for (const [dx, dy] of [[right, low], [-9 - right, low], [-4, 0], [right, -7], [-9 - right, -7]]) {
+        if (!areaIsFree(layers, cx + dx, cy + dy, 9, 5)) continue
+        stampRows(layers, MINE_ROWS, MINE_COLORS, cx + dx, cy + dy)
+        break
+      }
     } else if (kind === Improvement.LumberCamp) {
       // Stumps where the trees stood, a stack of logs and the cutters' cabin.
       for (let k = 0; k < 6; k++) {

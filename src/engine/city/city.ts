@@ -10,7 +10,8 @@
  *   goes into what the city is building. Trade is split, at the rates its
  *   nation has set, into tax, science and Luxury.
  * - The first four citizens who work the land are content, and every one
- *   after them is unhappy. Luxury, certain buildings and units stationed in
+ *   after them is unhappy. A nation with more cities than its government
+ *   rules in peace has fewer content citizens in every city. Luxury, certain buildings and units stationed in
  *   the city make them happier. With more unhappy citizens than happy ones
  *   the city is in disorder, and gives no Production and no Trade.
  * - The nation's government, the wonders that work for the city and its
@@ -38,31 +39,35 @@ import {
   MARTIAL_LAW_UNITS,
   ROUTE_TRADE,
   ROUTE_TRADE_ABROAD,
+  AUTO_SURPLUS,
   SPECIALIST_YIELD,
   START_RATES,
   UNIT_UPKEEP,
   WATERWORKS_LIMIT,
 } from '../../data/economy.ts'
 import type { Rates } from '../../data/economy.ts'
-import { Improvement } from '../../data/improvements.ts'
 import {
   CITY_PRODUCTION,
-  CITY_TRADE,
-  IMPROVEMENT_YIELD,
-  RAIL_PRODUCTION,
+  FARM_FOOD,
+  improvementAdds,
+  POOR_RULE_FROM,
+  RAIL_PERCENT,
+  RICH_GRASS_PRODUCTION,
   RIVER_TRADE,
   ROAD_TRADE,
   ROAD_TRADE_LAND,
+  SPECIALS,
   TERRAIN_YIELD,
 } from '../../data/land.ts'
-import type { Yield } from '../../data/land.ts'
+import type { SpecialDef, Yield } from '../../data/land.ts'
+import { restlessOf } from '../../data/governments.ts'
 import type { WonderEffect } from '../../data/wonders.ts'
-import { difficultyDef } from '../../data/nations.ts'
-import { terrainDef } from '../../data/terrain.ts'
-import { salariesOf } from '../cabinet/cabinet.ts'
+import { Terrain, terrainDef } from '../../data/terrain.ts'
 import { holderOf, Relation, relationOf } from '../game/game.ts'
 import type { GameState, Ground, Town } from '../game/game.ts'
 import { forEachWithin } from '../hex/regions.ts'
+import { SPECIAL_RESOURCE, SPECIAL_SHIELD } from '../map/types.ts'
+import type { GameMap } from '../map/types.ts'
 import { numbersOf } from '../units/unit.ts'
 import { atWarNow, governmentOf, revolutionOf } from './government.ts'
 import { wondersFor } from './wonders.ts'
@@ -77,29 +82,62 @@ export function has(town: Town, building: number): boolean {
 /** The hexes a city's citizens may work: its land and water, nearest first, without its own hex. */
 export function landOf(ground: Ground, hex: number): number[] {
   const { development, neighbors } = ground
+  // Kept until the land is shared out afresh or a city comes or goes: nobody may change the list.
+  let kept = LANDS.get(development.workedBy)
+  if (!kept || kept.cityAt !== development.cityAt || kept.neighbors !== neighbors) {
+    kept = { cityAt: development.cityAt, neighbors, lands: new Map() }
+    LANDS.set(development.workedBy, kept)
+  }
+  const known = kept.lands.get(hex)
+  if (known) return known
   const id = development.cityAt[hex]
   const land: number[] = []
-  if (id < 0) return land
-  forEachWithin(neighbors, hex, CITY_WORK_RADIUS, (other) => {
-    if (other !== hex && development.workedBy[other] === id) land.push(other)
-  })
+  if (id >= 0) {
+    forEachWithin(neighbors, hex, CITY_WORK_RADIUS, (other) => {
+      if (other !== hex && development.workedBy[other] === id) land.push(other)
+    })
+  }
+  kept.lands.set(hex, land)
   return land
 }
 
-/** What a citizen gets from working a hex: what its land gives, and what its improvement, river, road and railroad add. */
+/** The land of each city asked about, by the sharing-out of the land it was read from. */
+const LANDS = new WeakMap<Int16Array, { readonly cityAt: Int16Array; readonly neighbors: Int32Array; readonly lands: Map<number, number[]> }>()
+
+/** The special resource a hex holds, by the land it is on now, or null. */
+export function specialAt(map: GameMap, hex: number): SpecialDef | null {
+  return (map.specials[hex] & SPECIAL_RESOURCE) !== 0 ? (SPECIALS[map.terrain[hex]] ?? null) : null
+}
+
+/** Is a hex grassland that gives Production? */
+export function richGrass(map: GameMap, hex: number): boolean {
+  return map.terrain[hex] === Terrain.Grassland && (map.specials[hex] & SPECIAL_SHIELD) !== 0
+}
+
+/** What a hex of land gives before anything is built on it: its land or its special resource, and Trade from a river. */
+function bareYield(map: GameMap, hex: number): Yield {
+  const terrain = map.terrain[hex]
+  const gives = specialAt(map, hex)?.gives ?? TERRAIN_YIELD[terrain] ?? TERRAIN_YIELD[0]
+  const river = map.rivers[hex] !== 0 && !terrainDef(terrain).water ? RIVER_TRADE : 0
+  return {
+    food: gives.food,
+    production: gives.production + (richGrass(map, hex) ? RICH_GRASS_PRODUCTION : 0),
+    trade: gives.trade + river,
+  }
+}
+
+/** What a citizen gets from working a hex: what its land gives, and what its improvement, road and railroad add. */
 export function yieldOf(ground: Ground, hex: number): Yield {
   const { map, development } = ground
   const terrain = map.terrain[hex]
-  const bare = TERRAIN_YIELD[terrain] ?? TERRAIN_YIELD[0]
-  const built = IMPROVEMENT_YIELD[development.improvements[hex]]
-  let trade = bare.trade
-  if (map.rivers[hex] !== 0) trade += RIVER_TRADE
-  if (development.roads[hex] !== 0 && ROAD_TRADE_LAND.includes(terrain)) trade += ROAD_TRADE
-  const production = bare.production + (built?.production ?? 0)
+  const bare = bareYield(map, hex)
+  const built = improvementAdds(development.improvements[hex], terrain)
+  const road = development.roads[hex] !== 0 && ROAD_TRADE_LAND.includes(terrain) ? ROAD_TRADE : 0
+  const production = bare.production + built.production
   return {
-    food: bare.food + (built?.food ?? 0),
-    production: production > 0 && development.rails[hex] !== 0 ? production + RAIL_PRODUCTION : production,
-    trade,
+    food: bare.food + built.food,
+    production: development.rails[hex] !== 0 ? Math.floor((production * (100 + RAIL_PERCENT)) / 100) : production,
+    trade: bare.trade + road,
   }
 }
 
@@ -111,17 +149,32 @@ export function yieldFor(ground: Ground, town: Town, hex: number): Yield {
 }
 
 /**
- * What a city's own hex gives. It is worked for nothing, as farmland where
- * the land would take it, never gives less than 1 Production, and gives 2
- * Trade of its own.
+ * What a city's own hex gives. It is worked for nothing, as farmland and
+ * with a road where the land would take them, and never gives less than 1
+ * Production.
  */
 export function centerYield(ground: Ground, hex: number): Yield {
   const { map } = ground
   const terrain = map.terrain[hex]
-  const bare = TERRAIN_YIELD[terrain] ?? TERRAIN_YIELD[0]
-  const farmed = ROAD_TRADE_LAND.includes(terrain) ? IMPROVEMENT_YIELD[Improvement.Farmland].food : 0
-  const trade = bare.trade + CITY_TRADE + (map.rivers[hex] !== 0 ? RIVER_TRADE : 0)
-  return { food: bare.food + farmed, production: Math.max(CITY_PRODUCTION, bare.production), trade }
+  const bare = bareYield(map, hex)
+  const road = ROAD_TRADE_LAND.includes(terrain) ? ROAD_TRADE : 0
+  return {
+    food: bare.food + (FARM_FOOD[terrain] ?? 0),
+    production: Math.max(CITY_PRODUCTION, bare.production),
+    trade: bare.trade + road,
+  }
+}
+
+/**
+ * What a hex gives under a government: 1 less of anything it gives 3 or
+ * more of where the land is worked poorly, and Trade more from a hex that
+ * gives any where trade is free.
+ */
+export function ruledYield(gives: Yield, rule: { readonly poorLand: boolean; readonly tradeBonus: number } | null): Yield {
+  if (!rule) return gives
+  const cut = (amount: number): number => (rule.poorLand && amount >= POOR_RULE_FROM ? amount - 1 : amount)
+  const trade = gives.trade > 0 ? gives.trade + rule.tradeBonus : gives.trade
+  return { food: cut(gives.food), production: cut(gives.production), trade: cut(trade) }
 }
 
 /** How a city's people feel, and what they do. */
@@ -132,6 +185,8 @@ export interface Mood {
   readonly unhappy: number
   /** Citizens made unhappy by a war their government cannot make them bear. They are counted in `unhappy` too. */
   readonly war: number
+  /** Citizens born unhappy because their nation rules more cities than its government can keep in peace. */
+  readonly restless: number
   /** Citizens who work no land. They are neither happy nor unhappy. */
   readonly entertainers: number
   readonly taxmen: number
@@ -203,29 +258,23 @@ function tally(
     for (const one of wonders) if (one.effect === effect) sum += one.amount
     return sum
   }
-  // Some governments get 1 Trade more from every hex that gives any; a wonder may do the same for water.
-  const more = rule?.tradeBonus ?? 0
+  // Some governments get 1 Trade more from every hex that gives any, and some get less from the best land;
+  // a wonder may add Trade from water.
   const seaTrade = wonder('seaTrade')
-  const centre = centerYield(ground, town.hex)
+  const centre = ruledYield(centerYield(ground, town.hex), rule)
   let food = centre.food
   let production = centre.production
-  let trade = centre.trade + (centre.trade > 0 ? more : 0)
+  let trade = centre.trade
   for (const hex of worked) {
-    const gives = yieldFor(ground, town, hex)
+    const gives = ruledYield(yieldFor(ground, town, hex), rule)
     food += gives.food
     production += gives.production
-    trade += gives.trade + (gives.trade > 0 ? more : 0)
+    trade += gives.trade
     if (seaTrade > 0 && terrainDef(ground.map.terrain[hex]).water) trade += seaTrade
   }
   production += wonder('production')
   trade += wonder('trade')
   for (const other of town.routes ?? []) trade += routeTrade(game, holder, other)
-  // The difficulty level: a nation the computer plays gets more or less out of its cities than the player would.
-  if (holder >= 0 && holder !== game.player) {
-    const percent = difficultyDef(game.difficulty).incomePercent
-    production = Math.floor((production * percent) / 100)
-    trade = Math.floor((trade * percent) / 100)
-  }
   const workshops = has(town, Building.Workshop) ? WORKSHOP_PERCENT + (has(town, Building.Factory) ? FACTORY_PERCENT : 0) : 0
   production = Math.floor((production * (100 + workshops + wonder('productionPercent'))) / 100)
 
@@ -253,9 +302,13 @@ function tally(
   // The mood of those who work the land. Under some governments a war makes more of them unhappy.
   const workers = town.citizens - idle
   const weary = rule && rule.warUnhappy > 0 && wonder('calmWar') <= 0 && atWarNow(game, holder) ? rule.warUnhappy : 0
-  let content = Math.min(workers, Math.max(0, CONTENT_CITIZENS - weary))
+  // A nation with more cities than its government rules in peace has fewer content citizens in every one of them.
+  const tooMany = rule ? restlessOf(rule, game.cities[holder]?.length ?? 0) : 0
+  const born = Math.max(0, CONTENT_CITIZENS - tooMany)
+  let content = Math.min(workers, Math.max(0, born - weary))
   let unhappy = workers - content
-  const war = Math.min(unhappy, weary)
+  const war = Math.min(unhappy, Math.min(weary, born))
+  const restless = Math.min(workers, CONTENT_CITIZENS) - Math.min(workers, born)
   let happy = 0
   for (let steps = Math.floor(luxury / LUXURY_PER_STEP); steps > 0; steps--) {
     if (content > 0) {
@@ -289,7 +342,7 @@ function tally(
   const eaten = town.citizens * FOOD_PER_CITIZEN
   return {
     worked,
-    mood: { happy, content, unhappy, war, entertainers, taxmen: tax1, scientists: sci1, disorder, calmed },
+    mood: { happy, content, unhappy, war, restless, entertainers, taxmen: tax1, scientists: sci1, disorder, calmed },
     food,
     eaten,
     surplus: food - eaten,
@@ -318,9 +371,10 @@ function autoPlaced(ground: Ground, game: GameState, town: Town): Output {
   }
   let worked = pick(3)
   let output = tally(ground, game, town, worked, 0, 0)
-  if (output.surplus < 0) {
-    // Short of Food: the land that feeds comes first.
-    const fed = tally(ground, game, town, pick(8), 0, 0)
+  // A city that is not growing puts the land that feeds first: a little, and if it is still short of Food, a lot.
+  for (const weight of [5, 8]) {
+    if (output.surplus >= (canGrow(town) ? AUTO_SURPLUS : 0)) break
+    const fed = tally(ground, game, town, pick(weight), 0, 0)
     if (fed.surplus > output.surplus) {
       worked = [...fed.worked]
       output = fed
@@ -334,8 +388,69 @@ function autoPlaced(ground: Ground, game: GameState, town: Town): Output {
   return output
 }
 
-/** What a city comes to in a turn, as its citizens are placed now. */
+/**
+ * The output last worked out for each city, with what it was worked out
+ * from. A game is never changed, only replaced, so the same city in the
+ * same game on the same land comes to the same; and so it does in another
+ * game that differs in nothing an output is worked out from. That is: the
+ * city, the land, who holds which city, the rates, governments,
+ * revolutions, wonders and relations, and of the units only how many keep
+ * order in the city and which nations are still in play.
+ */
+interface KeptOutput {
+  readonly game: GameState
+  readonly map: Ground['map']
+  readonly development: Ground['development']
+  readonly neighbors: Int32Array
+  readonly garrison: number
+  readonly alive: number
+  readonly output: Output
+}
+const OUTPUTS = new WeakMap<Town, KeptOutput>()
+
+/** What of the units an output depends on: the armed units of its holder in the city, and the nations in play, one bit each. */
+function unitsFor(game: GameState, town: Town): { garrison: number; alive: number } {
+  const holder = holderOf(game, town.hex)
+  let garrison = 0
+  let alive = 0
+  game.cities.forEach((held, nation) => {
+    if (held.length > 0) alive |= 1 << nation
+  })
+  for (const unit of game.units) {
+    alive |= 1 << unit.owner
+    if (unit.hex === town.hex && unit.owner === holder && numbersOf(unit).attack > 0) garrison++
+  }
+  return { garrison, alive }
+}
+
+/** What a city comes to in a turn, as its citizens are placed now. The answer is kept: nobody may change it. */
 export function outputOf(ground: Ground, game: GameState, town: Town): Output {
+  const kept = OUTPUTS.get(town)
+  if (kept && kept.map === ground.map && kept.development === ground.development && kept.neighbors === ground.neighbors) {
+    if (kept.game === game) return kept.output
+    const before = kept.game
+    if (
+      before.cities === game.cities &&
+      before.rates === game.rates &&
+      before.government === game.government &&
+      before.revolution === game.revolution &&
+      before.wonders === game.wonders &&
+      before.relations === game.relations &&
+      before.nations === game.nations
+    ) {
+      const now = before.units === game.units ? kept : unitsFor(game, town)
+      if (now.garrison === kept.garrison && now.alive === kept.alive) {
+        OUTPUTS.set(town, { ...kept, game })
+        return kept.output
+      }
+    }
+  }
+  const output = outputNow(ground, game, town)
+  OUTPUTS.set(town, { game, map: ground.map, development: ground.development, neighbors: ground.neighbors, ...unitsFor(game, town), output })
+  return output
+}
+
+function outputNow(ground: Ground, game: GameState, town: Town): Output {
   if (town.auto) return autoPlaced(ground, game, town)
   const land = landOf(ground, town.hex)
   const kept: number[] = []
@@ -379,8 +494,6 @@ export interface Budget {
   readonly buildings: number
   /** What its units cost, beyond the ones its cities keep for nothing. */
   readonly units: number
-  /** What its generals are paid. */
-  readonly salaries: number
   /** Tax less everything it pays out. */
   readonly net: number
 }
@@ -408,8 +521,7 @@ export function budgetOf(ground: Ground, game: GameState, nation: number): Budge
     buildings += output.upkeep
   }
   const units = upkeepOf(game, nation)
-  const salaries = salariesOf(game, nation)
-  return { tax, science, buildings, units, salaries, net: tax - buildings - units - salaries }
+  return { tax, science, buildings, units, net: tax - buildings - units }
 }
 
 /** The tax a nation's cities pay it each turn. */
@@ -417,8 +529,8 @@ export function incomeOf(ground: Ground, game: GameState, nation: number): numbe
   return budgetOf(ground, game, nation).tax
 }
 
-/** What a nation pays out each turn: its buildings, its units and its generals. */
+/** What a nation pays out each turn: its buildings and its units. */
 export function costsOf(ground: Ground, game: GameState, nation: number): number {
   const budget = budgetOf(ground, game, nation)
-  return budget.buildings + budget.units + budget.salaries
+  return budget.buildings + budget.units
 }

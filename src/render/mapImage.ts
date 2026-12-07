@@ -17,13 +17,15 @@
  *      drawn over a river, a road or a building, so those always show.
  */
 
+import { SPECIALS } from '../data/land.ts'
 import { Terrain } from '../data/terrain.ts'
 import { Rng } from '../engine/core/rng.ts'
 import { buildNeighborTable, gridDistance } from '../engine/hex/grid.ts'
 import { emptyDevelopment } from '../engine/map/development.ts'
 import type { City, Development } from '../engine/map/development.ts'
-import { riverNetwork } from '../engine/map/riverNetwork.ts'
-import type { RiverNetwork } from '../engine/map/riverNetwork.ts'
+import { riverCourses } from '../engine/map/riverNetwork.ts'
+import type { RiverCourses } from '../engine/map/riverNetwork.ts'
+import { SPECIAL_RESOURCE, SPECIAL_SHIELD } from '../engine/map/types.ts'
 import type { GameMap } from '../engine/map/types.ts'
 import {
   detailFor,
@@ -36,6 +38,8 @@ import {
   newFeatureBuffer,
   paintHills,
   paintMountain,
+  RICH_SOIL,
+  SPECIAL_SPRITES,
   treeFor,
   waveFor,
 } from './featureArt.ts'
@@ -66,7 +70,7 @@ import {
   mapPixelHeight,
   mapPixelWidth,
 } from './pixelHex.ts'
-import { Built, paintRivers, paintRoutes, riverWander } from './routeArt.ts'
+import { Built, paintRivers, paintRoutes, pixelAt, riverWander } from './routeArt.ts'
 import type { Layers, RiverWander, Span } from './routeArt.ts'
 import {
   fieldColor,
@@ -109,6 +113,7 @@ const SALT_COPSE = 25
 const SALT_LONE_TREES = 26
 const SALT_BLOOM = 27
 const SALT_FLOES = 28
+const SALT_SPECIALS = 29
 
 const IS_WATER = (() => {
   const flags = new Uint8Array(GROUND_COUNT)
@@ -125,7 +130,7 @@ interface Kit {
   readonly neighbors: Int32Array
   readonly width: number
   readonly height: number
-  readonly network: RiverNetwork
+  readonly courses: RiverCourses
   readonly wander: RiverWander
   readonly border: SmoothField
   readonly toneBroad: SmoothField
@@ -148,7 +153,7 @@ function kitFor(map: GameMap): Kit {
     neighbors,
     width,
     height,
-    network: riverNetwork(map, neighbors),
+    courses: riverCourses(map, neighbors),
     wander: riverWander(width, height, wrap),
     border: new SmoothField(width, height, 5.5, SALT_BORDER, wrap),
     toneBroad: new SmoothField(width, height, 11, SALT_TONE_BROAD, wrap),
@@ -434,10 +439,9 @@ function paintSpan(kit: Kit, development: Development, layers: Layers, span: Spa
   }
 
   // --- 3. What has been made ---------------------------------------------------
-  const { network } = kit
-  paintRivers(layers, map, network, span, kit.wander)
+  paintRivers(layers, map, neighbors, kit.courses, span, kit.wander)
   paintWorkGrounds(layers, map, development, hexGround, span)
-  paintRoutes(layers, map, development, neighbors, network, span)
+  paintRoutes(layers, map, development, neighbors, span)
   paintCities(layers, map, development, span)
   paintImprovements(layers, map, development, span)
 
@@ -599,6 +603,37 @@ function paintSpan(kit: Kit, development: Development, layers: Layers, span: Spa
       stamp(s.pixels, s.width, s.height, list[k + 1], list[k + 2], list[k + 3], true)
     }
   }
+
+  // --- 5. What the land holds -----------------------------------------------------
+  // Special resources and rich soil are drawn last and over everything, since a
+  // player picks the place for a city by them. A city hides what its own hex holds.
+  for (let at = 0; at < hexes.length; at++) {
+    const i = hexes[at]
+    const marks = map.specials[i]
+    if (marks === 0 || development.cityAt[i] >= 0) continue
+    const terrain = map.terrain[i]
+    const special = (marks & SPECIAL_RESOURCE) !== 0 ? SPECIALS[terrain] : null
+    const s = special
+      ? SPECIAL_SPRITES[special.key]
+      : terrain === Terrain.Grassland && (marks & SPECIAL_SHIELD) !== 0
+        ? RICH_SOIL
+        : null
+    if (!s) continue
+    const col = i % map.width
+    const row = (i - col) / map.width
+    const h = hash2(i, 0, SALT_SPECIALS)
+    // A little off the middle of the hex, and never the same way twice.
+    const left = hexOriginX(col, row) + HALF_W - s.anchorX + ((h % 5) - 2)
+    const top = hexOriginY(row) + (HEX_H >> 1) - s.anchorY + (((h >>> 4) % 5) - 2)
+    for (let j = 0; j < s.height; j++) {
+      for (let k = 0; k < s.width; k++) {
+        const color = s.pixels[j * s.width + k]
+        if (color === 0) continue
+        const g = pixelAt(layers, left + k, top + j)
+        if (g >= 0 && grounds[g] !== Ground.None) pixels[g] = color
+      }
+    }
+  }
 }
 
 /** A rectangle of the picture: rows `top` to `bottom - 1`, columns `left` to `right - 1`. */
@@ -669,7 +704,7 @@ export function changedHexes(before: Development, after: Development): number[] 
  * whole world were painted again.
  */
 export class MapPainter {
-  private readonly kit: Kit
+  private kit: Kit
   private readonly everything: Span
   /** The spare sheet. It is clear between paints. */
   private spare: Layers | null = null
@@ -760,12 +795,21 @@ export class MapPainter {
   /**
    * Bring a picture painted for `before` up to date with `after`. Returns
    * the parts of the picture that were painted again: none if nothing that
-   * shows has changed.
+   * shows has changed. If Settlers have changed the land itself since, give
+   * the map as it is now: the same world with other land on some hexes.
    */
-  repaint(picture: MapPixels, before: Development, after: Development): PixelRect[] {
+  repaint(picture: MapPixels, before: Development, after: Development, land: GameMap = this.kit.map): PixelRect[] {
+    const was = this.kit.map
+    if (land !== was) this.kit = { ...this.kit, map: land }
     const { kit } = this
     const { map, width, height } = kit
     const changed = changedHexes(before, after)
+    if (changed !== null && land.terrain !== was.terrain) {
+      const listed = new Set(changed)
+      for (let hex = 0; hex < land.terrain.length; hex++) {
+        if (land.terrain[hex] !== was.terrain[hex] && !listed.has(hex)) changed.push(hex)
+      }
+    }
     if (changed !== null && changed.length === 0) return []
 
     // Paint each cluster of changes with the hexes around it.
@@ -945,9 +989,10 @@ export function buildMapImage(map: GameMap, development: Development = emptyDeve
  * painted again, on the same canvas. Returns the picture itself if nothing
  * that shows has changed, and otherwise the next edition of it. The old
  * edition must not be used after that: both draw from the same canvas.
+ * `land` is the map as it is now, if Settlers have changed the land on it.
  */
-export function repaintMapImage(image: MapImage, before: Development, after: Development): MapImage {
-  const fresh = image.painter.repaint(image, before, after)
+export function repaintMapImage(image: MapImage, before: Development, after: Development, land?: GameMap): MapImage {
+  const fresh = image.painter.repaint(image, before, after, land)
   if (fresh.length === 0) return image
   const context = image.canvas.getContext('2d')
   if (!context) throw new Error('This browser cannot draw to a canvas.')

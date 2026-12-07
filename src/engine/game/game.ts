@@ -12,21 +12,21 @@ import {
   SCORE_PER_CITIZEN,
   SCORE_PER_CITY,
   SCORE_PER_DISCOVERY,
-  SCORE_PER_TACTIC,
   SCORE_PER_UNIT,
   SCORE_PER_WONDER,
   SUPERPOWER_SHARE,
 } from '../../data/economy.ts'
 import type { Rates } from '../../data/economy.ts'
-import type { Cabinet } from '../cabinet/cabinet.ts'
 import type { RngState } from '../core/rng.ts'
 import { buildNeighborTable } from '../hex/grid.ts'
-import { changeLand } from '../map/development.ts'
+import { changeLand, mapAfter } from '../map/development.ts'
 import type { Development, LandChange } from '../map/development.ts'
 import type { GameMap } from '../map/types.ts'
 import { HANGAR } from '../../data/weapons.ts'
 import { carriesOf, hangarOf, homeLimit, isAircraft, isLandUnit, isShip, numbersOf } from '../units/unit.ts'
 import type { Unit } from '../units/unit.ts'
+import type { Playbook } from '../ai/playbook.ts'
+import type { Alarm, Objective, Picture } from '../ai/picture.ts'
 
 /** How many land units may share a hex (PLAN.md, section 3.4). */
 export const STACK_LIMIT = 3
@@ -168,10 +168,8 @@ export interface GameState {
   readonly changes: readonly LandChange[]
   /** The id the next new unit gets. */
   readonly nextId: number
-  /** For each nation, its staff of generals. */
-  readonly cabinets: readonly Cabinet[]
-  /** The id the next new candidate gets. */
-  readonly nextOfficial: number
+  /** For each nation, the soldier type it is training now: one of the four that fight (see units/training.ts). */
+  readonly drills: readonly number[]
   /** How each nation stands with each other: `relations[a][b]`, the same both ways (see `Relation`). */
   readonly relations: readonly (readonly number[])[]
   /** The turn each pair of nations last made war or peace, or talked of it. */
@@ -180,6 +178,14 @@ export interface GameState {
   readonly talks: readonly Talk[]
   /** The difficulty level (see DIFFICULTIES in src/data/nations.ts). */
   readonly difficulty: number
+  /** For each nation, the playbook the computer plays it by, where that is not the usual one (see src/engine/ai/playbook.ts). */
+  readonly playbooks?: readonly (Playbook | null)[]
+  /** For each nation the computer plays with a memory, what it knows of the others' units (see src/engine/ai/picture.ts). */
+  readonly pictures?: readonly Picture[]
+  /** For each such nation, the city it is going for, or null. */
+  readonly objectives?: readonly (Objective | null)[]
+  /** For each such nation, the cities of its own it has seen threatened. */
+  readonly alarms?: readonly (readonly Alarm[])[]
   /** For each nation, its government (see GOVERNMENTS). */
   readonly government: readonly number[]
   /** For each nation, the revolution it is in the middle of, or null. */
@@ -234,8 +240,9 @@ export function groundOf(map: GameMap, development: Development): Ground {
 
 /** The same ground after the game has changed the land once more. */
 export function groundAfter(ground: Ground, change: LandChange): Ground {
-  const development = changeLand(ground.map, ground.development, ground.neighbors, change)
-  return development === ground.development ? ground : { ...ground, development }
+  const map = mapAfter(ground.map, change)
+  const development = changeLand(map, ground.development, ground.neighbors, change)
+  return map === ground.map && development === ground.development ? ground : { ...ground, map, development }
 }
 
 /** The city on a hex as the game knows it, or null. */
@@ -295,8 +302,19 @@ export function ownsCity(game: GameState, nation: number, hex: number): boolean 
 
 /** The nation that holds the city on a hex, or -1 for a free city (or no city at all). */
 export function holderOf(game: GameState, hex: number): number {
-  return game.cities.findIndex((held) => held.includes(hex))
+  let holders = HOLDERS.get(game.cities)
+  if (!holders) {
+    holders = new Map()
+    game.cities.forEach((held, nation) => {
+      for (const city of held) if (!holders?.has(city)) holders?.set(city, nation)
+    })
+    HOLDERS.set(game.cities, holders)
+  }
+  return holders.get(hex) ?? -1
 }
+
+/** Who holds the city on each hex that has a held one, by the list of cities it was worked out from. */
+const HOLDERS = new WeakMap<GameState['cities'], Map<number, number>>()
 
 /**
  * A nation takes the city on a hex, from another nation or from nobody.
@@ -398,7 +416,6 @@ export interface ScoreParts {
   readonly citizens: number
   readonly units: number
   readonly discoveries: number
-  readonly tactics: number
   readonly wonders: number
 }
 
@@ -408,14 +425,13 @@ export function scorePartsOf(game: GameState, nation: number): ScoreParts {
   for (const town of game.towns) if (held.includes(town.hex)) citizens += town.citizens
   let units = 0
   for (const unit of game.units) if (unit.owner === nation && unit.weapon !== null) units++
-  const cabinet = game.cabinets?.[nation]
   const discoveries = game.science?.[nation]?.known.length ?? 0
   const wonders = (game.wonders ?? []).filter((hex) => hex >= 0 && held.includes(hex)).length
-  return { cities: held.length, citizens, units, discoveries, tactics: cabinet?.tactics.length ?? 0, wonders }
+  return { cities: held.length, citizens, units, discoveries, wonders }
 }
 
 /**
- * A nation's score: 20 for each wonder, 10 for each city and tactic, 5 for
+ * A nation's score: 20 for each wonder, 10 for each city, 5 for
  * each discovery, and 1 for each citizen and each armed unit. The highest score wins when turn 600 ends
  * (PLAN.md, section 3.13).
  */
@@ -426,7 +442,6 @@ export function scoreOf(game: GameState, nation: number): number {
     parts.citizens * SCORE_PER_CITIZEN +
     parts.units * SCORE_PER_UNIT +
     parts.discoveries * SCORE_PER_DISCOVERY +
-    parts.tactics * SCORE_PER_TACTIC +
     parts.wonders * SCORE_PER_WONDER
   )
 }

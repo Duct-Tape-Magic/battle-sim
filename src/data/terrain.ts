@@ -17,6 +17,7 @@ export const Terrain = {
   Wetland: 8,
   Tundra: 9,
   Snow: 10,
+  Plains: 11,
 } as const
 
 export type TerrainId = (typeof Terrain)[keyof typeof Terrain]
@@ -84,7 +85,7 @@ export const TERRAIN: readonly TerrainDef[] = [
     defensePercent: 0,
     sightBonus: 0,
     hidesUnits: false,
-    notes: 'The best land for Food, and farmland makes it better. Easy going for every unit.',
+    notes: 'The best land for Food, and farmland makes it better. Half of it gives Production too. Easy going for every unit.',
   },
   {
     id: Terrain.Forest,
@@ -95,7 +96,7 @@ export const TERRAIN: readonly TerrainDef[] = [
     defensePercent: 25,
     sightBonus: 0,
     hidesUnits: true,
-    notes: 'Hides units. Slow for wheeled vehicles.',
+    notes: 'Good for Production. Hides units. Slow for wheeled vehicles. Settlers can clear it to plains.',
   },
   {
     id: Terrain.Jungle,
@@ -106,7 +107,7 @@ export const TERRAIN: readonly TerrainDef[] = [
     defensePercent: 25,
     sightBonus: 0,
     hidesUnits: true,
-    notes: 'Hides units. Impassable to wheeled vehicles. Poor land for a city.',
+    notes: 'Hides units. Impassable to wheeled vehicles. Poor land for a city until Settlers clear it.',
   },
   {
     id: Terrain.Hills,
@@ -117,7 +118,7 @@ export const TERRAIN: readonly TerrainDef[] = [
     defensePercent: 50,
     sightBonus: 1,
     hidesUnits: false,
-    notes: 'Strong defensive ground with a longer view.',
+    notes: 'Strong defensive ground with a longer view. A mine here gives the most Production.',
   },
   {
     id: Terrain.Mountain,
@@ -150,7 +151,7 @@ export const TERRAIN: readonly TerrainDef[] = [
     defensePercent: 10,
     sightBonus: 0,
     hidesUnits: false,
-    notes: 'Impassable to wheeled vehicles, slow for everything else.',
+    notes: 'Impassable to wheeled vehicles, slow for everything else. Poor land until Settlers drain it.',
   },
   {
     id: Terrain.Tundra,
@@ -174,6 +175,17 @@ export const TERRAIN: readonly TerrainDef[] = [
     hidesUnits: false,
     notes: 'Gives a city nothing, and is slow to cross.',
   },
+  {
+    id: Terrain.Plains,
+    key: 'plains',
+    name: 'Plains',
+    water: false,
+    moveCost: { foot: 1, mounted: 1, wheeled: 1, tracked: 1 },
+    defensePercent: 0,
+    sightBonus: 0,
+    hidesUnits: false,
+    notes: 'Open country that gives Food and Production both. Easy going for every unit.',
+  },
 ]
 
 export const TERRAIN_COUNT = TERRAIN.length
@@ -183,12 +195,6 @@ export function terrainDef(id: number): TerrainDef {
   if (!def) throw new Error(`Unknown terrain id ${id}`)
   return def
 }
-
-/** Extra movement to cross a river along a hex edge (no bridge or road). */
-export const RIVER_CROSSING_COST = 1
-
-/** Bonus, in percent, to a defender attacked across a river with no bridge. */
-export const RIVER_DEFENSE_PERCENT = 50
 
 /** Bonus, in percent, to a defender that neither moved nor attacked last turn. */
 export const DUG_IN_PERCENT = 50

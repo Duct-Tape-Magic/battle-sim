@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Improvement } from '../src/data/improvements.ts'
 import { Soldier } from '../src/data/soldiers.ts'
-import { DUG_IN_PERCENT, RIVER_DEFENSE_PERCENT, Terrain } from '../src/data/terrain.ts'
+import { DUG_IN_PERCENT, Terrain } from '../src/data/terrain.ts'
 import { seedFromString } from '../src/engine/core/rng.ts'
 import { endTurn, unitById, unitsAt } from '../src/engine/game/game.ts'
 import type { GameState, Ground } from '../src/engine/game/game.ts'
@@ -52,7 +52,7 @@ describe('zones of control', () => {
 
   it('let a unit come up beside an enemy from open country, and stop it going on round', () => {
     const ground = field()
-    const cavalry = unit(0, 0, at(1, 4), Soldier.Cavalry, 'sabre-and-pistol')
+    const cavalry = unit(0, 0, at(1, 4), Soldier.Attacker, 'sabre-and-pistol')
     const reach = reachOf(ground, game(cavalry, unit(1, 1, EAST)), cavalry)
     // Two steps to the hex beside the enemy, with Movement to spare.
     expect(reach.left[MIDDLE]).toBe(1)
@@ -81,14 +81,17 @@ describe('the odds of a fight', () => {
   it('are Attack against Defense', () => {
     const ground = field()
     const infantry = unit(0, 0, MIDDLE)
-    const gun = unit(2, 0, MIDDLE, Soldier.Gunners, 'cannon')
+    const gun = unit(2, 0, MIDDLE, Soldier.Attacker, 'cannon')
     const enemy = unit(1, 1, EAST)
     const even = oddsBetween(ground, infantry, enemy)
-    expect(even).toMatchObject({ attack: 6, baseDefense: 4, defense: 4, chance: 0.6, bonuses: [] })
-    expect(oddsBetween(ground, gun, enemy).chance).toBeCloseTo(3 / 4)
+    // Attackers with muskets: Attack 6 and a half again. The enemy's Defense is the musket's own.
+    expect(even).toMatchObject({ attack: 9, baseDefense: 4, defense: 4, bonuses: [] })
+    expect(even.chance).toBeCloseTo(9 / 13)
+    expect(oddsBetween(ground, gun, enemy).chance).toBeCloseTo(18 / 22)
   })
 
-  it('add up what helps the defender: the land, a fort, being dug in, a river', () => {
+  it('add up what helps the defender: the land, a fort, being dug in, and nothing for a river', () => {
+    // A river runs through both hexes, from the attacker's to the defender's.
     const ground = field((map) => {
       map.terrain[EAST] = Terrain.Hills
       map.rivers[MIDDLE] |= 1 << 0
@@ -102,38 +105,101 @@ describe('the odds of a fight', () => {
       { label: 'Hills', percent: 50 },
       { label: 'Fort', percent: 50 },
       { label: 'Dug in', percent: DUG_IN_PERCENT },
-      { label: 'Across a river', percent: RIVER_DEFENSE_PERCENT },
     ])
-    expect(odds.defense).toBe(12)
-    expect(odds.chance).toBeCloseTo(1 / 3)
-    // From a side the river does not run along, there is no river in it.
+    // Defense 4 and three halves more: 10. The river is not in it.
+    expect(odds.defense).toBe(10)
+    expect(odds.chance).toBeCloseTo(9 / 19)
+    // From a hex with no river it is the same fight.
     const fromNorth = unit(2, 0, toward(ground, EAST, 2))
-    expect(oddsBetween(ground, fromNorth, enemy).defense).toBe(10)
+    const north = oddsBetween(ground, fromNorth, enemy)
+    expect(north.bonuses).toEqual(odds.bonuses)
+    expect(north.defense).toBe(10)
   })
 
-  it('leave the river out where a road bridges it', () => {
+  it('give the defender nothing for a river, road or no road', () => {
     const ground = field((map) => {
       map.rivers[MIDDLE] |= 1 << 0
       map.rivers[EAST] |= 1 << 3
     })
     const infantry = unit(0, 0, MIDDLE)
     const enemy = unit(1, 1, EAST)
-    expect(oddsBetween(ground, infantry, enemy).defense).toBe(6)
+    // On dry land: Attack 9 against the musket's own Defense of 4.
+    const dry = oddsBetween(field(), infantry, enemy)
+    expect(dry).toMatchObject({ attack: 9, defense: 4, bonuses: [] })
+    expect(dry.chance).toBeCloseTo(9 / 13)
+    // On the river the odds are the same, down to the last number,
+    expect(oddsBetween(ground, infantry, enemy)).toEqual(dry)
+    // and the same again with a road along it, and whichever of the two attacks.
     ground.development.roads[MIDDLE] |= 1 << 0
     ground.development.roads[EAST] |= 1 << 3
-    expect(oddsBetween(ground, infantry, enemy).defense).toBe(4)
+    expect(oddsBetween(ground, infantry, enemy)).toEqual(dry)
+    expect(oddsBetween(ground, enemy, infantry)).toEqual(oddsBetween(field(), enemy, infantry))
+    // So does the game, which finds the defender itself.
+    const state = game(infantry, enemy)
+    expect(oddsAgainst(ground, state, infantry, EAST)).toEqual(oddsAgainst(field(), state, infantry, EAST))
   })
 
   it('are against the unit of the stack with the best Defense', () => {
     const ground = field()
     const infantry = unit(0, 0, MIDDLE)
     const line = unit(1, 1, EAST)
-    const guards = unit(2, 1, EAST, Soldier.Guards)
-    const gun = unit(3, 1, EAST, Soldier.Gunners, 'cannon')
+    const guards = unit(2, 1, EAST, Soldier.Defender)
+    const gun = unit(3, 1, EAST, Soldier.Attacker, 'cannon')
     expect(oddsAgainst(ground, game(infantry, gun, line, guards), infantry, EAST)?.defender.id).toBe(2)
     // Dug in, the plain infantry is as good as the Guards, and stood there first.
     const dug = { ...line, dugIn: true }
     expect(oddsAgainst(ground, game(infantry, gun, dug, guards), infantry, EAST)?.defender.id).toBe(1)
+  })
+})
+
+describe('Rangers', () => {
+  const MOUNTAIN = toward(field(), MIDDLE, 3)
+  const ground = field((map) => {
+    map.terrain[MIDDLE] = Terrain.Hills
+    map.terrain[MOUNTAIN] = Terrain.Mountain
+    map.terrain[EAST] = Terrain.Forest
+  })
+  const enemy = (hex: number): Unit => unit(9, 1, hex)
+
+  it('double their Attack when they attack from hills, and treble it from a mountain', () => {
+    const onHills = unit(0, 0, MIDDLE, Soldier.Ranger)
+    const north = toward(ground, MIDDLE, 1)
+    const fromHills = oddsBetween(ground, onHills, enemy(north))
+    expect(fromHills.attackBonuses).toEqual([{ label: 'Rangers from hills', percent: 100 }])
+    expect(fromHills).toMatchObject({ baseAttack: 6, attack: 12 })
+    const onMountain = unit(1, 0, MOUNTAIN, Soldier.Ranger)
+    const fromMountain = oddsBetween(ground, onMountain, enemy(toward(ground, MOUNTAIN, 3)))
+    expect(fromMountain.attackBonuses).toEqual([{ label: 'Rangers from a mountain', percent: 200 }])
+    expect(fromMountain).toMatchObject({ baseAttack: 6, attack: 18 })
+  })
+
+  it('gain nothing from any other land, and nothing from the land their enemy stands on', () => {
+    const inForest = unit(0, 0, EAST, Soldier.Ranger)
+    expect(oddsBetween(ground, inForest, enemy(toward(ground, EAST, 0))).attackBonuses).toEqual([])
+    const onGrass = unit(1, 0, toward(ground, MIDDLE, 1), Soldier.Ranger)
+    // The enemy on the hills is helped by them as any defender is; the Rangers below are not.
+    const uphill = oddsBetween(ground, onGrass, enemy(MIDDLE))
+    expect(uphill.attackBonuses).toEqual([])
+    expect(uphill.bonuses).toEqual([{ label: 'Hills', percent: 50 }])
+  })
+
+  it('are the only ones who do, and defend on high ground as anyone does', () => {
+    const north = toward(ground, MIDDLE, 1)
+    for (const soldier of [Soldier.Defender, Soldier.Attacker]) {
+      expect(oddsBetween(ground, unit(0, 0, MIDDLE, soldier), enemy(north)).attackBonuses).toEqual([])
+    }
+    const held = oddsBetween(ground, enemy(north), unit(0, 0, MIDDLE, Soldier.Ranger))
+    expect(held.bonuses).toEqual([{ label: 'Hills', percent: 50 }])
+    expect(held).toMatchObject({ baseDefense: 4, defense: 6 })
+  })
+
+  it('show what the high ground added in the report', () => {
+    const state = game(unit(0, 0, MIDDLE, Soldier.Ranger), unit(1, 1, toward(ground, MIDDLE, 1)))
+    const battle = attackHex(ground, state, 0, toward(ground, MIDDLE, 1))
+    if (!battle) throw new Error('no fight')
+    const text = battleText(battle.report, 0, 'city')
+    expect(text.attack).toBe('12 (6, rangers from hills +100%)')
+    expect(text.chance).toBe('75%')
   })
 })
 
@@ -162,7 +228,7 @@ describe('who may attack', () => {
     const ground = field((map) => {
       map.terrain[EAST] = Terrain.Mountain
     })
-    const gun = unit(0, 0, MIDDLE, Soldier.Gunners, 'cannon')
+    const gun = unit(0, 0, MIDDLE, Soldier.Attacker, 'cannon')
     expect(targetsOf(ground, game(gun, unit(1, 1, EAST)), gun)).toEqual([EAST])
   })
 })
@@ -170,8 +236,8 @@ describe('who may attack', () => {
 describe('a fight', () => {
   it('won in the open destroys every unit on the hex, and the attacker stays where it is', () => {
     const ground = field()
-    const cavalry = unit(0, 0, MIDDLE, Soldier.Cavalry, 'sabre-and-pistol')
-    const before = game(cavalry, unit(1, 1, EAST), unit(2, 1, EAST, Soldier.Guards), unit(3, 1, at(7, 4)))
+    const cavalry = unit(0, 0, MIDDLE, Soldier.Attacker, 'sabre-and-pistol')
+    const before = game(cavalry, unit(1, 1, EAST), unit(2, 1, EAST, Soldier.Defender), unit(3, 1, at(7, 4)))
     const { game: after, report } = fight(ground, before, 0, EAST, true)
     expect(report.defender.id).toBe(2)
     expect(report.sheltered).toBe(false)
@@ -193,13 +259,13 @@ describe('a fight', () => {
     expect(shelters(ground, EAST)).toBe(true)
     expect(shelters(ground, north)).toBe(true)
     expect(shelters(ground, MIDDLE)).toBe(false)
-    const gun = unit(0, 0, MIDDLE, Soldier.Gunners, 'cannon')
+    const gun = unit(0, 0, MIDDLE, Soldier.Attacker, 'cannon')
     const state = game(
       gun,
       unit(1, 1, EAST),
-      unit(2, 1, EAST, Soldier.Guards),
+      unit(2, 1, EAST, Soldier.Defender),
       unit(3, 1, north),
-      unit(4, 1, north, Soldier.Cavalry, 'sabre-and-pistol'),
+      unit(4, 1, north, Soldier.Attacker, 'sabre-and-pistol'),
     )
     const fort = fight(ground, state, 0, EAST, true)
     expect(fort.report.sheltered).toBe(true)
@@ -214,7 +280,7 @@ describe('a fight', () => {
     const ground = field()
     const infantry = unit(0, 0, MIDDLE)
     const beside = unit(4, 0, MIDDLE)
-    const state = game(infantry, beside, unit(1, 1, EAST), unit(2, 1, EAST, Soldier.Guards))
+    const state = game(infantry, beside, unit(1, 1, EAST), unit(2, 1, EAST, Soldier.Defender))
     const { game: after, report } = fight(ground, state, 0, EAST, false)
     expect(report.destroyed.map((one) => one.id)).toEqual([0])
     expect(after.units.map((one) => one.id)).toEqual([4, 1, 2])
@@ -223,7 +289,7 @@ describe('a fight', () => {
 
   it('costs one point of Movement, so a fast unit may attack again', () => {
     const ground = field()
-    const cavalry = unit(0, 0, MIDDLE, Soldier.Cavalry, 'sabre-and-pistol')
+    const cavalry = unit(0, 0, MIDDLE, Soldier.Attacker, 'sabre-and-pistol')
     const west = toward(ground, MIDDLE, 3)
     let state = game(cavalry, unit(1, 1, EAST), unit(2, 1, west))
     state = fight(ground, state, 0, EAST, true).game
@@ -240,17 +306,17 @@ describe('a fight', () => {
 
   it('is won as often as the odds say', () => {
     const ground = field()
-    const gun = unit(0, 0, MIDDLE, Soldier.Gunners, 'cannon')
-    const state = game(gun, { ...unit(1, 1, EAST, Soldier.Guards), dugIn: true })
-    // Attack 12 against Defense 6 and a half again: 12 in 21.
+    const gun = unit(0, 0, MIDDLE, Soldier.Attacker, 'cannon')
+    const state = game(gun, { ...unit(1, 1, EAST, Soldier.Defender), dugIn: true })
+    // Attack 18 against Defense 6 and a half again: 18 in 27.
     let wins = 0
     const fights = 4000
     for (let k = 0; k < fights; k++) {
       const battle = attackHex(ground, { ...state, rng: seedFromString(`fight ${k}`) }, 0, EAST)
       if (battle?.report.won) wins++
     }
-    expect(wins / fights).toBeGreaterThan(12 / 21 - 0.03)
-    expect(wins / fights).toBeLessThan(12 / 21 + 0.03)
+    expect(wins / fights).toBeGreaterThan(18 / 27 - 0.03)
+    expect(wins / fights).toBeLessThan(18 / 27 + 0.03)
   })
 
   it('goes the same way every time from the same state', () => {
@@ -265,7 +331,7 @@ describe('digging in', () => {
     const ground = field()
     const stays = unit(0, 0, at(1, 1))
     const moves = unit(1, 0, at(1, 7))
-    const attacks = unit(2, 0, MIDDLE, Soldier.Gunners, 'cannon')
+    const attacks = unit(2, 0, MIDDLE, Soldier.Attacker, 'cannon')
     let state = game(stays, moves, attacks, unit(3, 1, EAST), unit(4, 1, at(7, 7)))
     const moved = moveUnit(ground, state, 1, toward(ground, moves.hex, 0))
     if (!moved) throw new Error('the move was refused')
@@ -289,38 +355,38 @@ describe('the battle report', () => {
     const ground = field((map) => {
       map.terrain[EAST] = Terrain.Hills
     })
-    const cavalry = unit(0, 0, MIDDLE, Soldier.Cavalry, 'sabre-and-pistol')
-    const state = game(cavalry, unit(1, 1, EAST), { ...unit(2, 1, EAST, Soldier.Guards), dugIn: true })
+    const cavalry = unit(0, 0, MIDDLE, Soldier.Attacker, 'sabre-and-pistol')
+    const state = game(cavalry, unit(1, 1, EAST), { ...unit(2, 1, EAST, Soldier.Defender), dugIn: true })
     const won = battleText(fight(ground, state, 0, EAST, true).report, 0, 'city')
     expect(won).toEqual({
       title: 'Victory',
       playerWon: true,
-      opening: 'Your Cavalry with sabre and pistol attacked enemy Guards with musket.',
-      attack: '9',
+      opening: 'Your Attackers with sabre and pistol attacked enemy Defenders with musket.',
+      attack: '13.5',
       defense: '12 (6, hills +50%, dug in +50%)',
-      chance: '43%',
-      outcome: 'Enemy Guards with musket was destroyed, and the other unit on the hex with it.',
+      chance: '53%',
+      outcome: 'Enemy Defenders with musket was destroyed, and the other unit on the hex with it.',
     })
     const lost = battleText(fight(ground, state, 0, EAST, false).report, 0, 'city')
     expect(lost.title).toBe('Defeat')
-    expect(lost.outcome).toBe('Your Cavalry with sabre and pistol was destroyed.')
+    expect(lost.outcome).toBe('Your Attackers with sabre and pistol was destroyed.')
     // Seen from the other side, the same fights read the other way round.
     const theirs = battleText(fight(ground, state, 0, EAST, false).report, 1, 'city')
     expect(theirs.title).toBe('Victory')
-    expect(theirs.opening).toBe('Enemy Cavalry with sabre and pistol attacked your Guards with musket.')
+    expect(theirs.opening).toBe('Enemy Attackers with sabre and pistol attacked your Defenders with musket.')
   })
 
   it('says when a city or fort saved the rest of the stack, and keeps it short for a lone defender', () => {
     const ground = field()
     ground.development.improvements[EAST] = Improvement.Fort
-    const gun = unit(0, 0, MIDDLE, Soldier.Gunners, 'cannon')
+    const gun = unit(0, 0, MIDDLE, Soldier.Attacker, 'cannon')
     const three = game(gun, unit(1, 1, EAST), unit(2, 1, EAST), unit(3, 1, EAST))
     const fort = battleText(fight(ground, three, 0, EAST, true).report, 0, 'fort')
     expect(fort.defense).toBe('6 (4, fort +50%)')
-    expect(fort.outcome).toBe('Enemy Infantry with musket was destroyed. The fort saved the other 2 units on the hex.')
+    expect(fort.outcome).toBe('Enemy Attackers with musket was destroyed. The fort saved the other 2 units on the hex.')
     const west = toward(ground, MIDDLE, 3)
     const alone = battleText(fight(ground, game(gun, unit(1, 1, west)), 0, west, true).report, 0, 'city')
     expect(alone.defense).toBe('4')
-    expect(alone.outcome).toBe('Enemy Infantry with musket was destroyed.')
+    expect(alone.outcome).toBe('Enemy Attackers with musket was destroyed.')
   })
 })

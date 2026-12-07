@@ -56,23 +56,51 @@ export interface Sight {
   readonly near: Uint8Array
 }
 
-/** What a nation's units can see between them. */
+/**
+ * The sights already worked out for a list of units, by nation. The game
+ * makes a new list whenever a unit moves, comes or goes, so a list never
+ * changes under the sights kept for it.
+ */
+const SIGHTS = new WeakMap<readonly Unit[], { readonly ground: Ground['map']; readonly sights: (Sight | undefined)[] }>()
+
+/** What a nation's units can see between them. The answer is kept: nobody may change the arrays in it. */
 export function sightOf(ground: Ground, game: GameState, nation: number): Sight {
+  let kept = SIGHTS.get(game.units)
+  if (!kept || kept.ground !== ground.map) {
+    kept = { ground: ground.map, sights: [] }
+    SIGHTS.set(game.units, kept)
+  }
+  const known = kept.sights[nation]
+  if (known) return known
+
+  const { neighbors } = ground
   const n = ground.map.width * ground.map.height
   const visible = new Uint8Array(n)
   const near = new Uint8Array(n)
-  const done = new Set<number>()
+  const done = new Uint8Array(n)
   for (const unit of game.units) {
-    if (unit.owner !== nation || done.has(unit.hex)) continue
-    done.add(unit.hex)
-    eachHexWithin(ground, unit.hex, sightFrom(ground, unit.hex), (hex) => {
-      visible[hex] = 1
-    })
-    eachHexWithin(ground, unit.hex, 1, (hex) => {
-      near[hex] = 1
-    })
+    if (unit.owner !== nation || done[unit.hex] === 1) continue
+    done[unit.hex] = 1
+    // The hex and the six beside it, which every unit sees.
+    visible[unit.hex] = 1
+    near[unit.hex] = 1
+    for (let d = 0; d < 6; d++) {
+      const beside = neighbors[unit.hex * 6 + d]
+      if (beside < 0) continue
+      visible[beside] = 1
+      near[beside] = 1
+    }
+    // From hills or a mountain it sees further.
+    const far = sightFrom(ground, unit.hex)
+    if (far > 1) {
+      eachHexWithin(ground, unit.hex, far, (hex) => {
+        visible[hex] = 1
+      })
+    }
   }
-  return { nation, visible, near }
+  const sight: Sight = { nation, visible, near }
+  kept.sights[nation] = sight
+  return sight
 }
 
 /** Can the side see what stands on this hex? Not into forest or jungle from further off than the next hex. */

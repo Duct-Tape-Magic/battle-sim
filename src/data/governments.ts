@@ -31,6 +31,13 @@ export interface GovernmentDef {
   readonly freeUnits: number
   /** Trade added to every worked hex that already gives Trade. */
   readonly tradeBonus: number
+  /** The land is worked poorly: a hex that gives 3 or more of Food, of Production or of Trade gives 1 less of it. */
+  readonly poorLand: boolean
+  /**
+   * The cities it rules in peace. With more, 1 more citizen is born unhappy
+   * in every city, and 1 more again for every `RESTLESS_STEP` cities beyond.
+   */
+  readonly calmCities: number
   /** Citizens more who are unhappy in every city while the nation is at war. */
   readonly warUnhappy: number
   /** The most any one of tax, science and Luxury can be set to, in percent. */
@@ -51,11 +58,13 @@ export const GOVERNMENTS: readonly GovernmentDef[] = [
     discovery: null,
     freeUnits: 2,
     tradeBonus: 0,
+    poorLand: true,
+    calmCities: 4,
     warUnhappy: 0,
     mostRate: 60,
     calmPerUnit: 1,
     steady: false,
-    text: 'Each city keeps 2 units for nothing. No rate above 60%.',
+    text: 'Each city keeps 2 units for nothing. A hex that gives 3 or more of anything gives 1 less of it. Rules 4 cities in peace. No rate above 60%.',
   },
   {
     id: Government.Kingdom,
@@ -64,11 +73,13 @@ export const GOVERNMENTS: readonly GovernmentDef[] = [
     discovery: 'kingship',
     freeUnits: 3,
     tradeBonus: 0,
+    poorLand: false,
+    calmCities: 6,
     warUnhappy: 0,
     mostRate: 70,
     calmPerUnit: 1,
     steady: false,
-    text: 'Each city keeps 3 units for nothing. No rate above 70%.',
+    text: 'Each city keeps 3 units for nothing. Rules 6 cities in peace. No rate above 70%.',
   },
   {
     id: Government.Republic,
@@ -77,11 +88,13 @@ export const GOVERNMENTS: readonly GovernmentDef[] = [
     discovery: 'republic',
     freeUnits: 1,
     tradeBonus: 1,
+    poorLand: false,
+    calmCities: 8,
     warUnhappy: 1,
     mostRate: 80,
     calmPerUnit: 0,
     steady: false,
-    text: '+1 Trade from every worked hex that gives Trade. Each city keeps 1 unit for nothing. At war, 1 more citizen is unhappy in every city, and units in a city calm nobody. No rate above 80%.',
+    text: '+1 Trade from every worked hex that gives Trade. Each city keeps 1 unit for nothing. At war, 1 more citizen is unhappy in every city, and units in a city calm nobody. Rules 8 cities in peace. No rate above 80%.',
   },
   {
     id: Government.Democracy,
@@ -90,11 +103,13 @@ export const GOVERNMENTS: readonly GovernmentDef[] = [
     discovery: 'parliament',
     freeUnits: 0,
     tradeBonus: 1,
+    poorLand: false,
+    calmCities: 10,
     warUnhappy: 2,
     mostRate: 100,
     calmPerUnit: 0,
     steady: true,
-    text: '+1 Trade from every worked hex that gives Trade. Every unit is paid for. At war, 2 more citizens are unhappy in every city, and units in a city calm nobody. Envoys cannot stir up its cities. Any rate up to 100%.',
+    text: '+1 Trade from every worked hex that gives Trade. Every unit is paid for. At war, 2 more citizens are unhappy in every city, and units in a city calm nobody. Envoys cannot stir up its cities. Rules 10 cities in peace. Any rate up to 100%.',
   },
   {
     id: Government.PartyState,
@@ -103,11 +118,13 @@ export const GOVERNMENTS: readonly GovernmentDef[] = [
     discovery: 'party-state',
     freeUnits: 3,
     tradeBonus: 0,
+    poorLand: false,
+    calmCities: 8,
     warUnhappy: 0,
     mostRate: 80,
     calmPerUnit: 2,
     steady: false,
-    text: 'Each city keeps 3 units for nothing, and each unit in a city calms 2 unhappy citizens. No rate above 80%.',
+    text: 'Each city keeps 3 units for nothing, and each unit in a city calms 2 unhappy citizens. Rules 8 cities in peace. No rate above 80%.',
   },
 ]
 
@@ -115,6 +132,14 @@ export function governmentDef(id: number): GovernmentDef {
   const def = GOVERNMENTS[id]
   if (!def) throw new Error(`Unknown government ${id}`)
   return def
+}
+
+/** Past the cities a government rules in peace, every this many more make 1 more citizen unhappy in every city. */
+export const RESTLESS_STEP = 4
+
+/** How many more citizens are born unhappy in every city of a nation with this many cities. */
+export function restlessOf(rule: GovernmentDef, cities: number): number {
+  return cities > rule.calmCities ? 1 + Math.floor((cities - rule.calmCities - 1) / RESTLESS_STEP) : 0
 }
 
 /** A revolution lasts this many turns before the new government begins. */

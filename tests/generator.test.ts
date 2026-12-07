@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { TERRAIN, Terrain } from '../src/data/terrain.ts'
 import { buildNeighborTable } from '../src/engine/hex/grid.ts'
+import { forEachWithin } from '../src/engine/hex/regions.ts'
 import { generateMap, mapSettings, WORLD_SIZES } from '../src/engine/map/generator.ts'
+import { SPECIAL_RESOURCE, SPECIAL_SHIELD } from '../src/engine/map/types.ts'
 import type { GameMap } from '../src/engine/map/types.ts'
 
 const SEEDS = ['battle-sim', 'alpha', 'bravo', 'charlie', 'delta', 'echo']
@@ -19,7 +21,7 @@ function landShare(map: GameMap): number {
 /** A short fingerprint of a world, used to notice any change in generation. */
 function fingerprint(map: GameMap): string {
   let h = 0x811c9dc5
-  for (const array of [map.terrain, map.rivers]) {
+  for (const array of [map.terrain, map.rivers, map.specials]) {
     for (let i = 0; i < array.length; i++) {
       h ^= array[i]
       h = Math.imul(h, 0x01000193)
@@ -51,6 +53,7 @@ describe('world generator', () => {
     const again = generateMap(mapSettings('battle-sim'))
     expect(again.terrain).toEqual(maps[0].terrain)
     expect(again.rivers).toEqual(maps[0].rivers)
+    expect(again.specials).toEqual(maps[0].specials)
     expect(again.elevation).toEqual(maps[0].elevation)
     expect(again.temperature).toEqual(maps[0].temperature)
     expect(again.moisture).toEqual(maps[0].moisture)
@@ -60,8 +63,10 @@ describe('world generator', () => {
     // These fingerprints change only when the generator is changed on purpose;
     // update them then. A failure at any other time, or on one machine but not
     // another, means world generation has stopped being repeatable.
-    expect(fingerprint(maps[0])).toBe('de1c54a4')
-    expect(fingerprint(generateMap(mapSettings('battle-sim', 'small')))).toBe('e9e92657')
+    // Retaken when rivers moved off the hex sides into the hexes, and Plains and
+    // special resources came; what the land holds (`specials`) is part of the print now.
+    expect(fingerprint(maps[0])).toBe('8cda2774')
+    expect(fingerprint(generateMap(mapSettings('battle-sim', 'small')))).toBe('dbad08da')
   })
 
   it('gives different worlds for different seeds', () => {
@@ -74,6 +79,7 @@ describe('world generator', () => {
       const n = map.width * map.height
       expect(map.terrain.length).toBe(n)
       expect(map.rivers.length).toBe(n)
+      expect(map.specials.length).toBe(n)
       expect(map.elevation.length).toBe(n)
       for (let i = 0; i < n; i++) expect(map.terrain[i]).toBeLessThan(TERRAIN.length)
     }
@@ -134,35 +140,119 @@ describe('world generator', () => {
     }
   })
 
-  it('draws every river on both of its banks, and only between land hexes', () => {
+  it('runs every river through land hexes, joined from both ends, and out into water', () => {
     for (const map of maps) {
       const neighbors = buildNeighborTable(map)
+      let mouths = 0
       for (let i = 0; i < map.rivers.length; i++) {
         const bits = map.rivers[i]
         if (bits === 0) continue
+        // A river hex is land.
         expect(isWater(map, i)).toBe(false)
+        // Only the six sides of a hex can be marked.
+        expect(bits).toBeLessThan(1 << 6)
         for (let d = 0; d < 6; d++) {
           if ((bits & (1 << d)) === 0) continue
           const j = neighbors[i * 6 + d]
           expect(j).toBeGreaterThanOrEqual(0)
-          expect(isWater(map, j)).toBe(false)
-          expect(map.rivers[j] & (1 << ((d + 3) % 6))).not.toBe(0)
+          if (map.rivers[j] !== 0) {
+            // On to another river hex, which carries the link back.
+            expect(map.rivers[j] & (1 << ((d + 3) % 6))).not.toBe(0)
+          } else {
+            // On to a hex with no river: that is the water the river ends in.
+            expect(isWater(map, j)).toBe(true)
+            mouths++
+          }
         }
       }
+      // Measured on these six worlds: 21 to 30 rivers reach the sea or a lake.
+      expect(mouths).toBeGreaterThanOrEqual(15)
     }
   })
 
   it('gives every world a good number of rivers', () => {
     for (const map of maps) {
       let land = 0
-      let beside = 0
+      let rivers = 0
       for (let i = 0; i < map.terrain.length; i++) {
         if (isWater(map, i)) continue
         land++
-        if (map.rivers[i] !== 0) beside++
+        if (map.rivers[i] !== 0) rivers++
       }
-      expect(beside / land).toBeGreaterThan(0.06)
-      expect(beside / land).toBeLessThan(0.35)
+      // A river now takes whole hexes, not the sides between them. Measured on
+      // these six worlds: 5.2% to 9.4% of the land hexes have a river (113 to 202 hexes).
+      expect(rivers / land).toBeGreaterThan(0.04)
+      expect(rivers / land).toBeLessThan(0.13)
+    }
+  })
+
+  it('gives every world both grassland and plains', () => {
+    for (const map of maps) {
+      let grassland = 0
+      let plains = 0
+      let land = 0
+      for (let i = 0; i < map.terrain.length; i++) {
+        if (!isWater(map, i)) land++
+        if (map.terrain[i] === Terrain.Grassland) grassland++
+        else if (map.terrain[i] === Terrain.Plains) plains++
+      }
+      // Plains are the drier half of what used to be grassland. Measured on these
+      // six worlds: 235 to 367 hexes of grassland and 241 to 302 of plains, of about 2,150 of land.
+      expect(grassland / land).toBeGreaterThan(0.07)
+      expect(plains / land).toBeGreaterThan(0.07)
+      expect(plains).toBeGreaterThan(grassland / 2)
+      expect(plains).toBeLessThan(grassland * 2)
+    }
+  })
+
+  it('spreads special resources over land and sea, never two close together', () => {
+    for (const map of maps) {
+      const n = map.width * map.height
+      const neighbors = buildNeighborTable(map)
+      let onLand = 0
+      let atSea = 0
+      let crowded = 0
+      for (let i = 0; i < n; i++) {
+        // Nothing but the two known marks is ever set.
+        expect(map.specials[i] & ~(SPECIAL_RESOURCE | SPECIAL_SHIELD)).toBe(0)
+        if ((map.specials[i] & SPECIAL_RESOURCE) === 0) continue
+        if (isWater(map, i)) atSea++
+        else onLand++
+        forEachWithin(neighbors, i, 2, (other) => {
+          if (other !== i && (map.specials[other] & SPECIAL_RESOURCE) !== 0) crowded++
+        })
+      }
+      expect(crowded).toBe(0)
+      const resources = onLand + atSea
+      // At most one to every block of four hexes by four, so never more than one hex in 16;
+      // those too near another are dropped. Measured on these six worlds: one hex in 20.2 to 21.0.
+      expect(n / resources).toBeGreaterThanOrEqual(16)
+      expect(n / resources).toBeLessThan(23)
+      // They fall without regard to the land, so land gets about its share of them (some 43%
+      // of a world is land). Measured: 40% to 44% of them are on land.
+      expect(onLand / resources).toBeGreaterThan(0.3)
+      expect(atSea / resources).toBeGreaterThan(0.45)
+    }
+  })
+
+  it('marks about half the hexes as rich soil', () => {
+    for (const map of maps) {
+      let rich = 0
+      let richGrassland = 0
+      let grassland = 0
+      for (let i = 0; i < map.specials.length; i++) {
+        const marked = (map.specials[i] & SPECIAL_SHIELD) !== 0
+        if (marked) rich++
+        if (map.terrain[i] !== Terrain.Grassland) continue
+        grassland++
+        if (marked) richGrassland++
+      }
+      // A coin is tossed for every hex. Measured on these six worlds: 49.1% to 50.0%.
+      expect(rich / map.specials.length).toBeGreaterThan(0.45)
+      expect(rich / map.specials.length).toBeLessThan(0.55)
+      // The mark only counts on grassland, and there too it is about half.
+      expect(richGrassland / grassland).toBeGreaterThan(0.4)
+      expect(richGrassland / grassland).toBeLessThan(0.6)
     }
   })
 

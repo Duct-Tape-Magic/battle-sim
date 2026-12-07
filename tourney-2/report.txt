@@ -1,0 +1,80 @@
+TOURNAMENT OF THE FULLY BUILT RIVALS
+
+The starting table is tourney/final.json.
+The run took 55 minutes: 51 generations and 22024 games.
+A score of 0.500 means level. 1.000 would mean winning every game. Games are called off at turn 300.
+
+ON WORLDS NEVER USED IN THE TOURNAMENT
+  The final table against the starting table     0.425  (give or take 0.018, 400 games)
+
+THE CHAMPION AGAINST THE STARTING TABLE AS THE RUN WENT (120 games each time)
+  Generation   3    0.505
+  Generation   6    0.455
+  Generation   9    0.505
+  Generation  12    0.514
+  Generation  15    0.517
+  Generation  18    0.470
+  Generation  21    0.555
+  Generation  24    0.521
+  Generation  27    0.438
+  Generation  30    0.439
+  Generation  33    0.436
+  Generation  36    0.388
+  Generation  39    0.476
+  Generation  42    0.421
+  Generation  45    0.391
+  Generation  48    0.391
+  Generation  51    0.447
+
+THE NUMBERS                             starting table    final table
+  memoryTurns                                    6              4
+  objectiveTurns                                17             22
+  massRatio                                    286            294
+  massWait                                       3              2
+  assaultBold                                   62             71
+  reactRatio                                    46             42
+  alarmTurns                                     3              2
+  boldAtStack                                    2              2
+  boldAtCity                                    13              8
+  fieldPerCity                                   1              1
+  fieldBesides                                   0              1
+  fieldAtWar                                     2              1
+  siteReach                                     10              8
+  siteWorth                                      4              4
+  settlersEvery                                  3              2
+  settlersFrom                                   2              2
+  reserve                                       95             97
+  savingsPerUnit                                14             25
+  savingsPerUpkeep                              32             34
+  inHand                                         8              7
+  mostBought                                     2              1
+  homeGuards                                     1              2
+  mostCaravans                                   0              2
+  citiesPerCaravan                               6              6
+  revolutionGain                                 9              3
+  tributeAt                                    139            134
+  talkTurns                                      9             10
+  peaceTurns                                    17             22
+  warChance                                     18             14
+  Aggressor.warAt                              132            139
+  Aggressor.garrison                             2              2
+  Aggressor.fairChance                        0.49           0.54
+  Aggressor.salaryShare                         26             27
+  Aggressor.science                              4              4
+  Fortress.warAt                               101             93
+  Fortress.garrison                              1              1
+  Fortress.fairChance                         0.52           0.52
+  Fortress.salaryShare                          23             22
+  Fortress.science                               7              7
+  Trader.warAt                                 102            103
+  Trader.garrison                                1              2
+  Trader.fairChance                           0.46            0.4
+  Trader.salaryShare                            10              8
+  Trader.science                                 8              8
+  Technologist.warAt                           159            160
+  Technologist.garrison                          1              1
+  Technologist.fairChance                     0.56           0.53
+  Technologist.salaryShare                      10             12
+  Technologist.science                           8              8
+
+(The first nine are the numbers of the new behaviours. Science is in tens of points: 4 means 40% of Trade to science.)

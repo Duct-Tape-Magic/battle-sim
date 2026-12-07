@@ -40,10 +40,7 @@ export function NewGameDialog({ world, setup, onCreate, onClose }: Props) {
 
   const picked = nation >= 0 ? NATIONS[nation] : null
   const level = DIFFICULTIES[difficulty]
-  const levelText =
-    level.incomePercent === 100
-      ? 'The computer has no help and no handicap.'
-      : `The computer's cities make ${level.incomePercent}% of the Production and Trade yours would, and it pays ${level.pricePercent}% of your costs.`
+  const levelText = `${level.text} No level gives them more income or lower prices than you have.`
 
   return (
     <div

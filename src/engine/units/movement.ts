@@ -3,7 +3,7 @@
  *
  * Movement is spent hex by hex. Entering a hex costs what its land costs
  * that kind of unit (src/data/terrain.ts); following a road costs the road's
- * price whatever the land; crossing a river with no bridge costs extra.
+ * price whatever the land. A river through a hex costs nothing.
  * Every land unit may enter a city: where the land under it would stop
  * wheels, they go in at the price of going in on foot.
  *
@@ -43,15 +43,14 @@
  */
 
 import { Route, routeDef } from '../../data/routes.ts'
-import { RIVER_CROSSING_COST, Terrain, terrainDef } from '../../data/terrain.ts'
+import { Terrain, terrainDef } from '../../data/terrain.ts'
 import { MinHeap } from '../core/heap.ts'
-import { HexPathfinder } from '../hex/path.ts'
+import { Spread } from '../hex/path.ts'
 import { atWar, ownsCity, peacefulCities, STACK_LIMIT, takeCity, unitById } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
 import { routeAt } from '../map/development.ts'
 import { explore, seesUnit, sightOf } from '../game/sight.ts'
 import type { Sight } from '../game/sight.ts'
-import { hasRiver } from '../map/types.ts'
 import { HANGAR } from '../../data/weapons.ts'
 import { carriesOf, hangarOf, isAircraft, isLandUnit, isShip, mobilityOf, numbersOf, standsAs } from './unit.ts'
 import type { Mobility, Unit } from './unit.ts'
@@ -76,15 +75,200 @@ export function stepCost(ground: Ground, mobility: Mobility, from: number, to: n
     if (!isWater(ground, to)) return Infinity
     return mobility === 'coast' && map.terrain[to] === Terrain.Ocean ? Infinity : 1
   }
-  // A road goes where the land alone would not let wheels or hooves pass, and
-  // bridges any river. A railroad does the same, and costs far less.
+  // A road goes where the land alone would not let wheels or hooves pass.
+  // A railroad does the same, and costs far less.
   const route = routeAt(development, from, direction)
   if (route !== Route.None) return routeDef(route).moveCost[mobility]
   const land = terrainDef(map.terrain[to]).moveCost
   // A city has streets: a unit the land under it would stop goes in at the price of going in on foot.
   const cost = land[mobility] ?? (development.cityAt[to] >= 0 ? land.foot : null)
   if (cost === null) return Infinity
-  return cost + (hasRiver(map, from, direction) ? RIVER_CROSSING_COST : 0)
+  return cost
+}
+
+/**
+ * What has been worked out about stepping over the land, by the roads,
+ * railroads and cities it was worked out for: nothing else that changes in
+ * a game decides where a unit can step, or at what cost.
+ */
+interface Stepping {
+  readonly map: Ground['map']
+  readonly neighbors: Int32Array
+  readonly roads: Uint8Array
+  readonly rails: Uint8Array
+  readonly cityAt: Int16Array
+  readonly terrain: Uint8Array
+  readonly steps: Map<Mobility, Float64Array>
+  readonly regions: Map<Mobility, Int32Array>
+  /** The searches of `routeTo`, by kind of unit and then by where they lead and what is closed. */
+  readonly routes: Map<Mobility, Map<string, Spread>>
+}
+const STEPPING = new WeakMap<Uint8Array, Stepping>()
+
+function steppingOf(ground: Ground): Stepping {
+  const { map, development } = ground
+  let kept = STEPPING.get(development.roads)
+  if (!kept || kept.rails !== development.rails || kept.cityAt !== development.cityAt || kept.terrain !== map.terrain) {
+    kept = {
+      map,
+      neighbors: ground.neighbors,
+      roads: development.roads,
+      rails: development.rails,
+      cityAt: development.cityAt,
+      terrain: map.terrain,
+      steps: new Map(),
+      regions: new Map(),
+      routes: new Map(),
+    }
+    if (latest) carryOver(ground, latest, kept)
+    STEPPING.set(development.roads, kept)
+  }
+  latest = kept
+  return kept
+}
+
+/** What was last asked about: a road more or a city more changes little of it. */
+let latest: Stepping | null = null
+
+/**
+ * Fill in the step tables of the land as it is now from those of the same
+ * land as it was, working out afresh only the steps out of the hexes where
+ * a road, a railroad or a city has changed and out of the hexes beside
+ * them: no other step can have changed. The parts of the map stay as they
+ * were if no step has come or gone.
+ */
+function carryOver(ground: Ground, before: Stepping, now: Stepping): void {
+  const { neighbors } = ground
+  if (before.map !== now.map || before.terrain !== now.terrain || before.neighbors !== neighbors || before.steps.size === 0) return
+  const n = now.roads.length
+  const again = new Set<number>()
+  let changed = 0
+  for (let hex = 0; hex < n; hex++) {
+    if (before.roads[hex] === now.roads[hex] && before.rails[hex] === now.rails[hex] && before.cityAt[hex] === now.cityAt[hex]) continue
+    // Too much has changed for this to be worth it.
+    if (++changed * 16 > n) return
+    again.add(hex)
+    for (let d = 0; d < 6; d++) {
+      const next = neighbors[hex * 6 + d]
+      if (next >= 0) again.add(next)
+    }
+  }
+  const way = (step: number): boolean => step >= 0 && step !== Infinity
+  for (const [mobility, old] of before.steps) {
+    const steps = old.slice()
+    let sameWays = true
+    for (const hex of again) {
+      for (let d = 0; d < 6; d++) {
+        const next = neighbors[hex * 6 + d]
+        const step = next < 0 ? Infinity : stepCost(ground, mobility, hex, next, d)
+        if (way(step) !== way(steps[hex * 6 + d])) sameWays = false
+        steps[hex * 6 + d] = step
+      }
+    }
+    now.steps.set(mobility, steps)
+    const regions = before.regions.get(mobility)
+    if (sameWays && regions) now.regions.set(mobility, regions)
+  }
+}
+
+/**
+ * `stepCost` for a kind of unit, worked out once for every step on the
+ * map: the cost of stepping from a hex in a direction is at
+ * `hex * 6 + direction`, Infinity where there is no hex that way. Kept
+ * until a road, a railroad or a city changes. Nobody may change it.
+ */
+export function stepsOf(ground: Ground, mobility: Mobility): Float64Array {
+  const kept = steppingOf(ground)
+  const known = kept.steps.get(mobility)
+  if (known) return known
+  const { neighbors } = ground
+  const n = ground.map.width * ground.map.height
+  const steps = new Float64Array(n * 6)
+  for (let hex = 0; hex < n; hex++) {
+    for (let d = 0; d < 6; d++) {
+      const next = neighbors[hex * 6 + d]
+      steps[hex * 6 + d] = next < 0 ? Infinity : stepCost(ground, mobility, hex, next, d)
+    }
+  }
+  kept.steps.set(mobility, steps)
+  return steps
+}
+
+/**
+ * The map cut into the parts a kind of unit cannot get between: a number
+ * for every hex, and no way by `stepCost` between two hexes whose numbers
+ * differ. (Two hexes with the same number may still have no way between
+ * them: whoever asks must look.) Kept until a road, a railroad or a city
+ * changes.
+ */
+export function regionsOf(ground: Ground, mobility: Mobility): Int32Array {
+  const kept = steppingOf(ground)
+  const known = kept.regions.get(mobility)
+  if (known) return known
+  const { neighbors } = ground
+  const steps = stepsOf(ground, mobility)
+  const n = ground.map.width * ground.map.height
+  // Join every two hexes with a step between them, either way; what is left apart is cut off.
+  const parent = new Int32Array(n)
+  for (let hex = 0; hex < n; hex++) parent[hex] = hex
+  const root = (hex: number): number => {
+    let at = hex
+    while (parent[at] !== at) {
+      parent[at] = parent[parent[at]]
+      at = parent[at]
+    }
+    return at
+  }
+  for (let hex = 0; hex < n; hex++) {
+    for (let d = 0; d < 6; d++) {
+      const step = steps[hex * 6 + d]
+      if (!(step >= 0) || step === Infinity) continue
+      const a = root(hex)
+      const b = root(neighbors[hex * 6 + d])
+      if (a !== b) parent[a] = b
+    }
+  }
+  const regions = new Int32Array(n)
+  for (let hex = 0; hex < n; hex++) regions[hex] = root(hex)
+  kept.regions.set(mobility, regions)
+  return regions
+}
+
+/** How many searches `routeTo` keeps for one kind of unit before it starts afresh. */
+const ROUTES_KEPT = 600
+
+/**
+ * What it costs a kind of unit to get to a hex from everywhere else, by
+ * `stepsOf`, worked out only as far as it is asked for (see `Spread`).
+ * `closed`, if given, is 1 on every hex no way may lead through. The search
+ * is kept and taken further by whoever asks next, this turn or a later one,
+ * for as long as no road, railroad or city changes: the same marches are
+ * weighed turn after turn, and most of the work is in finding the way.
+ */
+export function routeTo(ground: Ground, mobility: Mobility, target: number, closed?: Uint8Array): Spread {
+  const stepping = steppingOf(ground)
+  let routes = stepping.routes.get(mobility)
+  if (!routes) {
+    routes = new Map()
+    stepping.routes.set(mobility, routes)
+  }
+  let key = String(target)
+  if (closed) for (let hex = 0; hex < closed.length; hex++) if (closed[hex] === 1) key += ` ${hex}`
+  let route = routes.get(key)
+  if (!route) {
+    if (routes.size >= ROUTES_KEPT) routes.clear()
+    const n = ground.map.width * ground.map.height
+    // The search keeps its own copy of what is closed: the caller's may change.
+    route = new Spread(ground.neighbors, n, target, stepsOf(ground, mobility), regionsOf(ground, mobility), closed?.slice())
+    routes.set(key, route)
+  }
+  return route
+}
+
+/** `stepCost` for a kind of unit as a search wants it, read from the table of `stepsOf`. */
+export function stepper(ground: Ground, mobility: Mobility): (from: number, to: number, direction: number) => number {
+  const steps = stepsOf(ground, mobility)
+  return (from, _to, direction) => steps[from * 6 + direction]
 }
 
 /** Everywhere a unit can get to this turn. Arrays have one entry per hex. */
@@ -96,6 +280,8 @@ export interface Reach {
   readonly from: Int32Array
   /** 1 where the unit may end its move. */
   readonly canStop: Uint8Array
+  /** The hexes where it may end its move, lowest first. */
+  readonly stops: readonly number[]
 }
 
 /** What a side knows when it plans a move: the land it has seen and what it sees now. */
@@ -131,19 +317,65 @@ interface Standing {
   readonly planes: number
 }
 
-function standingFor(ground: Ground, game: GameState, unit: Unit, known?: Knowledge): Standing {
+/**
+ * The arrays of a `Standing` are made once for a size of map and used
+ * again for every unit: a move is weighed many thousands of times a game,
+ * and seven new arrays the size of the map each time is most of its cost.
+ * Before each use only the hexes written the last time are cleared. So a
+ * `Standing` is good only until the next is asked for.
+ */
+interface Scratch {
+  readonly n: number
+  readonly friends: Uint8Array
+  readonly ashore: Uint8Array
+  readonly room: Int16Array
+  readonly guests: Uint8Array
+  readonly closed: Uint8Array
+  readonly zone: Uint8Array
+  readonly aloft: Uint8Array
+  /** The hexes written since the arrays were last all clear. */
+  dirty: number[]
+}
+let scratch: Scratch | null = null
+
+/**
+ * With `only`, 1 on some hexes and on every hex beside them, the standing
+ * is right on those hexes and nothing is said of the rest: units anywhere
+ * else are passed over.
+ */
+function standingFor(ground: Ground, game: GameState, unit: Unit, known?: Knowledge, only?: Uint8Array): Standing {
   const { neighbors } = ground
   const n = ground.map.width * ground.map.height
-  const friends = new Uint8Array(n)
-  const ashore = new Uint8Array(n)
-  const room = new Int16Array(n)
-  const guests = new Uint8Array(n)
-  const closed = new Uint8Array(n)
-  const zone = new Uint8Array(n)
-  const aloft = new Uint8Array(n)
+  if (!scratch || scratch.n !== n) {
+    scratch = {
+      n,
+      friends: new Uint8Array(n),
+      ashore: new Uint8Array(n),
+      room: new Int16Array(n),
+      guests: new Uint8Array(n),
+      closed: new Uint8Array(n),
+      zone: new Uint8Array(n),
+      aloft: new Uint8Array(n),
+      dirty: [],
+    }
+  }
+  const { friends, ashore, room, guests, closed, zone, aloft } = scratch
+  for (const hex of scratch.dirty) {
+    friends[hex] = 0
+    ashore[hex] = 0
+    room[hex] = 0
+    guests[hex] = 0
+    closed[hex] = 0
+    zone[hex] = 0
+    aloft[hex] = 0
+  }
+  const dirty: number[] = []
+  scratch.dirty = dirty
   const ship = isShip(unit)
   const kind = standsAs(unit)
   for (const other of game.units) {
+    if (only && only[other.hex] !== 1) continue
+    dirty.push(other.hex)
     if (other.owner === unit.owner) {
       const as = standsAs(other)
       if (as === 'ship') room[other.hex] += carriesOf(other)
@@ -165,13 +397,20 @@ function standingFor(ground: Ground, game: GameState, unit: Unit, known?: Knowle
       if (kind !== 'land' || !isLandUnit(other)) continue
       for (let d = 0; d < 6; d++) {
         const beside = neighbors[other.hex * 6 + d]
-        if (beside >= 0) zone[beside] = 1
+        if (beside >= 0) {
+          zone[beside] = 1
+          dirty.push(beside)
+        }
       }
     }
   }
   // The cities of a nation at peace are closed to it.
-  for (const hex of peacefulCities(game, unit.owner)) closed[hex] = 1
+  for (const hex of peacefulCities(game, unit.owner)) {
+    closed[hex] = 1
+    dirty.push(hex)
+  }
   // A land unit that is aboard already takes up no more room where it stands.
+  dirty.push(unit.hex)
   if (!ship) room[unit.hex]++
   const atSea = ship && isWater(ground, unit.hex)
   const cargo = atSea ? Math.min(carriesOf(unit), ashore[unit.hex]) : 0
@@ -197,20 +436,100 @@ function mayStop(ground: Ground, standing: Standing, unit: Unit, hex: number): b
  * without, knowing everything.
  */
 export function reachOf(ground: Ground, game: GameState, unit: Unit, known?: Knowledge): Reach {
+  return reachFor(ground, game, unit, known, false)
+}
+
+/**
+ * `reachOf` for whoever is done with the answer before the next reach is
+ * asked for, as a move weighed and made at once is: the arrays in it are
+ * used again for the next, so it must not be kept.
+ */
+export function reachBriefly(ground: Ground, game: GameState, unit: Unit, known?: Knowledge): Reach {
+  return reachFor(ground, game, unit, known, true)
+}
+
+function reachFor(ground: Ground, game: GameState, unit: Unit, known: Knowledge | undefined, brief: boolean): Reach {
+  // Asked again for the same unit with nothing changed that decides it, as a move planned and then made asks, the
+  // answer is the one just given. Nobody may change the arrays in it. One worked out to be used briefly is not
+  // given to somebody who may keep it.
+  const last = lastReach
+  if (
+    last &&
+    (brief || !last.brief) &&
+    last.unit === unit &&
+    last.ground === ground &&
+    last.units === game.units &&
+    last.cities === game.cities &&
+    last.relations === game.relations &&
+    last.explored === known?.explored &&
+    last.sight === known?.sight
+  ) {
+    return last.reach
+  }
+  const reach = reachNow(ground, game, unit, known, brief)
+  lastReach = { unit, ground, units: game.units, cities: game.cities, relations: game.relations, explored: known?.explored, sight: known?.sight, brief, reach }
+  return reach
+}
+
+/** The reach last worked out, and everything it was worked out from. */
+let lastReach: {
+  readonly unit: Unit
+  readonly ground: Ground
+  readonly units: GameState['units']
+  readonly cities: GameState['cities']
+  readonly relations: GameState['relations']
+  readonly explored: Uint8Array | undefined
+  readonly sight: Sight | undefined
+  /** Its arrays are the ones used again for the next brief reach. */
+  readonly brief: boolean
+  readonly reach: Reach
+} | null = null
+
+/** The arrays of a reach asked for briefly, and the hexes written in them: all else is as a new reach starts. */
+let briefly: { readonly left: Float32Array; readonly from: Int32Array; readonly canStop: Uint8Array; written: Int32Array | number[] } | null = null
+/** The heap of the search for a reach: empty between searches. */
+const reachHeap = new MinHeap()
+
+function reachNow(ground: Ground, game: GameState, unit: Unit, known: Knowledge | undefined, brief: boolean): Reach {
   const { neighbors } = ground
   const n = ground.map.width * ground.map.height
-  const left = new Float32Array(n).fill(-1)
-  const from = new Int32Array(n).fill(-1)
-  const canStop = new Uint8Array(n)
+  let left: Float32Array
+  let from: Int32Array
+  let canStop: Uint8Array
+  if (brief) {
+    if (!briefly || briefly.left.length !== n) {
+      briefly = { left: new Float32Array(n).fill(-1), from: new Int32Array(n).fill(-1), canStop: new Uint8Array(n), written: [] }
+    }
+    ;({ left, from, canStop } = briefly)
+    const written = briefly.written
+    for (let k = 0; k < written.length; k++) {
+      const hex = written[k]
+      left[hex] = -1
+      from[hex] = -1
+      canStop[hex] = 0
+    }
+    briefly.written = []
+  } else {
+    left = new Float32Array(n).fill(-1)
+    from = new Int32Array(n).fill(-1)
+    canStop = new Uint8Array(n)
+  }
+  const stops: number[] = []
   const mobility = mobilityOf(unit)
-  if (mobility === null || unit.movesLeft < SPENT) return { unit, left, from, canStop }
+  if (mobility === null || unit.movesLeft < SPENT) return { unit, left, from, canStop, stops }
   const ship = isShip(unit)
   const standing = standingFor(ground, game, unit, known)
   const { friends, closed, zone } = standing
+  const steps = stepsOf(ground, mobility)
 
   // Cheapest first: the hex reached with the most Movement left is settled next.
-  const done = new Uint8Array(n)
-  const heap = new MinHeap()
+  if (settled.length !== n) settled = new Uint8Array(n)
+  const done = settled
+  /** Every hex the unit can get to, where it stands among them. */
+  const reached: number[] = [unit.hex]
+  if (brief && briefly) briefly.written = reached
+  const heap = reachHeap
+  heap.clear()
   left[unit.hex] = unit.movesLeft
   heap.push(0, unit.hex)
   while (heap.size > 0) {
@@ -227,7 +546,7 @@ export function reachOf(ground: Ground, game: GameState, unit: Unit, known?: Kno
       if (ship) {
         // A ship puts in only at a city of its own.
         if (!isWater(ground, next) && !ownsCity(game, unit.owner, next)) continue
-        cost = stepCost(ground, mobility, here, next, d)
+        cost = steps[here * 6 + d]
       } else if (isWater(ground, next)) {
         // Onto a ship of its side that has room: boarding takes whatever Movement it had left.
         if (standing.room[next] <= 0) continue
@@ -235,30 +554,39 @@ export function reachOf(ground: Ground, game: GameState, unit: Unit, known?: Kno
       } else {
         // Out of one enemy zone straight into another: only to join its own side, or into a city of its own.
         if (zone[here] === 1 && zone[next] === 1 && friends[next] === 0 && !ownsCity(game, unit.owner, next)) continue
-        cost = stepCost(ground, mobility, here, next, d)
+        cost = steps[here * 6 + d]
       }
       if (cost === Infinity) continue
       const remaining = Math.max(0, have - cost)
       // Arriving spent on a hex it may not stop on would mean stopping there.
       if (remaining < SPENT && !mayStop(ground, standing, unit, next)) continue
       if (remaining > left[next]) {
+        if (left[next] < 0) reached.push(next)
         left[next] = remaining
         from[next] = here
         heap.push(unit.movesLeft - remaining, next)
       }
     }
   }
-  for (let hex = 0; hex < n; hex++) {
-    if (hex !== unit.hex && left[hex] >= 0 && mayStop(ground, standing, unit, hex)) canStop[hex] = 1
+  // Only what it reached was settled: that much is cleared for the next search.
+  for (const hex of reached) done[hex] = 0
+  const ordered = Int32Array.from(reached).sort()
+  if (brief && briefly) briefly.written = ordered
+  for (let k = 0; k < ordered.length; k++) {
+    const hex = ordered[k]
+    if (hex === unit.hex || !mayStop(ground, standing, unit, hex)) continue
+    canStop[hex] = 1
+    stops.push(hex)
   }
-  return { unit, left, from, canStop }
+  return { unit, left, from, canStop, stops }
 }
+
+/** Which hexes a search for a unit's reach has settled: all clear between searches. */
+let settled = new Uint8Array(0)
 
 /** The hexes where the unit may end its move. */
 export function destinations(reach: Reach): number[] {
-  const list: number[] = []
-  for (let hex = 0; hex < reach.canStop.length; hex++) if (reach.canStop[hex] === 1) list.push(hex)
-  return list
+  return reach.stops.slice()
 }
 
 /** The way to a hex the unit can reach: every hex from where it stands to there, both included. */
@@ -298,12 +626,25 @@ export function moveUnit(ground: Ground, game: GameState, unitId: number, hex: n
   const unit = unitById(game, unitId)
   const n = ground.map.width * ground.map.height
   if (!unit || hex < 0 || hex >= n) return null
-  const plan = reachOf(ground, game, unit, knowledgeOf(ground, game, unit.owner))
+  const plan = reachBriefly(ground, game, unit, knowledgeOf(ground, game, unit.owner))
   if (plan.canStop[hex] !== 1) return null
   const planned = pathTo(plan, hex)
 
-  // Walk it against what is really there.
-  const standing = standingFor(ground, game, unit)
+  // Walk it against what is really there: only who stands on the way, or beside it, matters.
+  if (beside.length !== n) beside = new Uint8Array(n)
+  const marked: number[] = []
+  for (const step of planned) {
+    beside[step] = 1
+    marked.push(step)
+    for (let d = 0; d < 6; d++) {
+      const next = ground.neighbors[step * 6 + d]
+      if (next < 0) continue
+      beside[next] = 1
+      marked.push(next)
+    }
+  }
+  const standing = standingFor(ground, game, unit, undefined, beside)
+  for (const step of marked) beside[step] = 0
   const { friends, closed, zone } = standing
   const ship = isShip(unit)
   let reached = 0
@@ -372,6 +713,9 @@ export function moveUnit(ground: Ground, game: GameState, unitId: number, hex: n
   }
 }
 
+/** 1 on the way a unit is sent and the hexes beside it, while its move is made: all clear otherwise. */
+let beside = new Uint8Array(0)
+
 /**
  * Send a unit as near a hex as it can get this turn, by the way that is
  * cheapest for its kind. Returns null, and changes nothing, if it cannot get
@@ -383,20 +727,17 @@ export function marchToward(
   game: GameState,
   unit: Unit,
   target: number,
-  costTo?: Float64Array,
+  costTo?: Spread,
 ): Move | null {
   const mobility = mobilityOf(unit)
   if (mobility === null || unit.movesLeft < SPENT || unit.hex === target) return null
-  const cost =
-    costTo ??
-    new HexPathfinder(ground.map, ground.neighbors).spread(target, (from, to, direction) =>
-      stepCost(ground, mobility, from, to, direction),
-    )
-  const reach = reachOf(ground, game, unit, knowledgeOf(ground, game, unit.owner))
+  const cost = costTo ?? routeTo(ground, mobility, target)
+  const reach = reachBriefly(ground, game, unit, knowledgeOf(ground, game, unit.owner))
+  const here = cost.at(unit.hex)
   let best = -1
-  for (let hex = 0; hex < reach.canStop.length; hex++) {
-    if (reach.canStop[hex] !== 1 || !(cost[hex] < cost[unit.hex])) continue
-    if (best < 0 || cost[hex] < cost[best] || (cost[hex] === cost[best] && reach.left[hex] > reach.left[best])) best = hex
+  for (const hex of reach.stops) {
+    if (!(cost.at(hex) < here)) continue
+    if (best < 0 || cost.at(hex) < cost.at(best) || (cost.at(hex) === cost.at(best) && reach.left[hex] > reach.left[best])) best = hex
   }
   if (best < 0) return null
   const move = moveUnit(ground, game, unit.id, best)

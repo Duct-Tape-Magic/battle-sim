@@ -8,12 +8,13 @@
  * setup always give the same start.
  */
 
-import { SITE_NEAR, SITE_ON } from '../../data/cities.ts'
+import { SPECIALS } from '../../data/land.ts'
+import { SPECIAL_RESOURCE } from '../map/types.ts'
+import { SITE_NEAR, SITE_ON, SITE_RIVER, SITE_SPECIAL } from '../../data/cities.ts'
 import { START_RATES, START_TREASURY } from '../../data/economy.ts'
-import { EVEN_DIFFICULTY, MOST_NATIONS, Personality } from '../../data/nations.ts'
+import { FIRST_DIFFICULTY, MOST_NATIONS, Personality } from '../../data/nations.ts'
 import { Soldier } from '../../data/soldiers.ts'
 import { terrainDef } from '../../data/terrain.ts'
-import { EMPTY_CABINET, freshCandidates } from '../cabinet/cabinet.ts'
 import { Rng, seedFromString } from '../core/rng.ts'
 import { startScience } from '../science/science.ts'
 import { gridDistance } from '../hex/grid.ts'
@@ -42,21 +43,40 @@ export interface GameSetup {
 }
 
 /** You against one rival, at war from the first turn. */
-export const SKIRMISH_SETUP: GameSetup = { nations: SKIRMISH_NATIONS, player: 0, difficulty: EVEN_DIFFICULTY, war: true }
+export const SKIRMISH_SETUP: GameSetup = { nations: SKIRMISH_NATIONS, player: 0, difficulty: FIRST_DIFFICULTY, war: true }
 
 /** No two nations start nearer than this many hexes. */
 export const START_GAP = 6
 /** A landmass takes one nation for about this many hexes of land, while there is room elsewhere. */
 export const LAND_PER_NATION = 70
 
-/** How good a place a hex is for a city: the land it stands on and the land within two hexes of it. */
+/**
+ * How good a place a hex is for a city: the land it stands on and the land
+ * within two hexes of it, with more for each special resource there and
+ * for each hex a river runs through.
+ */
 export function siteWorth(ground: Ground, hex: number): number {
-  let worth = SITE_ON[ground.map.terrain[hex]]
+  // The land does not change: what a hex is worth is worked out once.
+  let kept = WORTHS.get(ground.map.terrain)
+  if (!kept || kept.neighbors !== ground.neighbors) {
+    kept = { neighbors: ground.neighbors, worths: new Float64Array(ground.map.terrain.length).fill(NaN) }
+    WORTHS.set(ground.map.terrain, kept)
+  }
+  const known = kept.worths[hex]
+  if (known === known) return known
+  const { map } = ground
+  let worth = SITE_ON[map.terrain[hex]] ?? 0
   forEachWithin(ground.neighbors, hex, 2, (other, distance) => {
-    if (distance > 0) worth += SITE_NEAR[ground.map.terrain[other]]
+    if (distance > 0) worth += SITE_NEAR[map.terrain[other]] ?? 0
+    if ((map.specials[other] & SPECIAL_RESOURCE) !== 0 && SPECIALS[map.terrain[other]]) worth += SITE_SPECIAL
+    if (map.rivers[other] !== 0) worth += SITE_RIVER
   })
+  kept.worths[hex] = worth
   return worth
 }
+
+/** What each hex asked about is worth as a site, by the land it was read from: NaN where nobody has asked. */
+const WORTHS = new WeakMap<Uint8Array, { readonly neighbors: Int32Array; readonly worths: Float64Array }>()
 
 /**
  * Where the nations of a game start, in order: good land for a city, well
@@ -182,17 +202,12 @@ export function startGame(ground: Ground, setup: GameSetup): GameState {
     science: nations.map(() => startScience()),
     changes: [],
     nextId: units.length,
-    cabinets: nations.map(() => EMPTY_CABINET),
-    nextOfficial: 0,
+    drills: nations.map(() => Soldier.Defender),
     relations: allRelations(nations.length, setup.war ? Relation.War : Relation.Unmet),
     spoke: allRelations(nations.length, 0),
     talks: [],
     difficulty: setup.difficulty,
     ...freshRule(nations.length),
   }
-  // Nobody is in office yet: candidates wait to be hired when there is money for them.
-  // Who they are comes from luck of its own, so that it does not shift the luck of the fights.
-  const people = { ...game, rng: seedFromString(`${ground.map.seed}/cabinet`) }
-  const staffed = nations.reduce((now, _, nation) => freshCandidates(now, nation), people)
-  return { ...staffed, rng: game.rng }
+  return game
 }

@@ -2,6 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { BUILDINGS, buildingDef } from '../data/buildings.ts'
 import { CITY_SIZES, CitySize } from '../data/cities.ts'
 import { WATERWORKS_LIMIT } from '../data/economy.ts'
+import { restlessOf } from '../data/governments.ts'
+import { Improvement, improvementDef } from '../data/improvements.ts'
+import { POOR_RULE_FROM } from '../data/land.ts'
+import { terrainDef } from '../data/terrain.ts'
 import { carriesNoWeapon, Soldier, soldierDef, trainingDef } from '../data/soldiers.ts'
 import { WONDERS } from '../data/wonders.ts'
 import type { WeaponDef } from '../data/weapons.ts'
@@ -17,8 +21,19 @@ import {
   turnsLeft,
 } from '../engine/city/build.ts'
 import type { Trade } from '../engine/city/build.ts'
-import { canRaise } from '../engine/cabinet/cabinet.ts'
-import { canGrow, centerYield, growthNeed, has, landOf, outputOf, routeTrade, yieldOf } from '../engine/city/city.ts'
+import {
+  canGrow,
+  centerYield,
+  growthNeed,
+  has,
+  landOf,
+  outputOf,
+  richGrass,
+  routeTrade,
+  ruledYield,
+  specialAt,
+  yieldFor,
+} from '../engine/city/city.ts'
 import { governmentOf } from '../engine/city/government.ts'
 import { wonderCity, wondersIn } from '../engine/city/wonders.ts'
 import type { Output } from '../engine/city/city.ts'
@@ -140,13 +155,99 @@ export function CityPanel({
   )
 }
 
-/** The figures of a city of the player's own: its Food, its Production, its Trade and the mood of its people. */
-export function CityFacts({ ground, game, town }: Props) {
+type PipKind = 'food' | 'production' | 'trade' | 'luxury' | 'tax' | 'science'
+
+/** A row of small marks, one for each unit of something. The first `used` are faint, and `short` more are hollow: what is missing. */
+function Pips({ count, kind, used = 0, short = 0 }: { count: number; kind: PipKind; used?: number; short?: number }) {
+  const marks: string[] = []
+  for (let k = 0; k < count; k++) marks.push(k < used ? ' is-used' : '')
+  for (let k = 0; k < short; k++) marks.push(' is-short')
+  return (
+    <span className="pips" aria-hidden="true">
+      {marks.map((extra, k) => (
+        <i key={k} className={`pip is-${kind}${extra}`} />
+      ))}
+    </span>
+  )
+}
+
+/**
+ * What the city makes each turn, a mark for each unit of it: its Food
+ * (what the citizens eat first, then what is left over), its Production,
+ * its Trade, and what the Trade is split into.
+ */
+export function Resources({ ground, game, town }: Props) {
   const output = outputOf(ground, game, town)
-  const { mood } = output
-  const need = growthNeed(town)
+  const rule = governmentOf(game, game.player)
+  const fed = Math.min(output.food, output.eaten)
   return (
     <>
+      <h3 className="section-title">City resources</h3>
+      <div className="resource-rows">
+        <div className="resource-row" title={`${output.food} Food comes in and the citizens eat ${output.eaten}.`}>
+          <span className="resource-name key-food">Food</span>
+          <span className="resource-marks">
+            <Pips count={fed} kind="food" used={fed} short={Math.max(0, -output.surplus)} />
+            <Pips count={Math.max(0, output.surplus)} kind="food" />
+          </span>
+          <span className={output.surplus < 0 ? 'resource-number is-bad' : 'resource-number'}>
+            {output.surplus >= 0 ? '+' : '−'}
+            {Math.abs(output.surplus)}
+          </span>
+        </div>
+        <div className="resource-row" title="Production goes into what the city builds.">
+          <span className="resource-name key-production">Production</span>
+          <span className="resource-marks">
+            <Pips count={output.production} kind="production" />
+          </span>
+          <span className="resource-number">{output.production}</span>
+        </div>
+        <div className="resource-row" title="Trade is split at your rates into Luxury, tax and science.">
+          <span className="resource-name key-trade">Trade</span>
+          <span className="resource-marks">
+            <Pips count={output.trade} kind="trade" />
+          </span>
+          <span className="resource-number">{output.trade}</span>
+        </div>
+        <div className="resource-row is-split" title="What the Trade comes to, with what the specialists and buildings add.">
+          <span className="resource-name">Gives</span>
+          <span className="resource-marks">
+            <Pips count={output.luxury} kind="luxury" />
+            <Pips count={output.tax} kind="tax" />
+            <Pips count={output.science} kind="science" />
+          </span>
+        </div>
+      </div>
+      <p className="muted">
+        <span className="key-luxury">{output.luxury} Luxury</span> · <span className="key-tax">{output.tax} tax</span> ·{' '}
+        <span className="key-science">{output.science} science</span> · upkeep {output.upkeep} for its buildings
+      </p>
+      {town.routes.length > 0 && (
+        <p className="muted">
+          Trade routes:{' '}
+          {town.routes
+            .map((other) => `${ground.development.cities[ground.development.cityAt[other]]?.name ?? 'a city'} +${routeTrade(game, game.player, other)}`)
+            .join(' · ')}
+        </p>
+      )}
+      {rule.poorLand && (
+        <p className="muted">
+          A {rule.name.toLowerCase()} works its land poorly: a hex that gives {POOR_RULE_FROM} or more of anything gives 1 less.
+        </p>
+      )}
+    </>
+  )
+}
+
+/** How the people of the city feel, and why. */
+export function People({ ground, game, town }: Props) {
+  const { mood } = outputOf(ground, game, town)
+  const rule = governmentOf(game, game.player)
+  const held = game.cities[game.player]?.length ?? 0
+  const specialists = mood.entertainers + mood.taxmen + mood.scientists
+  return (
+    <>
+      <h3 className="section-title">The people</h3>
       {mood.disorder && town.stirred > 0 && (
         <p className="city-disorder">
           In disorder: an envoy has stirred the city up. It makes no Production and no Trade for{' '}
@@ -159,48 +260,48 @@ export function CityFacts({ ground, game, town }: Props) {
           back. Raise the Luxury rate, take citizens off the land to entertain, station units here, or build a Temple.
         </p>
       )}
-      <dl className="facts">
-        <dt>Food</dt>
-        <dd className={output.surplus < 0 ? 'is-bad' : undefined}>
-          {output.food} in, {output.eaten} eaten · store {town.food} of {need} · {growthText(town, output)}
-        </dd>
-        <dt>Production</dt>
-        <dd>{output.production} a turn, into what the city builds</dd>
-        <dt>Trade</dt>
-        <dd>{output.trade} a turn, split at your rates</dd>
-        <dt>Gives</dt>
-        <dd>
-          {output.tax} tax · {output.science} science · {output.luxury} Luxury
-          <span className="muted city-unrest">With what its specialists and buildings add.</span>
-        </dd>
-        <dt>People</dt>
-        <dd>
-          {mood.happy} happy · {mood.content} content · {mood.unhappy} unhappy
-          {mood.calmed.length > 0 && (
-            <span className="muted city-unrest">
-              Made content: {mood.calmed.map((part) => `${part.citizens} by ${calmer(part.label)}`).join(', ')}.
-            </span>
-          )}
-          {mood.war > 0 && (
-            <span className="muted city-unrest">
-              {mood.war} unhappy because of the war: a {governmentOf(game, game.player).name.toLowerCase()} bears war badly.
-            </span>
-          )}
-        </dd>
-        {town.routes.length > 0 && (
-          <>
-            <dt>Routes</dt>
-            <dd>
-              {town.routes
-                .map((other) => `${ground.development.cities[ground.development.cityAt[other]]?.name ?? 'a city'} +${routeTrade(game, game.player, other)}`)
-                .join(' · ')}{' '}
-              Trade
-            </dd>
-          </>
-        )}
-        <dt>Upkeep</dt>
-        <dd>{output.upkeep} a turn for its buildings</dd>
-      </dl>
+      <p>
+        <span className="key-happy">{mood.happy} happy</span> · <span className="key-content">{mood.content} content</span> ·{' '}
+        <span className="key-unhappy">{mood.unhappy} unhappy</span>
+        {specialists > 0 && ` · ${specialists} off the land`}
+      </p>
+      {mood.restless > 0 && (
+        <p className="muted">
+          {mood.restless} more unhappy because your nation is too big: you hold {held} cities, and a {rule.name.toLowerCase()}{' '}
+          rules {rule.calmCities} in peace.
+        </p>
+      )}
+      {mood.restless === 0 && restlessOf(rule, held + 1) > 0 && (
+        <p className="muted">
+          Your {rule.name.toLowerCase()} rules {rule.calmCities} cities in peace, and you hold {held}: one more and every city
+          has another unhappy citizen.
+        </p>
+      )}
+      {mood.war > 0 && (
+        <p className="muted">
+          {mood.war} unhappy because of the war: a {rule.name.toLowerCase()} bears war badly.
+        </p>
+      )}
+      {mood.calmed.length > 0 && (
+        <p className="muted">Made content: {mood.calmed.map((part) => `${part.citizens} by ${calmer(part.label)}`).join(', ')}.</p>
+      )}
+    </>
+  )
+}
+
+/** The city's store of Food: it fills as the citizens leave Food over, and a full store makes a new citizen. */
+export function FoodStore({ ground, game, town }: Props) {
+  const output = outputOf(ground, game, town)
+  const need = growthNeed(town)
+  return (
+    <>
+      <h3 className="section-title">Food store</h3>
+      <div className="meter is-food" role="img" aria-label={`${town.food} of ${need} Food stored`}>
+        <span style={{ width: `${Math.min(100, (100 * town.food) / Math.max(1, need))}%` }} />
+      </div>
+      <p className={output.surplus < 0 ? 'is-warning' : undefined}>
+        {town.food} of {need} · {growthText(town, output)}
+      </p>
     </>
   )
 }
@@ -242,26 +343,53 @@ export function Citizens({ ground, game, town, locked, onChangeTrade }: Props) {
   add(mood.entertainers, 'entertainer', 'An entertainer: 2 Luxury', 'entertainer')
   add(mood.taxmen, 'taxman', 'A tax collector: 2 tax', 'taxman')
   add(mood.scientists, 'scientist', 'A scientist: 2 science', 'scientist')
-  const specialists = mood.entertainers + mood.taxmen + mood.scientists
+  return (
+    <div
+      className="citizen-row"
+      title="On the land: happy (gold), content (green), unhappy (red). Off the land: entertaining (purple), collecting tax (white), studying (blue)."
+    >
+      {row.map((one, k) => (
+        <Person
+          key={k}
+          kind={one.kind}
+          label={one.label}
+          onClick={one.trade && !locked ? () => onChangeTrade(one.trade as Trade) : undefined}
+        />
+      ))}
+    </div>
+  )
+}
+
+/** Everything about one hex of a city's land in a line, for when the pointer rests on it. */
+function landTitle(ground: Ground, hex: number, own: boolean, on: boolean, gives: { food: number; production: number; trade: number }): string {
+  const { map, development } = ground
+  const parts = [terrainDef(map.terrain[hex]).name]
+  const special = specialAt(map, hex)
+  if (special) parts.push(special.name.toLowerCase())
+  if (richGrass(map, hex)) parts.push('rich soil')
+  if (map.rivers[hex] !== 0) parts.push('a river')
+  if (!own && development.improvements[hex] !== Improvement.None) parts.push(improvementDef(development.improvements[hex]).name.toLowerCase())
+  if (!own && development.rails[hex] !== 0) parts.push('a railroad')
+  else if (!own && development.roads[hex] !== 0) parts.push('a road')
+  const what = `${parts.join(', ')}: ${gives.food} Food, ${gives.production} Production, ${gives.trade} Trade.`
+  return own ? `The city itself, on ${what} Worked for nothing.` : on ? `${what} A citizen works this hex.` : what
+}
+
+/** The marks on a hex that is worked: a row each for its Food, its Production and its Trade. */
+function LandPips({ cx, cy, gives }: { cx: number; cy: number; gives: { food: number; production: number; trade: number } }) {
+  const rows = (['food', 'production', 'trade'] as const).filter((kind) => gives[kind] > 0)
+  const top = cy - (rows.length * 6) / 2 + 0.7
   return (
     <>
-      <h3 className="section-title">Citizens</h3>
-      <div className="citizen-row">
-        {row.map((one, k) => (
-          <Person
-            key={k}
-            kind={one.kind}
-            label={one.label}
-            onClick={one.trade && !locked ? () => onChangeTrade(one.trade as Trade) : undefined}
-          />
-        ))}
-      </div>
-      <p className="muted">
-        On the land: {mood.happy} happy (gold), {mood.content} content (green), {mood.unhappy} unhappy (red).
-        {specialists > 0
-          ? ` Off the land: ${mood.entertainers} entertaining (purple), ${mood.taxmen} collecting tax (white), ${mood.scientists} studying (blue). Click one to change their trade.`
-          : ' A citizen taken off the land entertains, and can be set to collect tax or to study.'}
-      </p>
+      {rows.map((kind, r) => {
+        const count = gives[kind]
+        // More than four in a row are packed closer, to stay on the hex.
+        const step = Math.min(5, 20 / count)
+        const left = cx - ((count - 1) * step + 4.2) / 2
+        return Array.from({ length: count }, (_, k) => (
+          <rect key={`${kind}${k}`} className={`land-pip is-${kind}`} x={left + k * step} y={top + r * 6} width="4.2" height="4.6" />
+        ))
+      })}
     </>
   )
 }
@@ -293,6 +421,8 @@ export function LandMap({ ground, game, image, town, locked, onAuto, onToggleWor
   }, [ground.neighbors, town.hex])
   const land = useMemo(() => landOf(ground, town.hex), [ground, town.hex])
   const worked = outputOf(ground, game, town).worked
+  // What each hex gives is shown as the city gets it, under its nation's government.
+  const rule = governmentOf(game, game.player)
 
   useEffect(() => {
     const ctx = canvasRef.current?.getContext('2d')
@@ -318,7 +448,6 @@ export function LandMap({ ground, game, image, town, locked, onAuto, onToggleWor
 
   return (
     <>
-      <h3 className="section-title">Land</h3>
       <div className="land-map">
         <canvas ref={canvasRef} width={width} height={height} />
         <svg viewBox={`0 0 ${width} ${height}`} aria-label="The land this city works">
@@ -326,7 +455,7 @@ export function LandMap({ ground, game, image, town, locked, onAuto, onToggleWor
             .filter((cell) => cell.hex === town.hex || land.includes(cell.hex))
             .map((cell) => {
               const own = cell.hex === town.hex
-              const gives = own ? centerYield(ground, cell.hex) : yieldOf(ground, cell.hex)
+              const gives = ruledYield(own ? centerYield(ground, cell.hex) : yieldFor(ground, town, cell.hex), rule)
               const on = own || worked.includes(cell.hex)
               const cx = cell.x + HEX_W / 2
               const cy = cell.y + HEX_H / 2
@@ -339,28 +468,29 @@ export function LandMap({ ground, game, image, town, locked, onAuto, onToggleWor
                   <path
                     d={`M${cx} ${cell.y + 1} ${cell.x + HEX_W - 1} ${cell.y + 8} ${cell.x + HEX_W - 1} ${cell.y + 23} ${cx} ${cell.y + HEX_H - 2} ${cell.x + 1} ${cell.y + 23} ${cell.x + 1} ${cell.y + 8}Z`}
                   />
-                  <text x={cx} y={cy + (own ? 9 : 4)}>
-                    <tspan className="is-food">{gives.food}</tspan>
-                    <tspan className="is-production" dx="1.5">
-                      {gives.production}
-                    </tspan>
-                    <tspan className="is-trade" dx="1.5">
-                      {gives.trade}
-                    </tspan>
-                  </text>
-                  <title>
-                    {own ? 'The city itself: worked for nothing. ' : on ? 'A citizen works this hex. ' : ''}
-                    {gives.food} Food, {gives.production} Production, {gives.trade} Trade
-                  </title>
+                  {on ? (
+                    <LandPips cx={cx} cy={own ? cy + 5 : cy} gives={gives} />
+                  ) : (
+                    <text x={cx} y={cy + 9}>
+                      <tspan className="is-food">{gives.food}</tspan>
+                      <tspan className="is-production" dx="1.5">
+                        {gives.production}
+                      </tspan>
+                      <tspan className="is-trade" dx="1.5">
+                        {gives.trade}
+                      </tspan>
+                    </text>
+                  )}
+                  <title>{landTitle(ground, cell.hex, own, on, gives)}</title>
                 </g>
               )
             })}
         </svg>
       </div>
-      <p className="muted">
-        Each hex shows its <span className="key-food">Food</span>, <span className="key-production">Production</span> and{' '}
-        <span className="key-trade">Trade</span>. Ringed hexes are worked, one for each citizen on the land. Click a hex to
-        put a citizen on it or take one off.
+      <p className="muted land-key">
+        A worked hex shows a mark for each <span className="key-food">Food</span>,{' '}
+        <span className="key-production">Production</span> and <span className="key-trade">Trade</span> it gives, and the others
+        show the same as numbers. Click a hex to put a citizen on it or take one off.
       </p>
       <label className="check">
         <input type="checkbox" checked={town.auto} disabled={locked} onChange={(e) => onAuto(e.target.checked)} />
@@ -370,53 +500,67 @@ export function LandMap({ ground, game, image, town, locked, onAuto, onToggleWor
   )
 }
 
-/** The weapon soldiers of a type are offered first: the newest the nation can make that they are trained on. */
+/** The weapon soldiers of a type are offered first: the newest the nation can make that is carried in the hand, or the newest vehicle for Operators. */
 function usualWeapon(weapons: readonly WeaponDef[], soldier: number): WeaponDef | undefined {
-  const trained = soldierDef(soldier).trainedOn
-  const fitting = weapons.filter((weapon) => trained.includes(weapon.kind))
+  const first = soldier === Soldier.Operator ? 'vehicle' : 'hand'
+  const fitting = weapons.filter((weapon) => weapon.kind === first)
   return fitting[fitting.length - 1] ?? weapons[weapons.length - 1]
 }
 
-/** What the city is building, and the button that buys it. */
-export function BuildNow({ ground, game, town, locked, onBuy }: Props) {
+/** What the city is building, how far along it is, and the buttons that buy it and change it. */
+export function BuildNow({ ground, game, town, locked, onBuy, choosing, onChoose }: Props & { choosing: boolean; onChoose: (on: boolean) => void }) {
   const nation = game.player
   const order = town.build
   const price = buyPrice(game, nation, town)
   const barToBuy = buyBar(game, nation, town.hex)
   const waitsForCitizen = order?.kind === 'unit' && order.soldier === Soldier.Settlers && !canSendSettlers(town)
+  const cost = order ? orderCost(game, nation, order) : 0
+  const stored = Math.min(town.shields, cost)
   return (
     <>
-      <h3 className="section-title">Building now</h3>
+      <h3 className="section-title">Production</h3>
       {order ? (
-        <p className="build-now">
-          <strong>{orderName(order)}</strong>
-          <span className="muted">
-            {' '}
-            · {Math.min(town.shields, orderCost(game, nation, order))} of {orderCost(game, nation, order)} Production ·{' '}
-            {whenDone(ground, game, town)}
-          </span>
-          {waitsForCitizen && <span className="is-warning"> Settlers take a citizen: the city must have two.</span>}
-        </p>
+        <>
+          <p className="build-now">
+            <strong>{orderName(order)}</strong>
+          </p>
+          <div className="meter is-production" role="img" aria-label={`${stored} of ${cost} Production`}>
+            <span style={{ width: `${cost > 0 ? (100 * stored) / cost : 0}%` }} />
+          </div>
+          <p className="muted">
+            {stored} of {cost} Production · {whenDone(ground, game, town)}
+            {waitsForCitizen && <span className="is-warning"> Settlers take a citizen: the city must have two.</span>}
+          </p>
+        </>
       ) : (
         <p className="build-now is-warning">
           Nothing. The city waits for an order, and stores its Production meanwhile
           {town.shields > 0 ? ` (${town.shields} stored)` : ''}.
         </p>
       )}
-      {order && (
-        <div className="buy-row">
-          <button type="button" className="button" disabled={locked || barToBuy !== ''} onClick={onBuy}>
+      <div className="buy-row">
+        <button type="button" className={choosing ? 'button is-on' : 'button'} onClick={() => onChoose(!choosing)}>
+          {choosing ? 'Show the buildings' : order ? 'Change' : 'Choose what to build'}
+        </button>
+        {order && (
+          <button
+            type="button"
+            className="button"
+            disabled={locked || barToBuy !== ''}
+            onClick={onBuy}
+            title={
+              barToBuy === 'ready next turn'
+                ? 'It is ready next turn.'
+                : barToBuy !== ''
+                  ? `Cannot buy: ${barToBuy}.`
+                  : 'Money finishes it at once: it is ready next turn.'
+            }
+          >
             {price === null ? 'Buy' : `Buy for ${price}`}
           </button>
-          <span className="muted">
-            {barToBuy === 'ready next turn'
-              ? 'It is ready next turn.'
-              : barToBuy !== ''
-                ? `Cannot buy: ${barToBuy}.`
-                : 'Money finishes it at once: it is ready next turn.'}
-          </span>
-        </div>
-      )}
+        )}
+        {order && barToBuy !== '' && barToBuy !== 'ready next turn' && <span className="muted">Cannot buy: {barToBuy}.</span>}
+      </div>
     </>
   )
 }
@@ -425,17 +569,14 @@ export function BuildNow({ ground, game, town, locked, onBuy }: Props) {
 export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) {
   const nation = game.player
   const output = outputOf(ground, game, town)
-  const soldiers = soldiersOf(game, nation).filter((one) => canRaise(game, nation, one.id))
   const weapons = weaponsOf(game, nation)
-  const [soldier, setSoldier] = useState<number>(() =>
-    town.build?.kind === 'unit' ? town.build.soldier : soldiers.some((one) => one.id === Soldier.Infantry) ? Soldier.Infantry : Soldier.Militia,
-  )
+  // Operators are offered once the nation can make a machine for them to run.
+  const soldiers = soldiersOf(game, nation).filter((one) => carriesNoWeapon(one.id) || weapons.some((weapon) => one.carries.includes(weapon.kind)))
+  const [soldier, setSoldier] = useState<number>(() => (town.build?.kind === 'unit' ? town.build.soldier : Soldier.Attacker))
   const [pickedWeapon, setPickedWeapon] = useState<number>(() => (town.build?.kind === 'unit' && town.build.weapon !== null ? town.build.weapon : -1))
   const settlers = carriesNoWeapon(soldier)
-  // Sailors are offered ships, Aircrew aircraft, and everyone else the rest.
-  const sailors = soldier === Soldier.Sailors
-  const aircrew = soldier === Soldier.Aircrew
-  const offered = weapons.filter((one) => (one.travel === 'sea') === sailors && (one.travel === 'air') === aircrew)
+  // Operators are offered the machines, and everyone else the rest.
+  const offered = weapons.filter((one) => soldierDef(soldier).carries.includes(one.kind))
   const weapon = settlers ? null : (offered.find((one) => one.id === pickedWeapon) ?? usualWeapon(offered, soldier) ?? null)
   const unitOrder: BuildOrder = { kind: 'unit', soldier, weapon: weapon ? weapon.id : null }
   const unitBar = orderBar(game, nation, town.hex, unitOrder)
@@ -458,7 +599,7 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
         <select
           value={soldier}
           onChange={(e) => {
-            // Other soldiers are offered the weapon they are trained on.
+            // Other soldiers are offered their own usual weapon.
             setSoldier(Number(e.target.value))
             setPickedWeapon(-1)
           }}
@@ -485,7 +626,7 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
           ? 'Attack 0 · Defense 1 · Movement 2. Build roads and improvements, and found cities. They take one citizen with them.'
           : settlers
             ? soldierDef(soldier).special
-          : `${trainingDef(training).name}s · Attack ${trim(numbers.attack)} · Defense ${trim(numbers.defense)} · ${weapon?.travel === 'air' ? `Flies ${numbers.movement} hexes from its base` : `Movement ${numbers.movement}`}${numbers.trained ? '' : ' · not trained on this weapon'}${weapon && weapon.special !== '' ? `. ${weapon.special}.` : ''}`}
+          : `${trainingDef(training).name}s · Attack ${trim(numbers.attack)} · Defense ${trim(numbers.defense)} · ${weapon?.travel === 'air' ? `Flies ${numbers.movement} hexes from its base` : `Movement ${numbers.movement}`}${weapon && weapon.special !== '' ? `. ${weapon.special}.` : ''}`}
       </p>
       <div className="buy-row">
         <button

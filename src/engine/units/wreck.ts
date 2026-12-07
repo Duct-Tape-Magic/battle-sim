@@ -33,14 +33,6 @@ export function wreckTarget(ground: Ground, unit: Unit, game?: GameState): Wreck
 }
 
 /**
- * Does wrecking the road or railroad on a hex take a bridge with it? True
- * when one of its links crosses a river.
- */
-export function hasBridge(ground: Ground, hex: number): boolean {
-  return (ground.development.roads[hex] & ground.map.rivers[hex] & 0b111111) !== 0
-}
-
-/**
  * Wreck what the unit stands on. Returns the game with the order recorded
  * and the unit's Movement spent, or null, changing nothing, if it cannot.
  */

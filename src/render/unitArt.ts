@@ -929,16 +929,10 @@ const FLOPPY: Hat = ['......', '.HHH..', 'HHHHHH']
 const KEPI: Hat = ['......', '.HHH..', '.AAAk.']
 const HELMET: Hat = ['......', '.HHH..', 'HHHHH.']
 const BANDED_HELMET: Hat = ['......', '.HHH..', 'AAAAA.']
-const MITRE: Hat = ['..y...', '.yHy..', '.HHH..']
-const SPIKED: Hat = ['..y...', '.HHH..', '.HHHk.']
 const FEATHERED: Hat = ['...A..', '.HHA..', 'HHHHH.']
 const BERET: Hat = ['......', '.HHHH.', '.HHH..']
-const SCARF: Hat = ['......', '.HHH..', 'AHHH..']
 const CRESTED: Hat = ['.AAA..', 'AyHy..', '.yyyk.']
 const PADDED: Hat = ['......', '.HHH..', '.HHH..']
-const BOATER: Hat = ['......', '.AAA..', 'HHHHHH']
-/** A bare head of hair. */
-const HAIR: Hat = ['......', '......', '.HHH..']
 /** A pointed helmet with a band. */
 const CONE: Hat = ['..H...', '.HHH..', '.AAAk.']
 const HOOD: Hat = ['......', '.HHH..', 'HHHH..']
@@ -975,34 +969,7 @@ function hat(shape: Hat, color: number, trim: number = color): HatChoice {
 }
 
 const DRESS: Readonly<Record<SoldierId, Dress>> = {
-  [Soldier.Militia]: {
-    coat: 0x8a6a45,
-    strap: 0x8a6a45,
-    belt: 0x4d3a26,
-    trousers: 0x77726a,
-    boots: 0x3a2c22,
-    eye: SKIN_SHADE,
-    hats: [hat(HAIR, 0x4a3524), hat(FLOPPY, 0x5a4632), hat(KEPI, 0x5e5a55, 0x4a4743), hat(KEPI, 0x5e5a55, 0x4a4743)],
-  },
-  [Soldier.Infantry]: {
-    coat: 0x3565b5,
-    strap: WHITE,
-    belt: BLACK,
-    trousers: 0xa9b1c2,
-    boots: BLACK,
-    eye: SKIN_SHADE,
-    hats: [hat(HELMET, 0xd8b048), hat(SHAKO, BLACK, 0xb8402f), hat(KEPI, 0x3565b5, 0xb8402f), hat(HELMET, STEEL)],
-  },
-  [Soldier.Assault]: {
-    coat: 0xb53a2e,
-    strap: WHITE,
-    belt: BLACK,
-    trousers: 0x2e3140,
-    boots: BLACK,
-    eye: SKIN_SHADE,
-    hats: [hat(CRESTED, 0xd8b048, 0xb53a2e), hat(MITRE, 0xb53a2e), hat(SPIKED, BLACK), hat(BANDED_HELMET, 0x33363f, 0xb53a2e)],
-  },
-  [Soldier.Guards]: {
+  [Soldier.Defender]: {
     coat: 0x1f2f66,
     strap: 0xd8b048,
     belt: 0xd8b048,
@@ -1011,7 +978,16 @@ const DRESS: Readonly<Record<SoldierId, Dress>> = {
     eye: SKIN_SHADE,
     hats: [hat(CONE, STEEL, 0xd8b048), hat(BEARSKIN, BLACK), hat(KEPI, 0x1f2f66, 0xd8b048), hat(BANDED_HELMET, 0x1f2f66, 0xd8b048)],
   },
-  [Soldier.Scouts]: {
+  [Soldier.Attacker]: {
+    coat: 0x3565b5,
+    strap: WHITE,
+    belt: BLACK,
+    trousers: 0xa9b1c2,
+    boots: BLACK,
+    eye: SKIN_SHADE,
+    hats: [hat(HELMET, 0xd8b048), hat(SHAKO, BLACK, 0xb8402f), hat(KEPI, 0x3565b5, 0xb8402f), hat(HELMET, STEEL)],
+  },
+  [Soldier.Ranger]: {
     coat: 0x3f8a46,
     strap: LEATHER,
     belt: LEATHER,
@@ -1020,16 +996,7 @@ const DRESS: Readonly<Record<SoldierId, Dress>> = {
     eye: SKIN_SHADE,
     hats: [hat(HOOD, 0x2c5a34), hat(FEATHERED, 0x2c5a34, WHITE), hat(FLOPPY, 0xb89e68), hat(BERET, 0x2c5a34)],
   },
-  [Soldier.Raiders]: {
-    coat: 0x7b7446,
-    strap: 0x4a4a32,
-    belt: LEATHER,
-    trousers: 0x4a4a32,
-    boots: 0x3a2c22,
-    eye: SKIN_SHADE,
-    hats: [hat(SCARF, 0x9a3b2e, 0x7c2a22), hat(SCARF, 0x9a3b2e, 0x7c2a22), hat(SCARF, 0x9a3b2e, 0x7c2a22), hat(SCARF, 0x2b2d33, 0x2b2d33)],
-  },
-  [Soldier.Cavalry]: {
+  [Soldier.Operator]: {
     coat: 0xd9a938,
     strap: WHITE,
     belt: BLACK,
@@ -1037,33 +1004,6 @@ const DRESS: Readonly<Record<SoldierId, Dress>> = {
     boots: BLACK,
     eye: SKIN_SHADE,
     hats: [hat(CONE, 0xd8b048, 0xb8402f), hat(CRESTED, 0xd8b048, 0xb8402f), hat(KEPI, 0x8a2f2a, 0xd9a938), hat(PADDED, BLACK)],
-  },
-  [Soldier.Gunners]: {
-    coat: 0x3a3d48,
-    strap: 0xb8402f,
-    belt: 0xb8402f,
-    trousers: 0x3a3d48,
-    boots: BLACK,
-    eye: SKIN_SHADE,
-    hats: [hat(PADDED, 0x6b4a2a), hat(SHAKO, BLACK, 0xd8b048), hat(KEPI, 0x3a3d48, 0xb8402f), hat(HELMET, 0x44522a)],
-  },
-  [Soldier.Sailors]: {
-    coat: WHITE,
-    strap: 0x27344f,
-    belt: 0x27344f,
-    trousers: 0x27344f,
-    boots: BLACK,
-    eye: SKIN_SHADE,
-    hats: [hat(SCARF, 0x27344f, 0x27344f), hat(BOATER, 0xd8c27a, BLACK), hat(KEPI, WHITE, 0x27344f), hat(PADDED, WHITE)],
-  },
-  [Soldier.Aircrew]: {
-    coat: 0x7a4a26,
-    strap: WHITE,
-    belt: 0x3a2c22,
-    trousers: 0x55503f,
-    boots: BLACK,
-    eye: 0x86cde0,
-    hats: [hat(PADDED, 0x5a3418), hat(PADDED, 0x5a3418), hat(PADDED, 0x5a3418), hat(HELMET, WHITE)],
   },
   [Soldier.Settlers]: {
     coat: 0xc9b48a,

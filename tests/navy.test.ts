@@ -25,7 +25,7 @@ const SECOND = at(0, 1)
 const THEIRS = at(7, 4)
 const OFF_HOME = at(3, 4)
 
-const ship = (id: number, owner: number, hex: number, weapon = 'galley'): Unit => unit(id, owner, hex, Soldier.Sailors, weapon)
+const ship = (id: number, owner: number, hex: number, weapon = 'galley'): Unit => unit(id, owner, hex, Soldier.Operator, weapon)
 
 /** Nation 0 holds two cities on the west shore, one of them a port; nation 1 holds one on the east shore. */
 function world(...units: Unit[]): { ground: Ground; state: GameState } {
@@ -88,14 +88,14 @@ describe('the ships the computer builds', () => {
     // Its port is set to build the ferry; the inland city can build no ship.
     const plan = { ...navyPlan(ground, state, 0), ferries: 1 }
     const [port, inland] = state.towns
-    expect(shipOrder(state, 0, port, plan)).toEqual({ kind: 'unit', soldier: Soldier.Sailors, weapon: weaponByKey('sailing-ship').id })
+    expect(shipOrder(state, 0, port, plan)).toEqual({ kind: 'unit', soldier: Soldier.Operator, weapon: weaponByKey('sailing-ship').id })
     expect(shipOrder(state, 0, inland, plan)).toBeNull()
     // A ferry another city is building counts as built.
-    const building: GameState = { ...state, towns: [port, { ...inland, build: { kind: 'unit', soldier: Soldier.Sailors, weapon: weaponByKey('galley').id } }] }
+    const building: GameState = { ...state, towns: [port, { ...inland, build: { kind: 'unit', soldier: Soldier.Operator, weapon: weaponByKey('galley').id } }] }
     expect(shipOrder(building, 0, port, plan)).toBeNull()
     // With frigates it wants warships too, once the ferry is there.
     const armed = knowing({ ...state, units: [ship(2, 0, OFF_HOME, 'sailing-ship')] }, 'naval-gunnery')
-    expect(shipOrder(armed, 0, port, plan)).toEqual({ kind: 'unit', soldier: Soldier.Sailors, weapon: weaponByKey('frigate').id })
+    expect(shipOrder(armed, 0, port, plan)).toEqual({ kind: 'unit', soldier: Soldier.Operator, weapon: weaponByKey('frigate').id })
     expect(shipOrder(knowing({ ...armed, units: [...armed.units, ship(3, 0, OFF_HOME, 'frigate'), ship(4, 0, OFF_HOME, 'frigate')] }), 0, port, plan)).toBeNull()
   })
 })
@@ -137,8 +137,8 @@ describe('the computer\'s ships', () => {
     expect(beside.length).toBeGreaterThanOrEqual(2)
     const { ground, state } = world(
       ship(0, 0, OFF_HOME, 'sailing-ship'),
-      unit(1, 0, HOME, Soldier.Guards, 'pike'),
-      unit(2, 0, HOME, Soldier.Guards, 'pike'),
+      unit(1, 0, HOME, Soldier.Defender, 'pike'),
+      unit(2, 0, HOME, Soldier.Defender, 'pike'),
       unit(3, 0, SECOND),
       unit(4, 0, beside[0]),
       unit(5, 0, beside[1]),

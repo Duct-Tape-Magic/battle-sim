@@ -23,11 +23,9 @@ import {
   SETTLERS_MIN_CITIZENS,
 } from '../../data/economy.ts'
 import type { Rates } from '../../data/economy.ts'
-import { difficultyDef } from '../../data/nations.ts'
-import { carriesNoWeapon, Soldier, soldierDef, Training } from '../../data/soldiers.ts'
+import { carries, carriesNoWeapon, Soldier, soldierDef, Training } from '../../data/soldiers.ts'
 import { wonderDef, WONDERS } from '../../data/wonders.ts'
 import { weaponDef } from '../../data/weapons.ts'
-import { canRaise } from '../cabinet/cabinet.ts'
 import { holderOf, ownsCity, townAt, unitById, withTown } from '../game/game.ts'
 import type { BuildOrder, GameState, Ground, Town } from '../game/game.ts'
 import { hasWeapon, knows } from '../science/science.ts'
@@ -41,21 +39,15 @@ export function unitCost(soldier: number, weapon: number | null): number {
   return soldierDef(soldier).cost + (weapon === null ? 0 : weaponDef(weapon).cost)
 }
 
-/** What something costs a nation: the difficulty level makes it dearer or cheaper for one the computer plays. */
-function costTo(game: GameState, nation: number, cost: number): number {
-  if (nation === game.player) return cost
-  return Math.max(1, Math.round((cost * difficultyDef(game.difficulty).pricePercent) / 100))
-}
-
-/** The Production a build order takes. */
-export function orderCost(game: GameState, nation: number, order: BuildOrder): number {
+/** The Production a build order takes. It is the same for every nation: no difficulty level changes it. */
+export function orderCost(_game: GameState, _nation: number, order: BuildOrder): number {
   const cost =
     order.kind === 'unit'
       ? unitCost(order.soldier, order.weapon)
       : order.kind === 'building'
         ? buildingDef(order.building).cost
         : wonderDef(order.wonder).cost
-  return costTo(game, nation, cost)
+  return cost
 }
 
 /** "Infantry with musket", "Settlers", "Granary", "Royal Road". */
@@ -98,17 +90,15 @@ export function orderBar(game: GameState, nation: number, hex: number, order: Bu
   }
   const soldier = soldierDef(order.soldier)
   if (!knows(game, nation, soldier.discovery)) return 'not yet discovered'
-  if (!canRaise(game, nation, order.soldier)) return 'needs the Ambush tactic'
   if (carriesNoWeapon(order.soldier)) return order.weapon === null ? '' : 'carries no weapon'
   if (order.weapon === null) return 'needs a weapon'
   if (!hasWeapon(game, nation, order.weapon)) return 'not yet discovered'
-  // Sailors crew ships, and nobody else does.
-  const ship = weaponDef(order.weapon).travel === 'sea'
-  if (ship !== (order.soldier === Soldier.Sailors)) return ship ? 'only Sailors crew a ship' : 'Sailors need a ship'
-  if (ship && !town.port) return 'needs a city on the coast'
-  // Aircrew fly aircraft, and nobody else does.
-  const aircraft = weaponDef(order.weapon).travel === 'air'
-  if (aircraft !== (order.soldier === Soldier.Aircrew)) return aircraft ? 'only Aircrew fly an aircraft' : 'Aircrew need an aircraft'
+  // Operators run the machines, and nobody else does; they carry nothing else.
+  const weapon = weaponDef(order.weapon)
+  if (!carries(order.soldier, weapon.kind)) {
+    return order.soldier === Soldier.Operator ? 'Operators run only vehicles, ships and aircraft' : 'only Operators run a machine'
+  }
+  if (weapon.travel === 'sea' && !town.port) return 'needs a city on the coast'
   return ''
 }
 
@@ -239,15 +229,18 @@ export function rearmBar(game: GameState, unitId: number, weapon: number): strin
   if (!ownsCity(game, unit.owner, unit.hex)) return 'must stand in a city of its own'
   if (unit.weapon === weapon) return 'carries it already'
   if (!hasWeapon(game, unit.owner, weapon)) return 'not yet discovered'
-  if ((weaponDef(weapon).travel === 'sea') !== isShip(unit)) return isShip(unit) ? 'a ship is re-armed as a ship' : 'only Sailors crew a ship'
-  if ((weaponDef(weapon).travel === 'air') !== isAircraft(unit)) return isAircraft(unit) ? 'an aircraft is re-armed as an aircraft' : 'only Aircrew fly an aircraft'
+  if (!carries(unit.soldier, weaponDef(weapon).kind)) {
+    return unit.soldier === Soldier.Operator ? 'Operators run only vehicles, ships and aircraft' : 'only Operators run a machine'
+  }
+  if ((weaponDef(weapon).travel === 'sea') !== isShip(unit)) return isShip(unit) ? 'a ship is re-armed as a ship' : 'a ship is built, not re-armed'
+  if ((weaponDef(weapon).travel === 'air') !== isAircraft(unit)) return isAircraft(unit) ? 'an aircraft is re-armed as an aircraft' : 'an aircraft is built, not re-armed'
   if ((game.treasury[unit.owner] ?? 0) < rearmPrice(game, unit.owner, weapon)) return 'not enough money'
   return ''
 }
 
-/** What a new weapon for a unit costs: 2 money for each point of its cost. */
-export function rearmPrice(game: GameState, nation: number, weapon: number): number {
-  return costTo(game, nation, weaponDef(weapon).cost) * REARM_MONEY
+/** What a new weapon for a unit costs: 2 money for each point of its cost. The same for every nation. */
+export function rearmPrice(_game: GameState, _nation: number, weapon: number): number {
+  return weaponDef(weapon).cost * REARM_MONEY
 }
 
 /** Give a unit a new weapon. The old one is gone. Null, changing nothing, if it cannot. */

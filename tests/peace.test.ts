@@ -111,8 +111,17 @@ describe('governments', () => {
     expect(chosenGovernment(risen, 0).id).toBe(Government.Kingdom)
     // A chiefdom takes no rate above 60 percent: what is over goes to the next.
     expect(risen.rates[0]).toEqual({ tax: 60, science: 40, luxury: 0 })
+    // A city on a river: 2 Trade from its own hex (1 as a road would bring, 1 for the river).
+    // The kingdom's three tenths of it round to 1 science; in the revolution four tenths would, and it makes none.
+    const river = land((map) => {
+      map.rivers[HOME] = 1
+    })
+    expect(outputOf(river, kingdom, townAt(kingdom, HOME)!)).toMatchObject({ trade: 2, science: 1 })
+    expect(outputOf(river, risen, townAt(risen, HOME)!)).toMatchObject({ trade: 2, science: 0 })
     expect(outputOf(ground, risen, townAt(risen, HOME)!).science).toBe(0)
-    expect(outputOf(ground, kingdom, townAt(kingdom, HOME)!).science).toBeGreaterThan(0)
+    // Ruled as a chiefdom, the city's own hex of rich grassland gives 2 Food, not the kingdom's 3: with three hexes worked, 8 and not 9.
+    expect(outputOf(ground, kingdom, townAt(kingdom, HOME)!).food).toBe(9)
+    expect(outputOf(ground, risen, townAt(risen, HOME)!).food).toBe(8)
     expect(revolutionBar(risen, 0, Government.Kingdom)).toBe('a revolution is under way')
 
     const first = startSide(ground, risen, 0)
@@ -147,11 +156,12 @@ describe('governments', () => {
     const sea = [0, 1, 5].map((d) => toward(coast, HOME, d))
     const working: Town = { ...town(HOME, 3), auto: false, worked: sea }
     const state = { ...withTowns(world(), (one) => (one.hex === HOME ? working : one)), relations: PEACE }
-    // 2 Trade from the city's own hex and 2 from each of three hexes of sea.
-    expect(outputOf(coast, state, working).trade).toBe(8)
-    expect(outputOf(coast, ruledBy(state, Government.Republic), working).trade).toBe(12)
-    expect(outputOf(coast, ruledBy(state, Government.Democracy), working).trade).toBe(12)
-    expect(outputOf(coast, ruledBy(state, Government.Kingdom), working).trade).toBe(8)
+    // 1 Trade from the city's own hex and 2 from each of three hexes of sea.
+    expect(outputOf(coast, state, working).trade).toBe(7)
+    // 1 more from each of the four: 2 and three times 3.
+    expect(outputOf(coast, ruledBy(state, Government.Republic), working).trade).toBe(11)
+    expect(outputOf(coast, ruledBy(state, Government.Democracy), working).trade).toBe(11)
+    expect(outputOf(coast, ruledBy(state, Government.Kingdom), working).trade).toBe(7)
   })
 
   it('make a war hard to bear for a republic and a democracy, and let units keep order elsewhere', () => {

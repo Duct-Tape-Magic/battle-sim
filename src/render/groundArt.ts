@@ -78,7 +78,11 @@ export function hexGrounds(map: GameMap, development?: Development): Uint8Array 
         grounds[i] = Ground.Coast
         break
       case Terrain.Grassland:
-        grounds[i] = grassGround(map.moisture[i])
+        // Grassland is green; plains are the dry, golden grass.
+        grounds[i] = map.moisture[i] > 0.6 ? Ground.Lush : Ground.Plain
+        break
+      case Terrain.Plains:
+        grounds[i] = Ground.Dry
         break
       case Terrain.Forest:
         grounds[i] = map.temperature[i] < 0.45 ? Ground.PineFloor : Ground.LeafFloor
@@ -162,7 +166,8 @@ const RAMP_HEX: Readonly<Record<number, readonly number[]>> = {
   [Ground.Coast]: [0x1f5290, 0x235a9c, 0x2762a6, 0x2c6cb2, 0x3c80c4, 0x5a9cd8, 0x7ab4e4],
   [Ground.Lush]: [0x26602a, 0x2f702e, 0x3f8734, 0x4c9a3a, 0x60ae48, 0x7cc45a, 0xa2d874],
   [Ground.Plain]: [0x2f6a2a, 0x3c7a2e, 0x519236, 0x62a63e, 0x78b84c, 0x92cc5c, 0xb4de78],
-  [Ground.Dry]: [0x5e7030, 0x708438, 0x84963e, 0x9cac4a, 0xb4c05c, 0xcacf70, 0xe0e08c],
+  // The straw gold of the plains: plainly not grassland, and not yet sand.
+  [Ground.Dry]: [0x6c6a2c, 0x828038, 0x9a9442, 0xb6aa50, 0xc8be62, 0xd8ce78, 0xe8de94],
   [Ground.Sand]: [0x9a7a48, 0xb8985a, 0xcaab60, 0xdfc67a, 0xeeda98, 0xf6e6ae, 0xfdf2c8],
   [Ground.Tundra]: [0x5e6450, 0x767c5e, 0x868c6e, 0xa2a68a, 0xb8bca0, 0xcdd0b8, 0xe2e6dc],
   [Ground.Snow]: [0x94a8c4, 0xb0c2d8, 0xccd9e7, 0xe9eff5, 0xf6f9fc, 0xffffff, 0xffffff],

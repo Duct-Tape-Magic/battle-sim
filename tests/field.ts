@@ -1,5 +1,6 @@
 /** A small world, units and games for the tests of moving and fighting. */
 
+import { SPECIAL_SHIELD } from '../src/engine/map/types.ts'
 import { Soldier } from '../src/data/soldiers.ts'
 import type { SoldierId } from '../src/data/soldiers.ts'
 import { Terrain } from '../src/data/terrain.ts'
@@ -9,8 +10,6 @@ import { BUILDINGS } from '../src/data/buildings.ts'
 import { START_RATES } from '../src/data/economy.ts'
 import { DISCOVERIES } from '../src/data/discoveries.ts'
 import type { Science } from '../src/engine/game/game.ts'
-import { EMPTY_CABINET } from '../src/engine/cabinet/cabinet.ts'
-import type { Cabinet } from '../src/engine/cabinet/cabinet.ts'
 import { freshRule, groundOf } from '../src/engine/game/game.ts'
 import type { GameState, Ground, Town } from '../src/engine/game/game.ts'
 import { emptyDevelopment } from '../src/engine/map/development.ts'
@@ -23,8 +22,11 @@ export const SIZE = 9
 export const at = (col: number, row: number): number => row * SIZE + col
 export const MIDDLE = at(4, 4)
 
-/** A small flat world of grassland with nothing built on it. `change` can reshape it. */
-export function field(change?: (map: { terrain: Uint8Array; rivers: Uint8Array }) => void): Ground {
+/**
+ * A small flat world of grassland with nothing built on it. All of it has
+ * rich soil, so a hex gives 2 Food and 1 Production. `change` can reshape it.
+ */
+export function field(change?: (map: { terrain: Uint8Array; rivers: Uint8Array; specials: Uint8Array }) => void): Ground {
   const n = SIZE * SIZE
   const map: GameMap = {
     width: SIZE,
@@ -33,6 +35,7 @@ export function field(change?: (map: { terrain: Uint8Array; rivers: Uint8Array }
     seed: 'test',
     terrain: new Uint8Array(n).fill(Terrain.Grassland),
     rivers: new Uint8Array(n),
+    specials: new Uint8Array(n).fill(SPECIAL_SHIELD),
     elevation: new Float32Array(n),
     temperature: new Float32Array(n),
     moisture: new Float32Array(n),
@@ -69,15 +72,12 @@ export function unit(
   id: number,
   owner: number,
   hex: number,
-  soldier: SoldierId = Soldier.Infantry,
+  soldier: SoldierId = Soldier.Attacker,
   weapon = 'musket',
 ): Unit {
   const made: Unit = { ...FRESH, id, owner, hex, soldier, weapon: weaponByKey(weapon).id, movesLeft: 0 }
   return { ...made, movesLeft: numbersOf(made).movement }
 }
-
-/** A cabinet with nobody in it and no candidates on the way. */
-export const NO_CABINET: Cabinet = { ...EMPTY_CABINET, refreshAt: 1_000_000 }
 
 /**
  * What a nation in a test knows unless the test says otherwise: the first
@@ -111,9 +111,8 @@ export function game(...units: Unit[]): GameState {
     science: [KNOWN, KNOWN],
     changes: [],
     nextId: units.reduce((most, one) => Math.max(most, one.id + 1), 0),
-    // Empty cabinets, to which nobody comes forward: a test that wants officials seats them itself.
-    cabinets: [NO_CABINET, NO_CABINET],
-    nextOfficial: 0,
+    // Both nations train Defenders, as every nation does at the start.
+    drills: [Soldier.Defender, Soldier.Defender],
     // The two have met and are at war: a test of talks and treaties sets its own.
     relations: [
       [1, 1],
@@ -124,7 +123,8 @@ export function game(...units: Unit[]): GameState {
       [0, 0],
     ],
     talks: [],
-    difficulty: 2,
+    // The first level: the rivals play by the 1.0 playbook.
+    difficulty: 0,
     ...freshRule(2),
   }
 }

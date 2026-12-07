@@ -4,7 +4,7 @@
  * next game starts the same way unless the player changes it.
  */
 
-import { DIFFICULTIES, EVEN_DIFFICULTY, MOST_NATIONS, NATIONS, Personality } from '../data/nations.ts'
+import { DIFFICULTIES, USUAL_DIFFICULTY, MOST_NATIONS, NATIONS, Personality } from '../data/nations.ts'
 import { Rng } from '../engine/core/rng.ts'
 import type { Ground, Nation } from '../engine/game/game.ts'
 import { mostNations } from '../engine/game/start.ts'
@@ -21,7 +21,7 @@ export interface SetupChoice {
   readonly difficulty: number
 }
 
-export const DEFAULT_SETUP: SetupChoice = { nation: 0, ownName: '', ownColor: 0, rivals: 3, difficulty: EVEN_DIFFICULTY }
+export const DEFAULT_SETUP: SetupChoice = { nation: 0, ownName: '', ownColor: 0, rivals: 3, difficulty: USUAL_DIFFICULTY }
 
 const KEY = 'battle-sim/setup/1'
 
@@ -36,7 +36,7 @@ export function cleanSetup(raw: Partial<SetupChoice> | null): SetupChoice {
     ownName: typeof raw?.ownName === 'string' ? raw.ownName.trim().slice(0, 24) : '',
     ownColor: whole(raw?.ownColor, 0, NATIONS.length - 1, 0),
     rivals: whole(raw?.rivals, 1, MOST_NATIONS - 1, DEFAULT_SETUP.rivals),
-    difficulty: whole(raw?.difficulty, 0, DIFFICULTIES.length - 1, EVEN_DIFFICULTY),
+    difficulty: whole(raw?.difficulty, 0, DIFFICULTIES.length - 1, USUAL_DIFFICULTY),
   }
 }
 

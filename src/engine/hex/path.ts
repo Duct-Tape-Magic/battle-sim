@@ -105,6 +105,14 @@ export class HexPathfinder {
   }
 
   /**
+   * The cheapest cost from `start` to any hex, worked out only as far as it
+   * is asked for (see `Spread`). The answers are those of `spread`.
+   */
+  lazy(start: number, stepCost: StepCost | Float64Array, regions?: Int32Array, closed?: Uint8Array): Spread {
+    return new Spread(this.neighbors, this.cost.length, start, stepCost, regions, closed)
+  }
+
+  /**
    * The cheapest cost from `start` to every hex, Infinity where there is no
    * way. With a `limit`, hexes dearer than that are left at Infinity.
    */
@@ -133,5 +141,103 @@ export class HexPathfinder {
       }
     }
     return best
+  }
+}
+
+/**
+ * The cheapest cost from one hex to any other, found out as it is asked
+ * for. The search spreads from the start only until it has settled the hex
+ * in question, and takes up where it left off for the next: asking about
+ * hexes near the start costs little, and only a hex that cannot be reached
+ * makes it search everything. The costs are the same as a search of the
+ * whole map gives. `stepCost` is called later, as the search goes on, so
+ * it must keep giving the answers it gave at first.
+ *
+ * With `regions`, a number for every hex such that there is no way between
+ * two hexes with different numbers, a hex cut off from the start is
+ * answered at once, with no search.
+ */
+export class Spread {
+  private readonly neighbors: Int32Array
+  private readonly stepCost: StepCost | null
+  private readonly steps: Float64Array | null
+  private readonly closed: Uint8Array | null
+  private readonly best: Float64Array
+  private readonly done: Uint8Array
+  private readonly heap = new MinHeap()
+  private readonly regions: Int32Array | undefined
+  private readonly start: number
+
+  /**
+   * In place of `stepCost`, a table of step costs may be given: the cost of
+   * stepping from a hex in a direction at `hex * 6 + direction`. Then
+   * `closed`, if given, is 1 on every hex no way may lead through, from
+   * either side. The answers are the same; the search is quicker.
+   */
+  constructor(neighbors: Int32Array, hexes: number, start: number, stepCost: StepCost | Float64Array, regions?: Int32Array, closed?: Uint8Array) {
+    this.neighbors = neighbors
+    this.stepCost = stepCost instanceof Float64Array ? null : stepCost
+    this.steps = stepCost instanceof Float64Array ? stepCost : null
+    this.closed = closed ?? null
+    this.regions = regions
+    this.start = start
+    this.best = new Float64Array(hexes).fill(Infinity)
+    this.done = new Uint8Array(hexes)
+    this.best[start] = 0
+    this.heap.push(0, start)
+  }
+
+  /** The cheapest cost from the start to this hex, or Infinity if there is no way. */
+  at(hex: number): number {
+    const { best, done, regions } = this
+    if (done[hex] === 1) return best[hex]
+    if (regions && regions[hex] !== regions[this.start]) return Infinity
+    if (this.steps) this.searchByTable(hex, this.steps)
+    else this.search(hex, this.stepCost as StepCost)
+    return done[hex] === 1 ? best[hex] : Infinity
+  }
+
+  private search(hex: number, stepCost: StepCost): void {
+    const { neighbors, best, done, heap } = this
+    while (done[hex] !== 1 && heap.size > 0) {
+      const here = heap.pop()
+      if (done[here] === 1) continue
+      done[here] = 1
+      for (let d = 0; d < 6; d++) {
+        const next = neighbors[here * 6 + d]
+        if (next < 0 || done[next] === 1) continue
+        const step = stepCost(here, next, d)
+        if (!(step >= 0) || step === Infinity) continue
+        const total = best[here] + step
+        if (total < best[next]) {
+          best[next] = total
+          heap.push(total, next)
+        }
+      }
+    }
+  }
+
+  private searchByTable(hex: number, steps: Float64Array): void {
+    const { neighbors, closed, best, done, heap } = this
+    while (done[hex] !== 1 && heap.size > 0) {
+      const here = heap.pop()
+      if (done[here] === 1) continue
+      done[here] = 1
+      // No way leads out of a closed hex.
+      if (closed !== null && closed[here] === 1) continue
+      const so = best[here]
+      const at = here * 6
+      for (let d = 0; d < 6; d++) {
+        const next = neighbors[at + d]
+        if (next < 0 || done[next] === 1 || (closed !== null && closed[next] === 1)) continue
+        const step = steps[at + d]
+        if (!(step >= 0) || step === Infinity) continue
+        const total = so + step
+        if (total < best[next]) {
+          best[next] = total
+          heap.push(total, next)
+        }
+      }
+    }
   }
 }

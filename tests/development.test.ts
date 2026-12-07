@@ -31,7 +31,8 @@ import type { Development } from '../src/engine/map/development.ts'
 import { developmentAt, planDevelopment, populationAt } from '../src/engine/map/developmentPlan.ts'
 import { generateMap, mapSettings } from '../src/engine/map/generator.ts'
 import { inventName, NameBook } from '../src/engine/map/placeNames.ts'
-import { cornerHexes, riverNetwork, sideCorners } from '../src/engine/map/riverNetwork.ts'
+import { riverCourses } from '../src/engine/map/riverNetwork.ts'
+import { riverRunsTo } from '../src/engine/map/types.ts'
 import type { GameMap } from '../src/engine/map/types.ts'
 
 const YEARS = [1800, 1825, 1850, 1875, 1900, 1925, 1950, 1975, 2000]
@@ -39,16 +40,17 @@ const YEARS = [1800, 1825, 1850, 1875, 1900, 1925, 1950, 1975, 2000]
 /**
  * Looks at every pair of neighboring hexes that both have a road: how many
  * are left unjoined (roads, or railroads where both have track), how many
- * face each other across a river, and how many are a city and its neighbor.
+ * have a river running through one or both of them, and how many are a city
+ * and its neighbor.
  */
 function neighborsWithRoads(
   map: GameMap,
   neighbors: Int32Array,
   development: Development,
-): { apart: number; acrossRivers: number; besideCities: number } {
+): { apart: number; onRivers: number; besideCities: number } {
   // A city always has a road, whether or not one has reached it yet.
   const hasRoad = (i: number): boolean => development.roads[i] !== 0 || development.cityAt[i] >= 0
-  const found = { apart: 0, acrossRivers: 0, besideCities: 0 }
+  const found = { apart: 0, onRivers: 0, besideCities: 0 }
   for (let i = 0; i < map.width * map.height; i++) {
     for (let d = 0; d < 3; d++) {
       const j = neighbors[i * 6 + d]
@@ -56,7 +58,7 @@ function neighborsWithRoads(
       const bit = 1 << d
       if (hasRoad(i) && hasRoad(j)) {
         if ((development.roads[i] & bit) === 0) found.apart++
-        if ((map.rivers[i] & bit) !== 0) found.acrossRivers++
+        if (map.rivers[i] !== 0 || map.rivers[j] !== 0) found.onRivers++
         if (development.cityAt[i] >= 0 || development.cityAt[j] >= 0) found.besideCities++
       }
       if (development.rails[i] !== 0 && development.rails[j] !== 0 && (development.rails[i] & bit) === 0) found.apart++
@@ -178,89 +180,179 @@ describe('pathfinder', () => {
   })
 })
 
-describe('river network', () => {
+describe('river courses', () => {
   const map = generateMap(mapSettings('battle-sim'))
+  const n = map.width * map.height
   const neighbors = buildNeighborTable(map)
-  const network = riverNetwork(map, neighbors)
-  const { stretches, flowBySide } = network
+  const { down, flow } = riverCourses(map, neighbors)
+  const isRiver = (hex: number): boolean => map.rivers[hex] !== 0
+  /** The river hex the water of a river hex runs on into, or -1 at a mouth and where a river ends. */
+  const nextDown = (hex: number): number => {
+    if (down[hex] < 0) return -1
+    const next = neighbors[hex * 6 + down[hex]]
+    return next >= 0 && isRiver(next) ? next : -1
+  }
 
-  it('has one stretch for every river side on the map', () => {
-    let sides = 0
-    for (let hex = 0; hex < map.rivers.length; hex++) {
-      for (let d = 0; d < 3; d++) {
-        if ((map.rivers[hex] & (1 << d)) === 0) continue
-        const [a, b] = sideCorners(neighbors, hex, d)
-        if (a >= 0 && b >= 0) sides++
+  it('gives a flow to every river hex on the map and to no other', () => {
+    let rivers = 0
+    let wrong = 0
+    for (let hex = 0; hex < n; hex++) {
+      if (isRiver(hex)) {
+        rivers++
+        if (flow[hex] < 1) wrong++
+      } else if (flow[hex] !== 0 || down[hex] !== -1) {
+        wrong++
       }
     }
-    expect(stretches.length).toBe(sides)
-    expect(sides).toBeGreaterThan(100)
-    const seen = new Set(stretches.map((stretch) => stretch.hex * 6 + stretch.direction))
-    expect(seen.size).toBe(stretches.length)
-  })
-
-  it('knows the same flow from both banks', () => {
-    let wrong = 0
-    for (const stretch of stretches) {
-      const across = neighbors[stretch.hex * 6 + stretch.direction]
-      const here = flowBySide[stretch.hex * 6 + stretch.direction]
-      if (here !== stretch.flow) wrong++
-      if (across >= 0 && flowBySide[across * 6 + ((stretch.direction + 3) % 6)] !== here) wrong++
-      // The corners at the ends of a stretch are the corners of its hex side.
-      const corners = sideCorners(neighbors, stretch.hex, stretch.direction)
-      if (!corners.includes(stretch.from) || !corners.includes(stretch.to)) wrong++
-    }
+    expect(down.length).toBe(n)
+    expect(flow.length).toBe(n)
+    expect(rivers).toBeGreaterThan(100)
     expect(wrong).toBe(0)
   })
 
-  it('runs downstream without ever looping, growing as streams join', () => {
+  it('knows the way down from every river hex, or that its river ends there', () => {
+    let wrong = 0
+    let mouths = 0
+    for (let hex = 0; hex < n; hex++) {
+      if (!isRiver(hex)) continue
+      const d = down[hex]
+      if (d < 0) {
+        // The river ends on this hex: it runs on into no water.
+        for (let side = 0; side < 6; side++) {
+          const other = neighbors[hex * 6 + side]
+          if (riverRunsTo(map, hex, side) && other >= 0 && !isRiver(other) && TERRAIN[map.terrain[other]].water) wrong++
+        }
+        continue
+      }
+      // The water leaves over a side the river really runs on over.
+      if (!riverRunsTo(map, hex, d)) wrong++
+      const next = neighbors[hex * 6 + d]
+      if (next < 0) wrong++
+      else if (isRiver(next)) {
+        // On into the next river hex, which carries the link back and does not send its water here.
+        if (!riverRunsTo(map, next, (d + 3) % 6) || down[next] === (d + 3) % 6) wrong++
+      } else {
+        // A mouth: on into water that has no river.
+        mouths++
+        if (!TERRAIN[map.terrain[next]].water) wrong++
+      }
+    }
+    expect(wrong).toBe(0)
+    expect(mouths).toBeGreaterThan(5)
+  })
+
+  it('runs downstream to a mouth or an end without ever going round in a circle, growing as streams join', () => {
     let broken = 0
-    for (let s = 0; s < stretches.length; s++) {
-      const stretch = stretches[s]
-      if (stretch.flow < 1) broken++
-      if (stretch.next < 0) continue
-      const next = stretches[stretch.next]
-      // The next stretch starts where this one ends, and carries at least this one's water too.
-      if (next.from !== stretch.to || next.flow <= stretch.flow) broken++
+    for (let hex = 0; hex < n; hex++) {
+      if (!isRiver(hex)) continue
+      const next = nextDown(hex)
+      // The next hex carries at least this one's water and its own.
+      if (next >= 0 && flow[next] <= flow[hex]) broken++
       let steps = 0
-      for (let at = s; at >= 0; at = stretches[at].next) if (++steps > stretches.length) break
-      if (steps > stretches.length) broken++
+      let last = hex
+      for (let at = hex; at >= 0; at = nextDown(at)) {
+        last = at
+        if (++steps > n) break
+      }
+      if (steps > n) broken++
+      // Where the walk stops, the river runs out into water or just ends.
+      const out = down[last]
+      if (out >= 0 && isRiver(neighbors[last * 6 + out])) broken++
     }
     expect(broken).toBe(0)
   })
 
-  it('gathers the water of every stretch above it', () => {
-    // A stretch carries itself plus everything that drains straight into it.
-    const feeding = new Int32Array(stretches.length)
-    for (const stretch of stretches) if (stretch.next >= 0) feeding[stretch.next] += stretch.flow
+  it('gathers the water of every river hex above it', () => {
+    // A hex carries itself plus everything that drains straight into it.
+    const feeding = new Int32Array(n)
+    for (let hex = 0; hex < n; hex++) {
+      const next = isRiver(hex) ? nextDown(hex) : -1
+      if (next >= 0) feeding[next] += flow[hex]
+    }
     let wrong = 0
     let springs = 0
-    for (let s = 0; s < stretches.length; s++) {
-      if (feeding[s] === 0) springs++
-      if (stretches[s].flow !== feeding[s] + 1) wrong++
+    for (let hex = 0; hex < n; hex++) {
+      if (!isRiver(hex)) continue
+      // A spring: nothing drains into it, so its flow is 1.
+      if (feeding[hex] === 0) springs++
+      if (flow[hex] !== feeding[hex] + 1) wrong++
     }
     expect(wrong).toBe(0)
     expect(springs).toBeGreaterThan(10)
   })
 
-  it('ends nearly every river in the sea, a lake or the ice', () => {
-    let mouths = 0
+  it('ends every river in the sea, a lake or the ice', () => {
+    let rivers = 0
+    let ends = 0
     let wet = 0
-    for (const stretch of stretches) {
-      if (stretch.next >= 0) continue
-      mouths++
-      const around = cornerHexes(neighbors, stretch.to)
-      if (around.some((hex) => hex < 0 || TERRAIN[map.terrain[hex]].water || map.terrain[hex] === Terrain.Snow)) wet++
+    let gathered = 0
+    for (let hex = 0; hex < n; hex++) {
+      if (!isRiver(hex)) continue
+      rivers++
+      if (nextDown(hex) >= 0) continue
+      // The last hex of a river: its water runs on into a hex with no river.
+      ends++
+      gathered += flow[hex]
+      const beyond = down[hex] >= 0 ? map.terrain[neighbors[hex * 6 + down[hex]]] : -1
+      if (beyond >= 0 && (TERRAIN[beyond].water || beyond === Terrain.Snow)) wet++
     }
-    expect(mouths).toBeGreaterThan(5)
-    expect(wet / mouths).toBeGreaterThan(0.9)
+    expect(ends).toBeGreaterThan(5)
+    expect(wet).toBe(ends)
+    // Every river hex drains through exactly one of those ends.
+    expect(gathered).toBe(rivers)
+  })
+
+  it('runs a river that reaches no water on under the ice', () => {
+    // The small world "india" has such a river: three hexes long, down to the ice in the south.
+    const world = generateMap(mapSettings('india', 'small'))
+    const around = buildNeighborTable(world)
+    const courses = riverCourses(world, around)
+    const lasts: number[] = []
+    for (let hex = 0; hex < world.rivers.length; hex++) {
+      if (world.rivers[hex] === 0) continue
+      // Every river hex of a generated world knows its way down.
+      expect(courses.down[hex]).toBeGreaterThanOrEqual(0)
+      const beyond = around[hex * 6 + courses.down[hex]]
+      if (world.rivers[beyond] === 0 && !TERRAIN[world.terrain[beyond]].water) lasts.push(hex)
+    }
+    expect(lasts.length).toBe(1)
+    const last = lasts[0]
+    expect(world.terrain[around[last * 6 + courses.down[last]]]).toBe(Terrain.Snow)
+    // Its river: every river hex joined to it, upstream.
+    const river = [last]
+    for (let k = 0; k < river.length; k++) {
+      for (let d = 0; d < 6; d++) {
+        const other = around[river[k] * 6 + d]
+        if (!riverRunsTo(world, river[k], d) || world.rivers[other] === 0 || river.includes(other)) continue
+        river.push(other)
+      }
+    }
+    expect(river.length).toBe(3)
+    for (const hex of river) {
+      // From each of its hexes the way down leads to the last.
+      let at = hex
+      for (let steps = 0; at !== last && steps < river.length; steps++) at = around[at * 6 + courses.down[at]]
+      expect(at).toBe(last)
+    }
+    // All three hexes drain through the last: the spring carries 1, the next 2, the last 3.
+    expect(river.map((hex) => courses.flow[hex]).sort()).toEqual([1, 2, 3])
+    expect(courses.flow[last]).toBe(3)
+
+    // A hand-made river that runs on nowhere ends on its lowest hex.
+    const rivers = world.rivers.slice()
+    rivers[last] &= ~(1 << courses.down[last])
+    const cut = riverCourses({ ...world, rivers }, around)
+    let lowest = river[0]
+    for (const hex of river) if (world.elevation[hex] < world.elevation[lowest]) lowest = hex
+    expect(river.filter((hex) => cut.down[hex] < 0)).toEqual([lowest])
+    expect(cut.flow[lowest]).toBe(3)
   })
 
   it('is empty on a world with no rivers', () => {
     const dry: GameMap = { ...map, rivers: new Uint8Array(map.rivers.length) }
-    const none = riverNetwork(dry)
-    expect(none.stretches.length).toBe(0)
-    expect(none.flowBySide.every((flow) => flow === 0)).toBe(true)
+    const none = riverCourses(dry)
+    expect(none.down.every((d) => d === -1)).toBe(true)
+    expect(none.flow.every((water) => water === 0)).toBe(true)
   })
 })
 
@@ -446,12 +538,12 @@ for (const seed of ['battle-sim', 'alpha']) {
     })
 
     it('joins every pair of neighboring hexes that both have a road, or both a railroad', () => {
-      let acrossRivers = 0
+      let onRivers = 0
       let besideCities = 0
       for (const development of byYear) {
         const found = neighborsWithRoads(map, neighbors, development)
         expect(found.apart).toBe(0)
-        acrossRivers += found.acrossRivers
+        onRivers += found.onRivers
         besideCities += found.besideCities
         // So joining them up again changes nothing.
         const roads = development.roads.slice()
@@ -460,8 +552,8 @@ for (const seed of ['battle-sim', 'alpha']) {
         expect(roads).toEqual(development.roads)
         expect(rails).toEqual(development.rails)
       }
-      // Nothing keeps neighbors apart: some of them face each other across a river, where the link is a bridge.
-      expect(acrossRivers).toBeGreaterThan(0)
+      // Nothing keeps neighbors apart, a river least of all: some of the links run onto a river hex or along one.
+      expect(onRivers).toBeGreaterThan(0)
       expect(besideCities).toBeGreaterThan(0)
     })
 
@@ -550,7 +642,11 @@ for (const seed of ['battle-sim', 'alpha']) {
           const kind = development.improvements[i]
           if (kind === Improvement.None) continue
           const def = improvementDef(kind)
-          if (!def.terrains.includes(map.terrain[i]) || development.cityAt[i] >= 0) wrong++
+          // Settlers no longer build lumber camps, so no land is listed for one: in this
+          // old pre-built world they still stand, and only ever in forest.
+          const rightLand =
+            kind === Improvement.LumberCamp ? map.terrain[i] === Terrain.Forest : def.terrains.includes(map.terrain[i])
+          if (!rightLand || development.cityAt[i] >= 0) wrong++
           if (def.builtBy === 'city') {
             const worker = development.workedBy[i]
             if (worker < 0 || gridDistance(map, i, development.cities[worker].hex) > CITY_WORK_RADIUS) wrong++
@@ -618,19 +714,22 @@ for (const seed of ['battle-sim', 'alpha']) {
 describe('routes join up in the world the gaps were reported in', () => {
   // "hollow-falcon-90", Standard size. The two roads into Zaramare, and the
   // railroad and the road beside Gavenza, stood on neighboring hexes with a
-  // river between them and were not joined.
+  // river between them and were not joined. Rivers have since moved off the
+  // hex sides and into the hexes, where a road simply runs over them: the
+  // rule that nothing keeps two neighboring roads apart is still checked
+  // here, on and off the rivers.
   const map = generateMap(mapSettings('hollow-falcon-90', 'standard'))
   const neighbors = buildNeighborTable(map)
   const plan = planDevelopment(map)
 
   it('leaves no two neighboring hexes with roads unjoined, in any year', () => {
-    let acrossRivers = 0
+    let onRivers = 0
     for (const year of YEARS) {
       const found = neighborsWithRoads(map, neighbors, developmentAt(plan, year))
       expect(found.apart).toBe(0)
-      acrossRivers += found.acrossRivers
+      onRivers += found.onRivers
     }
-    expect(acrossRivers).toBeGreaterThan(0)
+    expect(onRivers).toBeGreaterThan(0)
   })
 
   it('joins the hexes on either side of a city wherever both have a road', () => {
@@ -790,22 +889,44 @@ describe('rules for improving land', () => {
     }
     expect(possibleImprovements(map, settled, neighbors, city.hex)).toEqual([])
     let checked = 0
+    let wetHills = 0
+    let dryHills = 0
     for (let i = 0; i < n; i++) {
       const terrain = map.terrain[i]
       if (settled.cityAt[i] >= 0) continue
       if (TERRAIN[terrain].water) {
         expect(possibleImprovements(map, settled, neighbors, i)).toEqual([])
       } else if (terrain === Terrain.Forest) {
-        expect(improvementBar(map, bare, neighbors, i, Improvement.LumberCamp)).toBe('')
+        // Nothing a city works goes in a forest any more: lumber camps are no longer built anywhere.
+        expect(improvementBar(map, bare, neighbors, i, Improvement.LumberCamp)).toBe('wrong kind of land')
         expect(improvementBar(map, bare, neighbors, i, Improvement.Mine)).toBe('wrong kind of land')
         expect(improvementBar(map, bare, neighbors, i, Improvement.Farmland)).toBe('wrong kind of land')
+        expect(possibleImprovements(map, bare, neighbors, i)).toEqual([Improvement.Fort])
         checked++
       } else if (terrain === Terrain.Hills) {
-        expect(possibleImprovements(map, bare, neighbors, i)).toEqual([Improvement.Mine, Improvement.Fort])
+        // Hills take a mine and a fort anywhere, and farmland where there is water.
+        if (hasWaterNextDoor(map, bare, neighbors, i)) {
+          expect(possibleImprovements(map, bare, neighbors, i)).toEqual([
+            Improvement.Farmland,
+            Improvement.Mine,
+            Improvement.Fort,
+          ])
+          wetHills++
+        } else {
+          expect(improvementBar(map, bare, neighbors, i, Improvement.Farmland)).toBe('no water next door')
+          expect(possibleImprovements(map, bare, neighbors, i)).toEqual([Improvement.Mine, Improvement.Fort])
+          dryHills++
+        }
+        checked++
+      } else if (terrain === Terrain.Mountain) {
+        // A mountain takes a mine and nothing else: no farmland, and no fort.
+        expect(possibleImprovements(map, bare, neighbors, i)).toEqual([Improvement.Mine])
         checked++
       }
     }
     expect(checked).toBeGreaterThan(10)
+    expect(wetHills).toBeGreaterThan(0)
+    expect(dryHills).toBeGreaterThan(0)
   })
 
   it('lets farmland spread from water one hex at a time', () => {

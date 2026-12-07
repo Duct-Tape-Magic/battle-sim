@@ -7,6 +7,8 @@ import type { MapLabel, MapUnit, SelectionStyle } from '../render/mapView.ts'
 
 interface Props {
   map: GameMap
+  /** The world as it was made. The map is the same world with whatever land Settlers have changed since. */
+  world: GameMap
   image: MapImage
   /** Names to write on the map. */
   labels: readonly MapLabel[]
@@ -37,6 +39,7 @@ interface Props {
 /** The canvas the world is drawn on. All the real work happens in MapView. */
 export function MapCanvas({
   map,
+  world,
   image,
   labels,
   grid,
@@ -83,15 +86,15 @@ export function MapCanvas({
   }, [onReady])
 
   // A new world opens on its largest stretch of land. A new picture of the
-  // same world (another year) leaves the view where it is.
+  // same world, or land that Settlers have changed on it, leaves the view where it is.
   useEffect(() => {
     const view = viewRef.current
     if (!view) return
-    const fresh = shownMap.current !== map
-    shownMap.current = map
+    const fresh = shownMap.current !== world
+    shownMap.current = world
     view.setWorld(map, image, fresh ? (focus >= 0 ? focus : landFocus(map)) : -1)
     // Only a new world moves the view: `focus` is read when one arrives, and not followed after that.
-  }, [map, image])
+  }, [world, map, image])
 
   useEffect(() => {
     viewRef.current?.setFog(explored)

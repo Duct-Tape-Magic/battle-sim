@@ -31,14 +31,14 @@ export interface RouteDef {
    * of work for one unit of engineers. 0 means it cannot be laid there.
    */
   readonly workByTerrain: readonly number[]
-  /** Extra work to carry it over a river on a bridge. */
+  /** Extra work to carry it onto a hex a river runs through. */
   readonly bridgeWork: number
   readonly notes: string
 }
 
-//                     Ocean Coast Grass Forest Jungle Hills Mountain Desert Wetland Tundra Snow
-const ROAD_WORK = [0, 0, 1, 1.8, 3, 2.2, 7, 1.3, 3.2, 1.4, 3.5]
-const RAIL_WORK = [0, 0, 1, 1.6, 3.5, 3, 12, 1.2, 3.5, 1.5, 4]
+//                     Ocean Coast Grass Forest Jungle Hills Mountain Desert Wetland Tundra Snow Plains
+const ROAD_WORK = [0, 0, 1, 1.8, 3, 2.2, 7, 1.3, 3.2, 1.4, 3.5, 1]
+const RAIL_WORK = [0, 0, 1, 1.6, 3.5, 3, 12, 1.2, 3.5, 1.5, 4, 1]
 
 export const ROUTES: readonly RouteDef[] = [
   {
@@ -61,7 +61,7 @@ export const ROUTES: readonly RouteDef[] = [
     bridgeWork: 1.5,
     notes:
       'Half the usual cost to move along, a third for wheeled vehicles, whatever the land. ' +
-      'Bridges rivers. Lets wheeled vehicles through jungle and wetland.',
+      'Lets wheeled vehicles through jungle and wetland.',
   },
   {
     id: Route.Railroad,
@@ -73,7 +73,7 @@ export const ROUTES: readonly RouteDef[] = [
     bridgeWork: 2,
     notes:
       'A tenth of a Movement point to move along, whatever the land. Settlers lay it over a road. ' +
-      'A worked hex with a railroad gives 1 more Production if it gives any.',
+      'A worked hex with a railroad gives half as much Production again, rounded down.',
   },
 ]
 

@@ -1,0 +1,36 @@
+marshal+rush:militia:bow against marshal: 200 games, 272 turns each on average.
+  marshal+rush:militia:bow won 45 (23%), marshal won 122 (61%), and 33 had no winner by turn 600.
+  Score of marshal+rush:militia:bow, counting a game with no winner by the share of cities held: 0.323 (0.500 is even).
+marshal+rush:chariot against marshal: 200 games, 292 turns each on average.
+  marshal+rush:chariot won 37 (19%), marshal won 117 (59%), and 46 had no winner by turn 600.
+  Score of marshal+rush:chariot, counting a game with no winner by the share of cities held: 0.320 (0.500 is even).
+marshal+rush:horse-and-javelin against marshal: 200 games, 207 turns each on average.
+  marshal+rush:horse-and-javelin won 112 (56%), marshal won 70 (35%), and 18 had no winner by turn 600.
+  Score of marshal+rush:horse-and-javelin, counting a game with no winner by the share of cities held: 0.606 (0.500 is even).
+marshal+rush:catapult against marshal: 200 games, 264 turns each on average.
+  marshal+rush:catapult won 12 (6%), marshal won 158 (79%), and 30 had no winner by turn 600.
+  Score of marshal+rush:catapult, counting a game with no winner by the share of cities held: 0.152 (0.500 is even).
+marshal+rush:militia:sword against marshal: 200 games, 258 turns each on average.
+  marshal+rush:militia:sword won 78 (39%), marshal won 96 (48%), and 26 had no winner by turn 600.
+  Score of marshal+rush:militia:sword, counting a game with no winner by the share of cities held: 0.472 (0.500 is even).
+marshal+rush:sword against marshal: 200 games, 255 turns each on average.
+  marshal+rush:sword won 98 (49%), marshal won 78 (39%), and 24 had no winner by turn 600.
+  Score of marshal+rush:sword, counting a game with no winner by the share of cities held: 0.556 (0.500 is even).
+marshal+rush:crossbow against marshal: 200 games, 259 turns each on average.
+  marshal+rush:crossbow won 104 (52%), marshal won 66 (33%), and 30 had no winner by turn 600.
+  Score of marshal+rush:crossbow, counting a game with no winner by the share of cities held: 0.613 (0.500 is even).
+marshal+rush:lance against marshal: 200 games, 193 turns each on average.
+  marshal+rush:lance won 147 (74%), marshal won 41 (21%), and 12 had no winner by turn 600.
+  Score of marshal+rush:lance, counting a game with no winner by the share of cities held: 0.770 (0.500 is even).
+marshal+rush:trebuchet against marshal: 200 games, 255 turns each on average.
+  marshal+rush:trebuchet won 16 (8%), marshal won 152 (76%), and 32 had no winner by turn 600.
+  Score of marshal+rush:trebuchet, counting a game with no winner by the share of cities held: 0.173 (0.500 is even).
+marshal+rush:guards:pike against marshal: 200 games, 309 turns each on average.
+  marshal+rush:guards:pike won 66 (33%), marshal won 92 (46%), and 42 had no winner by turn 600.
+  Score of marshal+rush:guards:pike, counting a game with no winner by the share of cities held: 0.472 (0.500 is even).
+marshal+rush:musket against marshal: 200 games, 236 turns each on average.
+  marshal+rush:musket won 118 (59%), marshal won 65 (33%), and 17 had no winner by turn 600.
+  Score of marshal+rush:musket, counting a game with no winner by the share of cities held: 0.625 (0.500 is even).
+marshal+rush:assault:musket against marshal: 200 games, 247 turns each on average.
+  marshal+rush:assault:musket won 114 (57%), marshal won 62 (31%), and 24 had no winner by turn 600.
+  Score of marshal+rush:assault:musket, counting a game with no winner by the share of cities held: 0.646 (0.500 is even).

@@ -1,6 +1,6 @@
 /**
- * The nations of the game, how each one's ruler plays, and the difficulty
- * levels (PLAN.md, section 3.11).
+ * The nations of the game, how each one's ruler plays, and the names of the
+ * difficulty levels (PLAN.md, section 3.11).
  *
  * Every nation is invented. A nation the computer plays has a personality:
  * a handful of numbers that say how readily it goes to war, how it holds
@@ -9,7 +9,6 @@
 
 import { Building } from './buildings.ts'
 import type { Rates } from './economy.ts'
-import { Soldier } from './soldiers.ts'
 
 export const Personality = {
   Aggressor: 0,
@@ -18,8 +17,14 @@ export const Personality = {
   Technologist: 3,
 } as const
 
-/** A unit a nation likes to build: its soldiers, and whether it picks the weapon that attacks best or the one that defends best. */
-export type Shopping = readonly [soldier: number, want: 'attack' | 'defense']
+/**
+ * A unit a nation likes to build, by what it is for:
+ * - foot: Attackers with the hand weapon that attacks best.
+ * - guard: Defenders with the hand weapon that defends best.
+ * - fast: Attackers on the horse, or Operators in the vehicle, that attacks best.
+ * - guns: Attackers with the artillery that attacks best.
+ */
+export type Shopping = 'foot' | 'guard' | 'fast' | 'guns'
 
 export interface PersonalityDef {
   readonly id: number
@@ -35,8 +40,6 @@ export interface PersonalityDef {
   readonly garrison: number
   /** It always attacks at this chance to win or better (see `attackWill`). */
   readonly fairChance: number
-  /** Its generals' salaries may take up this share of its tax, in percent. */
-  readonly salaryShare: number
   /** How it splits its Trade when its treasury can bear it. */
   readonly rates: Rates
   /** The units it builds for the field, in turn. */
@@ -46,10 +49,10 @@ export interface PersonalityDef {
 }
 
 const USUAL_SHOPPING: readonly Shopping[] = [
-  [Soldier.Infantry, 'attack'],
-  [Soldier.Cavalry, 'attack'],
-  [Soldier.Infantry, 'defense'],
-  [Soldier.Gunners, 'attack'],
+  'foot',
+  'fast',
+  'guard',
+  'guns',
 ]
 
 export const PERSONALITIES: readonly PersonalityDef[] = [
@@ -60,14 +63,8 @@ export const PERSONALITIES: readonly PersonalityDef[] = [
     warAt: 100,
     garrison: 1,
     fairChance: 0.4,
-    salaryShare: 30,
     rates: { tax: 60, science: 40, luxury: 0 },
-    shopping: [
-      [Soldier.Cavalry, 'attack'],
-      [Soldier.Infantry, 'attack'],
-      [Soldier.Assault, 'attack'],
-      [Soldier.Gunners, 'attack'],
-    ],
+    shopping: ['fast', 'foot', 'foot', 'guns'],
     builds: [
       Building.Barracks,
       Building.Temple,
@@ -89,14 +86,8 @@ export const PERSONALITIES: readonly PersonalityDef[] = [
     warAt: 160,
     garrison: 2,
     fairChance: 0.6,
-    salaryShare: 25,
     rates: { tax: 50, science: 50, luxury: 0 },
-    shopping: [
-      [Soldier.Infantry, 'defense'],
-      [Soldier.Guards, 'defense'],
-      [Soldier.Infantry, 'attack'],
-      [Soldier.Gunners, 'attack'],
-    ],
+    shopping: ['guard', 'guard', 'foot', 'guns'],
     builds: [
       Building.Fortress,
       Building.Temple,
@@ -119,7 +110,6 @@ export const PERSONALITIES: readonly PersonalityDef[] = [
     warAt: 130,
     garrison: 1,
     fairChance: 0.5,
-    salaryShare: 20,
     rates: { tax: 60, science: 40, luxury: 0 },
     shopping: USUAL_SHOPPING,
     builds: [
@@ -144,7 +134,6 @@ export const PERSONALITIES: readonly PersonalityDef[] = [
     warAt: 130,
     garrison: 1,
     fairChance: 0.5,
-    salaryShare: 20,
     rates: { tax: 40, science: 60, luxury: 0 },
     shopping: USUAL_SHOPPING,
     builds: [
@@ -194,30 +183,29 @@ export const NATIONS: readonly NationDef[] = [
 /** The most nations one game can hold. */
 export const MOST_NATIONS = NATIONS.length
 
-/** One difficulty level: what it does to the nations the computer plays, and to nothing else. */
+/**
+ * One difficulty level. The five levels are five computer players, each
+ * better than the one before (see src/engine/ai/playbook.ts). No level
+ * gives the computer more income or lower prices: only how it plays changes.
+ */
 export interface DifficultyDef {
   readonly name: string
-  /** The Production and Trade the computer's cities make, in percent of what yours would. */
-  readonly incomePercent: number
-  /** What the computer pays for units, buildings, weapons and discoveries, in percent of what you would. */
-  readonly pricePercent: number
+  /** What the new-game window says of it. */
+  readonly text: string
 }
 
-/** Five levels, the middle one even. */
 export const DIFFICULTIES: readonly DifficultyDef[] = [
-  { name: 'Recruit', incomePercent: 70, pricePercent: 125 },
-  { name: 'Sergeant', incomePercent: 85, pricePercent: 110 },
-  { name: 'Captain', incomePercent: 100, pricePercent: 100 },
-  { name: 'Colonel', incomePercent: 115, pricePercent: 90 },
-  { name: 'Marshal', incomePercent: 130, pricePercent: 80 },
+  { name: 'Recruit', text: 'The rivals play a plain game: slow to settle new land, with money lying idle.' },
+  { name: 'Sergeant', text: 'The rivals play somewhat better than a Recruit: they have begun to learn from training.' },
+  { name: 'Captain', text: 'The rivals play well: more than half the way from a Recruit to a Marshal.' },
+  { name: 'Colonel', text: 'The rivals play very well: they settle fast and keep little money idle.' },
+  { name: 'Marshal', text: 'The best rivals that training found: they settle fast, keep little money idle and raise larger armies.' },
 ]
 
-/** The level at which the computer has no help and no handicap. */
-export const EVEN_DIFFICULTY = 2
-
-export function difficultyDef(level: number): DifficultyDef {
-  return DIFFICULTIES[level] ?? DIFFICULTIES[EVEN_DIFFICULTY]
-}
+/** The level whose rivals play as they did in version 1.0. */
+export const FIRST_DIFFICULTY = 0
+/** The level a new game is on unless you choose another. */
+export const USUAL_DIFFICULTY = 2
 
 // ---------------------------------------------------------------------------
 // War and peace

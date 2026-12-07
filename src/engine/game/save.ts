@@ -18,9 +18,13 @@ import type { GameState } from './game.ts'
  * played on a world with its cities already built, and cannot be read.
  * Version 8 came with ships: the weapons were renumbered, and a city knows
  * whether it stands beside water. Version 9 came with governments, wonders,
- * trade routes and embassies.
+ * trade routes and embassies. Version 10 came with the four types of
+ * soldier and the training switch: the types were renumbered and the
+ * generals are gone. Version 11 came with the land: rivers run through
+ * hexes, plains and special resources are on the map, and Settlers can
+ * change the land itself.
  */
-export const SAVE_VERSION = 9
+export const SAVE_VERSION = 11
 
 /** A game as it is written down: everything in it is plain JSON. */
 export interface SavedGame {
@@ -96,7 +100,7 @@ export function loadGame(saved: unknown, hexes?: number): GameState | null {
     game.rates,
     game.science,
     game.changes,
-    game.cabinets,
+    game.drills,
     game.relations,
     game.spoke,
     game.talks,

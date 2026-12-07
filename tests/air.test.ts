@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { RAIL_PRODUCTION } from '../src/data/land.ts'
+import { Improvement } from '../src/data/improvements.ts'
+import { RAIL_PERCENT } from '../src/data/land.ts'
 import { RAIL_TURNS, Route } from '../src/data/routes.ts'
 import { Soldier } from '../src/data/soldiers.ts'
 import { Terrain } from '../src/data/terrain.ts'
@@ -25,8 +26,8 @@ import type { Unit } from '../src/engine/units/unit.ts'
 import { battleText } from '../src/ui/battleText.ts'
 import { at, field, game, KNOWN, MIDDLE, settle, settlers, toward, town, unit } from './field.ts'
 
-const plane = (id: number, owner: number, hex: number, weapon = 'bomber'): Unit => unit(id, owner, hex, Soldier.Aircrew, weapon)
-const ship = (id: number, owner: number, hex: number, weapon = 'aircraft-carrier'): Unit => unit(id, owner, hex, Soldier.Sailors, weapon)
+const plane = (id: number, owner: number, hex: number, weapon = 'bomber'): Unit => unit(id, owner, hex, Soldier.Operator, weapon)
+const ship = (id: number, owner: number, hex: number, weapon = 'aircraft-carrier'): Unit => unit(id, owner, hex, Soldier.Operator, weapon)
 
 /** Nation 0 holds a city in the west, nation 1 one in the east, on the middle row. */
 const WEST = at(0, 4)
@@ -74,23 +75,24 @@ describe('the aircraft', () => {
   })
 
   it('come with Flight, All-metal aircraft and The jet engine, and the carrier with Naval aviation', () => {
-    expect(bringsOf('flight')).toEqual(['Aircrew', 'Biplane'])
+    expect(bringsOf('flight')).toEqual(['Biplane'])
     expect(bringsOf('metal-aircraft')).toEqual(['Anti-aircraft gun', 'Fighter', 'Bomber'])
     expect(bringsOf('jet-engine')).toEqual(['Jet fighter', 'Jet bomber'])
     expect(bringsOf('naval-aviation')).toEqual(['Aircraft carrier'])
   })
 
-  it('are built by Aircrew only, and Aircrew build nothing else', () => {
+  it('are flown by Operators only, and Operators carry nothing a soldier holds', () => {
     const { state } = twoCities(field())
     const knowing = learn(learn(learn(state, 0, 'engine'), 0, 'flight'), 0, 'steel')
     const biplane = weaponByKey('biplane').id
-    expect(orderBar(state, 0, WEST, { kind: 'unit', soldier: Soldier.Aircrew, weapon: biplane })).toBe('not yet discovered')
-    expect(orderBar(knowing, 0, WEST, { kind: 'unit', soldier: Soldier.Aircrew, weapon: biplane })).toBe('')
-    expect(orderBar(knowing, 0, WEST, { kind: 'unit', soldier: Soldier.Infantry, weapon: biplane })).toBe('only Aircrew fly an aircraft')
-    expect(orderBar(knowing, 0, WEST, { kind: 'unit', soldier: Soldier.Aircrew, weapon: weaponByKey('musket').id })).toBe('Aircrew need an aircraft')
+    expect(orderBar(state, 0, WEST, { kind: 'unit', soldier: Soldier.Operator, weapon: biplane })).toBe('not yet discovered')
+    expect(orderBar(knowing, 0, WEST, { kind: 'unit', soldier: Soldier.Operator, weapon: biplane })).toBe('')
+    expect(orderBar(knowing, 0, WEST, { kind: 'unit', soldier: Soldier.Attacker, weapon: biplane })).toBe('only Operators run a machine')
+    expect(orderBar(knowing, 0, WEST, { kind: 'unit', soldier: Soldier.Operator, weapon: weaponByKey('musket').id })).toBe('Operators run only vehicles, ships and aircraft')
     const one = { ...knowing, units: [plane(0, 0, WEST, 'biplane'), unit(1, 0, WEST)] }
-    expect(rearmBar(one, 1, biplane)).toBe('only Aircrew fly an aircraft')
-    expect(rearmBar(one, 0, weaponByKey('musket').id)).toBe('an aircraft is re-armed as an aircraft')
+    expect(rearmBar(one, 1, biplane)).toBe('only Operators run a machine')
+    expect(rearmBar(one, 0, weaponByKey('musket').id)).toBe('Operators run only vehicles, ships and aircraft')
+    expect(rearmBar(one, 0, weaponByKey('chariot').id)).toBe('an aircraft is re-armed as an aircraft')
   })
 
   it('stand three to a base, counted apart from the land units there, and never dig in', () => {
@@ -146,7 +148,7 @@ describe('an air attack', () => {
   })
 
   it('meets an anti-aircraft gun at three times its Defense, which a land attacker does not', () => {
-    const gun = unit(1, 1, TARGET, Soldier.Gunners, 'anti-aircraft-gun')
+    const gun = unit(1, 1, TARGET, Soldier.Attacker, 'anti-aircraft-gun')
     const { ground, state } = twoCities(field(), plane(0, 0, WEST), gun, unit(2, 1, TARGET), unit(3, 0, SPOTTER))
     const fromAir = oddsAgainst(ground, state, state.units[0], TARGET)!
     expect(fromAir.defender.id).toBe(1)
@@ -177,7 +179,7 @@ describe('an air attack', () => {
     const biplane = { ...state, units: state.units.map((one) => (one.id === 4 ? plane(4, 1, EAST, 'biplane') : one)) }
     const near = { ...biplane, units: biplane.units.map((one) => (one.id === 1 ? unit(1, 1, at(2, 4)) : one.id === 2 ? unit(2, 0, at(1, 4)) : one)) }
     expect(oddsAgainst(ground, near, near.units[0], at(2, 4))!.defender.id).toBe(1)
-    const tank = { ...state, units: state.units.map((one) => (one.id === 1 ? unit(1, 1, TARGET, Soldier.Cavalry, 'modern-tank') : one)) }
+    const tank = { ...state, units: state.units.map((one) => (one.id === 1 ? unit(1, 1, TARGET, Soldier.Operator, 'modern-tank') : one)) }
     expect(oddsAgainst(ground, tank, tank.units[0], TARGET)!.defender.id).toBe(1)
     // A land unit's attack brings no fighter up.
     expect(oddsAgainst(ground, state, state.units[2], TARGET)!.defender.id).toBe(1)
@@ -361,7 +363,7 @@ describe('a railroad', () => {
     expect(canTakeRail(railed.development, railed.neighbors, beside)).toBe(false)
   })
 
-  it('costs a tenth of a point to move along, and adds Production to a hex that gives some', () => {
+  it('costs a tenth of a point to move along, and makes the Production of its hex half as much again, rounded down', () => {
     const start = settle(field(), MIDDLE)
     const beside = toward(start, MIDDLE, 0)
     const roads = groundAfter(start, { kind: 'road', hex: beside })
@@ -369,7 +371,28 @@ describe('a railroad', () => {
     expect(stepCost(roads, 'foot', MIDDLE, beside, 0)).toBe(0.5)
     expect(stepCost(railed, 'foot', MIDDLE, beside, 0)).toBe(0.1)
     expect(stepCost(railed, 'wheeled', MIDDLE, beside, 0)).toBe(0.1)
-    expect(yieldOf(railed, beside).production).toBe(yieldOf(roads, beside).production + RAIL_PRODUCTION)
+    expect(RAIL_PERCENT).toBe(50)
+    // Rich grassland gives 1 Production: one and a half rounds down to 1, so the railroad adds nothing there.
+    expect(yieldOf(roads, beside).production).toBe(1)
+    expect(yieldOf(railed, beside).production).toBe(1)
+    // A forest gives 2, and 3 with a railroad. A mine in the hills gives 3, and 4 with one (4.5 rounded down).
+    const through = (terrain: number, mine: boolean): Ground[] => {
+      let land = settle(
+        field((map) => {
+          map.terrain[beside] = terrain
+        }),
+        MIDDLE,
+      )
+      if (mine) land = groundAfter(land, { kind: 'improve', hex: beside, improvement: Improvement.Mine })
+      const road = groundAfter(land, { kind: 'road', hex: beside })
+      return [road, groundAfter(road, { kind: 'rail', hex: beside })]
+    }
+    const [woodRoad, woodRail] = through(Terrain.Forest, false)
+    expect(yieldOf(woodRoad, beside).production).toBe(2)
+    expect(yieldOf(woodRail, beside).production).toBe(3)
+    const [mineRoad, mineRail] = through(Terrain.Hills, true)
+    expect(yieldOf(mineRoad, beside).production).toBe(3)
+    expect(yieldOf(mineRail, beside).production).toBe(4)
     // Wrecking takes the railroad first and leaves its road.
     expect(wreckableAt(railed.development, beside)).toBe('railroad')
     const wrecked = groundAfter(railed, { kind: 'wreck', hex: beside })
@@ -396,9 +419,9 @@ describe("the computer's air force", () => {
     expect(aircraftFor(knowing, 0, false)!.key).toBe('bomber')
     expect(aircraftFor(state, 0, true)).toBeNull()
     const plan = { fighters: 1, bombers: 1 }
-    expect(aircraftOrder(knowing, 0, townAt(knowing, WEST)!, plan)).toEqual({ kind: 'unit', soldier: Soldier.Aircrew, weapon: weaponByKey('fighter').id })
+    expect(aircraftOrder(knowing, 0, townAt(knowing, WEST)!, plan)).toEqual({ kind: 'unit', soldier: Soldier.Operator, weapon: weaponByKey('fighter').id })
     const one = { ...knowing, units: [plane(0, 0, WEST, 'biplane')] }
-    expect(aircraftOrder(one, 0, townAt(one, WEST)!, plan)).toEqual({ kind: 'unit', soldier: Soldier.Aircrew, weapon: weaponByKey('bomber').id })
+    expect(aircraftOrder(one, 0, townAt(one, WEST)!, plan)).toEqual({ kind: 'unit', soldier: Soldier.Operator, weapon: weaponByKey('bomber').id })
     expect(aircraftOrder({ ...one, units: [...one.units, plane(1, 0, WEST)] }, 0, townAt(one, WEST)!, plan)).toBeNull()
     expect(betterAircraft(one, 0, one.units[0])!.key).toBe('fighter')
     expect(betterAircraft(one, 0, plane(1, 0, WEST))).toBeNull()
@@ -409,7 +432,7 @@ describe("the computer's air force", () => {
     const knowing = { ...state, science: [KNOWN, AIR] }
     expect(wantsAntiAircraft(ground, knowing, 1, townAt(knowing, EAST)!)).toBe(true)
     expect(wantsAntiAircraft(ground, state, 1, townAt(state, EAST)!)).toBe(false)
-    const gunned = { ...knowing, units: [...knowing.units, unit(1, 1, EAST, Soldier.Gunners, 'anti-aircraft-gun')] }
+    const gunned = { ...knowing, units: [...knowing.units, unit(1, 1, EAST, Soldier.Attacker, 'anti-aircraft-gun')] }
     expect(wantsAntiAircraft(ground, gunned, 1, townAt(gunned, EAST)!)).toBe(false)
     const biplane = { ...knowing, units: [plane(0, 0, WEST, 'biplane')] }
     expect(wantsAntiAircraft(ground, biplane, 1, townAt(biplane, EAST)!)).toBe(false)

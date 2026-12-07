@@ -8,30 +8,29 @@
  *    building, and a full order is done: a unit musters, a building or a
  *    wonder stands. A wonder is built once in the world: when it stands,
  *    every other city working on it is left without an order.
- * 2. Money: the tax of the cities comes in; buildings, units and generals
- *    are paid. A nation that cannot pay has an empty treasury and loses
- *    something it pays for: its newest unit deserts, if it has more units
- *    than its cities keep for nothing; if not, the general hired last
- *    resigns; and with no general, the building that costs most to keep
+ * 2. Money: the tax of the cities comes in; buildings and units are paid.
+ *    A nation that cannot pay has an empty treasury and loses something it
+ *    pays for: its newest unit deserts, if it has more units than its
+ *    cities keep for nothing; if not, the building that costs most to keep
  *    falls into ruin.
  * 3. Science: what the cities made goes toward the next discovery.
  * 4. Settlers carry on with their work, and what they finish changes the land.
  * 5. Settlers on auto go about their business. With nothing left to improve
- *    at their city, or the city lost, they come off auto.
- * 6. The staff: generals gain experience, the old retire and new candidates
- *    come forward (see cabinet.ts).
+ *    at their city, or the city lost, they move on to the nearest other
+ *    city with land left, and come off auto when there is none.
+ * 6. Training: the units of the type the nation trains have trained a turn
+ *    more, and rise a level after ten (see units/training.ts).
  */
 
 import { Building, BUILDINGS, GRANARY_PERCENT } from '../../data/buildings.ts'
 import { FOUNDING_CITIZENS } from '../../data/economy.ts'
 import { Soldier } from '../../data/soldiers.ts'
-import { cabinetOf, ledBy, leave, runCabinet, salariesOf } from '../cabinet/cabinet.ts'
-import type { CabinetEvent } from '../cabinet/cabinet.ts'
+import { drillOf, runDrill } from '../units/training.ts'
 import { ownsCity, STACK_LIMIT } from '../game/game.ts'
 import type { BuildOrder, GameState, Ground, Town } from '../game/game.ts'
 import { openDiscoveries, runScience, scienceOf } from '../science/science.ts'
 import { adrift } from '../units/battle.ts'
-import { autoSettle, landLeft, workOn } from '../units/settlers.ts'
+import { autoSettle, landLeft, nextAutoCity, workOn } from '../units/settlers.ts'
 import { weaponDef } from '../../data/weapons.ts'
 import { FRESH, isSettlers, isUnarmed, numbersOf, standsAs } from '../units/unit.ts'
 import type { Build, Unit } from '../units/unit.ts'
@@ -61,14 +60,15 @@ export type TurnEvent =
   | { readonly kind: 'discovered'; readonly key: string }
   /** The nation works toward no discovery: it has one to choose. */
   | { readonly kind: 'choose' }
-  | CabinetEvent
+  /** So many units of the type the nation trains rose a level this turn. */
+  | { readonly kind: 'trained'; readonly soldier: number; readonly units: number }
 
 export interface SideStart {
   readonly game: GameState
   /** The land as it stands now: Settlers may have changed it. */
   readonly ground: Ground
   readonly events: readonly TurnEvent[]
-  /** Tax that came in, and what went out: buildings, units and generals. */
+  /** Tax that came in, and what went out: buildings and units. */
   readonly income: number
   readonly upkeep: number
   /** Science the cities made. */
@@ -121,7 +121,7 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
   // 1. Cities. What each makes is reckoned on the game as the turn found it.
   let income = 0
   let science = 0
-  let upkeep = upkeepOf(game, nation) + salariesOf(game, nation)
+  let upkeep = upkeepOf(game, nation)
   const outputs = new Map(townsOf(game, nation).map((town) => [town.hex, outputOf(ground, game, town)]))
   for (const [hex, output] of outputs) {
     const was = game.towns.find((town) => town.hex === hex)
@@ -202,17 +202,12 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
     money = 0
     const mine = game.units.filter((unit) => unit.owner === nation)
     const deserter = mine[mine.length - 1]
-    const officials = cabinetOf(game, nation).officials
-    const unpaid = officials[officials.length - 1]
     // Only a unit the nation pays for deserts: those its cities keep for nothing stay whatever it owes.
     // So do a nation's last Settlers, with no city yet.
     const last = deserter && isUnarmed(deserter) && (game.cities[nation]?.length ?? 0) === 0
     if (deserter && !last && upkeepOf(game, nation) > 0) {
       game = { ...game, units: game.units.filter((unit) => unit.id !== deserter.id) }
       events.push({ kind: 'deserted', unit: deserter })
-    } else if (unpaid) {
-      events.push({ kind: 'resigned', official: unpaid, units: ledBy(game, nation, unpaid.id) })
-      game = leave(game, nation, unpaid.id)
     } else {
       const ruin = costliest(game, nation)
       if (ruin) {
@@ -254,14 +249,17 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
       game = autoSettle(ground, game, unit.id)
       continue
     }
-    game = { ...game, units: game.units.map((other) => (other.id === unit.id ? { ...other, tends: -1 } : other)) }
-    if (ownsCity(game, nation, city)) events.push({ kind: 'idle', unit, hex: city })
+    // That city is done, or lost: they move on to the nearest other city with land left, and come off auto only when there is none.
+    const next = nextAutoCity(ground, game, unit)
+    game = { ...game, units: game.units.map((other) => (other.id === unit.id ? { ...other, tends: next } : other)) }
+    if (next >= 0) game = autoSettle(ground, game, unit.id)
+    else if (ownsCity(game, nation, city)) events.push({ kind: 'idle', unit, hex: city })
   }
 
-  // 6. The staff.
-  const cabinet = runCabinet(game, nation)
-  game = cabinet.game
-  events.push(...cabinet.events)
+  // 6. Training.
+  const drill = runDrill(game, nation)
+  game = drill.game
+  if (drill.promoted.length > 0) events.push({ kind: 'trained', soldier: drillOf(game, nation), units: drill.promoted.length })
 
   for (const town of townsOf(game, nation)) {
     const on = inDisorder(ground, game, town)

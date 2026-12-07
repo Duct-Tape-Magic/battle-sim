@@ -8,6 +8,7 @@ import type { Errand } from '../engine/units/errands.ts'
 import { GovernmentDialog } from './GovernmentDialog.tsx'
 import type { ErrandLine } from './UnitCards.tsx'
 import { governmentDef } from '../data/governments.ts'
+import { soldierDef } from '../data/soldiers.ts'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { END_TURN, END_WARNINGS } from '../data/economy.ts'
 import type { Rates } from '../data/economy.ts'
@@ -17,7 +18,6 @@ import { terrainDef } from '../data/terrain.ts'
 import { askPeace, settleMeetings } from '../engine/ai/diplomacyAi.ts'
 import type { TurnStep } from '../engine/ai/skirmishAi.ts'
 import { answerTalk, declareWar } from '../engine/diplomacy/diplomacy.ts'
-import { dismiss, hire, setCommander } from '../engine/cabinet/cabinet.ts'
 import { buy, changeTrade, disband, orderName, rearm, setAuto, setBuild, setRates, toggleWork } from '../engine/city/build.ts'
 import type { Trade } from '../engine/city/build.ts'
 import { budgetOf, ratesOf } from '../engine/city/city.ts'
@@ -41,10 +41,11 @@ import {
 import type { BuildOrder, GameState, Ground } from '../engine/game/game.ts'
 import { seesHex, seesUnit, sightOf } from '../engine/game/sight.ts'
 import { startGame } from '../engine/game/start.ts'
-import { crowdingCity, emptyDevelopment, landAfter } from '../engine/map/development.ts'
+import { crowdingCity, emptyDevelopment, worldAfter } from '../engine/map/development.ts'
 import type { Development, LandChange } from '../engine/map/development.ts'
 import { buildNeighborTable } from '../engine/hex/grid.ts'
 import { generateMap, mapSettings } from '../engine/map/generator.ts'
+import type { GameMap } from '../engine/map/types.ts'
 import { bringsOf, discoveryCost, openDiscoveries, scienceOf, setResearch } from '../engine/science/science.ts'
 import { attackHex, targetsOf } from '../engine/units/battle.ts'
 import { basesFor, bombCity, bombTargets, flyTo } from '../engine/units/air.ts'
@@ -57,21 +58,20 @@ import {
   foundCity,
   orderWork,
   setAutoSettlers,
-  workName,
+  workPhrase,
   worksFor,
 } from '../engine/units/settlers.ts'
 import type { Work } from '../engine/units/settlers.ts'
+import { drillOf, setDrill } from '../engine/units/training.ts'
 import { isAircraft, isCaravan, isEnvoy, isSettlers, isShip, unitName } from '../engine/units/unit.ts'
 import type { Build, Unit } from '../engine/units/unit.ts'
-import { hasBridge, wreck, wreckTarget } from '../engine/units/wreck.ts'
+import { wreck, wreckTarget } from '../engine/units/wreck.ts'
 import { buildMapImage, repaintMapImage } from '../render/mapImage.ts'
 import type { MapImage } from '../render/mapImage.ts'
 import type { MapLabel, MapUnit, MapView } from '../render/mapView.ts'
 import { unitSprite } from '../render/unitSprites.ts'
 import { BattleReportCard } from './BattleReportCard.tsx'
 import type { News } from './BattleReportCard.tsx'
-import { CabinetDialog } from './CabinetDialog.tsx'
-import { cabinetNews } from './cabinetText.ts'
 import { CityDialog } from './CityDialog.tsx'
 import { CityPanel, sizeOf } from './CityPanel.tsx'
 import { GameOverCard } from './GameOverCard.tsx'
@@ -91,6 +91,7 @@ import { HelpDialog } from './HelpDialog.tsx'
 import { FIRST_CHAPTER } from './manual.ts'
 import { guideShown, markGuideShown } from './firstVisit.ts'
 import { TopBar } from './TopBar.tsx'
+import { TrainingDialog } from './TrainingDialog.tsx'
 import { runTurn } from './turnWorker.ts'
 import { UnitCards } from './UnitCards.tsx'
 import { UnitGallery } from './UnitGallery.tsx'
@@ -120,8 +121,8 @@ export function App() {
   const [unitsOpen, setUnitsOpen] = useState(false)
   const closeUnits = useCallback(() => setUnitsOpen(false), [])
   const [savesOpen, setSavesOpen] = useState(false)
-  const [cabinetOpen, setCabinetOpen] = useState(false)
-  const closeCabinet = useCallback(() => setCabinetOpen(false), [])
+  const [trainingOpen, setTrainingOpen] = useState(false)
+  const closeTraining = useCallback(() => setTrainingOpen(false), [])
   const [nationsOpen, setNationsOpen] = useState(false)
   const closeNations = useCallback(() => setNationsOpen(false), [])
   const [scienceOpen, setScienceOpen] = useState(false)
@@ -143,29 +144,30 @@ export function App() {
   const [loaded, setLoaded] = useState<{ world: WorldChoice; game: GameState } | null>(null)
 
   // The world is rebuilt only when the seed or size changes. Every game starts on it with nothing built.
-  const map = useMemo(() => generateMap(mapSettings(world.seed, world.size)), [world])
-  const planned = useMemo(() => emptyDevelopment(map), [map])
-  const neighbors = useMemo(() => buildNeighborTable(map), [map])
+  const bare = useMemo(() => generateMap(mapSettings(world.seed, world.size)), [world])
+  const planned = useMemo(() => emptyDevelopment(bare), [bare])
+  const neighbors = useMemo(() => buildNeighborTable(bare), [bare])
   // A new game: the player's nation and its rivals on this world.
   const fresh = useMemo(() => {
-    const start: Ground = { map, development: planned, neighbors }
+    const start: Ground = { map: bare, development: planned, neighbors }
     return startGame(start, setupFor(setup, start))
     // `gameNo` is here so that asking for a new game makes one, even the same game on the same world.
-  }, [map, planned, neighbors, setup, gameNo])
+  }, [bare, planned, neighbors, setup, gameNo])
   // The game to open with: the saved game the player asked for, or the game last played on this world, or a new one.
   const opening = useMemo(() => {
-    const hexes = map.width * map.height
+    const hexes = bare.width * bare.height
     if (loaded && loaded.world.seed === world.seed && loaded.world.size === world.size) {
       if (loaded.game.explored.every((seen) => seen.length === hexes)) return loaded.game
     }
     return resume(world, hexes) ?? fresh
-  }, [map, world, fresh, loaded])
+  }, [bare, world, fresh, loaded])
   const [game, setGame] = useState(opening)
-  // What stands on the land now: the world as the game found it, with everything the game has done to it. Each
-  // new change is carried out on the land as it stood, so a long game does not start over from nothing every time.
+  // The land now, and what stands on it: the world as the game found it, with everything the game has done to it.
+  // Each new change is carried out on the land as it stood, so a long game does not start over from nothing every
+  // time. The map is the world's own until Settlers clear, drain or plant a hex of it.
   const changes = game.changes
-  const landCache = useRef<{ base: Development; changes: readonly LandChange[]; land: Development } | null>(null)
-  const land = useMemo(() => {
+  const landCache = useRef<{ base: Development; changes: readonly LandChange[]; map: GameMap; land: Development } | null>(null)
+  const lived = useMemo(() => {
     const cached = landCache.current
     const grown =
       cached !== null &&
@@ -173,11 +175,13 @@ export function App() {
       cached.changes.length <= changes.length &&
       cached.changes.every((change, k) => change === changes[k])
     const result = grown
-      ? landAfter(map, cached.land, neighbors, changes.slice(cached.changes.length))
-      : landAfter(map, planned, neighbors, changes)
-    landCache.current = { base: planned, changes, land: result }
+      ? worldAfter(cached.map, cached.land, neighbors, changes.slice(cached.changes.length))
+      : worldAfter(bare, planned, neighbors, changes)
+    landCache.current = { base: planned, changes, map: result.map, land: result.development }
     return result
-  }, [map, planned, neighbors, changes])
+  }, [bare, planned, neighbors, changes])
+  const map = lived.map
+  const land = lived.development
   // Each city is drawn at the size its citizens make it.
   const sizes = game.towns.map((town) => town.citizens).join(' ')
   const development = useMemo<Development>(() => {
@@ -193,16 +197,16 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [land, sizes])
   // The picture of the world. When the land changes, only the part that changed is painted again.
-  const painted = useRef<{ map: typeof map; development: Development; image: MapImage } | null>(null)
+  const painted = useRef<{ bare: GameMap; development: Development; image: MapImage } | null>(null)
   const image = useMemo(() => {
     const last = painted.current
     const next =
-      last !== null && last.map === map
-        ? repaintMapImage(last.image, last.development, development)
+      last !== null && last.bare === bare
+        ? repaintMapImage(last.image, last.development, development, map)
         : buildMapImage(map, development)
-    painted.current = { map, development, image: next }
+    painted.current = { bare, development, image: next }
     return next
-  }, [map, development])
+  }, [bare, map, development])
   const ground = useMemo<Ground>(() => ({ map, development, neighbors }), [map, development, neighbors])
   const [gameOpening, setGameOpening] = useState(opening)
   /** The selected unit, or -1. It always stands on the selected hex. */
@@ -319,7 +323,7 @@ export function App() {
     if (!unit || what === null) return ''
     if (what === 'improvement') return `Wreck the ${improvementDef(development.improvements[unit.hex]).name.toLowerCase()}`
     if (what === 'railroad') return 'Wreck the railroad'
-    return hasBridge(ground, unit.hex) ? 'Wreck the road and its bridge' : 'Wreck the road'
+    return 'Wreck the road'
   }, [ground, development, unit, over])
   // Only the units the player can see are shown, on the map and in the panel.
   const unitsHere = useMemo(
@@ -355,7 +359,7 @@ export function App() {
     setCityOpen(false)
     setDialogOpen(false)
     setSavesOpen(false)
-    setCabinetOpen(false)
+    setTrainingOpen(false)
     setNationsOpen(false)
     setScienceOpen(false)
   }, [])
@@ -697,29 +701,13 @@ export function App() {
     [game, over],
   )
 
-  // Orders for the general staff, and for the selected unit's commander and weapon.
-  const handleHire = useCallback(
-    (id: number) => {
-      if (!free()) return
-      const next = hire(game, game.player, id)
-      if (next) setGame(next)
+  // The training switch, and the selected unit's weapon.
+  const handleTrain = useCallback(
+    (soldier: number) => {
+      if (free()) setGame(setDrill(game, game.player, soldier))
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [game, over],
-  )
-  const handleDismiss = useCallback(
-    (id: number) => {
-      if (free()) setGame(dismiss(game, game.player, id))
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [game, over],
-  )
-  const handleCommand = useCallback(
-    (general: number, inPerson: boolean) => {
-      if (unit && free()) setGame(setCommander(game, unit.id, general, inPerson))
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [game, unit, over],
   )
   const handleRearm = useCallback(
     (weapon: number) => {
@@ -747,7 +735,7 @@ export function App() {
 
   /** What happened as the player's turn began, in words. */
   const turnNews = useCallback(
-    (events: readonly TurnEvent[], built: Development, turn: number): News[] => {
+    (events: readonly TurnEvent[], built: Development): News[] => {
       const named = (hex: number): string => built.cities[built.cityAt[hex]]?.name ?? 'A city'
       return events.map((event): News => {
         switch (event.kind) {
@@ -786,11 +774,13 @@ export function App() {
           case 'choose':
             return { text: 'Your scholars have nothing to work toward. Choose a discovery.', good: false }
           case 'built':
-            return { text: `Your Settlers finished the ${workName(event.build).toLowerCase()}.`, good: true }
+            return { text: `Your Settlers finished ${workPhrase(event.build)}.`, good: true }
           case 'idle':
-            return { text: `Your Settlers have nothing left to improve at ${named(event.hex)}. They are off auto.`, good: true }
-          default:
-            return cabinetNews(event, turn)
+            return { text: `Your Settlers have nothing left to improve at ${named(event.hex)} or at any other city. They are off auto.`, good: true }
+          case 'trained': {
+            const level = event.units === 1 ? '1 unit' : `${event.units} units`
+            return { text: `Training: ${level} of your ${soldierDef(event.soldier).name} rose a level.`, good: true }
+          }
         }
       })
     },
@@ -861,7 +851,7 @@ export function App() {
       if (gameShown.current !== mine) return
       /** The player's next turn has begun: say what happened as it did, and save the game. */
       const begin = (): void => {
-        const told = turnNews(end.events, end.ground.development, end.game.turn)
+        const told = turnNews(end.events, end.ground.development)
         // A nation the player knew that is no more.
         for (let nation = 0; nation < before.nations.length; nation++) {
           if (nation === player || !inPlay(before, nation) || inPlay(end.game, nation)) continue
@@ -1107,7 +1097,8 @@ export function App() {
     if (selected >= 0) view.reveal(selected)
     window.addEventListener('resize', measure)
     return () => window.removeEventListener('resize', measure)
-  }, [view, selected, map])
+    // `bare` and not `map`: land that Settlers change must not move the view.
+  }, [view, selected, bare])
 
   // The city on the selected hex as the game knows it, if the player has seen it.
   const selectedTown =
@@ -1137,7 +1128,7 @@ export function App() {
   // Enter ends the turn.
   // While the units or the saved games are open the map's keys rest; those screens close themselves on Escape.
   useEffect(() => {
-    if (!view || unitsOpen || savesOpen || cabinetOpen || nationsOpen || scienceOpen || governmentOpen || help !== null || cityShown || talk !== null) return
+    if (!view || unitsOpen || savesOpen || trainingOpen || nationsOpen || scienceOpen || governmentOpen || help !== null || cityShown || talk !== null) return
     const onKey = (e: KeyboardEvent): void => {
       if (e.metaKey || e.ctrlKey || e.altKey) return
       const target = e.target
@@ -1189,9 +1180,9 @@ export function App() {
         case 'U':
           setUnitsOpen(true)
           break
-        case 'c':
-        case 'C':
-          setCabinetOpen(true)
+        case 't':
+        case 'T':
+          setTrainingOpen(true)
           break
         case 'r':
         case 'R':
@@ -1221,7 +1212,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [view, unitsOpen, savesOpen, cabinetOpen, nationsOpen, scienceOpen, governmentOpen, help, cityShown, talk, handleEndTurn, clearReport, toggleSound])
+  }, [view, unitsOpen, savesOpen, trainingOpen, nationsOpen, scienceOpen, governmentOpen, help, cityShown, talk, handleEndTurn, clearReport, toggleSound])
 
   let hoverLabel = ''
   if (hover >= 0 && hover < map.terrain.length) {
@@ -1263,7 +1254,8 @@ export function App() {
         onOpenWorldDialog={() => setDialogOpen(true)}
         onOpenUnits={() => setUnitsOpen(true)}
         onOpenHelp={() => setHelp(FIRST_CHAPTER)}
-        onOpenCabinet={() => setCabinetOpen(true)}
+        training={soldierDef(drillOf(game, game.player)).name}
+        onOpenTraining={() => setTrainingOpen(true)}
         onOpenNations={() => setNationsOpen(true)}
         atWar={game.nations.some(
           (_, nation) => nation !== game.player && inPlay(game, nation) && relationOf(game, game.player, nation) === Relation.War,
@@ -1278,6 +1270,7 @@ export function App() {
       <main className="stage" ref={stageRef}>
         <MapCanvas
           map={map}
+          world={bare}
           image={image}
           labels={labels}
           grid={grid}
@@ -1361,7 +1354,6 @@ export function App() {
                 autoCity={autoCityName}
                 onAuto={handleAutoSettlers}
                 onDisband={handleDisband}
-                onCommand={handleCommand}
                 onRearm={handleRearm}
                 errands={errands}
                 onErrand={handleErrand}
@@ -1406,15 +1398,7 @@ export function App() {
           <NewGameDialog world={world} setup={setup} onCreate={newGame} onClose={() => setDialogOpen(false)} />
         )}
         {unitsOpen && <UnitGallery onClose={closeUnits} />}
-        {cabinetOpen && (
-          <CabinetDialog
-            game={game}
-            locked={enemyMoving || over}
-            onHire={handleHire}
-            onDismiss={handleDismiss}
-            onClose={closeCabinet}
-          />
-        )}
+        {trainingOpen && <TrainingDialog game={game} locked={enemyMoving || over} onTrain={handleTrain} onClose={closeTraining} />}
         {scienceOpen && !cityShown && talk === null && (
           <ScienceDialog
             ground={ground}

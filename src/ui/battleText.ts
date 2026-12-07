@@ -31,9 +31,7 @@ export function trim(value: number): string {
 }
 
 function bonusText(bonus: Bonus): string {
-  // A commander keeps their capital letters.
-  const label = /General |subordinate/.test(bonus.label) ? bonus.label : bonus.label.toLowerCase()
-  return `${label} ${bonus.percent > 0 ? '+' : ''}${bonus.percent}%`
+  return `${bonus.label.toLowerCase()} ${bonus.percent > 0 ? '+' : ''}${bonus.percent}%`
 }
 
 /**
@@ -77,13 +75,6 @@ export function battleText(report: BattleReport, player: number, shelter: string
   if (report.promoted) {
     const whose = mine(report.promoted) ? 'Your' : rival(report.promoted) ? `The ${rival(report.promoted)}` : 'The enemy'
     outcome += ` ${whose} unit is promoted to ${trainingDef(report.promoted.training).name}.`
-  }
-
-  // A general who led a destroyed unit in person got away, or did not.
-  for (const { official, escaped } of report.generals) {
-    outcome += escaped
-      ? ` General ${official.name} got away, and leads no unit now.`
-      : ` General ${official.name} was lost with the unit.`
   }
 
   return {

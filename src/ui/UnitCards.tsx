@@ -1,17 +1,18 @@
 import { useMemo, useState } from 'react'
+import { trainingDef } from '../data/soldiers.ts'
 import { DUG_IN_PERCENT } from '../data/terrain.ts'
 import { rearmBar, rearmPrice } from '../engine/city/build.ts'
 import { ownsCity, runsOut, turnsFromLoss } from '../engine/game/game.ts'
 import type { GameState } from '../engine/game/game.ts'
 import { weaponsOf } from '../engine/science/science.ts'
-import { workName } from '../engine/units/settlers.ts'
+import { workPhrase } from '../engine/units/settlers.ts'
+import { drillLeft, drillOf } from '../engine/units/training.ts'
 import type { Work } from '../engine/units/settlers.ts'
 import type { Errand } from '../engine/units/errands.ts'
 import { carriesOf, hangarOf, isAircraft, isCaravan, isEnvoy, isLandUnit, isShip, isUnarmed, numbersOf, unitName, unitWeapon } from '../engine/units/unit.ts'
 import type { Build, Unit } from '../engine/units/unit.ts'
 import { paintUnit } from '../render/unitArt.ts'
 import { trim } from './battleText.ts'
-import { commandChoices, commandLine, commandValue } from './cabinetText.ts'
 import { Picture } from './UnitGallery.tsx'
 
 interface Props {
@@ -34,8 +35,6 @@ interface Props {
   autoCity: string
   onAuto: (auto: boolean) => void
   onDisband: () => void
-  /** Give the selected unit a commander: a general's id, or -1 for nobody, in person or through a subordinate. */
-  onCommand: (general: number, inPerson: boolean) => void
   /** Give the selected unit, which stands in a city of yours, another weapon you know how to make. */
   onRearm: (weapon: number) => void
   /** What the selected caravan or envoy could do where it stands, each with the words for its button. */
@@ -72,7 +71,6 @@ export function UnitCards({
   autoCity,
   onAuto,
   onDisband,
-  onCommand,
   onRearm,
   errands,
   onErrand,
@@ -94,7 +92,7 @@ export function UnitCards({
           key={unit.id}
           unit={unit}
           supply={mine ? supplyLine(game, unit) : null}
-          command={mine ? commandLine(game, unit) : ''}
+          training={mine ? trainingLine(game, unit) : ''}
           sea={seaLine(game, unit, units)}
           color={owner.color}
           selected={unit.id === selectedId}
@@ -184,7 +182,6 @@ export function UnitCards({
           <span className="muted">Uses up the unit's Movement for this turn.</span>
         </div>
       )}
-      {chosen && !isUnarmed(chosen) && <Command game={game} unit={chosen} locked={locked} onCommand={onCommand} />}
       {chosen && !isUnarmed(chosen) && ownsCity(game, chosen.owner, chosen.hex) && (
         <Rearm key={chosen.id} game={game} unit={chosen} locked={locked} onRearm={onRearm} />
       )}
@@ -238,6 +235,13 @@ function seaLine(game: GameState, unit: Unit, here: readonly Unit[]): string {
     : `${aboard} of ${carries} land units aboard`
 }
 
+/** What a unit's card says of its training: the turns until it rises a level, for a unit of the type its nation trains. */
+function trainingLine(game: GameState, unit: Unit): string {
+  const left = drillLeft(unit)
+  if (isUnarmed(unit) || left === 0 || drillOf(game, unit.owner) !== unit.soldier) return ''
+  return `In training: ${trainingDef(unit.training + 1).name} in ${left === 1 ? '1 turn' : `${left} turns`}`
+}
+
 /** What a vehicle's card says about getting home, or null for a unit that needs no supply. */
 function supplyLine(game: GameState, unit: Unit): { text: string; urgent: boolean } | null {
   const turns = turnsFromLoss(unit)
@@ -245,45 +249,6 @@ function supplyLine(game: GameState, unit: Unit): { text: string; urgent: boolea
   if (ownsCity(game, unit.owner, unit.hex)) return { text: 'In your city: supplied', urgent: false }
   if (runsOut(game, unit)) return { text: 'Must reach your city this turn or it is lost', urgent: true }
   return { text: `Must reach your city within ${turns} turns`, urgent: turns <= 3 }
-}
-
-/** Who leads the selected unit: nobody, a general in person, or a general's subordinate. */
-function Command({
-  game,
-  unit,
-  locked,
-  onCommand,
-}: {
-  game: GameState
-  unit: Unit
-  locked: boolean
-  onCommand: (general: number, inPerson: boolean) => void
-}) {
-  const choices = commandChoices(game, unit.owner, unit)
-  if (choices.length < 2) return null
-  const now = commandValue(unit.commander, unit.inPerson)
-  return (
-    <div className="unit-order">
-      <label className="unit-select">
-        <span className="muted">Commander</span>
-        <select
-          value={choices.some((choice) => choice.value === now) ? now : 'none'}
-          disabled={locked}
-          onChange={(e) => {
-            const choice = choices.find((one) => one.value === e.target.value)
-            if (choice) onCommand(choice.general, choice.inPerson)
-          }}
-        >
-          {choices.map((choice) => (
-            <option key={choice.value} value={choice.value}>
-              {choice.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <span className="muted">A new commander's bonus starts with your next turn.</span>
-    </div>
-  )
 }
 
 /** Give the selected unit, which stands in a city of yours, another weapon the nation knows how to make. */
@@ -338,7 +303,7 @@ function Rearm({
 function UnitCard({
   unit,
   supply,
-  command,
+  training,
   sea,
   color,
   selected,
@@ -348,8 +313,8 @@ function UnitCard({
   /** What the card says of a ship's load, or of soldiers aboard one, or '' for neither. */
   sea: string
   supply: { text: string; urgent: boolean } | null
-  /** Who leads it and what that adds, or '' for a unit with no commander. */
-  command: string
+  /** How far its training has come, or '' for a unit its nation is not training. */
+  training: string
   color: number
   selected: boolean
   onSelect: ((id: number) => void) | null
@@ -373,12 +338,12 @@ function UnitCard({
               ? `Movement ${trim(unit.movesLeft)} of ${numbers.movement} left`
               : 'No Movement left'}
         </span>
-        {command !== '' && <span className="unit-card-line commander">{command}</span>}
+        {training !== '' && <span className="unit-card-line training">{training}</span>}
         {sea !== '' && <span className="unit-card-line dug-in">{sea}</span>}
         {unit.dugIn && !isUnarmed(unit) && sea === '' && <span className="unit-card-line dug-in">Dug in: Defense +{DUG_IN_PERCENT}%</span>}
         {unit.job && (
           <span className="unit-card-line dug-in">
-            Building: {workName(unit.job.build).toLowerCase()}, {unit.job.left === 1 ? '1 turn' : `${unit.job.left} turns`} left
+            At work on {workPhrase(unit.job.build)}: {unit.job.left === 1 ? '1 turn' : `${unit.job.left} turns`} left
           </span>
         )}
         {unit.tends >= 0 && !unit.job && <span className="unit-card-line muted">On auto</span>}

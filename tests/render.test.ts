@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CitySize } from '../src/data/cities.ts'
 import { Improvement } from '../src/data/improvements.ts'
+import { SPECIALS } from '../src/data/land.ts'
 import { TERRAIN, Terrain } from '../src/data/terrain.ts'
 import { Rng } from '../src/engine/core/rng.ts'
 import { buildNeighborTable } from '../src/engine/hex/grid.ts'
@@ -8,6 +9,8 @@ import { canTakeRoad, changeLand, cityBar, possibleImprovements, wreckableAt } f
 import type { Development, LandChange } from '../src/engine/map/development.ts'
 import { developmentAt, planDevelopment } from '../src/engine/map/developmentPlan.ts'
 import { generateMap, mapSettings } from '../src/engine/map/generator.ts'
+import { SPECIAL_RESOURCE, SPECIAL_SHIELD } from '../src/engine/map/types.ts'
+import type { GameMap } from '../src/engine/map/types.ts'
 import {
   FEATURE_H,
   FEATURE_PAD,
@@ -16,7 +19,10 @@ import {
   newFeatureBuffer,
   paintHills,
   paintMountain,
+  RICH_SOIL,
+  SPECIAL_SPRITES,
 } from '../src/render/featureArt.ts'
+import type { Sprite } from '../src/render/featureArt.ts'
 import { landFocus } from '../src/render/focus.ts'
 import {
   blendOf,
@@ -37,12 +43,14 @@ import {
   shrinkRows,
   shrunkRows,
 } from '../src/render/mapImage.ts'
+import type { MapPixels } from '../src/render/mapImage.ts'
 import { hash2, SmoothField } from '../src/render/noise.ts'
 import { FOAM_BRIGHT, FOAM_SOFT, RIVER, RIVER_GLINT, rgb, SHALLOWS } from '../src/render/palette.ts'
 import {
   EDGE_ZONE_REACH,
   edgeBands,
   edgeZones,
+  HALF_W,
   HEX_H,
   HEX_W,
   hexOriginX,
@@ -58,9 +66,6 @@ import {
 import {
   BRIDGE_DECK,
   BRIDGE_PLANK,
-  BRIDGE_SIDE,
-  BRIDGE_STONE,
-  GIRDER,
   PIER,
   RAIL_BED,
   RAIL_STEEL,
@@ -311,6 +316,22 @@ describe('ground', () => {
       expect(hexGround[i]).toBeLessThan(GROUND_COUNT)
       expect(isWaterGround(hexGround[i])).toBe(TERRAIN[map.terrain[i]].water)
     }
+  })
+
+  it('gives grassland green ground and plains the dry gold', () => {
+    let grassland = 0
+    let plains = 0
+    for (let i = 0; i < hexGround.length; i++) {
+      if (map.terrain[i] === Terrain.Grassland) {
+        grassland++
+        expect([Ground.Lush, Ground.Plain]).toContain(hexGround[i])
+      } else if (map.terrain[i] === Terrain.Plains) {
+        plains++
+        expect(hexGround[i]).toBe(Ground.Dry)
+      }
+    }
+    expect(grassland).toBeGreaterThan(0)
+    expect(plains).toBeGreaterThan(0)
   })
 
   it('stands hills and mountains on the ground of the country around them', () => {
@@ -622,6 +643,48 @@ function seaColors(): Set<number> {
   return allowed
 }
 
+/** The colours of the fish that is drawn on a sea hex that holds a special resource. */
+function fishColors(): Set<number> {
+  const fish = new Set<number>()
+  for (const pixel of SPECIAL_SPRITES.fish.pixels) if (pixel !== 0) fish.add(pixel)
+  return fish
+}
+
+/** Is a pixel of the picture in a sea hex that holds fish? */
+function inFishHex(map: GameMap, x: number, y: number): boolean {
+  const hex = pixelToIndex(map, x, y)
+  return hex >= 0 && TERRAIN[map.terrain[hex]].water && (map.specials[hex] & SPECIAL_RESOURCE) !== 0
+}
+
+/** The picture drawn on a hex for what it holds: its special resource, or ripe grain on rich grassland. Null for nothing. */
+function markOf(map: GameMap, hex: number): Sprite | null {
+  const terrain = map.terrain[hex]
+  const special = (map.specials[hex] & SPECIAL_RESOURCE) !== 0 ? SPECIALS[terrain] : null
+  if (special) return SPECIAL_SPRITES[special.key]
+  return terrain === Terrain.Grassland && (map.specials[hex] & SPECIAL_SHIELD) !== 0 ? RICH_SOIL : null
+}
+
+/** Is a small picture drawn whole on a hex, its middle within two pixels of the middle of the hex? */
+function showsSprite(image: MapPixels, map: GameMap, hex: number, sprite: Sprite): boolean {
+  const col = hex % map.width
+  const row = (hex - col) / map.width
+  for (let offY = -2; offY <= 2; offY++) {
+    for (let offX = -2; offX <= 2; offX++) {
+      const left = hexOriginX(col, row) + HALF_W - sprite.anchorX + offX
+      const top = hexOriginY(row) + HEX_H / 2 - sprite.anchorY + offY
+      let whole = true
+      for (let j = 0; j < sprite.height && whole; j++) {
+        for (let k = 0; k < sprite.width && whole; k++) {
+          const color = sprite.pixels[j * sprite.width + k]
+          if (color !== 0 && image.pixels[(top + j) * image.width + ((left + k) % image.width)] !== color) whole = false
+        }
+      }
+      if (whole) return true
+    }
+  }
+  return false
+}
+
 describe('world picture', () => {
   const map = generateMap(mapSettings('battle-sim', 'small'))
   const image = composeMapPixels(map)
@@ -653,45 +716,109 @@ describe('world picture', () => {
     }
   })
 
-  it('runs a river along every river side, through the middle of it', () => {
+  it('runs a river through every river hex and out over every side it runs on over', () => {
     const river = new Set([rgb(RIVER), rgb(RIVER_GLINT), rgb(RIVER_SHADE)])
+    const neighbors = buildNeighborTable(map)
+    /** Is there river water within a few pixels of a spot? */
+    const wet = (cx: number, cy: number, reach: number): boolean => {
+      for (let y = Math.floor(cy) - reach; y <= cy + reach; y++) {
+        for (let x = Math.floor(cx) - reach; x <= cx + reach; x++) {
+          const wrapped = ((x % image.width) + image.width) % image.width
+          if (y >= 0 && y < image.height && river.has(image.pixels[y * image.width + wrapped])) return true
+        }
+      }
+      return false
+    }
+    let hexes = 0
     let sides = 0
+    let mouths = 0
     let dry = 0
     for (let i = 0; i < map.rivers.length; i++) {
+      if (map.rivers[i] === 0) continue
+      hexes++
       const col = i % map.width
       const row = (i - col) / map.width
-      for (let d = 0; d < 3; d++) {
+      // The water passes the middle of the hex, give or take the bend it takes there.
+      if (!wet(hexOriginX(col, row) + HEX_W / 2, hexOriginY(row) + HEX_H / 2, 6)) dry++
+      // Even a spring's trickle is a line from the middle of its hex to the side, some 14 pixels long.
+      let own = 0
+      for (const pixel of hexPixels(image, col, row)) if (river.has(pixel)) own++
+      if (own < 10) dry++
+      for (let d = 0; d < 6; d++) {
         if ((map.rivers[i] & (1 << d)) === 0) continue
+        const mouth = map.rivers[neighbors[i * 6 + d]] === 0
+        // A side between two river hexes is looked at once; a mouth has only the one hex.
+        if (!mouth && d >= 3) continue
         sides++
+        if (mouth) mouths++
         // The middle of the side, give or take the river's wandering.
         const midX = hexOriginX(col, row) + HEX_W / 2 + NEIGHBOR_PIXEL_OFFSET[d][0] / 2
         const midY = hexOriginY(row) + HEX_H / 2 + NEIGHBOR_PIXEL_OFFSET[d][1] / 2
-        let found = false
-        for (let y = Math.floor(midY) - 3; y <= midY + 3 && !found; y++) {
-          for (let x = Math.floor(midX) - 3; x <= midX + 3 && !found; x++) {
-            const wrapped = ((x % image.width) + image.width) % image.width
-            if (y >= 0 && y < image.height && river.has(image.pixels[y * image.width + wrapped])) found = true
-          }
-        }
-        if (!found) dry++
+        if (!wet(midX, midY, 3)) dry++
       }
     }
+    expect(hexes).toBeGreaterThan(40)
     expect(sides).toBeGreaterThan(40)
+    expect(mouths).toBeGreaterThan(5)
     expect(dry).toBe(0)
   })
 
-  it('draws rivers as streams, not as bands along the hex sides', () => {
-    // A stream is a few pixels wide. The old look filled the whole band between two hexes.
+  it('draws rivers as streams through the middle of their hexes, not as bands along the hex sides', () => {
     const river = new Set([rgb(RIVER), rgb(RIVER_GLINT), rgb(RIVER_SHADE)])
+    const neighbors = buildNeighborTable(map)
     let riverPixels = 0
-    for (const pixel of image.pixels) if (river.has(pixel)) riverPixels++
-    let sides = 0
-    for (let i = 0; i < map.rivers.length; i++) {
-      for (let d = 0; d < 3; d++) if ((map.rivers[i] & (1 << d)) !== 0) sides++
+    let strayed = 0
+    let furthest = 0
+    let total = 0
+    for (let g = 0; g < image.pixels.length; g++) {
+      if (!river.has(image.pixels[g])) continue
+      riverPixels++
+      const x = g % image.width
+      const y = (g - x) / image.width
+      const hex = pixelToIndex(map, x, y)
+      if (map.rivers[hex] === 0) {
+        // Only at a mouth: a pixel or two of the bank that lies in the hex of the water the river runs out into.
+        let atMouth = false
+        for (let d = 0; d < 6; d++) {
+          const from = neighbors[hex * 6 + d]
+          if (from >= 0 && (map.rivers[from] & (1 << ((d + 3) % 6))) !== 0) atMouth = true
+        }
+        if (!TERRAIN[map.terrain[hex]].water || !atMouth) strayed++
+        continue
+      }
+      // How far the pixel is from the nearest line from the middle of its hex to the middle of a side its river runs on over.
+      const col = hex % map.width
+      const row = (hex - col) / map.width
+      let px = x + 0.5 - (hexOriginX(col, row) + HEX_W / 2)
+      const py = y + 0.5 - (hexOriginY(row) + HEX_H / 2)
+      // A hex on the seam of the world has part of itself at the other edge of the picture.
+      if (px > image.width / 2) px -= image.width
+      else if (px < -image.width / 2) px += image.width
+      let nearest = Infinity
+      for (let d = 0; d < 6; d++) {
+        if ((map.rivers[hex] & (1 << d)) === 0) continue
+        const dx = NEIGHBOR_PIXEL_OFFSET[d][0] / 2
+        const dy = NEIGHBOR_PIXEL_OFFSET[d][1] / 2
+        const along = Math.min(1, Math.max(0, (px * dx + py * dy) / (dx * dx + dy * dy)))
+        nearest = Math.min(nearest, Math.hypot(px - dx * along, py - dy * along))
+      }
+      furthest = Math.max(furthest, nearest)
+      total += nearest
     }
-    // A side is 16 pixels long: a stream one to four pixels wide covers 16 to 64 of them.
-    expect(riverPixels / sides).toBeGreaterThan(14)
-    expect(riverPixels / sides).toBeLessThan(70)
+    expect(strayed).toBe(0)
+    // The stream keeps to those lines, give or take its bends and its wandering. A band along a hex
+    // side would lie across them instead: 8 pixels off at its ends, and 4 on average.
+    expect(furthest).toBeLessThan(8)
+    expect(total / riverPixels).toBeLessThan(2.5)
+
+    // A stream is a few pixels wide. The old look filled the whole band between two hexes.
+    let runs = 0
+    for (let i = 0; i < map.rivers.length; i++) {
+      for (let d = 0; d < 6; d++) if ((map.rivers[i] & (1 << d)) !== 0) runs++
+    }
+    // From the middle of a hex to its side is 14 pixels: a stream one to four pixels wide covers 14 to 56 of them.
+    expect(riverPixels / runs).toBeGreaterThan(14)
+    expect(riverPixels / runs).toBeLessThan(56)
   })
 
   it('is the same picture every time', () => {
@@ -699,18 +826,54 @@ describe('world picture', () => {
     expect(again.pixels).toEqual(image.pixels)
   })
 
-  it('keeps land things off the water: the sea is only ever sea colours', () => {
+  it('keeps land things off the water: the sea is only ever sea colours, and fish where a sea hex holds them', () => {
     const allowed = seaColors()
+    const fish = fishColors()
     const { grounds } = paintGround(map)
     let water = 0
+    let fishes = 0
     let foreign = 0
     for (let g = 0; g < grounds.length; g++) {
       if (!isWaterGround(grounds[g])) continue
       water++
-      if (!allowed.has(image.pixels[g])) foreign++
+      const pixel = image.pixels[g]
+      if (allowed.has(pixel)) continue
+      // The one thing drawn on the sea is the fish of a sea hex that holds a special resource.
+      if (fish.has(pixel) && inFishHex(map, g % image.width, Math.floor(g / image.width))) fishes++
+      else foreign++
     }
     expect(water).toBeGreaterThan(0)
+    expect(fishes).toBeGreaterThan(0)
     expect(foreign).toBe(0)
+  })
+
+  it('shows what each hex holds: fish at sea, the land\'s own resource, ripe grain on rich grassland', () => {
+    const shown = new Map<Sprite, number>()
+    let missing = 0
+    let uncalled = 0
+    for (let hex = 0; hex < map.specials.length; hex++) {
+      const mark = markOf(map, hex)
+      const sea = TERRAIN[map.terrain[hex]].water
+      if (mark) {
+        // At sea it is the fish and nothing else; on land it never is.
+        expect(mark === SPECIAL_SPRITES.fish).toBe(sea)
+        // Drawn last and whole, over whatever else stands on the hex.
+        if (showsSprite(image, map, hex, mark)) shown.set(mark, (shown.get(mark) ?? 0) + 1)
+        else missing++
+        continue
+      }
+      // A hex that holds nothing shows no fish, and no grain unless it is rich grassland.
+      const none = sea ? SPECIAL_SPRITES.fish : RICH_SOIL
+      if (showsSprite(image, map, hex, none)) uncalled++
+    }
+    expect(missing).toBe(0)
+    expect(uncalled).toBe(0)
+    expect(shown.get(SPECIAL_SPRITES.fish)).toBeGreaterThan(10)
+    expect(shown.get(RICH_SOIL)).toBeGreaterThan(10)
+    // Several kinds of land hold something on this world: each shows its own picture.
+    let landKinds = 0
+    for (const sprite of shown.keys()) if (sprite !== SPECIAL_SPRITES.fish && sprite !== RICH_SOIL) landKinds++
+    expect(landKinds).toBeGreaterThanOrEqual(4)
   })
 
   it('gives the land more than flat colour: grass is textured', () => {
@@ -746,9 +909,10 @@ describe('settled world picture', () => {
   const n = map.width * map.height
 
   const colors = (...list: number[]): Set<number> => new Set(list.map((color) => rgb(color)))
-  const BRIDGE = [BRIDGE_DECK, BRIDGE_PLANK, BRIDGE_SIDE, BRIDGE_STONE, GIRDER]
-  const ROAD_COLORS = colors(ROAD, ROAD_RUT, ...BRIDGE)
-  const RAIL_COLORS = colors(RAIL_BED, RAIL_TIE, RAIL_STEEL, ...BRIDGE)
+  // Over river water a road runs on planks. A railroad keeps its own bed.
+  const PLANKS = colors(BRIDGE_DECK, BRIDGE_PLANK)
+  const ROAD_COLORS = colors(ROAD, ROAD_RUT, BRIDGE_DECK, BRIDGE_PLANK)
+  const RAIL_COLORS = colors(RAIL_BED, RAIL_TIE, RAIL_STEEL)
 
   /** Is any pixel within a few pixels of a spot one of these colours? */
   const near = (cx: number, cy: number, reach: number, wanted: Set<number>): boolean => {
@@ -831,23 +995,47 @@ describe('settled world picture', () => {
     expect(missing).toBe(0)
   })
 
-  it('bridges every river a route crosses', () => {
-    const footings = colors(BRIDGE_STONE)
-    const spans = colors(BRIDGE_SIDE, GIRDER)
-    let bridges = 0
-    let missing = 0
-    for (let hex = 0; hex < n; hex++) {
-      for (let d = 0; d < 3; d++) {
-        const bit = 1 << d
-        if ((settled.roads[hex] & bit) === 0 || (map.rivers[hex] & bit) === 0) continue
-        bridges++
-        const x = lines.crossingX(hex, d)
-        const y = lines.crossingY(hex, d)
-        if (!near(x, y, 2, spans) || !near(x, y, 7, footings)) missing++
-      }
+  it('lays planks where a road runs over river water, and nowhere else', () => {
+    const water = colors(RIVER, RIVER_GLINT, RIVER_SHADE)
+    const planked = new Set<number>()
+    let planks = 0
+    let offWater = 0
+    for (let g = 0; g < image.pixels.length; g++) {
+      if (!PLANKS.has(image.pixels[g])) continue
+      const hex = pixelToIndex(map, g % image.width, Math.floor(g / image.width))
+      // In town the streets take over, so look out in the country.
+      if (settled.cityAt[hex] >= 0) continue
+      planks++
+      planked.add(hex)
+      // Under every plank the bare world has river water.
+      if (!water.has(bare.pixels[g])) offWater++
     }
-    expect(bridges).toBeGreaterThan(3)
-    expect(missing).toBe(0)
+    expect(offWater).toBe(0)
+    expect(planks).toBeGreaterThan(20)
+    // Planks lie only on a hex that has both a river and a road.
+    let wrong = 0
+    for (const hex of planked) if (map.rivers[hex] === 0 || settled.roads[hex] === 0) wrong++
+    expect(wrong).toBe(0)
+    expect(planked.size).toBeGreaterThan(3)
+  })
+
+  it('never lays a road over river water as bare earth', () => {
+    const water = colors(RIVER, RIVER_GLINT, RIVER_SHADE)
+    const earth = colors(ROAD, ROAD_RUT)
+    let onPlanks = 0
+    let onEarth = 0
+    for (let g = 0; g < image.pixels.length; g++) {
+      // Where the bare world has river water and the settled one has a road over it.
+      if (!water.has(bare.pixels[g])) continue
+      const pixel = image.pixels[g]
+      if (!PLANKS.has(pixel) && !earth.has(pixel)) continue
+      // In town the streets take over, so look out in the country.
+      if (settled.cityAt[pixelToIndex(map, g % image.width, Math.floor(g / image.width))] >= 0) continue
+      if (PLANKS.has(pixel)) onPlanks++
+      else onEarth++
+    }
+    expect(onPlanks).toBeGreaterThan(20)
+    expect(onEarth).toBe(0)
   })
 
   it('lays out farmland as hedged fields', () => {
@@ -899,17 +1087,35 @@ describe('settled world picture', () => {
     const least = [0, 0, 12, 30, 40]
     const seen = [0, 0, 0, 0, 0]
     let hidden = 0
+    let byTheSea = 0
     for (let hex = 0; hex < n; hex++) {
       const kind = settled.improvements[hex]
       if (kind === Improvement.None || kind === Improvement.Farmland) continue
       seen[kind]++
+      // The mouth of a mine is drawn at the lower right of its hex, or in the next free place
+      // where the sea lies there, to the south-east.
+      if (kind === Improvement.Mine && TERRAIN[map.terrain[neighbors[hex * 6 + 5]]].water) byTheSea++
       if (changed(image, hex) < least[kind]) hidden++
     }
+    expect(byTheSea).toBeGreaterThan(0)
     expect(seen[Improvement.Mine]).toBeGreaterThan(3)
     expect(seen[Improvement.LumberCamp]).toBeGreaterThan(3)
     expect(seen[Improvement.Fort]).toBeGreaterThan(1)
     for (const city of settled.cities) if (changed(image, city.hex) < 90) hidden++
     expect(hidden).toBe(0)
+  })
+
+  it('hides what a hex holds under a city that stands on it', () => {
+    let cities = 0
+    for (const city of settled.cities) {
+      const mark = markOf(map, city.hex)
+      if (!mark) continue
+      cities++
+      // The bare world shows the fish, the game, the grain; the town covers it.
+      expect(showsSprite(bare, map, city.hex, mark)).toBe(true)
+      expect(showsSprite(image, map, city.hex, mark)).toBe(false)
+    }
+    expect(cities).toBeGreaterThan(0)
   })
 
   it('grows its cities: more buildings for more people', () => {
@@ -930,9 +1136,10 @@ describe('settled world picture', () => {
 
   it('builds on the sea only at a harbor', () => {
     const sea = seaColors()
+    const fish = fishColors()
     const pier = colors(PIER)
-    // A bridge may reach a pixel past the bank, and chimney smoke drifts where it likes.
-    const bridge = new Set([...colors(...BRIDGE), SMOKE, SMOKE_THIN])
+    // Chimney smoke drifts where it likes. The planks of a road stop at the bank.
+    const smoke = new Set([SMOKE, SMOKE_THIN])
     // The shore can shift by a pixel where a field meets it, so ask this picture where its water is.
     const { grounds } = paintGround(map, settled)
     let piers = 0
@@ -940,7 +1147,9 @@ describe('settled world picture', () => {
     let foreign = 0
     for (let g = 0; g < grounds.length; g++) {
       const pixel = image.pixels[g]
-      if (!isWaterGround(grounds[g]) || sea.has(pixel) || bridge.has(pixel)) continue
+      if (!isWaterGround(grounds[g]) || sea.has(pixel) || smoke.has(pixel)) continue
+      // Fish are nobody's building: they show on every sea hex that holds them.
+      if (fish.has(pixel) && inFishHex(map, g % image.width, Math.floor(g / image.width))) continue
       if (pier.has(pixel)) piers++
       // Anything else on the water is a boat or a pier's posts, right beside a pier.
       else if (near(g % image.width, Math.floor(g / image.width), 9, pier)) boats++

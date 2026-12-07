@@ -15,7 +15,7 @@ import type { BuildingDef } from '../../data/buildings.ts'
 import { IMPROVEMENTS, improvementDef } from '../../data/improvements.ts'
 import { DISCOVERIES, DISCOVERY_COST, discoveryDef, startingDiscoveries } from '../../data/discoveries.ts'
 import type { DiscoveryDef } from '../../data/discoveries.ts'
-import { difficultyDef } from '../../data/nations.ts'
+import { CLEAR_DISCOVERY, PLANT_DISCOVERY } from '../../data/land.ts'
 import { RAILROAD_DISCOVERY } from '../../data/routes.ts'
 import { SOLDIERS } from '../../data/soldiers.ts'
 import type { SoldierDef } from '../../data/soldiers.ts'
@@ -51,14 +51,11 @@ export function openDiscoveries(game: GameState, nation: number): DiscoveryDef[]
 
 /**
  * The science a nation's next discovery costs: 30 for the first it makes in
- * play, 60 for the second, and so on. The difficulty level makes it dearer
- * or cheaper for a nation the computer plays.
+ * play, 60 for the second, and so on. It is the same for every nation.
  */
 export function discoveryCost(game: GameState, nation: number): number {
   const made = Math.max(0, scienceOf(game, nation).known.length - startingDiscoveries().length)
-  const cost = DISCOVERY_COST * (made + 1)
-  if (nation === game.player) return cost
-  return Math.ceil((cost * difficultyDef(game.difficulty).pricePercent) / 100)
+  return DISCOVERY_COST * (made + 1)
 }
 
 /** Set what a nation works toward. Nothing changes if it cannot. What is stored carries over. */
@@ -135,6 +132,8 @@ export function bringsOf(key: string): string[] {
   for (const improvement of IMPROVEMENTS) {
     if (improvement.discovery === key) brings.push(`Settlers build ${improvement.name.toLowerCase()}s`.replace('farmlands', 'farmland'))
   }
+  if (key === CLEAR_DISCOVERY) brings.push('Settlers clear forest, jungle and wetland')
+  if (key === PLANT_DISCOVERY) brings.push('Settlers plant forests')
   if (key === RAILROAD_DISCOVERY) brings.push('Settlers lay railroads')
   return brings
 }

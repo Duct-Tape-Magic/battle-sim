@@ -19,7 +19,6 @@
  */
 
 import { nextUint32 } from '../core/rng.ts'
-import { creditWin } from '../cabinet/cabinet.ts'
 import { atWar, groundAfter, holderOf, roomToLand, townAt, unitById } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
 import { afterWin, defenseOf, inRange } from './battle.ts'
@@ -132,13 +131,13 @@ export function bombCity(ground: Ground, game: GameState, unitId: number, hex: n
       units: game.units.filter((other) => other.id !== unitId).map((other) => (other.id === odds.defender.id ? afterWin(other) : other)),
     }
     return {
-      game: creditWin(after, odds.defender.owner),
+      game: after,
       ground,
       report: { unit, city: hex, odds, roll, won, razed: false, destroyed: [unit] },
     }
   }
   const flown = game.units.map((other) => (other.id === unitId ? { ...afterWin(other), movesLeft: 0 } : other))
-  let after: GameState = creditWin({ ...game, rng, units: flown }, unit.owner)
+  let after: GameState = { ...game, rng, units: flown }
   if (town.citizens > 1) {
     after = { ...after, towns: after.towns.map((other) => (other.hex === hex ? { ...other, citizens: other.citizens - 1 } : other)) }
     return { game: after, ground, report: { unit, city: hex, odds, roll, won, razed: false, destroyed: [] } }

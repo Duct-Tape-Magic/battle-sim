@@ -1,0 +1,76 @@
+TRAINING REPORT
+
+The run took 6.8 hours: 76 generations and 62288 games.
+A score of 0.500 against the 1.0 playbook means no better than it. 1.000 would mean winning every game.
+
+THE FIVE LEVELS, each against the 1.0 playbook on worlds never used in training
+  Level 1    the 1.0 playbook itself                      0.500
+  Level 2    40% of the way to the final table            0.576  (give or take 0.022, 300 games)
+  Level 3    60% of the way to the final table            0.632  (give or take 0.023, 300 games)
+  Level 4    80% of the way to the final table            0.725  (give or take 0.020, 300 games)
+  Level 5    the final table                              0.797  (give or take 0.020, 300 games)
+
+THE CHAMPION AGAINST THE 1.0 PLAYBOOK AS THE RUN WENT (80 games each time)
+  Generation   4    0.514
+  Generation   8    0.635
+  Generation  12    0.539
+  Generation  16    0.575
+  Generation  20    0.590
+  Generation  24    0.621
+  Generation  28    0.617
+  Generation  32    0.597
+  Generation  36    0.677
+  Generation  40    0.684
+  Generation  44    0.691
+  Generation  48    0.618
+  Generation  52    0.754
+  Generation  56    0.659
+  Generation  60    0.664
+  Generation  64    0.684
+  Generation  68    0.741
+  Generation  72    0.679
+  Generation  76    0.811
+
+THE NUMBERS                               1.0     level 2  level 3  level 4  level 5
+  fieldPerCity                               1        1        1        1        1
+  fieldBesides                               2        2        1        1        1
+  fieldAtWar                                 1        1        2        2        2
+  siteReach                                  8        9       10       10       11
+  siteWorth                                  6        5        5        5        4
+  settlersEvery                              4        3        3        3        2
+  settlersFrom                               3        3        3        2        2
+  reserve                                   40       67       80       94      107
+  savingsPerUnit                            25       20       18       15       13
+  savingsPerUpkeep                          50       40       34       29       24
+  inHand                                   100       66       50       33       16
+  mostBought                                 4        4        3        3        3
+  homeGuards                                 2        2        2        1        1
+  mostCaravans                               2        2        2        2        1
+  citiesPerCaravan                           3        3        3        3        3
+  revolutionGain                            10       10       11       11       11
+  tributeAt                                110      121      126      132      137
+  talkTurns                                  8       10       10       11       12
+  peaceTurns                                16       17       17       17       18
+  warChance                                 10       13       15       17       19
+  Aggressor.warAt                          100       98       97       96       95
+  Aggressor.garrison                         1        1        1        1        1
+  Aggressor.fairChance                     0.4     0.43     0.44     0.46     0.47
+  Aggressor.salaryShare                     30       26       24       22       20
+  Aggressor.science                          4        4        4        4        4
+  Fortress.warAt                           160      126      109       92       75
+  Fortress.garrison                          2        2        2        1        1
+  Fortress.fairChance                      0.6     0.59     0.58     0.57     0.56
+  Fortress.salaryShare                      25       26       27       27       28
+  Fortress.science                           5        6        7        7        8
+  Trader.warAt                             130      112      103       94       85
+  Trader.garrison                            1        1        1        2        2
+  Trader.fairChance                        0.5     0.49     0.49     0.48     0.48
+  Trader.salaryShare                        20       16       15       13       11
+  Trader.science                             4        5        5        5        6
+  Technologist.warAt                       130      147      156      165      174
+  Technologist.garrison                      1        1        1        1        1
+  Technologist.fairChance                  0.5     0.53     0.54     0.55     0.56
+  Technologist.salaryShare                  20       17       16       15       13
+  Technologist.science                       6        7        7        7        8
+
+(Science is in tens of points: 4 means 40% of Trade to science.)

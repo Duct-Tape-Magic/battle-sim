@@ -87,13 +87,13 @@ export function aircraftOrder(game: GameState, nation: number, town: Town, plan:
   const have = game.units.filter((unit) => unit.owner === nation && isAircraft(unit))
   // What its other cities are building already counts as built.
   const ordered = townsOf(game, nation)
-    .filter((other) => other.hex !== town.hex && other.build?.kind === 'unit' && other.build.soldier === Soldier.Aircrew)
+    .filter((other) => other.hex !== town.hex && other.build?.kind === 'unit' && other.build.weapon !== null && weaponDef(other.build.weapon).travel === 'air')
     .map((other) => (other.build as { weapon: number | null }).weapon)
   const orderedFighters = ordered.filter((weapon) => weapon !== null && FIGHTERS.includes(weaponDef(weapon).key)).length
   const fighters = have.filter(isFighter).length + orderedFighters
   const bombers = have.length - have.filter(isFighter).length + ordered.length - orderedFighters
   const order = (weapon: WeaponDef | null): BuildOrder | null => {
-    const made: BuildOrder | null = weapon ? { kind: 'unit', soldier: Soldier.Aircrew, weapon: weapon.id } : null
+    const made: BuildOrder | null = weapon ? { kind: 'unit', soldier: Soldier.Operator, weapon: weapon.id } : null
     return made && orderBar(game, nation, town.hex, made) === '' ? made : null
   }
   if (fighters < plan.fighters) {
@@ -127,7 +127,7 @@ export function wantsAntiAircraft(ground: Ground, game: GameState, nation: numbe
 
 /** The order for an anti-aircraft gun in a city, or null if it cannot build one. */
 export function antiAircraftOrder(game: GameState, nation: number, town: Town): BuildOrder | null {
-  const order: BuildOrder = { kind: 'unit', soldier: Soldier.Gunners, weapon: weaponByKey('anti-aircraft-gun').id }
+  const order: BuildOrder = { kind: 'unit', soldier: Soldier.Defender, weapon: weaponByKey('anti-aircraft-gun').id }
   return orderBar(game, nation, town.hex, order) === '' ? order : null
 }
 

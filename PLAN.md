@@ -56,8 +56,16 @@ You asked for the game to change from a battle simulator that starts in 1800 int
 | 94 | Peaceful systems | Governments, wonders (our own list) and caravans and envoys are in. Barbarians and tribal villages are not |
 | 95 | Winning | As now: four cities in five at any time, or the highest score when turn 600 ends |
 | 96 | Rollout | In stages, each published to the live site when it plays from turn 1 to the end |
-| 97 | Difficulty, after 1.0 | The five levels are to be five different computer players, each better than the last, in place of five sets of bonuses. Your win on turn 188 is the measure of the easiest. *(Changes decision 82. Not built yet.)* |
+| 97 | Difficulty, after 1.0 | The five levels are to be five different computer players, each better than the last, in place of five sets of bonuses. Your win on turn 188 is the measure of the easiest. *(Changes decision 82. Built and published: section 0.6, "After 1.0: the five levels".)* |
 | 98 | Better rivals | They are to be trained by tournament: the numbers they decide by are tried against each other in the simulator, and the winners kept. The obvious gaps in how they play are closed first (section 0.6, "After 1.0") |
+| 99 | Smarter rivals | They are to mass before an assault, choose which city to go for, and react to a threat, so that a decoy can draw them off. Six stages, each a switch in the playbook and each measured against the Marshal before the next: the threat picture, the target, massing, reacting, falling back, retraining. They react only to what they see or lately saw. *(Stages 1 to 4 built, not yet published, and used by no level: section 0.6.)* |
+| 100 | Soldier types, after 1.0 | Four that fight, in place of ten: Defenders, Attackers, Rangers and Operators. Operators run every machine (vehicles, ships, aircraft) and carry nothing else; the other three carry anything held in the hand, ride any horse and serve any gun. No unit is ever "not trained on" its weapon. Defenders have Defense +50%, Attackers Attack +50%, Operators nothing, Rangers 1 more Movement and Attack +100% from hills and +200% from a mountain. This changes decision 89 |
+| 101 | Training, after 1.0 | The generals, their tactics, the staff window, hiring fees and salaries are gone. In their place is one switch: the type of soldier the nation trains now. Every unit of that type rises a level after 10 turns of training, Conscript to Regular to Veteran to Elite, for nothing. A level is also raised by winning 2 fights, attacking or defending. This changes decision 92 |
+| 102 | Automatic Settlers, after 1.0 | When the land of the city they tend is done they go on to the nearest other city with land left, and come off auto only when there is none |
+| 103 | The land, after 1.0 | Civ 1's land system, with our own names: every kind of land gives a fixed Food, Production and Trade; some hexes hold a special resource that gives much more; about half the grassland gives 1 Production; Settlers lay farmland, dig mines, clear forest, jungle and wetland, and plant forest; a chiefdom gets 1 less from any hex that gives 3 or more of something |
+| 104 | Rivers, after 1.0 | Rivers run through the middle of hexes. A river makes its hex better land: 1 more Trade, and water for farmland on it and beside it. It does nothing to units, movement or battle. Bridges, the cost of crossing and the defender's bonus across a river are gone |
+| 105 | Unrest, after 1.0 | Big empires are restless. Each government rules so many cities in peace; past that, one more citizen in every city is unhappy, and another for every 4 cities more. The first 4 citizens of a city are still content. Pollution: not now |
+| 106 | The city screen, after 1.0 | A full screen laid out as Civ 1's is, in our own look: the citizens across the top, what the city makes on the left with its people and its store of Food, the land in the middle, what it builds and its buildings on the right |
 
 These change earlier decisions: no science slider and no wonders (the "deliberately not in the game" list), markets instead of build queues (pillar 4), people as the tech tree (pillar 3), the 1800 to 2000 calendar (decisions 14, 67 and 83), and the trading economy of milestone 6.
 
@@ -371,7 +379,7 @@ You asked for all seven stages in one pass, each published when it plays (5 Dece
 - **Saves.** The save version stays 9. A game saved before C7 loads and plays on.
 - **The simulator (C7).** 100 games of four nations on small worlds all ran to an end: 91 were won by holding four cities in five, on turn 240 on average, and 9 went to turn 600. The nation that moves first won 22 games, the second 28, the third 21 and the fourth 20 (before: 45, 20, 15 and 10). A nation still in play had 654 in hand at the end (before: 1,960), and had made 36 of the 66 discoveries (before: 34). A game saw 1,018 units built (before: 841), 91 caravans (before: 39), 22 trade routes standing at the end (before: 12), 9.5 of the 18 wonders (before: 8.3), 18 aircraft and 51 air attacks. By personality, Traders won 30 games, Aggressors 28, Technologists 22 and Fortress-builders 11. The slowest turn of one nation took 43 thousandths of a second.
 
-**After 1.0: the rivals over the sea and in the air (built, not yet published).** You asked for the obvious gaps in how the rivals play to be closed before they are trained (decision 98). These four were on the "left out of 1.0" list.
+**After 1.0: the rivals over the sea and in the air (built, published).** You asked for the obvious gaps in how the rivals play to be closed before they are trained (decision 98). These four were on the "left out of 1.0" list.
 
 - **War over the sea.** A rival can now get at a nation when it can march to one of its cities or land soldiers near one: it needs a port on open sea, a ship that carries soldiers, and water its ferries can sail to within three hexes of the city. It makes war, asks tribute and refuses peace by the same rules as on land. Before, it was always at peace with a nation it could not march to.
 - **Three ferries for such a war.** While every city a rival is at war for lies over the sea it keeps three ferries, where it kept one. Its field units gather at a port, board and are landed as before.
@@ -389,6 +397,374 @@ You asked for all seven stages in one pass, each published when it plays (5 Dece
   - *16 standard worlds, four nations.* 10 were won (before: 6), on turn 360 on average (before: 251). 92 cities were founded a game (before: 72), 19 of them on a landmass no nation started on. A nation still in play held 42 cities at the end (before: 29). Soldiers or Settlers went aboard a ship 83 times a game (before: 0.1). Aircraft bombed a city 112 times a game.
   - *No carrier was built in any of these games.* The nations start on one landmass, so an enemy city was always in a bomber's range of some city. The carrier is tested in a small scene of its own.
   - The slowest turn of one nation took 49 ms on a small world (before: 43) and 151 ms on a standard one (before: 82). The time goes to the bigger nations, not to the new rules: finding ways and working out sight for more units.
+
+**After 1.0: the playbook and the trainer (built, published).** Decision 98.
+
+- **The playbook.** The 40 numbers a rival decides by are gathered into one table: how many units it keeps, when Settlers go out, how it spends and saves, how long it keeps a peace, how sure it must be to make war, and for each of the four personalities its war threshold, city guard, boldness in a fight, generals' pay and science share. Every nation played by the 1.0 table unless the game gave it another (now each level has its own: see the next entry). Nothing played differently: 12 simulated games came out the same to the last figure before and after.
+- **Not in it yet.** The numbers for ships and aircraft. Training games are small worlds stopped at turn 300, where those hardly come up, and a number that never matters would only drift.
+- **The trainer** (`node tools/train.ts [hours] [games at a time]`).
+  - It keeps one table, the champion, which starts as the 1.0 table.
+  - Each generation it makes 24 candidates: the champion with every number nudged by chance.
+  - Every candidate plays the same 32 games: 16 small worlds of four nations, two seats the candidate's and two an opponent's, each world twice with the seats changed over. The opponent is the champion in half the worlds, the 1.0 table in a quarter and an earlier champion in a quarter.
+  - A game is stopped at turn 300. A side scores 1 if one of its nations won, and otherwise the share of all cities it holds.
+  - The new champion is the average of the six best candidates.
+  - Every fourth generation the champion plays the 1.0 table on 40 worlds kept for that.
+  - It saves after every generation in the `training` folder, carries on from there if started again, and stops itself when its hours are up.
+- **What it writes at the end.** The final table is the average of the last ten champions. Levels 2 to 5 are a quarter, a half, three quarters and all of the way from the 1.0 table to it. Each plays the 1.0 table on 150 worlds never used before. The figures go to `training/report.txt` and the five tables to `training/result.json`.
+- **My own decisions.** Everything about the method: the sizes above, stopping games at turn 300, scoring a stopped game by cities, and making the middle levels by going part of the way to the final table. Whether the five levels come out far enough apart is for the report to show.
+- **The levels can be made again** from a finished run without training again: `node tools/train.ts levels 0.4 0.6 0.8 1` takes the shares of the way to the final table for levels 2 to 5 and tries each on the same 150 new worlds.
+
+**After 1.0: the five levels (built, published).** Decision 97.
+
+- **The run.** 6.7 hours on 14 of the machine's 16 cores: 76 generations, 61,088 games. The champion's score against the 1.0 table rose from 0.514 at generation 4 to 0.811 at generation 76 (0.5 is even, 1 is winning every game).
+- **The five tables.** With levels 2 to 4 at a quarter, a half and three quarters of the way, level 2 came out no better than level 1 (0.479). At 40%, 60% and 80% the steps are even, so those are the ones in the game:
+
+| Level | Share of the way | Score against the 1.0 table, 300 games on new worlds |
+|---|---|---|
+| 1. Recruit | 0 | 0.500 |
+| 2. Sergeant | 40% | 0.576 (give or take 0.022) |
+| 3. Captain | 60% | 0.632 (give or take 0.023) |
+| 4. Colonel | 80% | 0.725 (give or take 0.020) |
+| 5. Marshal | 100% | 0.797 (give or take 0.020) |
+
+- **What training changed** (1.0 → Marshal). It settles sooner and further: Settlers from a city of 2 and not 3, one for every 2 cities and not 4, sites up to 11 hexes away and not 8. It lets its savings carry more: one unit beyond what its tax pays for every 13 money put by and not 25, and building upkeep beyond its income once it has 16 in hand and not 100. It holds more back when it buys, 107 and not 40. It raises two field units for each city while at war and not one, and leaves one guard in the city its army starts from and not two. Once sure it wants war it declares it on 19% of turns and not 10%, and it asks a price for peace only at 137% of the other's strength and not 110%. The Fortress-builder is the most changed: it wants war at 75% of the other's strength where it wanted 160%. The Technologist went the other way, to 174%.
+- **In the game.** The difficulty level now chooses the playbook (`LEVEL_PLAYBOOKS` in `src/engine/ai/playbook.ts`; the trained tables are in `src/engine/ai/trained.ts`, written by `node tools/install-levels.ts`). The income and price percentages are gone from cities, prices and discoveries. The new-game window says what each level is, and starts on Captain. A game saved on an old level opens on the same level's new table.
+- **Simulated games, 30 small worlds with all four nations on one level.** Level 1: 48 cities founded a game, 977 money in hand at the end. Level 3: 57 founded, 263 in hand, 52 discoveries of 66 against 43. Level 5: 56 founded, 85 in hand, a decided game 232 turns against 277. The slowest rival turn was 44, 67 and 77 ms.
+- **What the scores do not say.** They are the computer against the computer, on small worlds, in games stopped at turn 300. How hard each level is for a person is for play to show. The numbers for ships and aircraft were not trained.
+- **My own decisions.** The shares 40/60/80%, the default level (Captain), and the one-line descriptions of the levels in the new-game window.
+
+**After 1.0: attacking by value, tried (built, not used by any level, published).**
+
+- **The rule you asked for.** A soldier or warship weighs each fight it could start: its chance to win times the cost of everything the fight would destroy (the whole stack, or the defender alone in a city or fort), less its chance to lose times its own cost. It starts the fight worth most, if that is above nothing. A playbook turns it on (`byValue`); no level does. Aircraft still go by their chance.
+- **Tried on the Marshal table**, 100 games each on small worlds of four nations, two seats a side, played out to turn 600 (`node tools/duel.ts marshal+value base`):
+
+| Pairing | First won | Second won | No winner | Score of the first |
+|---|---|---|---|---|
+| Marshal by value against the 1.0 table | 53 | 25 | 22 | 0.667 |
+| Marshal by value against the Marshal | 32 | 47 | 21 | 0.433 |
+| The Marshal against the 1.0 table (same worlds, for comparison) | 68 | 21 | 11 | 0.738 |
+
+- **What it shows.** By value it plays worse than by chance: it loses to the trained Marshal and beats the 1.0 table less often than the Marshal does. Its games run longer (361 turns against 244) and twice as many have no winner.
+- **My reading of why, not tested.** The rule counts units and nothing else. The game is won by taking cities, and in a city only one defender falls, so an attack on a city is seldom worth it by the sum. The other numbers of the table were also trained for the chance rule, not this one.
+
+**After 1.0: bolder at stacks and cities, tried (built, not used by any level, published).**
+
+- **The rule.** The old chance rule, with the chance a soldier or warship asks for before it always attacks (`fairChance`) made less: by `boldAtCity` percent for a city, and by `boldAtStack` percent for each unit more that would fall with the defender. It picks the fight likeliest beside the chance asked for there. Never less than a quarter of its personality's chance. Left out of a playbook, nothing changes; no level has them.
+- **Tried on the Marshal table at 25% each** (the figure is mine), on the same worlds as the value rule (`node tools/duel.ts marshal+stack25+city25 marshal`):
+
+| Pairing | Games | First won | Second won | No winner | Score of the first |
+|---|---|---|---|---|---|
+| Both against the 1.0 table | 100 | 71 | 18 | 11 | 0.787 |
+| Both against the Marshal | 100 | 39 | 45 | 16 | 0.474 |
+| Stacks only against the Marshal | 200 | 79 | 79 | 42 | 0.499 |
+| Cities only against the Marshal | 200 | 82 | 83 | 35 | 0.509 |
+
+- **What it shows.** No difference that these games can tell from none: against the Marshal it is even, and against the 1.0 table it wins 71 where the Marshal won 68.
+
+**After 1.0: smarter rivals, stages 1 and 2 (built, not used by any level, published).** Decision 99.
+
+- **The plan, six stages.** (1) The threat picture. (2) Choosing a target. (3) Massing before an assault. (4) Reacting to a threat. (5) Falling back. (6) Retraining the numbers. Each is a switch in the playbook, measured over 400 games against the Marshal before the next. Meant for the levels: Recruit and Sergeant as they are, Captain with target choice and massing, Colonel with reacting too, Marshal with everything and a longer memory.
+- **Stage 1, the picture** (`src/engine/ai/picture.ts`, `memoryTurns` in the playbook). A rival records every unit of another nation its own units see, and the cities not its own that it has looked into. A unit it loses sight of stays in the picture where it last stood for `memoryTurns` turns, unless it looks at that hex again and finds it gone, or sees the unit elsewhere. From the picture it reads how many defenders it knows of in a city (or that it does not know), and how much enemy Attack it knows of within some hexes of a city of its own. It looks at the start of its turn and at the end. The picture is saved with the game.
+- **What that means for a decoy.** A rival that watches a force walk away knows it has gone: it sees the empty hex. So being fooled cannot come from memory alone. It has to come from stage 4: reserves sent to a threatened city stay committed for some turns and take time to march back.
+- **Stage 2, the target.** A city puts a rival off by its distance in hexes, plus 3 for each defender it knows of (2 supposed where it has not looked), less 1 for every 4 citizens. Two ways to use that were built:
+  - **One objective for the nation** (`objectiveTurns`): the enemy city that puts it off least, of the 8 nearest its own cities that it can march to, kept for that many turns or until it is taken. Every free unit marches there instead of to the enemy city nearest it. Free cities are no objective: the nearest unit walks in as before.
+  - **Each unit for itself** (`unitAim`): every unit weighs the 4 nearest cities it can get to, from where it stands.
+- **Measured against the Marshal**, 400 games each, memory of 6 turns:
+
+| The Marshal with | Won | Lost | No winner | Score |
+|---|---|---|---|---|
+| One objective, kept 10 turns, free cities included, 1 defender supposed | 140 | 201 | 59 | 0.424 |
+| The same, free cities left out | 145 | 194 | 61 | 0.435 |
+| The same, 2 defenders supposed | 146 | 200 | 54 | 0.436 |
+| Each unit for itself, 2 defenders supposed | 161 | 173 | 66 | 0.486 |
+
+- **What it shows.** One objective for the whole nation, on its own, makes the rival worse: it wins about 36% where the Marshal wins about 50%. Letting each unit choose is level with the Marshal, no better.
+- **My reading, not tested.** Without massing the units still reach the objective one at a time, only after a longer march, and the cities on its other borders are left in peace. An objective is what massing needs, so the fair test of it is stage 3.
+- **My own decisions.** The weights (3 hexes a defender, 4 citizens a hex, 2 defenders supposed), a memory of 6 turns and an objective kept 10 turns in the trials, how many cities are weighed, and trying the each-unit variant.
+
+**After 1.0: smarter rivals, stage 3, massing (built, not used by any level, published).** Decision 99.
+
+- **How it works** (`massRatio`, `massWait`, `assaultBold` in the playbook; it needs the single objective of stage 2).
+  - **Gathering.** Units bound for the objective stop 2 or 3 hexes short of the city and wait. Each would sooner stand on a hex with fewer of its own on it, because a stack in the open falls together. While they wait they wreck the farmland, mines and lumber camps underfoot.
+  - **The trigger.** The assault begins when the Attack gathered within 3 hexes is `massRatio` percent of the Defense it knows of in the city, or after `massWait` turns. Of a city it has not looked into it supposes 2 defenders armed as well as its own best.
+  - **The assault.** The units close on the city and attack it more readily (`assaultBold`), for the objective's turns. Then it chooses again.
+- **Measured against the Marshal**, 400 games each, memory 6, objective 10 turns, 50% readier in the assault:
+
+| The Marshal with | Won | Lost | No winner | Score |
+|---|---|---|---|---|
+| Massing to 200%, waiting 10 turns at most | 129 | 224 | 47 | 0.377 |
+| Massing to 100%, waiting 6 turns at most | 124 | 219 | 57 | 0.375 |
+| For comparison: the objective with no massing | 146 | 200 | 54 | 0.436 |
+
+- **What it shows.** Massing makes the rival worse still: it wins about 32% where the Marshal wins about 55%.
+- **My reading, not tested.** In this game a fight is won or lost outright: nothing is wounded and nothing heals. Ten attacks on ten turns do as much as ten attacks on one turn, unless the defender brings up more units in between, and the Marshal does not. So against the Marshal, waiting to mass costs turns and gains nothing. Massing should pay only against a defender that reinforces a city under threat: a person, or a rival with stage 4.
+- **My own decisions.** The distances (2 and 3 hexes), the two settings tried, 50% in the assault, and what is supposed of a city not looked into.
+
+**After 1.0: smarter rivals, stage 4, reacting (built, not used by any level, published).** Decision 99.
+
+- **How it works** (`reactRatio`, `alarmTurns` in the playbook; it needs the picture of stage 1).
+  - **The alarm.** Enemy units the nation sees or lately saw within 3 hexes of one of its cities raise an alarm there. The alarm records the greatest threat seen and stands `alarmTurns` turns after the threat was last seen.
+  - **The answer.** The city wants Defense of `reactRatio` percent of the threat's Attack. The field units already in it stay, the best defenders first, until that is made up. If it is still short, the nearest field units within 8 hexes are called to it, the worst-off city first, as many as it has room for. The city also orders a defender, and the treasury buys there first.
+  - **The decoy.** The rival knows a unit has left only when it sees the hex empty, so the alarm outlasts a decoy by `alarmTurns` turns. A staged test shows the reserves stay in the city until the alarm runs out.
+- **Measured against the Marshal**, 400 games each, memory 6:
+
+| The Marshal with | Won | Lost | No winner | Score |
+|---|---|---|---|---|
+| Reacting at 100%, alarm 5 turns | 172 | 171 | 57 | 0.505 |
+| Reacting at 200%, alarm 5 turns | 180 | 156 | 64 | 0.536 |
+| Reacting at 400%, alarm 5 turns | 177 | 166 | 57 | 0.514 |
+| Reacting at 200%, alarm 10 turns | 170 | 173 | 57 | 0.503 |
+
+- **Massing against a rival that reacts**, 400 games: the Marshal with the objective, massing to 200% and reacting, against the Marshal with reacting only, won 119, lost 207, no winner 74, score 0.383.
+- **What it shows.** Reacting is level with the Marshal: no setting is clearly better or worse. Massing loses even against a rival that reinforces.
+- **My reading, not tested.** The Marshal already reacts a little, because its field units chase any enemy they see. Reacting matters more against a person, who can feint, than against another rival, which does not.
+- **My own decisions.** The distances (3 and 8 hexes), the alarm of 5 turns, the settings tried, and holding the best defenders first.
+- **Not built.** Stage 5 (falling back) and stage 6 (retraining with these numbers). No level uses any of stages 1 to 4.
+
+**After 1.0: the game made faster (built, published).** Asked for so that longer tournaments can be run.
+
+- **The rule kept.** Every change leaves every game exactly as it was. After each batch the same 35 games were replayed and their reports compared line for line: 10 small games at level 1, 10 at level 5, 3 standard games with 6 nations at level 5, and a 12-game duel that uses every new behaviour. All came out the same every time.
+- **How much faster**, with the three runs and the duel going at once, before and after alike:
+
+| Run | Before | After | Times faster |
+|---|---|---|---|
+| 10 small games, level 1 | 77.5 s | 22.6 s | 3.4 |
+| 10 small games, level 5 | 106.9 s | 28.9 s | 3.7 |
+| 3 standard games, 6 nations, level 5 | 319.5 s | 79.7 s | 4.0 |
+
+- The slowest single turn of a rival on a standard world fell from 330 ms to 86 ms. A 100-game duel (Marshal against the 1.0 rival, the same 68, 21 and 11 as before) takes 18 seconds on 14 cores.
+- **What was changed.** Nothing about the rules or the rivals' choices: only work that used to be repeated is now kept.
+  - **Step costs** for each kind of unit are a table (`stepsOf`), patched when a road, railroad or city changes instead of rebuilt.
+  - **Route searches** stop as soon as they have the answer asked for and carry on later (`Spread`). They are kept from turn to turn until a road or city changes (`routeTo`).
+  - **A unit's reach** reuses its arrays, and a move is checked only against the units on its way or beside it.
+  - **Sight, city output, each city's land, who holds a city, hex rings, site worth and "can a city stand here"** are each remembered until something they depend on changes.
+  - **Targets** beside a unit are found in one look through the units instead of six.
+- **Where the time goes now** (level 5, small world, roughly): a unit's reach 15%, finding routes 11%, the rivals' economy 18%, their Settlers 15%, sight 6%.
+- **What would take it further.** The rest is real work done once per unit per turn. Going well past 4 times needs the game's state changed so a move does not copy the list of units, which touches most of the engine.
+
+**After 1.0: the first tournament of the fully built rivals (run, not used by any level, published).** Asked for as a one-hour first look. Decision 99, stage 6 begun.
+
+- **The players.** Every one chooses a city to go for, masses short of it, and reinforces a threatened city. The starting table is the Marshal with all of that on at the settings first tried (memory 6, objective 10 turns, massing to 200%, waiting 10 turns, 50% readier in the assault, reacting at 200%, alarm 5 turns).
+- **How it ran** (`node tools/tourney.ts 60 14`). Each generation: 16 variants of the champion, every number nudged, the nine new numbers by three times as much as the Marshal's trained ones. Each plays 24 games on small worlds against the champion, the starting table and earlier champions. The best four are averaged into the next champion. 49 generations and 21,396 games in 53 minutes. The folder `tourney` has the report and the final table.
+- **Measured afterwards**, 400 games each to turn 600 (`node tools/duel.ts tourney/final.json marshal 400`):
+
+| | Won | Lost | No winner | Score |
+|---|---|---|---|---|
+| The final table against the Marshal | 160 | 180 | 60 | 0.473 |
+| The final table against the starting table | 197 | 123 | 80 | 0.593 |
+| For comparison: the starting table against the Marshal (stage 3) | 129 | 224 | 47 | 0.377 |
+
+- **What changed most.** Waiting to mass fell from 10 turns to 3. Reacting fell from 200% to 46%, and the alarm from 5 turns to 3. The objective is kept 17 turns instead of 10. Massing asks for 286% instead of 200%, which is seldom reached, so the 3-turn limit is what starts most assaults. It is 13% readier to attack any city.
+- **What it shows.** An hour made the fully built rival clearly better than it started, and brought it from well behind the Marshal to a little behind. It did so mostly by turning the new behaviours down, not by finding a use for them. The champion's score against the Marshal during the run went up and down between 0.33 and 0.51 with no steady climb: 60 games a check is too few to see a trend.
+- **My own decisions.** The sizes (16 variants, 24 games, best four), the bounds of the new numbers, nudging the old numbers by a third, games called off at turn 300 in the tournament, and that no new behaviour may be switched off altogether.
+
+**After 1.0: the second tournament of the fully built rivals (run, not used by any level, published).** Asked for: carry on from the first tournament's final table, and measure against that table only, not against the Marshal. Neural-network training was weighed and turned down as too long (about a month of nights): training stays tournament-style, and nothing is to take more than about 3 days.
+
+- **How it ran** (`node tools/tourney.ts 60 14 tourney-2 tourney/final.json`). The same tournament, starting from `tourney/final.json`, with smaller nudges at first. Every third generation the champion played the starting table over 120 games. 51 generations and 22,024 games in 55 minutes. The folder `tourney-2` has the report and the final table.
+- **Result: it got worse.** The final table against the table it started from:
+
+| | Won | Lost | No winner | Score |
+|---|---|---|---|---|
+| 400 games on new worlds, called off at turn 300 | | | | 0.425 |
+| 400 games to turn 600 | 135 | 177 | 88 | 0.437 |
+
+- **How it went.** The champion held level with the starting table for about 24 generations (0.455 to 0.555), then slid, and stayed between 0.39 and 0.48 from generation 27 on.
+- **My reading, not tested.** Each variant is judged on 24 games, which is too few to tell a slightly better table from a slightly worse one. The first hour had a large fault to fix (waiting 10 turns to mass), and that showed through the noise. With no large fault left, the best four of sixteen are mostly the luckiest four, and averaging them every generation walks the champion downhill. Half of each variant's games are against the current champion and only a quarter against the starting table, so nothing holds it to the starting table's standard.
+- **What would stop the slide.** Keep the champion unless a challenger beats it in a separate match of a few hundred games, and judge each variant on more games. Not built.
+- **`tourney/final.json` is still the best fully built table.**
+
+**After 1.0: where units die (measured, nothing built).** 32 full games of the Marshal against itself, every lost unit counted.
+
+- Killed standing in the open 9,788 (58%), killed attacking 5,833 (34%), killed defending a city 1,399 (8%).
+- Of those killed in the open, 79% fell in a stack of two or three, 54% stood on flat land and 26% were dug in.
+- Near enemy cities 61% of the Marshal's field units stand in threes. The first massing rival had 47%, and lost fewer units in the open than the Marshal it played (8,509 against 10,069), but took fewer cities (592 against 692): massing lost by being slow, not by being stacked.
+- **Proposed, not built:** one unit to a hex within the enemy's reach, standing on the land that defends best and dug in while it waits; an assault counted beforehand, made in one turn from several sides, with one unit kept to walk in; in defence nothing stacked outside a city, and a good attacker in each city to strike at what comes up beside it.
+
+**After 1.0: the rival that makes for rifles (built, not used by any level, published).** Asked for as a trial.
+
+- **How it works** (`rush: 'rifle'` in the playbook; `+rifles` in the duel tool).
+  - **Research.** Until it can raise Infantry with rifles it works only toward rifling, drill and what they rest on: 16 discoveries, where the usual rule of oldest first makes about 48 before rifling. Anything else it was working toward it leaves, and what it had stored carries over.
+  - **Rates.** Until then it puts as much Trade into science as its government allows, and gives way to tax only when it would run out of money.
+  - **Units.** From then on every land unit it orders is Infantry with rifles, whatever its shopping list says, and its soldiers that stand in a city are rearmed with rifles one a turn while there is money. It never moves on to a later hand weapon.
+  - Everything else is the Marshal's table.
+- **Measured**, games to turn 600:
+
+| | Won | Lost | No winner | Score |
+|---|---|---|---|---|
+| The Marshal making for rifles against the Marshal, 400 games | 250 | 123 | 27 | 0.666 |
+| The Marshal making for rifles against the 1.0 rival, 100 games | 81 | 10 | 9 | 0.868 |
+
+- **When the rifles come**, in 16 of those games: half the nations making for rifles had rifling, the middle one by turn 128 (earliest 108); the other half were out or the game was over first. Of the Marshal's nations 7 in 32 had it, the middle one by turn 217. The middle game ended at turn 213.
+- **What it shows.** This is the largest gain of anything tried since the training. Rifles (Attack 10, Defense 8) meet pikes, swords and crossbows (Attack 4 at most, Defense 4 at most) a hundred turns before the others would have them.
+- **My own decisions.** Science as high as allowed during the rush; that Infantry with rifles replaces every land unit ordered afterwards, cavalry and guns included; and that it keeps to rifles when it knows better hand weapons.
+
+**After 1.0: what wins this game, and rivals that go from weapon to weapon (built, not used by any level, published).** One hour of test games, asked for as a strategic study. Every score is against the Marshal on small worlds with four nations, two a side, unless it says otherwise; 0.500 is even. The players are kept in `players/`.
+
+- **New in the playbook.**
+  - `goals`: several things to make for in order, each `weapon` or `soldier:weapon` (`cavalry:lance`, `assault:rifle`). It researches toward the first it cannot raise and orders the last it can. `city=` before a goal keeps it for holding cities.
+  - `rushSoldier`: the soldier type for a single `rush`. Left out, the plain type for the weapon: Infantry, Cavalry or Gunners.
+  - `stages`: numbers that change on a given turn.
+  - Duel tool: `+rush:lance`, `+rush:assault:rifle`, `+goals:lance,rifle,tank`.
+- **What decides a game** (52 games of the Marshal against itself, recorded every 20 turns).
+  - The winner is ahead early: 4.0 cities against 2.1 at turn 40, 8.5 against 3.9 at turn 60, 14.7 against 5.4 at turn 80. The nation with most cities at turn 80 wins 72% of games, at turn 100 82%.
+  - In half the games a city has changed hands by turn 27. 15% of nations are out by turn 40 and 30% by turn 80. The middle game ends at turn 185.
+  - **Science is cities.** A nation makes about 1.4 science a turn for each city it holds until turn 120 (0.7 a citizen), whatever its personality. Its rate cannot go above what its government allows (60% at first), and the Marshal already runs at about 54%.
+  - A middle nation knows 8 discoveries at turn 80 and 14 at turn 120, so the deciding years are fought with the first two ages' weapons unless a nation chooses its path.
+- **One thing changed in the Marshal**, 150 games each:
+
+| Change | Score |
+|---|---|
+| Never builds Settlers | 0.110 |
+| No Settlers after turn 60 | 0.258 |
+| Settlers only from cities of 4 citizens (the Marshal: 2) | 0.336 |
+| More Settlers: one for every city (the Marshal: every 2) | 0.478 |
+| Settlers from cities of 1 citizen | 0.490 |
+| Every settling number at its most | 0.428 |
+| Never wants war | 0.241 |
+| Wants no war until turn 60 | 0.384 |
+| No field army until turn 40 | 0.412 |
+| Always wants war | 0.508 |
+| No science | 0.307 |
+| Science liked at 100% | 0.649 |
+
+  - **Settling** is needed and the Marshal is already at the most that pays: less loses badly, more gains nothing.
+  - **War** early is needed too: a nation that keeps the peace or goes unarmed is eaten.
+  - **"Science at 100%" is not more science.** Its real rate is 58% against 54%, and it knows no more. A rival puts up buildings only while its science stands at the rate it likes, so this one almost never builds: 1.1 buildings a nation at turn 80 against 2.4, and 36 armed units against 21. **Production put into units and Settlers in place of buildings is the gain.**
+- **One weapon made for**, 200 games each (150 from sabres down):
+
+| Goal | Discoveries | Reached (middle turn) | Score |
+|---|---|---|---|
+| Militia with bows | 1 | | 0.323 |
+| Cavalry with chariots | 2 | | 0.320 |
+| Cavalry with horse and javelin | 3 | 41 | 0.606 |
+| Gunners with catapults | 3 | | 0.152 |
+| Infantry with swords | 4 | 50 | 0.556 |
+| Infantry with crossbows | 7 | 73 | 0.613 |
+| **Cavalry with lances** | 7 | 73 | **0.770** |
+| Gunners with trebuchets | 7 | | 0.173 |
+| Guards with pikes | 8 | | 0.472 |
+| Infantry with muskets | 11 | 100 | 0.625 |
+| Assault troops with muskets | 14 | | 0.646 |
+| Cavalry with sabre and pistol | 15 | 118 | 0.674 |
+| Infantry with rifles | 16 | 128 | 0.666 |
+| Guards with rifles | 18 | | 0.610 |
+| Assault troops with rifles | 19 | | 0.616 |
+| Cavalry with tanks | 32 | seldom before the game ends | 0.520 |
+
+  - **Lances are the best single goal.** Attack 6, Defense 3, Movement 4, for 7 discoveries (392 science, where the usual order makes 22 discoveries, 3,542 science, before the stirrup). The Marshal has them at turn 165 if at all.
+  - **Movement counts for more than the numbers say.** An attack costs 1 Movement, so cavalry strikes up to four times a turn and reaches the empty city first. The lance player beats the rifle player (0.558 over 200 games) though rifles are stronger on paper.
+  - **Attack without Defense fails.** Guns alone (Defense 1) and chariots (Defense 1) are killed where they stand; pikes alone cannot take anything.
+  - The tank shows that the science itself is not the gain: the same single-minded research with nothing to show for it until turn 200 is worth 0.520.
+- **Going from weapon to weapon**, 150 games each against the Marshal:
+
+| Goals in order | Score |
+|---|---|
+| Horse and javelin, lances | 0.744 |
+| Lances, rifles | 0.806 |
+| Lances, sabres | 0.809 |
+| Lances, muskets, rifles | 0.796 |
+| Lances, Assault troops with rifles | 0.801 |
+| Lances, sabres, tanks | 0.827 |
+| Lances, rifles, tanks | 0.828 |
+| Lances, with Guards and pikes in the cities | 0.735 |
+| Lances, with rifles in the cities, sabres, tanks | 0.814 |
+| Lances from turn 40 only | 0.763 |
+| Lances; rifles added at turn 120 | 0.775 |
+| Lances; peace until turn 60 | 0.726 |
+| Settle and keep the peace to turn 80, then rifles, war from turn 130 | 0.482 |
+| Settle hard to turn 80 (armed), then rifles | 0.573 |
+
+  - Against each other over 200 games the players with a second goal are even (0.48 to 0.51), each beats lances alone (about 0.55) and rifles alone (about 0.66). What comes after lances matters less than having something.
+- **The best found: lances, rifles, tanks, and units in place of buildings** (`players/lancers-rifles-tanks-units-first.json`).
+
+| Against | Games | Won | Lost | No winner | Score |
+|---|---|---|---|---|---|
+| The Marshal | 400 | 341 | 47 | 12 | 0.871 |
+| The fully built rival of the first tournament | 200 | 161 | 25 | 14 | 0.840 |
+| The 1.0 rival | 100 | 89 | 6 | 5 | 0.932 |
+| Rifles alone | 200 | 143 | 44 | 13 | 0.759 |
+| Lances alone | 200 | 114 | 69 | 17 | 0.636 |
+| The same without units first | 200 | 110 | 76 | 14 | 0.594 |
+| The Marshal with units first | 200 | 154 | 39 | 7 | 0.785 |
+  - **Changes to the best that made no difference**, 300 games each against it: horse and javelin first 0.488; swords, then javelins first 0.513; more Settlers 0.470; fewer 0.490; always wanting war 0.513; a larger field army 0.471. Buildings allowed again from turn 120: no better.
+- **With more nations the gain is much smaller; the size of the world is not what does it.** 56 games each against the Marshal (the duel tool takes the size and the number of nations as two more words, `standard 6`):
+
+| World | Player | Won | Lost | No winner | Score |
+|---|---|---|---|---|---|
+| Standard, 4 nations | The best | 43 | 4 | 9 | 0.863 |
+| Standard, 6 nations | The best | 25 | 14 | 17 | 0.568 |
+| Standard, 6 nations | Lances, rifles, tanks (buildings as the Marshal) | 21 | 11 | 24 | 0.567 |
+| Standard, 6 nations | Lances alone | 18 | 13 | 25 | 0.508 |
+| Standard, 6 nations | The Marshal with units first | 14 | 7 | 35 | 0.481 |
+
+  - With six nations the games run to turn 349 on average and a third to a half have no winner. Of the games that are decided the best player still wins about two in three, but three nations of one kind also fight one another (there are no alliances), and a lead in weapons has run out long before turn 349.
+- **Not done, and what I would do next.**
+  - A rival that looks at whether it is ahead and changes its plan was asked for as a later step and is not built.
+  - "Units in place of buildings" works here through the science rate it likes, which is an accident of one rule. It deserves a number of its own in the playbook.
+  - The new players all rest on the Marshal's table, which was trained for other weapons. A tournament over the new switches is the natural next run.
+  - Nearly all of this is on small worlds with four nations, where a game is over by turn 190. The larger worlds need the same study before any of it goes into a level.
+
+**After 1.0: a wobble between attack and defence, to pace the game (proposed and held, not built).** The aim: as strategic a game as possible, and games that end at every stage of the 600 turns, not all early, all late, or never.
+
+- **Measured now.** The best attacker beats the best defender dug in inside a city 57%, 67%, 50%, 57%, 50% and 55% of the time in ages 1 to 6: no wobble. In 60 games of the Marshal against itself (small worlds, four nations) the games ended 10%, 38%, 27%, 8%, 2% and 0% in each hundred turns, with 15% undecided at turn 600; 32% of nations fell in the first hundred turns, 8% in the second, 3% after. The middle nation knows all 66 discoveries by turn 320.
+- **The idea (the user's).** Defenders stronger at first, then attackers, so that some nations fall; then defenders again and a standstill; then modern attackers that break in.
+- **Proposed.**
+  1. The weapons wobble: about 30% in a defenders' age and about 65% in an attackers' age. The age's defender on the main path and good with plain Infantry; one weapon in each attackers' age against which a city or fort is no help.
+  2. The discoveries stretched over all 600 turns, about 100 turns an age, and half of an age known before the next is begun.
+  3. A developed city worth clearly more than a new one, so that buildings pay in a defenders' age and units in an attackers'.
+  4. The share of cities that wins (four in five) lowered if too many games still reach turn 600.
+- **Open.** Two waves as the user described (ages 1 and 2 defend, 3 and 4 attack, 5 defends, 6 attacks), or three with every age alternating, which I recommended for a more even spread. Not answered yet.
+- **To build it:** first a meter of when games end and nations fall, for four and for six nations; then one change at a time against the meter.
+
+**After 1.0: four types of soldier, the training switch, and Settlers that move on (built, published).** Decisions 100 to 102. Asked for so that the game is settled before any more players are trained on it.
+
+- **The four types.** Defenders, Attackers, Rangers and Operators, each 10 Production and each raised from the first turn. Militia, Infantry, Assault troops, Guards, Scouts, Raiders, Cavalry, Gunners, Sailors and Aircrew are gone, and so is the cut for a weapon a type was not trained on.
+  - A city's order is refused only one way now: "only Operators run a machine", or "Operators run only vehicles, ships and aircraft". The city window offers each type only the weapons it can be given, and lists Operators once the nation knows a machine.
+  - The Ranger's Attack bonus counts where the Rangers stand when they attack, not where their enemy stands. They defend on high ground as anyone does.
+- **Training.** `src/engine/units/training.ts`. The Training button in the top bar (T) opens the switch; it shows what you have of each type by level and when the next would rise. A unit's card counts the turns to its next level while its type is trained. A unit keeps the turns it has trained when the nation turns to another type, and turns trained and fights won are counted apart. News at the start of a turn says how many units rose.
+- **Gone.** `src/engine/cabinet`, `src/data/cabinet.ts`, the Generals window, commanders on unit cards, the five tactics, salaries in the budget and in the order of what an unpaid nation loses, and 10 points of score for a tactic.
+- **Settlers.** `nextAutoCity` in `src/engine/units/settlers.ts`. The nearest other city of the nation that can be walked to and has land left; the Settlers start for it the same turn.
+- **The rivals.** They raise Defenders to hold cities (also when they make for a weapon), Attackers for the field, and Operators for vehicles, ships and aircraft. Each turn they train the type they have most units of that are not yet Elite. In 12 test games a nation's units rose about 125 levels by training for Defenders and for Attackers each, and 6 for Operators.
+- **Saves.** The save format is version 10. A game saved before this change cannot be loaded.
+- **My own choices, to confirm or change.**
+  - All four types cost 10 Production. (Guards and Assault troops cost 15 before.)
+  - The Ranger's extra Movement holds whatever they carry: on foot, on a horse or with a gun.
+  - A Barracks still makes new units Regulars and an Academy Veterans. Your answer named fights and the switch as what raises a level; I read that as leaving these two buildings alone.
+  - A nation's switch starts on Defenders.
+  - "It gains no buffs from being on other square types" is built as: no Attack bonus from any land but hills and mountains. Rangers still get the ordinary Defense of forest, hills and so on when they are attacked.
+- **Not done.**
+  - The rivals never raise Rangers: no rule tells them when high ground is worth it.
+  - Every number from the study of weapons and players above was measured with the old types and needs measuring again before it is used. The players in `players/` still load.
+  - Sections 3.3, 3.8 and 3.10 below describe the game of 1800 and are not rewritten.
+
+**After 1.0: the land, rivers through hexes, restless empires and the city screen (built, published).** Decisions 103 to 106.
+
+- **What each land gives** (Food, Production, Trade), in `src/data/land.ts`. Grassland 2/0/0, Plains 1/1/0 (new: the drier half of what was grassland, drawn straw gold), Forest 1/2/0, Hills 1/0/0, Mountain 0/1/0, Desert 0/1/0, Jungle 1/0/0, Wetland 1/0/0, Tundra 1/0/0, Snow 0/0/0, the sea 1/0/2.
+- **Special resources.** About one hex in twenty holds one, never two within 2 hexes, drawn on the map as a small picture. It gives this in place of the bare land: Fish 3/0/2 at sea, Game 3/2/0 in forest, Horses 1/3/0 on plains, Coal 1/2/0 in hills, Gold 0/1/6 in mountains, Oasis 3/1/0 in desert, Gems 1/0/4 in jungle, Oil 1/4/0 in wetland, Herds 3/0/0 on tundra, Seals 2/0/0 on snow. Grassland has none: about half of it has rich soil instead (a clump of grain on the map) and gives 1 Production. The spot stays with the hex when Settlers change the land, and becomes the resource of the new land.
+- **What Settlers do to it.** Farmland on grassland, plains, desert and hills: 1 more Food, with water (a river on the hex or beside it, a lake, the sea, a city, or farmland that has water). A mine: 3 more Production in hills, 1 in mountains or desert. 5 turns, or 10 in hills and mountains. Clearing (with Farming): forest to plains in 5 turns, jungle or wetland to grassland in 15. Planting a forest (with Bronze working): 10 turns on grassland or plains, 15 on jungle or wetland. A road gives 1 Trade on grassland, plains and desert. A railroad gives half as much Production again, rounded down. Lumber camps are gone.
+  - The change of land is a `LandChange` of kind `terrain`, kept in the game's list of changes like every other. `worldAfter` in `src/engine/map/development.ts` gives the map and what stands on it; the picture repaints only the hexes that changed.
+  - Settlers on auto dig mines in hills and mountains, lay farmland on open land, then roads where they bring Trade, then clear jungle and wetland, then railroads. They leave forest alone, and they leave a jungle with gems or a wetland with oil as it is.
+- **A city's own hex** is worked as if it had farmland and a road, and gives at least 1 Production. The 2 Trade a city had of its own is gone, so a city with no river, sea, road or Trade resource makes 1 Trade or none, and at even rates brings no tax.
+- **A chiefdom works its land poorly.** Any hex that gives 3 or more of Food, of Production or of Trade gives 1 less of it. So does a nation in a revolution.
+- **Rivers.** `map.rivers` is still one byte a hex, with a new meaning: bit d is set when the river runs on to the neighbor in direction d. The generator carves each river from a spring down to the sea, a lake or the ice, hex by hex, and the last hex carries a bit towards the water or ice it ends in. About 6 land hexes in 100 have one. `riverCourses` in `src/engine/map/riverNetwork.ts` gives the way down and how much water each hex carries, for drawing. A road over a river is drawn on planks. A mine is drawn at the lower right of its hex, or in the next free place where the sea or a road is in the way.
+- **Restless empires.** `restlessOf` in `src/data/governments.ts`. In peace a chiefdom rules 4 cities, a kingdom 6, a republic 8, a democracy 10 and a party state 8. The city screen and the Government window say how many citizens that costs.
+- **The city screen.** `src/ui/CityDialog.tsx`. It covers the map and leaves the top bar, so the rates can be set with it open. Each Food, Production and Trade is a mark in a row, the Food eaten first and then what is left over. A worked hex shows a mark for everything it gives, and the others show numbers, all as the city gets them under its government. Change swaps the list of buildings for the list of what to build. On a narrow screen the three columns follow one another.
+- **A city on auto feeds itself first.** If it can grow and stores less than 2 Food a turn, it puts its citizens on the land that feeds.
+- **City sites.** Plains count as grassland does, and a site is worth more for each special resource and each river hex within two hexes. (Adding Plains had left the old table one entry short, so no city could be founded on or near plains: found and fixed in testing.)
+- **The simulator.** 24 games of four nations on small worlds: all were won by four cities in five, on turn 318 on average (272 before). A nation still in play at the end held 22 cities and 111 citizens, took 149 in tax, and had made 27 of the 66 discoveries. No city was in disorder when sampled: a city on auto takes citizens off the land to entertain before it lets that happen, and the rivals built 64 Temples, 22 Theaters and 15 Stadiums a game. 12 games of six nations: 10 won, on turn 328 on average.
+- **Saves.** The save format is version 11. The worlds are different (rivers, plains, resources), so a game saved before this change cannot be loaded.
+- **My own choices, to confirm or change.**
+  - Farmland in hills gives 1 more Food and a mine there 3 more Production; a mine in mountains or desert 1. These are from Civ 1's chart as I read it.
+  - A city's own hex gives no Trade of its own any more, only what its land, a river and the road give.
+  - The numbers for restless empires: 4, 6, 8, 10 and 8 cities, and one more unhappy citizen for every 4 cities beyond.
+  - One special resource to about twenty hexes, and the names Herds (tundra) and Horses (plains).
+  - Clearing needs Farming and planting needs Bronze working. The turns each piece of work takes.
+  - The city screen opens as before, by clicking a city of yours.
+- **Not done.**
+  - Pollution.
+  - The rivals do not plant forests, and do not clear forest for plains.
+  - A city on auto never falls into disorder, for the player or for a rival. Unrest shows as citizens who entertain in place of working. A player who places the citizens by hand can still tip a city over.
+
 
 ---
 
@@ -1189,15 +1565,15 @@ AI turns run in a background worker so the screen never freezes.
 | Trader | 130% | 1 | 50% | Advocates | The usual mix; a Market hall, an Arsenal, an Exchange |
 | Technologist | 130% | 1 | 50% | Inventors, and spends 40% of its tax on salaries where the others spend 25% | The usual mix; an Arsenal, then a Market hall |
 
-*Difficulty.* Five levels. A level changes two numbers for the nations the computer plays and nothing else: what their cities pay in tax, and what they pay for soldiers, weapons and buildings. They see no more and fight no better.
+*Difficulty.* Five levels, and five different rivals (decision 97). A level changes the table of numbers the rivals decide by, their playbook, and nothing else. No level gives them more income or lower prices than you have, and they see no more than before. Level 1 is how they played in version 1.0; the other four were found by tournament (section 0.6). A new game starts on Captain. *(Until decision 97 a level changed their tax and prices instead: 70/125, 85/110, 100/100, 115/90 and 130/80 percent.)*
 
-| Level | Their tax | Their prices |
+| Level | Its playbook | Score against level 1 |
 |---|---|---|
-| 1. Recruit | 70% | 125% |
-| 2. Sergeant | 85% | 110% |
-| 3. Captain | 100% | 100% |
-| 4. Colonel | 115% | 90% |
-| 5. Marshal | 130% | 80% |
+| 1. Recruit | The 1.0 table | 0.500 |
+| 2. Sergeant | 40% of the way to the trained table | 0.576 |
+| 3. Captain | 60% of the way | 0.632 |
+| 4. Colonel | 80% of the way | 0.725 |
+| 5. Marshal | The trained table | 0.797 |
 
 *War and peace.*
 

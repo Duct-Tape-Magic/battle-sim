@@ -92,7 +92,7 @@ for (const size of Object.keys(WORLD_SIZES) as WorldSizeKey[]) {
   console.log(
     `  land ${percent(land, hexes)} of the map (from ${(100 * minLand).toFixed(1)}% to ${(100 * maxLand).toFixed(1)}%)`,
   )
-  console.log(`  land hexes beside a river: ${percent(riverHexes, land)}`)
+  console.log(`  land hexes a river runs through: ${percent(riverHexes, land)}`)
   console.log('  terrain             of map   of land')
   for (const def of TERRAIN) {
     const count = totals[def.id]!

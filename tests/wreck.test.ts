@@ -7,7 +7,7 @@ import { joinRoutes, landAfter, wreckableAt, wreckAt } from '../src/engine/map/d
 import { oddsBetween } from '../src/engine/units/battle.ts'
 import { moveUnit, stepCost } from '../src/engine/units/movement.ts'
 import { homeLimit } from '../src/engine/units/unit.ts'
-import { hasBridge, wreck, wreckTarget } from '../src/engine/units/wreck.ts'
+import { wreck, wreckTarget } from '../src/engine/units/wreck.ts'
 import { at, field, game, MIDDLE, toward, unit } from './field.ts'
 
 const EAST = at(5, 4)
@@ -113,7 +113,7 @@ describe('a Wreck order', () => {
     const ground = field()
     withRoad(ground, WEST, MIDDLE, EAST)
     ground.development.improvements[MIDDLE] = Improvement.Farmland
-    const cavalry = unit(0, 0, MIDDLE, Soldier.Cavalry, 'sabre-and-pistol')
+    const cavalry = unit(0, 0, MIDDLE, Soldier.Attacker, 'sabre-and-pistol')
     const start = game(cavalry)
     expect(wreckTarget(ground, cavalry)).toBe('improvement')
 
@@ -152,45 +152,48 @@ describe('a Wreck order', () => {
     expect(unitById(endTurn(next!), 0)!.dugIn).toBe(false)
   })
 
-  it('takes the bridge with the road: the river counts again for marching and for defense', () => {
-    const ground = field((map) => {
+  it('takes a road on a river like any other road: the river counts for nothing in marching or in defense', () => {
+    const attacker = unit(0, 0, MIDDLE)
+    const defender = unit(1, 1, EAST)
+    // The same road twice: once along a river that runs through both hexes, once on dry land.
+    const river = field((map) => {
       map.rivers[MIDDLE] |= 1 << 0
       map.rivers[EAST] |= 1 << 3
     })
-    withRoad(ground, MIDDLE, EAST)
-    expect(hasBridge(ground, MIDDLE)).toBe(true)
-    expect(hasBridge(ground, EAST)).toBe(true)
-    expect(stepCost(ground, 'foot', MIDDLE, EAST, 0)).toBe(0.5)
-    const attacker = unit(0, 0, MIDDLE)
-    const defender = unit(1, 1, EAST)
-    const before = oddsBetween(ground, attacker, defender)
+    const dry = field()
+    for (const ground of [river, dry]) {
+      withRoad(ground, MIDDLE, EAST)
+      // Along the road a step costs half a point. The defender has the musket's own Defense of 4, and nothing more.
+      expect(stepCost(ground, 'foot', MIDDLE, EAST, 0)).toBe(0.5)
+      expect(oddsBetween(ground, attacker, defender)).toMatchObject({ defense: 4, bonuses: [] })
 
-    const next = wreck(ground, game(attacker, defender), 0)!
-    const wrecked = after(ground, next)
-    expect(hasBridge(wrecked, MIDDLE)).toBe(false)
-    expect(stepCost(wrecked, 'foot', MIDDLE, EAST, 0)).toBe(2)
-    const odds = oddsBetween(wrecked, attacker, defender)
-    expect(odds.defense).toBeGreaterThan(before.defense)
-    expect(odds.bonuses.some((bonus) => /river/i.test(bonus.label))).toBe(true)
-  })
-
-  it('says no bridge where the road crosses no river', () => {
-    const ground = field()
-    withRoad(ground, MIDDLE, EAST)
-    expect(hasBridge(ground, MIDDLE)).toBe(false)
+      const next = wreck(ground, game(attacker, defender), 0)!
+      expect(next.changes).toEqual([{ kind: 'wreck', hex: MIDDLE }])
+      const wrecked = after(ground, next)
+      // The road is gone, and the stretch beyond with it: it led nowhere else.
+      expect(wrecked.development.roads[MIDDLE]).toBe(0)
+      expect(wrecked.development.roads[EAST]).toBe(0)
+      // With no road the step costs what grassland costs, 1, river or no river.
+      expect(stepCost(wrecked, 'foot', MIDDLE, EAST, 0)).toBe(1)
+      expect(stepCost(wrecked, 'foot', EAST, MIDDLE, 3)).toBe(1)
+      // And the defender is no better off: there is no bridge to lose.
+      const odds = oddsBetween(wrecked, attacker, defender)
+      expect(odds).toMatchObject({ defense: 4, bonuses: [] })
+      expect(odds.chance).toBeCloseTo(9 / 13)
+    }
   })
 })
 
 describe('a vehicle away from home', () => {
   const HOME = at(1, 4)
-  const car = (hex: number, away = 0) => ({ ...unit(0, 0, hex, Soldier.Cavalry, 'armored-car'), away })
+  const car = (hex: number, away = 0) => ({ ...unit(0, 0, hex, Soldier.Operator, 'armored-car'), away })
   const from = (...units: ReturnType<typeof car>[]): GameState => ({ ...game(...units), home: [HOME, -1], cities: [[HOME], []] })
 
   it('is the only kind of unit with a limit', () => {
     expect(homeLimit(unit(0, 0, MIDDLE))).toBeNull()
-    expect(homeLimit(unit(0, 0, MIDDLE, Soldier.Gunners, 'cannon'))).toBeNull()
+    expect(homeLimit(unit(0, 0, MIDDLE, Soldier.Attacker, 'cannon'))).toBeNull()
     expect(homeLimit(car(MIDDLE))).toBe(12)
-    expect(homeLimit(unit(0, 0, MIDDLE, Soldier.Cavalry, 'tank'))).toBe(10)
+    expect(homeLimit(unit(0, 0, MIDDLE, Soldier.Operator, 'tank'))).toBe(10)
     expect(turnsFromLoss(unit(0, 0, MIDDLE))).toBeNull()
   })
 

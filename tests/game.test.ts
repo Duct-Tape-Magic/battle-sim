@@ -27,16 +27,52 @@ describe('what a step costs', () => {
     expect(stepCost(ground, 'foot', MIDDLE, at(3, 4), 3)).toBe(Infinity)
   })
 
-  it('is one more across a river, and less along a road, which also bridges the river', () => {
+  it('is no more across a river, and less along a road, on a river as anywhere', () => {
     const ground = field((map) => {
       map.rivers[MIDDLE] |= 1 << 0
       map.rivers[at(5, 4)] |= 1 << 3
     })
-    expect(stepCost(ground, 'foot', MIDDLE, at(5, 4), 0)).toBe(2)
+    // Grassland costs 1 to enter. The river through both hexes adds nothing.
+    expect(stepCost(ground, 'foot', MIDDLE, at(5, 4), 0)).toBe(1)
+    expect(stepCost(ground, 'foot', at(5, 4), MIDDLE, 3)).toBe(1)
     ground.development.roads[MIDDLE] |= 1 << 0
     ground.development.roads[at(5, 4)] |= 1 << 3
     expect(stepCost(ground, 'foot', MIDDLE, at(5, 4), 0)).toBe(0.5)
     expect(stepCost(ground, 'foot', at(5, 4), MIDDLE, 3)).toBe(0.5)
+  })
+
+  it('is the same with a river as without one, for every kind of land unit', () => {
+    // A river down the middle row, from hills in the west through grassland into a forest.
+    const row = [at(3, 4), MIDDLE, at(5, 4)]
+    const shape = (river: boolean) =>
+      field((map) => {
+        map.terrain[at(3, 4)] = Terrain.Hills
+        map.terrain[at(5, 4)] = Terrain.Forest
+        if (!river) return
+        map.rivers[at(3, 4)] |= 1 << 0
+        map.rivers[MIDDLE] |= (1 << 3) | (1 << 0)
+        map.rivers[at(5, 4)] |= 1 << 3
+      })
+    const wet = shape(true)
+    const dry = shape(false)
+    for (const mobility of ['foot', 'mounted', 'wheeled', 'tracked'] as const) {
+      // Along the river, hex to hex, both ways; and onto it and off it from the dry land to the north.
+      for (const hex of row) {
+        for (let d = 0; d < 6; d++) {
+          const to = toward(wet, hex, d)
+          expect(stepCost(wet, mobility, hex, to, d)).toBe(stepCost(dry, mobility, hex, to, d))
+          expect(stepCost(wet, mobility, to, hex, (d + 3) % 6)).toBe(stepCost(dry, mobility, to, hex, (d + 3) % 6))
+        }
+      }
+    }
+    // By the land alone: 1 into grassland, 2 on foot into hills or forest, 3 on wheels into forest.
+    expect(stepCost(wet, 'foot', at(3, 4), MIDDLE, 0)).toBe(1)
+    expect(stepCost(wet, 'foot', MIDDLE, at(3, 4), 3)).toBe(2)
+    expect(stepCost(wet, 'foot', MIDDLE, at(5, 4), 0)).toBe(2)
+    expect(stepCost(wet, 'wheeled', MIDDLE, at(5, 4), 0)).toBe(3)
+    // So a unit gets as far on the one as on the other.
+    const infantry = unit(0, 0, MIDDLE)
+    expect(reachOf(wet, game(infantry), infantry).left).toEqual(reachOf(dry, game(infantry), infantry).left)
   })
 
   it('lets a road carry wheels where the land would not', () => {
@@ -60,7 +96,7 @@ describe('what a step costs', () => {
       expect(stepCost(ground, 'wheeled', MIDDLE, at(5, 4), 0)).toBe(terrainDef(land).moveCost.foot)
       expect(stepCost(ground, 'foot', MIDDLE, at(5, 4), 0)).toBe(terrainDef(land).moveCost.foot)
       // An empty city of a nation at war can be driven into, and is taken.
-      const chariot = unit(0, 0, MIDDLE, Soldier.Cavalry, 'chariot')
+      const chariot = unit(0, 0, MIDDLE, Soldier.Operator, 'chariot')
       const state = { ...game(chariot), cities: [[], [at(5, 4)]] }
       expect(destinations(reachOf(ground, state, chariot))).toContain(at(5, 4))
       const move = moveUnit(ground, state, 0, at(5, 4))
@@ -86,7 +122,7 @@ describe('where a unit can go', () => {
 
   it('goes further for a faster unit', () => {
     const ground = field()
-    const cavalry = unit(0, 0, MIDDLE, Soldier.Cavalry, 'sabre-and-pistol')
+    const cavalry = unit(0, 0, MIDDLE, Soldier.Attacker, 'sabre-and-pistol')
     expect(numbersOf(cavalry).movement).toBe(4)
     expect(destinations(reachOf(ground, game(cavalry), cavalry))).toHaveLength(SIZE * SIZE - 1 - 20)
   })
@@ -113,7 +149,7 @@ describe('where a unit can go', () => {
     })
     const infantry = unit(0, 0, MIDDLE)
     expect(destinations(reachOf(ground, game(infantry), infantry))).toEqual([at(5, 4)])
-    const cavalry = unit(1, 0, MIDDLE, Soldier.Cavalry, 'sabre-and-pistol')
+    const cavalry = unit(1, 0, MIDDLE, Soldier.Attacker, 'sabre-and-pistol')
     expect(destinations(reachOf(ground, game(cavalry), cavalry))).toEqual([])
   })
 
@@ -123,7 +159,7 @@ describe('where a unit can go', () => {
       map.terrain.fill(Terrain.Ocean)
       for (let col = 0; col < SIZE; col++) map.terrain[at(col, 4)] = Terrain.Grassland
     })
-    const cavalry = unit(0, 0, at(2, 4), Soldier.Cavalry, 'sabre-and-pistol')
+    const cavalry = unit(0, 0, at(2, 4), Soldier.Attacker, 'sabre-and-pistol')
     const enemy = unit(1, 1, at(4, 4))
     const hexes = destinations(reachOf(ground, game(cavalry, enemy), cavalry))
     expect(hexes.sort((a, b) => a - b)).toEqual([at(0, 4), at(1, 4), at(3, 4)])
@@ -134,7 +170,7 @@ describe('where a unit can go', () => {
       map.terrain.fill(Terrain.Ocean)
       for (let col = 0; col < SIZE; col++) map.terrain[at(col, 4)] = Terrain.Grassland
     })
-    const cavalry = unit(0, 0, at(2, 4), Soldier.Cavalry, 'sabre-and-pistol')
+    const cavalry = unit(0, 0, at(2, 4), Soldier.Attacker, 'sabre-and-pistol')
     const two = [unit(1, 0, at(3, 4)), unit(2, 0, at(3, 4))]
     const third = unit(3, 0, at(3, 4))
     expect(STACK_LIMIT).toBe(3)
@@ -191,7 +227,7 @@ describe('moving a unit', () => {
 
   it('gives every unit its Movement back at the end of the turn', () => {
     const ground = field()
-    const start = game(unit(0, 0, MIDDLE), unit(1, 1, at(0, 0), Soldier.Cavalry, 'sabre-and-pistol'))
+    const start = game(unit(0, 0, MIDDLE), unit(1, 1, at(0, 0), Soldier.Attacker, 'sabre-and-pistol'))
     const moved = moveUnit(ground, start, 0, toward(ground, MIDDLE, 0))
     if (!moved) throw new Error('the move was refused')
     expect(moved.game.units[0].movesLeft).toBe(1)
@@ -204,24 +240,24 @@ describe('moving a unit', () => {
 
 describe('a unit', () => {
   it('is named for its soldiers and weapon, and crosses land as its weapon does', () => {
-    expect(unitName(unit(0, 0, 0))).toBe('Infantry with musket')
+    expect(unitName(unit(0, 0, 0))).toBe('Attackers with musket')
     expect(mobilityOf(unit(0, 0, 0))).toBe('foot')
-    expect(mobilityOf(unit(0, 0, 0, Soldier.Cavalry, 'sabre-and-pistol'))).toBe('mounted')
-    expect(mobilityOf(unit(0, 0, 0, Soldier.Gunners, 'cannon'))).toBe('wheeled')
+    expect(mobilityOf(unit(0, 0, 0, Soldier.Attacker, 'sabre-and-pistol'))).toBe('mounted')
+    expect(mobilityOf(unit(0, 0, 0, Soldier.Attacker, 'cannon'))).toBe('wheeled')
     // A ship that can cross the ocean, one that keeps to the coast, and an aircraft, which flies from base to base and crosses nothing.
-    expect(mobilityOf(unit(0, 0, 0, Soldier.Sailors, 'frigate'))).toBe('sea')
-    expect(mobilityOf(unit(0, 0, 0, Soldier.Sailors, 'galley'))).toBe('coast')
-    expect(mobilityOf(unit(0, 0, 0, Soldier.Aircrew, 'bomber'))).toBeNull()
+    expect(mobilityOf(unit(0, 0, 0, Soldier.Operator, 'frigate'))).toBe('sea')
+    expect(mobilityOf(unit(0, 0, 0, Soldier.Operator, 'galley'))).toBe('coast')
+    expect(mobilityOf(unit(0, 0, 0, Soldier.Operator, 'bomber'))).toBeNull()
     const settlers: Unit = { ...FRESH, id: 0, owner: 0, hex: 0, soldier: Soldier.Settlers, weapon: null, movesLeft: 2 }
     expect(unitName(settlers)).toBe('Settlers')
     expect(mobilityOf(settlers)).toBe('foot')
   })
 
   it('shows the size of its stack as pips in the top point of its hexagon', () => {
-    const alone = stackPixels(Soldier.Infantry, weaponByKey('musket').id, 0x2e6fd6, 1)
-    expect(alone).toEqual(paintUnit(Soldier.Infantry, weaponByKey('musket'), 0x2e6fd6).pixels)
+    const alone = stackPixels(Soldier.Attacker, weaponByKey('musket').id, 0x2e6fd6, 1)
+    expect(alone).toEqual(paintUnit(Soldier.Attacker, weaponByKey('musket'), 0x2e6fd6).pixels)
     for (const count of [2, 3]) {
-      const stack = stackPixels(Soldier.Infantry, weaponByKey('musket').id, 0x2e6fd6, count)
+      const stack = stackPixels(Soldier.Attacker, weaponByKey('musket').id, 0x2e6fd6, count)
       let changed = 0
       for (let y = 0; y < UNIT_H; y++) {
         for (let x = 0; x < UNIT_W; x++) {

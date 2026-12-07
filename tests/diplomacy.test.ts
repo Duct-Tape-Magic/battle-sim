@@ -4,7 +4,7 @@ import { Improvement } from '../src/data/improvements.ts'
 import {
   CITY_POWER,
   DIFFICULTIES,
-  EVEN_DIFFICULTY,
+  FIRST_DIFFICULTY,
   MOST_NATIONS,
   NATIONS,
   PEACE_TURNS,
@@ -13,10 +13,12 @@ import {
   TALK_TURNS,
 } from '../src/data/nations.ts'
 import { Soldier } from '../src/data/soldiers.ts'
+import { drillOf } from '../src/engine/units/training.ts'
 import { weaponByKey } from '../src/data/weapons.ts'
 import { askPeace, eagerness, peaceBar, runDiplomacy, settleMeetings, stanceOf } from '../src/engine/ai/diplomacyAi.ts'
+import { DEFAULT_PLAYBOOK, LEVEL_PLAYBOOKS, personalityOf, playbookOf } from '../src/engine/ai/playbook.ts'
 import { endPlayerTurn, playSide } from '../src/engine/ai/skirmishAi.ts'
-import { cabinetOf } from '../src/engine/cabinet/cabinet.ts'
+import { TRAINED_SCORES } from '../src/engine/ai/trained.ts'
 import { orderCost, rearmPrice } from '../src/engine/city/build.ts'
 import { outputOf } from '../src/engine/city/city.ts'
 import { discoveryCost } from '../src/engine/science/science.ts'
@@ -42,7 +44,7 @@ import { numbersOf } from '../src/engine/units/unit.ts'
 import type { Unit } from '../src/engine/units/unit.ts'
 import { wreckTarget } from '../src/engine/units/wreck.ts'
 import { cleanSetup, DEFAULT_SETUP, setupFor } from '../src/ui/setup.ts'
-import { at, field, game, MIDDLE, NO_CABINET, settle, SIZE, toward, town, unit } from './field.ts'
+import { at, field, game, MIDDLE, settle, SIZE, toward, town, unit } from './field.ts'
 
 /** A game of this many nations on the small world, the first of them the player's, none having met. */
 function nations(count: number, ...units: Unit[]): GameState {
@@ -57,7 +59,7 @@ function nations(count: number, ...units: Unit[]): GameState {
     treasury: each(() => 1000),
     rates: each(() => two.rates[0]),
     science: each(() => two.science[0]),
-    cabinets: each(() => NO_CABINET),
+    drills: each(() => Soldier.Defender),
     relations: each(() => each(() => Relation.Unmet)),
     spoke: each(() => each(() => 0)),
   }
@@ -149,7 +151,7 @@ describe('war and peace', () => {
     const ground = field()
     const guest = toward(ground, MIDDLE, 0)
     const beyond = toward(ground, guest, 0)
-    const cavalry = unit(0, 0, MIDDLE, Soldier.Cavalry, 'sabre-and-pistol')
+    const cavalry = unit(0, 0, MIDDLE, Soldier.Attacker, 'sabre-and-pistol')
     const war = game(cavalry, unit(1, 1, guest))
     const peace = makePeace(war, 0, 1)
     const blocked = reachOf(ground, war, cavalry)
@@ -169,7 +171,7 @@ describe('war and peace', () => {
     const second = [0, 1, 2, 3, 4, 5]
       .map((direction) => toward(ground, first, direction))
       .find((hex) => hex !== MIDDLE && [0, 1, 2, 3, 4, 5].some((direction) => toward(ground, MIDDLE, direction) === hex))!
-    const mine = { ...unit(0, 0, first, Soldier.Cavalry, 'sabre-and-pistol') }
+    const mine = { ...unit(0, 0, first, Soldier.Attacker, 'sabre-and-pistol') }
     const war = game(mine, unit(1, 1, MIDDLE))
     expect(reachOf(ground, war, mine).from[second]).not.toBe(first)
     expect(reachOf(ground, makePeace(war, 0, 1), mine).from[second]).toBe(first)
@@ -397,35 +399,43 @@ describe('what a personality keeps in its cities', () => {
 })
 
 describe('the difficulty level', () => {
-  it('is five levels, the middle one even', () => {
+  it('is five levels, each with a playbook of its own, the first the 1.0 playbook', () => {
     expect(DIFFICULTIES).toHaveLength(5)
-    expect(DIFFICULTIES[EVEN_DIFFICULTY]).toMatchObject({ incomePercent: 100, pricePercent: 100 })
-    for (let level = 1; level < DIFFICULTIES.length; level++) {
-      expect(DIFFICULTIES[level].incomePercent).toBeGreaterThan(DIFFICULTIES[level - 1].incomePercent)
-      expect(DIFFICULTIES[level].pricePercent).toBeLessThan(DIFFICULTIES[level - 1].pricePercent)
-    }
+    expect(LEVEL_PLAYBOOKS).toHaveLength(5)
+    expect(LEVEL_PLAYBOOKS[FIRST_DIFFICULTY]).toBe(DEFAULT_PLAYBOOK)
+    expect(new Set(LEVEL_PLAYBOOKS.map((book) => JSON.stringify(book))).size).toBe(5)
+    // Each trained table did better against the 1.0 playbook than the one before.
+    expect(TRAINED_SCORES).toHaveLength(4)
+    TRAINED_SCORES.forEach((score, k) => expect(score).toBeGreaterThan(k === 0 ? 0.5 : TRAINED_SCORES[k - 1]))
   })
 
-  it("changes the computer's income and prices, and never the player's", () => {
+  it('chooses the playbook the rivals play by, unless the game gives a nation its own', () => {
+    const { state } = realm(false)
+    DIFFICULTIES.forEach((_, id) => {
+      const hard = { ...state, difficulty: id }
+      expect(playbookOf(hard, 1)).toBe(LEVEL_PLAYBOOKS[id])
+      expect(playbookOf({ ...hard, playbooks: [null, DEFAULT_PLAYBOOK] }, 1)).toBe(DEFAULT_PLAYBOOK)
+      // A ruler keeps its own nature at every level: only the numbers it plays by change.
+      expect(personalityOf(hard, 1).name).toBe(personalityOf(state, 1).name)
+      expect(personalityOf(hard, 1).warAt).toBe(LEVEL_PLAYBOOKS[id].minds[state.nations[1].personality].warAt)
+    })
+  })
+
+  it("changes nothing of anyone's income or prices", () => {
     const { ground, state } = realm(false)
     const [mine, theirs] = state.towns
     const even = outputOf(ground, state, mine)
-    expect(outputOf(ground, state, theirs)).toMatchObject({ production: even.production, trade: even.trade })
     const barracks = { kind: 'building', building: Building.Barracks } as const
     const cost = buildingDef(Building.Barracks).cost
     const musket = weaponByKey('musket')
-    DIFFICULTIES.forEach((level, id) => {
+    DIFFICULTIES.forEach((_, id) => {
       const hard = { ...state, difficulty: id }
       expect(outputOf(ground, hard, mine)).toMatchObject({ production: even.production, trade: even.trade })
-      expect(outputOf(ground, hard, theirs)).toMatchObject({
-        production: Math.floor((even.production * level.incomePercent) / 100),
-        trade: Math.floor((even.trade * level.incomePercent) / 100),
-      })
+      expect(outputOf(ground, hard, theirs)).toEqual(outputOf(ground, state, theirs))
       expect(orderCost(hard, 0, barracks)).toBe(cost)
-      expect(orderCost(hard, 1, barracks)).toBe(Math.round((cost * level.pricePercent) / 100))
-      expect(rearmPrice(hard, 0, musket.id)).toBe(rearmPrice(state, 0, musket.id))
-      expect(discoveryCost(hard, 0)).toBe(discoveryCost(state, 0))
-      expect(discoveryCost(hard, 1)).toBe(Math.round((discoveryCost(state, 0) * level.pricePercent) / 100))
+      expect(orderCost(hard, 1, barracks)).toBe(cost)
+      expect(rearmPrice(hard, 1, musket.id)).toBe(rearmPrice(state, 0, musket.id))
+      expect(discoveryCost(hard, 1)).toBe(discoveryCost(state, 0))
     })
   })
 })
@@ -472,11 +482,8 @@ describe('a new game', () => {
       expect(cityBar(map, ground.development, site)).toBe('')
       for (const other of sites) if (other !== site) expect(gridDistance(map, site, other)).toBeGreaterThanOrEqual(START_GAP)
     }
-    // Nobody is in office yet: candidates wait.
-    for (let nation = 0; nation < count; nation++) {
-      expect(cabinetOf(state, nation).officials).toEqual([])
-      expect(cabinetOf(state, nation).candidates.length).toBeGreaterThan(0)
-    }
+    // Every nation trains Defenders until it says otherwise.
+    for (let nation = 0; nation < count; nation++) expect(drillOf(state, nation)).toBe(Soldier.Defender)
     expect(state.difficulty).toBe(3)
     expect(state.talks).toEqual([])
     for (let a = 0; a < count; a++) {
@@ -494,7 +501,7 @@ describe('a new game', () => {
   })
 
   it('leaves out the nations the world has no room for', () => {
-    const state = startGame(ground, { nations: roster(8), player: 0, difficulty: EVEN_DIFFICULTY })
+    const state = startGame(ground, { nations: roster(8), player: 0, difficulty: FIRST_DIFFICULTY })
     expect(state.nations.length).toBeLessThanOrEqual(mostNations(ground))
     expect(state.nations.length).toBe(Math.max(2, startSites(ground, 8).length))
   })

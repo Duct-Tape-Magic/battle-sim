@@ -1,0 +1,5 @@
+  players/lancers-rifles-tanks.json won 21 (38%), marshal won 11 (20%), and 24 had no winner by turn 600.   Score of players/lancers-rifles-tanks.json, counting a game with no winner by the share of cities held: 0.567 (0.500 is even). 
+  players/marshal-units-first.json won 14 (25%), marshal won 7 (13%), and 35 had no winner by turn 600.   Score of players/marshal-units-first.json, counting a game with no winner by the share of cities held: 0.481 (0.500 is even). 
+  players/lancers.json won 18 (32%), marshal won 13 (23%), and 25 had no winner by turn 600.   Score of players/lancers.json, counting a game with no winner by the share of cities held: 0.508 (0.500 is even). 
+  players/lancers-rifles-tanks-units-first.json won 43 (77%), marshal won 4 (7%), and 9 had no winner by turn 600.   Score of players/lancers-rifles-tanks-units-first.json, counting a game with no winner by the share of cities held: 0.863 (0.500 is even).  [standard, 4 nations]
+done

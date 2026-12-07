@@ -8,7 +8,7 @@
  *   4. Relief    ridged noise raises mountain chains with hills around them.
  *   5. Climate   colder toward the poles and on high ground; moisture from
  *                noise and from nearness to water.
- *   6. Rivers    flow downhill along hex edges from wet highlands to water.
+ *   6. Rivers    flow downhill from hex to hex, from wet highlands to water.
  *   7. Biomes    climate and moisture pick the land type of each hex.
  *
  * The same settings always produce exactly the same map, in every browser.
@@ -20,11 +20,11 @@ import { Terrain } from '../../data/terrain.ts'
 import { MinHeap } from '../core/heap.ts'
 import { clamp, dcos, dsin, smoothstep, TWO_PI } from '../core/math.ts'
 import { Rng } from '../core/rng.ts'
-import { buildNeighborTable, cellIndex } from '../hex/grid.ts'
+import { buildNeighborTable } from '../hex/grid.ts'
 import type { GridSpec } from '../hex/grid.ts'
-import { DIR_E, DIR_NE, DIR_NW, DIR_SE, DIR_SW } from '../hex/hex.ts'
-import { distanceField, labelRegions } from '../hex/regions.ts'
+import { distanceField, forEachWithin, labelRegions } from '../hex/regions.ts'
 import { fbm, ridged, Simplex3 } from './noise.ts'
+import { SPECIAL_RESOURCE, SPECIAL_SHIELD } from './types.ts'
 import type { GameMap } from './types.ts'
 
 export interface MapSettings {
@@ -80,8 +80,8 @@ const TUNING = {
   coastalMoisture: 0.35,
   riverMoisture: 0.18,
 
-  riverSourcesPerLandHex: 1 / 50,
-  riverMinLength: 3, // edges
+  riverSourcesPerLandHex: 1 / 40,
+  riverMinLength: 3, // hexes
   riverSourceSpacing: 3.5,
 
   // Climate bands by "cold" (0 at the equator, 1 at the poles).
@@ -321,6 +321,7 @@ export function generateMap(settings: MapSettings): GameMap {
     grid,
     neighbors,
     land: openLand,
+    water: land.map((solid) => (solid ? 0 : 1)),
     flowHeight,
     moisture,
     cold,
@@ -380,6 +381,7 @@ export function generateMap(settings: MapSettings): GameMap {
     wrap,
     terrain,
     rivers,
+    specials: placeSpecials(grid, neighbors, stream('specials'), stream('shields')),
     elevation,
     temperature,
     moisture: moistureOut,
@@ -394,12 +396,14 @@ function pickBiome(cold: number, moisture: number, lowAndWet: boolean, roll: num
   if (cold >= TUNING.coolLine) {
     // Cool: northern forest with open steppe where it is dry.
     if (lowAndWet && moisture > 0.72 && roll < 0.5) return Terrain.Wetland
+    if (moisture < 0.19) return Terrain.Plains
     return moisture < 0.38 ? Terrain.Grassland : Terrain.Forest
   }
   if (cold >= TUNING.temperateLine) {
     // Temperate: farmland and woods.
     if (lowAndWet && moisture > 0.62 && roll < 0.55) return Terrain.Wetland
     if (moisture < 0.05) return Terrain.Desert
+    if (moisture < 0.32) return Terrain.Plains
     if (moisture < 0.62) return Terrain.Grassland
     return Terrain.Forest
   }
@@ -407,6 +411,7 @@ function pickBiome(cold: number, moisture: number, lowAndWet: boolean, roll: num
     // Subtropical: the dry belt.
     if (lowAndWet && moisture > 0.7 && roll < 0.5) return Terrain.Wetland
     if (moisture < 0.42) return Terrain.Desert
+    if (moisture < 0.58) return Terrain.Plains
     if (moisture < 0.74) return Terrain.Grassland
     if (moisture < 0.88) return Terrain.Forest
     return Terrain.Jungle
@@ -414,6 +419,7 @@ function pickBiome(cold: number, moisture: number, lowAndWet: boolean, roll: num
   // Tropical: savanna, then rainforest.
   if (lowAndWet && moisture > 0.66 && roll < 0.5) return Terrain.Wetland
   if (moisture < 0.12) return Terrain.Desert
+  if (moisture < 0.28) return Terrain.Plains
   if (moisture < 0.44) return Terrain.Grassland
   if (moisture < 0.53) return Terrain.Forest
   return Terrain.Jungle
@@ -423,6 +429,7 @@ function pickBiome(cold: number, moisture: number, lowAndWet: boolean, roll: num
 function smoothBiomes(terrain: Uint8Array, neighbors: Int32Array, n: number): void {
   const smoothable = (t: number): boolean =>
     t === Terrain.Grassland ||
+    t === Terrain.Plains ||
     t === Terrain.Forest ||
     t === Terrain.Jungle ||
     t === Terrain.Desert ||
@@ -452,7 +459,10 @@ function smoothBiomes(terrain: Uint8Array, neighbors: Int32Array, n: number): vo
 interface RiverInput {
   grid: GridSpec
   neighbors: Int32Array
+  /** Open land: where a river may run. */
   land: Uint8Array
+  /** Sea and lakes: where a river ends. */
+  water: Uint8Array
   flowHeight: Float64Array
   moisture: Float64Array
   cold: Float64Array
@@ -463,143 +473,78 @@ interface RiverInput {
 }
 
 /**
- * Rivers run along hex edges, from corner to corner.
+ * Rivers run through the middle of hexes, from one hex to the next.
  *
- * Every hex "owns" two corners: its north tip and its south tip. Corner
- * number = hex index * 2, plus 1 for the south tip. Each corner touches
- * three hexes and connects to three other corners.
- *
- * Flow directions come from a priority flood: starting at every corner that
- * touches water and working uphill, each land corner learns which neighbor
- * leads down to water. That guarantees every river reaches a sea or lake
- * instead of getting stuck in a hollow.
+ * Which way the water runs comes from a priority flood: starting at every
+ * hex of open land beside water or ice and working uphill, each hex learns
+ * which neighbor leads down. That guarantees every river reaches the sea, a
+ * lake or the ice instead of getting stuck in a hollow.
  */
 function carveRivers(input: RiverInput): Uint8Array {
-  const { grid, neighbors, land, flowHeight, moisture, cold, mountain, hill, landCount, rng } = input
-  const { width, height, wrap } = grid
-  const n = width * height
+  const { grid, neighbors, land, water, flowHeight, moisture, cold, mountain, hill, landCount, rng } = input
+  const { width, wrap } = grid
+  const n = grid.width * grid.height
   const rivers = new Uint8Array(n)
-  const cornerCount = n * 2
 
-  const cornerHex = new Int32Array(cornerCount * 3) // the three hexes around a corner
-  const cornerNext = new Int32Array(cornerCount * 3) // the three corners one edge away
-  const edgeHex = new Int32Array(cornerCount * 3) // a hex beside each of those edges...
-  const edgeDir = new Uint8Array(cornerCount * 3) // ...and the direction from it across the edge
-
-  const cell = (q: number, r: number): number => cellIndex(grid, q + (r - (r & 1)) / 2, r)
-  const corner = (hexIdx: number, south: 0 | 1): number => (hexIdx < 0 ? -1 : hexIdx * 2 + south)
-
-  for (let row = 0; row < height; row++) {
-    for (let col = 0; col < width; col++) {
-      const i = row * width + col
-      const q = col - (row - (row & 1)) / 2
-      const r = row
-
-      // North tip of hex (q, r).
-      let v = (i * 2) * 3
-      cornerHex[v] = i
-      cornerHex[v + 1] = cell(q, r - 1)
-      cornerHex[v + 2] = cell(q + 1, r - 1)
-      cornerNext[v] = corner(cell(q, r - 1), 1)
-      cornerNext[v + 1] = corner(cell(q + 1, r - 1), 1)
-      cornerNext[v + 2] = corner(cell(q + 1, r - 2), 1)
-      edgeHex[v] = i
-      edgeDir[v] = DIR_NW
-      edgeHex[v + 1] = i
-      edgeDir[v + 1] = DIR_NE
-      edgeHex[v + 2] = cell(q, r - 1)
-      edgeDir[v + 2] = DIR_E
-
-      // South tip of hex (q, r).
-      v = (i * 2 + 1) * 3
-      cornerHex[v] = i
-      cornerHex[v + 1] = cell(q - 1, r + 1)
-      cornerHex[v + 2] = cell(q, r + 1)
-      cornerNext[v] = corner(cell(q, r + 1), 0)
-      cornerNext[v + 1] = corner(cell(q - 1, r + 1), 0)
-      cornerNext[v + 2] = corner(cell(q - 1, r + 2), 0)
-      edgeHex[v] = i
-      edgeDir[v] = DIR_SE
-      edgeHex[v + 1] = i
-      edgeDir[v + 1] = DIR_SW
-      edgeHex[v + 2] = cell(q - 1, r + 1)
-      edgeDir[v + 2] = DIR_E
-    }
-  }
-
-  // A corner is usable when all three hexes around it are on the map.
-  const usable = new Uint8Array(cornerCount)
-  const atWater = new Uint8Array(cornerCount)
-  const cornerHeight = new Float64Array(cornerCount)
-  for (let v = 0; v < cornerCount; v++) {
-    const a = cornerHex[v * 3]!
-    const b = cornerHex[v * 3 + 1]!
-    const c = cornerHex[v * 3 + 2]!
-    if (a < 0 || b < 0 || c < 0) continue
-    usable[v] = 1
-    atWater[v] = land[a] && land[b] && land[c] ? 0 : 1
-    cornerHeight[v] = (flowHeight[a]! + flowHeight[b]! + flowHeight[c]!) / 3
-  }
-
-  // Priority flood from the water's edge uphill.
-  const downstream = new Int32Array(cornerCount).fill(-1)
-  const level = new Float64Array(cornerCount).fill(Infinity)
-  const settled = new Uint8Array(cornerCount)
+  // Where a hex at the edge of the open land drains to: water for choice, or else the ice. -1 inland.
+  const end = new Int8Array(n).fill(-1)
+  const down = new Int8Array(n).fill(-1)
+  const level = new Float64Array(n).fill(Infinity)
+  const settled = new Uint8Array(n)
   const heap = new MinHeap()
-  for (let v = 0; v < cornerCount; v++) {
-    if (usable[v] && atWater[v]) {
-      level[v] = 0
-      heap.push(0, v)
+  for (let i = 0; i < n; i++) {
+    if (!land[i]) continue
+    for (let d = 0; d < 6; d++) {
+      const j = neighbors[i * 6 + d]!
+      if (j < 0 || land[j]) continue
+      if (water[j]) {
+        end[i] = d
+        break
+      }
+      if (end[i] < 0) end[i] = d
+    }
+    if (end[i]! >= 0) {
+      level[i] = 0
+      heap.push(0, i)
     }
   }
   while (heap.size > 0) {
     const v = heap.pop()
     if (settled[v]) continue
     settled[v] = 1
-    for (let k = 0; k < 3; k++) {
-      const w = cornerNext[v * 3 + k]!
-      if (w < 0 || !usable[w] || atWater[w] || settled[w]) continue
-      const candidate = Math.max(cornerHeight[w]!, level[v]! + 1e-7)
+    for (let d = 0; d < 6; d++) {
+      const w = neighbors[v * 6 + d]!
+      if (w < 0 || !land[w] || end[w]! >= 0 || settled[w]) continue
+      const candidate = Math.max(flowHeight[w]!, level[v]! + 1e-7)
       if (candidate < level[w]!) {
         level[w] = candidate
-        downstream[w] = v
+        down[w] = (d + 3) % 6
         heap.push(candidate, w)
       }
     }
   }
 
-  // Springs: corners on high ground, more likely where it is wet.
+  // Springs: on high ground, more likely where it is wet.
   const candidates: number[] = []
-  const weight = new Float64Array(cornerCount)
-  for (let v = 0; v < cornerCount; v++) {
-    if (!usable[v] || atWater[v] || downstream[v]! < 0) continue
-    const a = cornerHex[v * 3]!
-    const b = cornerHex[v * 3 + 1]!
-    const c = cornerHex[v * 3 + 2]!
-    const highGround =
-      mountain[a] || mountain[b] || mountain[c] || hill[a] || hill[b] || hill[c] || cornerHeight[v]! > 0.45
-    if (!highGround) continue
-    if ((cold[a]! + cold[b]! + cold[c]!) / 3 > 0.88) continue // frozen
-    const m = (moisture[a]! + moisture[b]! + moisture[c]!) / 3
-    weight[v] = m * m + 0.02
-    candidates.push(v)
+  const weight = new Float64Array(n)
+  for (let i = 0; i < n; i++) {
+    if (!land[i] || down[i]! < 0) continue
+    if (!mountain[i] && !hill[i] && flowHeight[i]! <= 0.45) continue
+    if (cold[i]! > 0.88) continue // frozen
+    weight[i] = moisture[i]! * moisture[i]! + 0.02
+    candidates.push(i)
   }
 
-  const cornerX = (v: number): number => {
-    const i = v >> 1
-    return (i % width) + (Math.floor(i / width) & 1 ? 0.5 : 0)
-  }
-  const cornerY = (v: number): number =>
-    Math.floor((v >> 1) / width) * ROW_SPACING + (v & 1 ? 0.577 : -0.577)
+  const hexX = (i: number): number => (i % width) + (Math.floor(i / width) & 1 ? 0.5 : 0)
+  const hexY = (i: number): number => Math.floor(i / width) * ROW_SPACING
   const tooClose = (a: number, b: number): boolean => {
-    let dx = Math.abs(cornerX(a) - cornerX(b))
+    let dx = Math.abs(hexX(a) - hexX(b))
     if (wrap && dx > width / 2) dx = width - dx
-    const dy = cornerY(a) - cornerY(b)
+    const dy = hexY(a) - hexY(b)
     return dx * dx + dy * dy < TUNING.riverSourceSpacing * TUNING.riverSourceSpacing
   }
 
   const wanted = Math.round(landCount * TUNING.riverSourcesPerLandHex)
-  const onRiver = new Uint8Array(cornerCount)
   let made = 0
   for (let attempt = 0; made < wanted && attempt < wanted * 4; attempt++) {
     let total = 0
@@ -622,42 +567,64 @@ function carveRivers(input: RiverInput): Uint8Array {
     for (const v of candidates) {
       if (weight[v]! > 0 && tooClose(v, source)) weight[v] = 0
     }
-    if (onRiver[source]) continue
+    if (rivers[source] !== 0) continue
 
-    // Follow the flow down to water or into an existing river.
+    // Follow the flow down to the edge of the land or into an existing river.
     const path = [source]
     let current = source
-    while (!atWater[current] && !onRiver[current]) {
-      const next = downstream[current]!
+    while (end[current]! < 0 && rivers[current] === 0) {
+      const next = neighbors[current * 6 + down[current]!]!
       if (next < 0 || path.length > 4000) break
       path.push(next)
       current = next
     }
-    const edges = path.length - 1
-    if (edges < TUNING.riverMinLength) continue
-    if (!atWater[current] && !onRiver[current]) continue
+    if (path.length < TUNING.riverMinLength) continue
+    if (end[current]! < 0 && rivers[current] === 0) continue
 
-    for (let p = 0; p < edges; p++) {
+    for (let p = 0; p + 1 < path.length; p++) {
       const from = path[p]!
-      const to = path[p + 1]!
-      for (let k = 0; k < 3; k++) {
-        if (cornerNext[from * 3 + k] !== to) continue
-        const h = edgeHex[from * 3 + k]!
-        const d = edgeDir[from * 3 + k]!
-        const other = h >= 0 ? neighbors[h * 6 + d]! : -1
-        if (h >= 0 && other >= 0) {
-          rivers[h] = rivers[h]! | (1 << d)
-          rivers[other] = rivers[other]! | (1 << ((d + 3) % 6))
-        }
-        break
-      }
-      onRiver[from] = 1
-      onRiver[to] = 1
+      const d = down[from]!
+      rivers[from] = rivers[from]! | (1 << d)
+      rivers[path[p + 1]!] = rivers[path[p + 1]!]! | (1 << ((d + 3) % 6))
     }
+    // The mouth: on into the water it ends in, or under the ice.
+    const last = path[path.length - 1]!
+    const out = end[last]!
+    if (out >= 0) rivers[last] = rivers[last]! | (1 << out)
     made++
   }
 
   return rivers
+}
+
+/**
+ * Where the land holds something special. One hex in every block of four by
+ * four is a candidate, wherever in the block the seed puts it; it is dropped
+ * if another lies within two hexes, so that no two are ever side by side.
+ * What it holds depends on the land (see src/data/land.ts). The second bit
+ * marks about half of all hexes: on grassland it is worth 1 Production.
+ */
+function placeSpecials(grid: GridSpec, neighbors: Int32Array, rng: Rng, shields: Rng): Uint8Array {
+  const { width, height } = grid
+  const specials = new Uint8Array(width * height)
+  for (let top = 0; top < height; top += 4) {
+    for (let left = 0; left < width; left += 4) {
+      // The rolls are always taken, so that one block never shifts another.
+      const col = left + rng.int(4)
+      const row = top + rng.int(4)
+      if (col >= width || row >= height) continue
+      const hex = row * width + col
+      let crowded = false
+      forEachWithin(neighbors, hex, 2, (other) => {
+        if (other !== hex && (specials[other]! & SPECIAL_RESOURCE) !== 0) crowded = true
+      })
+      if (!crowded) specials[hex] = SPECIAL_RESOURCE
+    }
+  }
+  for (let i = 0; i < specials.length; i++) {
+    if (shields.int(2) === 1) specials[i] = specials[i]! | SPECIAL_SHIELD
+  }
+  return specials
 }
 
 /** The value below which the given share of the list falls. */

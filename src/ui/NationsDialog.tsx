@@ -78,8 +78,8 @@ export function NationsDialog({ game, locked, onDeclareWar, onAskPeace, onClose 
           and Defense of every unit, and 5 for each city.{level ? ` Difficulty: ${level.name}.` : ''}
         </p>
         <p className="muted">
-          The game ends when turn 600 ends, and the highest score wins: 20 for each wonder, 10 for each city and
-          tactic, 5 for each discovery, and 1 for each citizen and armed unit. An envoy sent to a nation's city can open
+          The game ends when turn 600 ends, and the highest score wins: 20 for each wonder, 10 for each city,
+          5 for each discovery, and 1 for each citizen and armed unit. An envoy sent to a nation's city can open
           an embassy: this screen then shows how that nation is ruled, its money, what it knows and whom it fights.
         </p>
 

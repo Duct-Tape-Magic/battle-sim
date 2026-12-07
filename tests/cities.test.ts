@@ -80,7 +80,7 @@ describe('walking into a city', () => {
   })
 
   it('takes a city passed through on the way', () => {
-    const cavalry = unit(0, 0, toward(ground, FREE, 3), Soldier.Cavalry, 'sabre-and-pistol')
+    const cavalry = unit(0, 0, toward(ground, FREE, 3), Soldier.Attacker, 'sabre-and-pistol')
     const state = war(cavalry, unit(1, 1, at(8, 8)))
     const beyond = toward(ground, FREE, 0)
     const move = moveUnit(ground, state, 0, beyond)!
@@ -104,7 +104,7 @@ describe('walking into a city', () => {
   })
 
   it('starts a vehicle’s count again in a city it has just taken', () => {
-    const car = { ...unit(0, 0, toward(ground, FREE, 3), Soldier.Cavalry, 'armored-car'), away: 7 }
+    const car = { ...unit(0, 0, toward(ground, FREE, 3), Soldier.Operator, 'armored-car'), away: 7 }
     const move = moveUnit(ground, war(car, unit(1, 1, at(8, 8))), 0, FREE)!
     expect(unitById(move.game, 0)!.away).toBe(0)
   })

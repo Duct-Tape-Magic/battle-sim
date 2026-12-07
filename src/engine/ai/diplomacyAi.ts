@@ -26,14 +26,7 @@
  *   the one that is clearly winning fights on.
  */
 
-import {
-  PEACE_TURNS,
-  Personality,
-  personalityDef,
-  TALK_TURNS,
-  TRIBUTE_AT,
-  WAR_CHANCE_PERCENT,
-} from '../../data/nations.ts'
+import { Personality } from '../../data/nations.ts'
 import { Rng } from '../core/rng.ts'
 import {
   declareWar,
@@ -50,9 +43,10 @@ import {
 import { hasMet, holderOf, inPlay, peacefulCities, Relation, relationOf } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
 import { HexPathfinder } from '../hex/path.ts'
-import { stepCost } from '../units/movement.ts'
+import { stepsOf } from '../units/movement.ts'
 import { canLandNear, seaReach } from './navy.ts'
 import type { SeaReach } from './navy.ts'
+import { personalityOf, playbookOf } from './playbook.ts'
 
 /** Where a nation stands toward another: for war, for peace at a price, or for peace. */
 export interface Stance {
@@ -70,11 +64,27 @@ export interface Stance {
 export function marchFrom(ground: Ground, game: GameState, nation: number): Float64Array | null {
   const from = game.cities[nation]?.includes(game.home[nation]) ? game.home[nation] : game.cities[nation]?.[0]
   if (from === undefined || from < 0) return null
+  // The answer depends on the steps over the land, on who holds which city, and on who is at peace with whom:
+  // while none of those has changed, it is the one given last time. Nobody may change it.
+  const steps = stepsOf(ground, 'foot')
+  const last = MARCHES[nation]
+  if (last && last.steps === steps && last.cities === game.cities && last.relations === game.relations && last.from === from) return last.march
   const shut = new Set(peacefulCities(game, nation))
-  return new HexPathfinder(ground.map, ground.neighbors).spread(from, (a, b, direction) =>
-    shut.has(a) ? Infinity : stepCost(ground, 'foot', a, b, direction),
+  const march = new HexPathfinder(ground.map, ground.neighbors).spread(from, (a, _b, direction) =>
+    shut.has(a) ? Infinity : steps[a * 6 + direction],
   )
+  MARCHES[nation] = { steps, cities: game.cities, relations: game.relations, from, march }
+  return march
 }
+
+/** The march last worked out for each nation, and what it was worked out from. */
+const MARCHES: ({
+  readonly steps: Float64Array
+  readonly cities: GameState['cities']
+  readonly relations: GameState['relations']
+  readonly from: number
+  readonly march: Float64Array
+} | undefined)[] = []
 
 /** Is there a free city the nation can march to? */
 export function freeCityInReach(ground: Ground, game: GameState, march: Float64Array | null): boolean {
@@ -108,7 +118,7 @@ function canReach(ground: Ground, game: GameState, reach: Reach, other: number):
  * thinking of it fifty points below that.
  */
 export function eagerness(game: GameState, nation: number, other: number): number {
-  const { warAt } = personalityDef(game.nations[nation]?.personality ?? Personality.Trader)
+  const { warAt } = personalityOf(game, nation)
   return Math.min(1, Math.max(0, (strengthBeside(game, nation, other) - (warAt - 50)) / 50))
 }
 
@@ -138,7 +148,7 @@ export function stanceOf(
   // A nation it cannot get at, it has no quarrel with.
   if (!canReach(ground, game, reach, other)) return { kind: 'peace', money: 0 }
   if (eagerness(game, nation, other) >= 1 && freeToFight(ground, game, nation, other, reach)) return { kind: 'war', money: 0 }
-  if (strengthBeside(game, nation, other) >= TRIBUTE_AT) return { kind: 'tribute', money: tributeFrom(game, other) }
+  if (strengthBeside(game, nation, other) >= playbookOf(game, nation).tributeAt) return { kind: 'tribute', money: tributeFrom(game, other) }
   return { kind: 'peace', money: 0 }
 }
 
@@ -167,6 +177,7 @@ export function settleMeetings(ground: Ground, start: GameState): GameState {
 export function runDiplomacy(ground: Ground, start: GameState, nation: number): GameState {
   if (nation === start.player || !inPlay(start, nation)) return start
   let game = start
+  const book = playbookOf(game, nation)
   const reach = reachFrom(ground, game, nation)
   for (let other = 0; other < game.nations.length; other++) {
     if (other === nation || !inPlay(game, other) || !hasMet(game, nation, other)) continue
@@ -175,7 +186,7 @@ export function runDiplomacy(ground: Ground, start: GameState, nation: number): 
     if (human && talkFrom(game, nation)) continue
 
     if (relationOf(game, nation, other) === Relation.War) {
-      if (turnsSinceTalk(game, nation, other) < TALK_TURNS) continue
+      if (turnsSinceTalk(game, nation, other) < book.talkTurns) continue
       const stance = stanceOf(ground, game, nation, other, reach)
       if (stance.kind === 'war') continue
       if (human) {
@@ -189,12 +200,12 @@ export function runDiplomacy(ground: Ground, start: GameState, nation: number): 
       continue
     }
 
-    if (turnsSinceTalk(game, nation, other) < PEACE_TURNS) continue
+    if (turnsSinceTalk(game, nation, other) < book.peaceTurns) continue
     const sure = eagerness(game, nation, other)
     if (sure <= 0 || !freeToFight(ground, game, nation, other, reach)) continue
     // Luck of its own, so that it does not shift the luck of the fights.
     const roll = new Rng(`${ground.map.seed}/diplomacy/${game.turn}/${nation}/${other}`).float() * 100
-    if (roll >= sure * WAR_CHANCE_PERCENT) continue
+    if (roll >= sure * book.warChance) continue
     if (human) {
       // Pay, or it is war.
       game = withTalk(withTalked(game, nation, other), { from: nation, kind: 'tribute', money: tributeFrom(game, other) })

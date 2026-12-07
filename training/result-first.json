@@ -1,0 +1,289 @@
+{
+  "generations": 76,
+  "games": 61088,
+  "levels": [
+    {
+      "fieldPerCity": 1,
+      "fieldBesides": 2,
+      "fieldAtWar": 1,
+      "siteReach": 8,
+      "siteWorth": 6,
+      "settlersEvery": 4,
+      "settlersFrom": 3,
+      "reserve": 40,
+      "savingsPerUnit": 25,
+      "savingsPerUpkeep": 50,
+      "inHand": 100,
+      "mostBought": 4,
+      "homeGuards": 2,
+      "mostCaravans": 2,
+      "citiesPerCaravan": 3,
+      "revolutionGain": 10,
+      "tributeAt": 110,
+      "talkTurns": 8,
+      "peaceTurns": 16,
+      "warChance": 10,
+      "minds": [
+        {
+          "warAt": 100,
+          "garrison": 1,
+          "fairChance": 0.4,
+          "salaryShare": 30,
+          "science": 40
+        },
+        {
+          "warAt": 160,
+          "garrison": 2,
+          "fairChance": 0.6,
+          "salaryShare": 25,
+          "science": 50
+        },
+        {
+          "warAt": 130,
+          "garrison": 1,
+          "fairChance": 0.5,
+          "salaryShare": 20,
+          "science": 40
+        },
+        {
+          "warAt": 130,
+          "garrison": 1,
+          "fairChance": 0.5,
+          "salaryShare": 20,
+          "science": 60
+        }
+      ]
+    },
+    {
+      "fieldPerCity": 1,
+      "fieldBesides": 2,
+      "fieldAtWar": 1,
+      "siteReach": 9,
+      "siteWorth": 6,
+      "settlersEvery": 4,
+      "settlersFrom": 3,
+      "reserve": 57,
+      "savingsPerUnit": 22,
+      "savingsPerUpkeep": 44,
+      "inHand": 79,
+      "mostBought": 4,
+      "homeGuards": 2,
+      "mostCaravans": 2,
+      "citiesPerCaravan": 3,
+      "revolutionGain": 10,
+      "tributeAt": 117,
+      "talkTurns": 9,
+      "peaceTurns": 16,
+      "warChance": 12,
+      "minds": [
+        {
+          "warAt": 99,
+          "garrison": 1,
+          "fairChance": 0.417,
+          "salaryShare": 28,
+          "science": 40
+        },
+        {
+          "warAt": 139,
+          "garrison": 2,
+          "fairChance": 0.591,
+          "salaryShare": 26,
+          "science": 60
+        },
+        {
+          "warAt": 119,
+          "garrison": 1,
+          "fairChance": 0.494,
+          "salaryShare": 18,
+          "science": 40
+        },
+        {
+          "warAt": 141,
+          "garrison": 1,
+          "fairChance": 0.515,
+          "salaryShare": 18,
+          "science": 60
+        }
+      ]
+    },
+    {
+      "fieldPerCity": 1,
+      "fieldBesides": 1,
+      "fieldAtWar": 1,
+      "siteReach": 9,
+      "siteWorth": 5,
+      "settlersEvery": 3,
+      "settlersFrom": 3,
+      "reserve": 74,
+      "savingsPerUnit": 19,
+      "savingsPerUpkeep": 37,
+      "inHand": 58,
+      "mostBought": 4,
+      "homeGuards": 2,
+      "mostCaravans": 2,
+      "citiesPerCaravan": 3,
+      "revolutionGain": 10,
+      "tributeAt": 123,
+      "talkTurns": 10,
+      "peaceTurns": 17,
+      "warChance": 14,
+      "minds": [
+        {
+          "warAt": 98,
+          "garrison": 1,
+          "fairChance": 0.435,
+          "salaryShare": 25,
+          "science": 40
+        },
+        {
+          "warAt": 118,
+          "garrison": 2,
+          "fairChance": 0.582,
+          "salaryShare": 26,
+          "science": 60
+        },
+        {
+          "warAt": 107,
+          "garrison": 1,
+          "fairChance": 0.489,
+          "salaryShare": 16,
+          "science": 50
+        },
+        {
+          "warAt": 152,
+          "garrison": 1,
+          "fairChance": 0.531,
+          "salaryShare": 17,
+          "science": 70
+        }
+      ]
+    },
+    {
+      "fieldPerCity": 1,
+      "fieldBesides": 1,
+      "fieldAtWar": 2,
+      "siteReach": 10,
+      "siteWorth": 5,
+      "settlersEvery": 3,
+      "settlersFrom": 2,
+      "reserve": 90,
+      "savingsPerUnit": 16,
+      "savingsPerUpkeep": 31,
+      "inHand": 37,
+      "mostBought": 3,
+      "homeGuards": 1,
+      "mostCaravans": 2,
+      "citiesPerCaravan": 3,
+      "revolutionGain": 11,
+      "tributeAt": 130,
+      "talkTurns": 11,
+      "peaceTurns": 17,
+      "warChance": 17,
+      "minds": [
+        {
+          "warAt": 96,
+          "garrison": 1,
+          "fairChance": 0.452,
+          "salaryShare": 23,
+          "science": 40
+        },
+        {
+          "warAt": 96,
+          "garrison": 1,
+          "fairChance": 0.573,
+          "salaryShare": 27,
+          "science": 70
+        },
+        {
+          "warAt": 96,
+          "garrison": 2,
+          "fairChance": 0.483,
+          "salaryShare": 13,
+          "science": 50
+        },
+        {
+          "warAt": 163,
+          "garrison": 1,
+          "fairChance": 0.546,
+          "salaryShare": 15,
+          "science": 70
+        }
+      ]
+    },
+    {
+      "fieldPerCity": 1,
+      "fieldBesides": 1,
+      "fieldAtWar": 2,
+      "siteReach": 11,
+      "siteWorth": 4,
+      "settlersEvery": 2,
+      "settlersFrom": 2,
+      "reserve": 107,
+      "savingsPerUnit": 13,
+      "savingsPerUpkeep": 24,
+      "inHand": 16,
+      "mostBought": 3,
+      "homeGuards": 1,
+      "mostCaravans": 1,
+      "citiesPerCaravan": 3,
+      "revolutionGain": 11,
+      "tributeAt": 137,
+      "talkTurns": 12,
+      "peaceTurns": 18,
+      "warChance": 19,
+      "minds": [
+        {
+          "warAt": 95,
+          "garrison": 1,
+          "fairChance": 0.47,
+          "salaryShare": 20,
+          "science": 40
+        },
+        {
+          "warAt": 75,
+          "garrison": 1,
+          "fairChance": 0.564,
+          "salaryShare": 28,
+          "science": 80
+        },
+        {
+          "warAt": 85,
+          "garrison": 2,
+          "fairChance": 0.477,
+          "salaryShare": 11,
+          "science": 60
+        },
+        {
+          "warAt": 174,
+          "garrison": 1,
+          "fairChance": 0.562,
+          "salaryShare": 13,
+          "science": 80
+        }
+      ]
+    }
+  ],
+  "scores": [
+    null,
+    {
+      "score": 0.4794668479176846,
+      "error": 0.021374855617791046,
+      "games": 300
+    },
+    {
+      "score": 0.6312772226746135,
+      "error": 0.020990130979440087,
+      "games": 300
+    },
+    {
+      "score": 0.6970821593267018,
+      "error": 0.0200602533298678,
+      "games": 300
+    },
+    {
+      "score": 0.7965704513636714,
+      "error": 0.019792289067560677,
+      "games": 300
+    }
+  ]
+}

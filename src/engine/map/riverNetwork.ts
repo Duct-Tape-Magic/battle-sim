@@ -1,227 +1,96 @@
 /**
- * Rivers as a network: which way each stretch flows and how much water it
- * carries.
+ * Rivers as courses: which way the water runs through each river hex and
+ * how much of it there is.
  *
- * A map only records which hex sides have a river along them. Here those
- * sides are joined up into streams that run from their springs to the sea,
- * growing as others join them.
- *
- * Rivers run from corner to corner. Every hex "owns" two corners: its north
- * tip (corner number = hex index x 2) and its south tip (x 2, plus 1). A
- * corner touches three hexes.
+ * A map only records which river hexes are joined (see `GameMap.rivers`).
+ * Here they are followed up from their mouths to their springs, so that a
+ * river can be drawn widening as others join it.
  */
 
-import { TERRAIN, Terrain } from '../../data/terrain.ts'
 import { buildNeighborTable } from '../hex/grid.ts'
-import { DIR_E, DIR_NE, DIR_NW, DIR_SE, DIR_SW, DIR_W } from '../hex/hex.ts'
 import type { GameMap } from './types.ts'
 
-/** One stretch of river: a single hex side. */
-export interface RiverStretch {
-  /** A hex beside the stretch, and which side of that hex it runs along. */
-  readonly hex: number
-  readonly direction: number
-  /** The corner the water comes from and the corner it runs to. */
-  readonly from: number
-  readonly to: number
-  /** How many stretches drain through this one, itself included. 1 at a spring. */
-  readonly flow: number
-  /** The next stretch downstream (a position in `stretches`), or -1 at the mouth. */
-  readonly next: number
+export interface RiverCourses {
+  /** The direction the water leaves each river hex by, or -1 where no river runs or a river ends on the hex. */
+  readonly down: Int8Array
+  /** How many river hexes drain through each hex, itself included: 1 at a spring. 0 where no river runs. */
+  readonly flow: Uint16Array
 }
 
-export interface RiverNetwork {
-  readonly stretches: readonly RiverStretch[]
-  /** The flow along each hex side, at [hex * 6 + direction]. 0 where no river runs. */
-  readonly flowBySide: Uint16Array
-}
-
-/** The two corners at the ends of a hex side, or -1 for one that is off the map. */
-export function sideCorners(neighbors: Int32Array, hex: number, direction: number): [number, number] {
-  const northTip = (index: number): number => (index < 0 ? -1 : index * 2)
-  const southTip = (index: number): number => (index < 0 ? -1 : index * 2 + 1)
-  const ne = neighbors[hex * 6 + DIR_NE]
-  const nw = neighbors[hex * 6 + DIR_NW]
-  const sw = neighbors[hex * 6 + DIR_SW]
-  const se = neighbors[hex * 6 + DIR_SE]
-  switch (direction) {
-    case DIR_E:
-      return [southTip(ne), northTip(se)]
-    case DIR_NE:
-      return [northTip(hex), southTip(ne)]
-    case DIR_NW:
-      return [northTip(hex), southTip(nw)]
-    case DIR_W:
-      return [southTip(nw), northTip(sw)]
-    case DIR_SW:
-      return [southTip(hex), northTip(sw)]
-    default:
-      return [southTip(hex), northTip(se)]
-  }
-}
-
-/** The three hexes around a corner. -1 stands for one that is off the map. */
-export function cornerHexes(neighbors: Int32Array, corner: number): [number, number, number] {
-  const hex = corner >> 1
-  if ((corner & 1) === 0) return [hex, neighbors[hex * 6 + DIR_NW], neighbors[hex * 6 + DIR_NE]]
-  return [hex, neighbors[hex * 6 + DIR_SW], neighbors[hex * 6 + DIR_SE]]
-}
-
-export function riverNetwork(map: GameMap, neighborTable?: Int32Array): RiverNetwork {
+export function riverCourses(map: GameMap, neighborTable?: Int32Array): RiverCourses {
   const n = map.width * map.height
   const neighbors = neighborTable ?? buildNeighborTable(map)
-  const cornerCount = n * 2
-
-  // --- Every river side once, with the corners at its ends --------------------
-  const sideHex: number[] = []
-  const sideDir: number[] = []
-  const endA: number[] = []
-  const endB: number[] = []
-  for (let hex = 0; hex < n; hex++) {
-    const bits = map.rivers[hex]
-    if (bits === 0) continue
-    // East, north-east and north-west only: the other three sides belong to neighbors.
-    for (let d = 0; d < 3; d++) {
-      if ((bits & (1 << d)) === 0) continue
-      const [a, b] = sideCorners(neighbors, hex, d)
-      if (a < 0 || b < 0) continue
-      sideHex.push(hex)
-      sideDir.push(d)
-      endA.push(a)
-      endB.push(b)
-    }
-  }
-  const sideCount = sideHex.length
-
-  // The sides that meet at each corner (three at most).
-  const atCorner = new Int32Array(cornerCount * 3).fill(-1)
-  const attach = (corner: number, side: number): void => {
-    for (let k = 0; k < 3; k++) {
-      if (atCorner[corner * 3 + k] < 0) {
-        atCorner[corner * 3 + k] = side
-        return
-      }
-    }
-  }
-  for (let s = 0; s < sideCount; s++) {
-    attach(endA[s], s)
-    attach(endB[s], s)
-  }
-
-  // --- Which way the water runs ------------------------------------------------
-  // Work upstream from every corner that touches water. Each corner reached
-  // learns which side leads down to the sea.
-  const touches = (corner: number, test: (hex: number) => boolean): boolean => {
-    const [a, b, c] = cornerHexes(neighbors, corner)
-    return test(a) || test(b) || test(c)
-  }
-  const isWater = (hex: number): boolean => hex < 0 || TERRAIN[map.terrain[hex]].water
-  const isIce = (hex: number): boolean => hex >= 0 && map.terrain[hex] === Terrain.Snow
-  const height = (corner: number): number => {
-    const [a, b, c] = cornerHexes(neighbors, corner)
-    let sum = 0
-    for (const hex of [a, b, c]) sum += hex < 0 ? 0 : map.elevation[hex]
-    return sum
-  }
-
-  const depth = new Int32Array(cornerCount).fill(-1)
-  const downSide = new Int32Array(cornerCount).fill(-1)
+  const down = new Int8Array(n).fill(-1)
+  const flow = new Uint16Array(n)
+  const reached = new Uint8Array(n)
   const order: number[] = []
+
+  /** Work upstream from some hexes: every river hex joined to them learns which way is down. */
   const flood = (roots: readonly number[]): void => {
     let head = order.length
     for (const root of roots) {
-      if (depth[root] >= 0) continue
-      depth[root] = 0
+      if (reached[root]) continue
+      reached[root] = 1
       order.push(root)
     }
     while (head < order.length) {
-      const corner = order[head++]
-      for (let k = 0; k < 3; k++) {
-        const side = atCorner[corner * 3 + k]
-        if (side < 0) continue
-        const other = endA[side] === corner ? endB[side] : endA[side]
-        if (depth[other] >= 0) continue
-        depth[other] = depth[corner] + 1
-        downSide[other] = side
+      const hex = order[head++]
+      for (let d = 0; d < 6; d++) {
+        if ((map.rivers[hex] & (1 << d)) === 0) continue
+        const other = neighbors[hex * 6 + d]
+        if (other < 0 || reached[other] || map.rivers[other] === 0) continue
+        reached[other] = 1
+        down[other] = (d + 3) % 6
         order.push(other)
       }
     }
   }
 
-  const onRiver: number[] = []
-  for (let corner = 0; corner < cornerCount; corner++) {
-    if (atCorner[corner * 3] >= 0) onRiver.push(corner)
+  // The mouths: river hexes that run on into water, or under the ice.
+  const mouths: number[] = []
+  for (let hex = 0; hex < n; hex++) {
+    if (map.rivers[hex] === 0) continue
+    for (let d = 0; d < 6; d++) {
+      if ((map.rivers[hex] & (1 << d)) === 0) continue
+      const other = neighbors[hex * 6 + d]
+      if (other >= 0 && map.rivers[other] === 0) {
+        down[hex] = d
+        mouths.push(hex)
+        break
+      }
+    }
   }
-  flood(onRiver.filter((corner) => touches(corner, isWater)))
-  // A river that never reaches water ends at the ice, or failing that at its lowest point.
-  flood(onRiver.filter((corner) => depth[corner] < 0 && touches(corner, isIce)))
-  for (const corner of onRiver) {
-    if (depth[corner] >= 0) continue
-    // Gather this stranded river, then drain it toward its lowest corner.
-    const group = [corner]
+  flood(mouths)
+  // A river that reaches no water ends at its lowest hex.
+  for (let hex = 0; hex < n; hex++) {
+    if (map.rivers[hex] === 0 || reached[hex]) continue
+    const group = [hex]
     const seen = new Set(group)
     for (let k = 0; k < group.length; k++) {
-      for (let j = 0; j < 3; j++) {
-        const side = atCorner[group[k] * 3 + j]
-        if (side < 0) continue
-        const other = endA[side] === group[k] ? endB[side] : endA[side]
-        if (!seen.has(other)) {
+      for (let d = 0; d < 6; d++) {
+        if ((map.rivers[group[k]] & (1 << d)) === 0) continue
+        const other = neighbors[group[k] * 6 + d]
+        if (other >= 0 && map.rivers[other] !== 0 && !seen.has(other)) {
           seen.add(other)
           group.push(other)
         }
       }
     }
     let lowest = group[0]
-    for (const c of group) {
-      const dh = height(c) - height(lowest)
-      if (dh < 0 || (dh === 0 && c < lowest)) lowest = c
+    for (const one of group) {
+      const drop = map.elevation[one] - map.elevation[lowest]
+      if (drop < 0 || (drop === 0 && one < lowest)) lowest = one
     }
     flood([lowest])
   }
 
-  // --- How much water each stretch carries --------------------------------------
-  // Corners furthest from the sea first, so every stretch is counted after
-  // all the stretches that drain into it.
-  const flow = new Int32Array(sideCount)
-  const gathered = new Int32Array(cornerCount)
+  // Furthest from the mouth first, so every hex is counted after all that drain into it.
   for (let k = order.length - 1; k >= 0; k--) {
-    const corner = order[k]
-    const side = downSide[corner]
-    if (side < 0) continue
-    flow[side] = gathered[corner] + 1
-    const lower = endA[side] === corner ? endB[side] : endA[side]
-    gathered[lower] += flow[side]
+    const hex = order[k]
+    flow[hex] = Math.min(0xffff, flow[hex] + 1)
+    if (down[hex] < 0) continue
+    const next = neighbors[hex * 6 + down[hex]]
+    if (next >= 0 && map.rivers[next] !== 0) flow[next] = Math.min(0xffff, flow[next] + flow[hex])
   }
-
-  const stretches: RiverStretch[] = []
-  const flowBySide = new Uint16Array(n * 6)
-  for (let s = 0; s < sideCount; s++) {
-    // The upstream end is the corner whose way down is this side.
-    let from = endA[s]
-    let to = endB[s]
-    if (downSide[endB[s]] === s) {
-      from = endB[s]
-      to = endA[s]
-    } else if (downSide[endA[s]] !== s) {
-      // A side that closes a loop: no corner drains down it. Treat it as a short spring.
-      flow[s] = 1
-      if (depth[from] < depth[to]) {
-        from = endB[s]
-        to = endA[s]
-      }
-    }
-    stretches.push({
-      hex: sideHex[s],
-      direction: sideDir[s],
-      from,
-      to,
-      flow: flow[s],
-      next: downSide[to],
-    })
-    const amount = Math.min(flow[s], 0xffff)
-    flowBySide[sideHex[s] * 6 + sideDir[s]] = amount
-    const across = neighbors[sideHex[s] * 6 + sideDir[s]]
-    if (across >= 0) flowBySide[across * 6 + ((sideDir[s] + 3) % 6)] = amount
-  }
-  return { stretches, flowBySide }
+  return { down, flow }
 }

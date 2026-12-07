@@ -53,6 +53,8 @@ export const LUXURY_PER_STEP = 2
 export const MARTIAL_LAW_UNITS = 3
 /** What a citizen who works no land gives the city: Luxury, tax or science by their trade. */
 export const SPECIALIST_YIELD = 2
+/** A city on auto that can grow works its land so as to store at least this much Food a turn, if its land can give it. */
+export const AUTO_SURPLUS = 2
 
 /** What it costs to finish a build order at once, in money for each point of Production still missing. */
 export const BUY_UNIT = 3
@@ -80,9 +82,8 @@ export const SUPERPOWER_SHARE = 0.8
 export const END_TURN = 600
 /** The player is warned this many turns before the end. */
 export const END_WARNINGS: readonly number[] = [50, 10]
-/** The score: this much for each city held and each tactic developed. */
+/** The score: this much for each city held. */
 export const SCORE_PER_CITY = 10
-export const SCORE_PER_TACTIC = 10
 /** And this much for each wonder that stands in a city it holds. */
 export const SCORE_PER_WONDER = 20
 /** This much for each discovery made. */

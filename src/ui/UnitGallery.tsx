@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { discoveryDef } from '../data/discoveries.ts'
-import { Soldier, SOLDIERS, UNTRAINED_CUT, carriesNoWeapon } from '../data/soldiers.ts'
+import { Soldier, SOLDIERS, carries, carriesNoWeapon, crewFor } from '../data/soldiers.ts'
 import type { SoldierDef, SoldierId } from '../data/soldiers.ts'
 import { TRAVEL_LABELS, WEAPON_KIND_LABELS, WEAPON_KINDS, WEAPONS } from '../data/weapons.ts'
 import type { WeaponDef, WeaponKind } from '../data/weapons.ts'
@@ -25,21 +25,11 @@ const TILE_COLORS: readonly { name: string; color: number }[] = [
   { name: 'Orange', color: 0xe67e22 },
 ]
 
-/** The soldier type shown with each kind of weapon in the catalogue: one that is trained on it. */
-const USUAL_CREW: Readonly<Record<WeaponKind, SoldierId>> = {
-  hand: Soldier.Infantry,
-  horse: Soldier.Cavalry,
-  artillery: Soldier.Gunners,
-  vehicle: Soldier.Cavalry,
-  ship: Soldier.Sailors,
-  aircraft: Soldier.Aircrew,
-}
-
 const ERAS: readonly Era[] = [0, 1, 2, 3]
 
 export function UnitGallery({ onClose }: Props) {
   const [tile, setTile] = useState(TILE_COLORS[0].color)
-  const [soldier, setSoldier] = useState<SoldierId>(Soldier.Infantry)
+  const [soldier, setSoldier] = useState<SoldierId>(Soldier.Attacker)
   const [weaponId, setWeaponId] = useState(0)
 
   useEffect(() => {
@@ -50,7 +40,9 @@ export function UnitGallery({ onClose }: Props) {
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  const weapon = carriesNoWeapon(soldier) ? null : WEAPONS[weaponId]
+  // Soldiers are shown only with what they can be given: machines for Operators, the rest for the others.
+  const fitting = WEAPONS.filter((def) => carries(soldier, def.kind))
+  const weapon = carriesNoWeapon(soldier) ? null : (fitting.find((def) => def.id === weaponId) ?? fitting[0])
   const numbers = unitNumbers(soldier, weapon)
   const soldierInfo = SOLDIERS[soldier]
 
@@ -100,11 +92,11 @@ export function UnitGallery({ onClose }: Props) {
               <label className="field">
                 <span className="field-label">Weapon</span>
                 <select
-                  value={weaponId}
+                  value={weapon?.id ?? weaponId}
                   disabled={carriesNoWeapon(soldier)}
                   onChange={(e) => setWeaponId(Number(e.target.value))}
                 >
-                  {WEAPON_KINDS.map((kind) => (
+                  {WEAPON_KINDS.filter((kind) => carriesNoWeapon(soldier) || carries(soldier, kind)).map((kind) => (
                     <optgroup key={kind} label={WEAPON_KIND_LABELS[kind]}>
                       {WEAPONS.filter((def) => def.kind === kind).map((def) => (
                         <option key={def.id} value={def.id}>
@@ -121,7 +113,7 @@ export function UnitGallery({ onClose }: Props) {
               <Stat name="Defense" value={trim(numbers.defense)} />
               <Stat name="Movement" value={trim(numbers.movement)} />
             </dl>
-            <p className="muted">{pairingNote(soldierInfo, weapon, numbers.trained)}</p>
+            <p className="muted">{pairingNote(soldierInfo, weapon)}</p>
           </div>
         </div>
 
@@ -151,13 +143,13 @@ export function UnitGallery({ onClose }: Props) {
 }
 
 function WeaponSection({ kind, tile }: { kind: WeaponKind; tile: number }) {
-  const crew = USUAL_CREW[kind]
+  const crew = crewFor(kind)
   return (
     <>
       <h3 className="section-title">{WEAPON_KIND_LABELS[kind]}</h3>
       <p className="muted gallery-note">
-        Shown with {SOLDIERS[crew].name}, who are trained on them. Anyone else loses {UNTRAINED_CUT[kind]}% of Attack
-        and Defense.
+        Shown with {SOLDIERS[crew].name}.{' '}
+        {crew === Soldier.Operator ? 'Only Operators run these.' : 'Defenders, Attackers and Rangers can all be given these.'}
       </p>
       <div className="cards">
         {WEAPONS.filter((def) => def.kind === kind).map((def) => (
@@ -224,16 +216,9 @@ function lower(name: string): string {
   return name.charAt(0).toLowerCase() + name.slice(1)
 }
 
-function pairingNote(soldier: SoldierDef, weapon: WeaponDef | null, trained: boolean): string {
+function pairingNote(soldier: SoldierDef, weapon: WeaponDef | null): string {
   if (!weapon) return soldier.special
   const parts = [TRAVEL_LABELS[weapon.travel] + '.']
-  if (weapon.travel === 'sea' && soldier.id !== Soldier.Sailors) parts.push('Only Sailors crew a ship.')
-  else if (soldier.id === Soldier.Sailors && weapon.travel !== 'sea') parts.push('Sailors need a ship.')
-  else if (!trained) {
-    parts.push(
-      `${soldier.name} are not trained on ${lower(WEAPON_KIND_LABELS[weapon.kind])}: ${UNTRAINED_CUT[weapon.kind]}% off Attack and Defense.`,
-    )
-  }
   if (weapon.special) parts.push(weapon.special + '.')
   const supply = supplyNote(weapon)
   if (supply) parts.push(supply)
@@ -264,7 +249,7 @@ function soldierNumbers(def: SoldierDef): string {
   const parts: string[] = []
   if (def.attackPercent !== 0) parts.push(`Attack ${signed(def.attackPercent)}%`)
   if (def.defensePercent !== 0) parts.push(`Defense ${signed(def.defensePercent)}%`)
-  if (def.movementOnFoot !== 0) parts.push(`Movement ${signed(def.movementOnFoot)} on foot`)
+  if (def.movement !== 0) parts.push(`Movement ${signed(def.movement)}`)
   if (def.special) parts.push(def.special)
   parts.push(`Costs ${def.cost} Production`)
   if (def.discovery !== null) parts.push(`Comes with the discovery ${discoveryDef(def.discovery).name}`)

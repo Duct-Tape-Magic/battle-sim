@@ -14,16 +14,14 @@
  */
 
 import { BUILDINGS } from '../src/data/buildings.ts'
-import { TACTICS } from '../src/data/cabinet.ts'
 import { DISCOVERIES, startingDiscoveries } from '../src/data/discoveries.ts'
-import { EVEN_DIFFICULTY, NATIONS, PERSONALITIES } from '../src/data/nations.ts'
-import { Soldier, SOLDIERS, Training } from '../src/data/soldiers.ts'
+import { DIFFICULTIES, FIRST_DIFFICULTY, NATIONS, PERSONALITIES } from '../src/data/nations.ts'
+import { FIGHTERS_FOUR, Soldier, SOLDIERS, Training } from '../src/data/soldiers.ts'
 import { GOVERNMENTS } from '../src/data/governments.ts'
 import { WONDERS } from '../src/data/wonders.ts'
 import { landsOf } from '../src/engine/ai/navy.ts'
 import { attackWill, FAIR_CHANCE, HOME_GUARDS, playSide } from '../src/engine/ai/skirmishAi.ts'
 import type { Will } from '../src/engine/ai/skirmishAi.ts'
-import { cabinetOf, salariesOf } from '../src/engine/cabinet/cabinet.ts'
 import { startSide } from '../src/engine/city/turn.ts'
 import { budgetOf, inDisorder, townsOf } from '../src/engine/city/city.ts'
 import { scienceOf } from '../src/engine/science/science.ts'
@@ -68,6 +66,8 @@ if (!(willArg in WILLS)) {
 }
 const { will, words: willWords } = WILLS[willArg]
 const nationCount = Math.min(NATIONS.length, Math.max(2, Math.floor(Number(process.argv[5] ?? 4)) || 4))
+/** The difficulty level every nation plays at, counted from 1 as the game's window does. */
+const levelArg = Math.min(DIFFICULTIES.length, Math.max(1, Math.floor(Number(process.argv[7] ?? FIRST_DIFFICULTY + 1)) || 1)) - 1
 
 /** One row of the tables by unit: what a kind of unit did over all the games. */
 interface Tally {
@@ -142,18 +142,12 @@ let works = 0
 /** Over all games: improvements the armies wrecked, and the games in which any was. */
 let wrecked = 0
 let gamesWithWrecks = 0
-/** Cabinets, over all games and both sides: officials hired, retired, resigned for want of pay, and seated at the end. */
-let hired = 0
-let retired = 0
-let resigned = 0
-let endOfficials = 0
-let endSalaries = 0
-/** For each discovery and each tactic: the sides that got it, and the turns it took them, added up. */
+/** Training, over all games and all sides: the levels units rose by it, for each of the four types. */
+const trainedUp = FIGHTERS_FOUR.map(() => 0)
+/** For each discovery: the sides that got it, and the turns it took them, added up. */
 const discoveredBy = new Map<string, { sides: number; turns: number }>()
-const developedBy = new Map<number, { sides: number; turns: number }>()
-/** Fights in which the attacker's commander, or the defender's, added something. */
-let ledAttacks = 0
-let ledDefenses = 0
+/** Fights in which Rangers attacked from hills or a mountain. */
+let rangerStrikes = 0
 /** Cities sampled as each side's turn begins, and those in disorder and with no order. */
 let townSamples = 0
 let inDisorderSamples = 0
@@ -226,14 +220,8 @@ function record(report: BattleReport, sheltered: boolean): void {
   for (const unit of report.destroyed) tallyOf(unit).lost++
   if (report.won) lostInStacks += report.destroyed.length - 1
   if (report.bonuses.length === 0) noHelp++
-  // A commander goes by a name: all of them are counted as one thing.
-  const led = (label: string): boolean => label.startsWith('General ') || label.endsWith('subordinate')
-  if (report.attackBonuses.some((bonus) => led(bonus.label))) ledAttacks++
-  for (const bonus of report.bonuses) {
-    const label = led(bonus.label) ? 'Its commander' : bonus.label
-    if (label === 'Its commander') ledDefenses++
-    helped.set(label, (helped.get(label) ?? 0) + 1)
-  }
+  if (report.attackBonuses.some((bonus) => bonus.label.startsWith('Rangers from'))) rangerStrikes++
+  for (const bonus of report.bonuses) helped.set(bonus.label, (helped.get(bonus.label) ?? 0) + 1)
   if (sheltered) inShelter++
   const band = report.chance < 0.4 ? 0 : report.chance < 0.5 ? 1 : report.chance < 0.6 ? 2 : report.chance < 0.7 ? 3 : 4
   bandFights[band]++
@@ -249,7 +237,7 @@ for (let g = 0; g < games; g++) {
   let game: GameState = startGame(ground, {
     nations: roster.map((nation) => ({ name: nation.name, color: nation.color, leader: nation.leader, personality: nation.personality })),
     player: -1,
-    difficulty: EVEN_DIFFICULTY,
+    difficulty: levelArg,
   })
   if (game.units.length === 0) {
     skipped++
@@ -298,14 +286,10 @@ for (let g = 0; g < games; g++) {
             works++
             if (event.build === 'rail') railsLaid++
           }
-          else if (event.kind === 'retired') retired++
-          else if (event.kind === 'resigned') resigned++
+          else if (event.kind === 'trained') trainedUp[FIGHTERS_FOUR.indexOf(event.soldier as (typeof FIGHTERS_FOUR)[number])] += event.units
           else if (event.kind === 'discovered') {
             const count = discoveredBy.get(event.key) ?? { sides: 0, turns: 0 }
             discoveredBy.set(event.key, { sides: count.sides + 1, turns: count.turns + turn })
-          } else if (event.kind === 'tactic') {
-            const count = developedBy.get(event.tactic) ?? { sides: 0, turns: 0 }
-            developedBy.set(event.tactic, { sides: count.sides + 1, turns: count.turns + turn })
           }
         }
       }
@@ -316,7 +300,6 @@ for (let g = 0; g < games; g++) {
           if (town.build === null) idleSamples++
         }
       }
-      const seatedBefore = new Set(cabinetOf(game, nation).officials.map((one) => one.id))
       const side = playSide(ground, game, nation, will)
       // Science comes at the start of a turn: what a nation learns while it moves, its envoy stole.
       stolen += scienceOf(side.game, nation).known.length - scienceOf(game, nation).known.length
@@ -334,7 +317,6 @@ for (let g = 0; g < games; g++) {
           }
         }
       }
-      hired += cabinetOf(side.game, nation).officials.filter((one) => !seatedBefore.has(one.id)).length
       ground = side.ground
       slowestTurn = Math.max(slowestTurn, performance.now() - before)
       let holders = game
@@ -426,8 +408,6 @@ for (let g = 0; g < games; g++) {
     endScience += budget.science / each
     endDiscoveries += (scienceOf(game, nation).known.length - startingDiscoveries().length) / each
     endTreasury += game.treasury[nation] / each
-    endOfficials += cabinetOf(game, nation).officials.length / each
-    endSalaries += salariesOf(game, nation) / each
   }
   const held = game.cities.reduce((sum, list) => sum + list.length, 0)
   citiesHeld[0] += held / each
@@ -543,23 +523,12 @@ BUILDINGS.forEach((building, id) => {
   out.push(`    ${building.name.padEnd(28)} ${average(builtCount[id], played).padStart(6)}`)
 })
 out.push('')
-out.push('GENERALS')
-out.push(
-  `  A nation hired ${average(hired, nationsPlayed)} generals a game. ` +
-    `${average(retired, nationsPlayed, 2)} retired and ${average(resigned, nationsPlayed, 2)} resigned for want of pay.`,
-)
-out.push(`  At the end a nation still in play had ${average(endOfficials, played)} generals and paid them ${average(endSalaries, played)} a turn.`)
-out.push('  Tactics developed              sides   share   on turn')
-for (const [tactic, count] of [...developedBy].sort((a, b) => a[0] - b[0])) {
-  out.push(
-    `    ${TACTICS[tactic].name.padEnd(28)} ${String(count.sides).padStart(6)}  ${percent(count.sides, nationsPlayed)}   ${average(count.turns, count.sides, 0).padStart(6)}`,
-  )
-}
-if (developedBy.size === 0) out.push('    None.')
-out.push(
-  `  A commander added to the attacker's Attack in ${percent(ledAttacks, fights).trim()} of the fights, ` +
-    `and to the defender's Defense in ${percent(ledDefenses, fights).trim()}.`,
-)
+out.push('TRAINING')
+out.push('  Levels risen by training       a nation a game')
+FIGHTERS_FOUR.forEach((soldier, at) => {
+  out.push(`    ${SOLDIERS[soldier].name.padEnd(28)} ${average(trainedUp[at], nationsPlayed).padStart(6)}`)
+})
+out.push(`  Rangers attacked from hills or a mountain in ${percent(rangerStrikes, fights).trim()} of the fights.`)
 out.push('')
 out.push('FIGHTS')
 out.push(`  ${average(fights, played)} fights a game; the first on turn ${average(firstFightTurn, gamesWithFights)} on average.`)
