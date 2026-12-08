@@ -1,0 +1,9 @@
+players/day-6-final.json: one number changed at a time, 200 games each against the table itself.
+  farmingAfter 4 to 0          0.485   won 85, the table 89; 389 turns
+  farmingAfter 4 to 1          0.501   won 87, the table 84; 392 turns
+  farmingAfter 4 to 2          0.480   won 79, the table 92; 390 turns
+  farmingAfter 4 to 3          0.525   won 88, the table 78; 387 turns
+  miningAfter 4 to 0           0.508   won 85, the table 82; 392 turns
+  miningAfter 4 to 1           0.444   won 73, the table 97; 394 turns
+  miningAfter 4 to 2           0.469   won 77, the table 91; 383 turns
+  miningAfter 4 to 3           0.500   won 85, the table 85; 384 turns

@@ -1,0 +1,12 @@
+PATCH {}  (4 nations, small)
+  0.634  rush, one guard                                -   0.615 0.569 0.694 0.656
+  0.507  pikes first, one guard                       0.431 0.529   -   0.587 0.484
+  0.505  no horse: pikes, rifles, tanks, two guards   0.344 0.569 0.516 0.590   -  
+  0.456  rush, two guards                             0.385   -   0.471 0.538 0.431
+  0.398  pikes first, two guards                      0.306 0.462 0.413   -   0.410
+  All games of the menu: 240 games. Weapons of the winner at the end: early 41%, middle 59%, modern 0%.
+    Turns: a tenth over by 529, a quarter by 600, half by 600, three quarters by 600, nine in ten by 600. No winner by 600: 85%.
+  "rush, one guard" against itself: 40 games. Weapons of the winner at the end: early 30%, middle 70%, modern 0%.
+    Turns: a tenth over by 92, a quarter by 479, half by 575, three quarters by 600, nine in ten by 600. No winner by 600: 40%.
+  "pikes first, one guard" against itself: 40 games. Weapons of the winner at the end: early 65%, middle 35%, modern 0%.
+    Turns: a tenth over by 600, a quarter by 600, half by 600, three quarters by 600, nine in ten by 600. No winner by 600: 90%.

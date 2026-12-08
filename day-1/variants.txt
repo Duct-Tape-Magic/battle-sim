@@ -1,0 +1,10 @@
+sabre: held: 0.490
+modern: held: 0.500
+car: held: 0.500
+sword: held: 0.392
+pike-late: held: 0.454
+sabre-car: held: 0.489
+shy1: held: 0.496
+shy2: held: 0.497
+bold40: held: 0.502
+bold0: held: 0.490

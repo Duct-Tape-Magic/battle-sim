@@ -22,7 +22,7 @@ import { HexPathfinder } from '../src/engine/hex/path.ts'
 import { stepCost } from '../src/engine/units/movement.ts'
 import { FRESH, landMobilityOf, numbersOf } from '../src/engine/units/unit.ts'
 import type { Unit } from '../src/engine/units/unit.ts'
-import { allRelations, freshRule, Relation, STACK_LIMIT } from '../src/engine/game/game.ts'
+import { allRelations, freshRule, Relation } from '../src/engine/game/game.ts'
 import type { GameState, Ground, Town } from '../src/engine/game/game.ts'
 import { explore } from '../src/engine/game/sight.ts'
 import { besideWater } from '../src/engine/units/settlers.ts'
@@ -235,8 +235,8 @@ function placeArmy(ground: Ground, base: number, owner: number, placed: readonly
       mobility !== null && terrainDef(map.terrain[hex]).moveCost[mobility] !== null && !heldByOther(hex)
     // Three in the base; after that, a hex of its own if there is one, or else any hex with room.
     const hex =
-      (index < STACK_LIMIT ? undefined : spots.find((spot) => spot !== base && fits(spot) && count(spot) === 0)) ??
-      spots.find((spot) => fits(spot) && count(spot) < STACK_LIMIT)
+      (index < 3 ? undefined : spots.find((spot) => spot !== base && fits(spot) && count(spot) === 0)) ??
+      spots.find((spot) => fits(spot) && count(spot) < 3)
     if (hex === undefined) return
     army.push({ ...unit, hex, movesLeft: numbersOf(unit).movement })
   })

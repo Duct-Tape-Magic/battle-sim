@@ -1,0 +1,13 @@
+players/day-2-start.json: 28 games.
+  Turns 0-49: 570 guards counted, 4% carry less than the best their nation knows; money a nation 22; they carry Spear 59%, Club 41%.
+  Turns 50-99: 1607 guards counted, 0% carry less than the best their nation knows; money a nation 21; they carry Spear 100%.
+  Turns 100-149: 2279 guards counted, 0% carry less than the best their nation knows; money a nation 30; they carry Spear 100%.
+  Turns 150-199: 2334 guards counted, 1% carry less than the best their nation knows; money a nation 27; they carry Spear 99%, Musket 1%.
+  Turns 200-249: 663 guards counted, 16% carry less than the best their nation knows; money a nation 27; they carry Spear 63%, Musket 26%, Rifle 10%.
+  Turns 250-299: 417 guards counted, 14% carry less than the best their nation knows; money a nation 24; they carry Rifle 73%, Spear 15%, Musket 12%.
+  Turns 300-349: 436 guards counted, 3% carry less than the best their nation knows; money a nation 44; they carry Rifle 84%, Spear 13%, Musket 3%.
+  Turns 350-399: 437 guards counted, 0% carry less than the best their nation knows; money a nation 54; they carry Rifle 86%, Spear 14%.
+  Turns 400-449: 234 guards counted, 0% carry less than the best their nation knows; money a nation 49; they carry Rifle 74%, Musket 26%.
+  Turns 450-499: 198 guards counted, 3% carry less than the best their nation knows; money a nation 53; they carry Rifle 80%, Musket 20%.
+  Turns 500-549: 209 guards counted, 0% carry less than the best their nation knows; money a nation 43; they carry Rifle 100%.
+  Turns 550-599: 244 guards counted, 0% carry less than the best their nation knows; money a nation 60; they carry Rifle 100%.

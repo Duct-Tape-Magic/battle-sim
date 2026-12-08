@@ -1,0 +1,215 @@
+/**
+ * The numbers the three bots of a nation decide by (PLAN.md, section 0.6,
+ * "the rivals as three bots").
+ *
+ * A nation the computer plays this way is run by three bots, each with its
+ * own part of the table:
+ *
+ * - the government bot (government.ts) chooses what to find out, how the
+ *   nation is ruled, its rates, its wars, and one number that binds the
+ *   other two: the share of the nation's Production that goes to military
+ *   units;
+ * - the military bot (military.ts) has the first pick of the cities up to
+ *   that share, orders every military unit, spends the money put by on
+ *   the units it needs, and moves and fights with all of them;
+ * - the city bot (cities.ts) has the rest of the Production: buildings,
+ *   Settlers, Caravans and wonders; it founds the cities and improves the
+ *   land.
+ *
+ * Every number here is found by tournament: nothing but winning scores a
+ * table.
+ */
+
+import type { GameState } from '../game/game.ts'
+
+/** What the government bot decides by. */
+export interface GovernmentNumbers {
+  /** The share of the nation's Production that goes to military units, in percent: the same all game. */
+  readonly share: number
+  /** The tax and the Luxury it sets, in percent; the rest is science. Tax goes up by itself while the nation cannot pay its way. */
+  readonly tax: number
+  readonly luxury: number
+  /** The highest government it will change to: 0 a chiefdom, 1 a kingdom, 2 a republic, 3 a democracy. */
+  readonly rule: number
+  /** It makes war on a nation it can march to once it is this strong beside it, in percent of the other's strength. */
+  readonly warAt: number
+  /** It starts no war while it is fighting this many nations. */
+  readonly wars: number
+  /** What a discovery is worth to it: for a weapon that attacks better, for one that defends better, for a government it means to have, for what lets Settlers improve the land, and for buildings and wonders (by what the city bot thinks of them). */
+  readonly learnAttack: number
+  readonly learnDefense: number
+  readonly learnRule: number
+  readonly learnLand: number
+  readonly learnWorks: number
+  /** What a discovery that brings a new ship is worth. */
+  readonly learnSea: number
+}
+
+/** What the city bot decides by. */
+export interface CityNumbers {
+  /** What one more of each thing a turn is worth to it, when it weighs what a city should build. */
+  readonly food: number
+  readonly production: number
+  readonly money: number
+  readonly science: number
+  /** What a citizen put back to work by a Temple, a Theater or a Stadium is worth. */
+  readonly content: number
+  /** What a Fortress is worth, and what a Barracks or an Academy is, for each point of Production the city gives to units. */
+  readonly walls: number
+  readonly training: number
+  /** What a wonder is worth, and a trade route. */
+  readonly wonder: number
+  readonly routes: number
+  /** What founding a city is worth, for each point of the site's worth; and what Settlers to improve the land are worth. */
+  readonly settle: number
+  readonly improve: number
+  /** It keeps one unit of Settlers for every this many cities, and one besides. */
+  readonly settlersEvery: number
+  /** Settlers look for a place to found a city no further off than this, and a site must be at least this good. */
+  readonly siteReach: number
+  readonly siteWorth: number
+}
+
+/** What the military bot decides by. */
+export interface MilitaryNumbers {
+  /** The units that hold each city; this many more while it sees an enemy within `alarm` hexes of the city. */
+  readonly guards: number
+  readonly guardsNear: number
+  readonly alarm: number
+  /** Of its field units, the share that are Rangers and the share that are guns, in percent. */
+  readonly rangers: number
+  readonly guns: number
+  /** What Movement is worth in a field unit: 0 for nothing, 1 for twice the Movement being worth twice the Attack. */
+  readonly speed: number
+  /** How much the cost counts when it chooses a field unit: 0 for the strongest whatever it costs, 1 for the most Attack for the Production. */
+  readonly thrift: number
+  /** It attacks in the open at this chance to win or better, in percent; and a city, once it has massed for it, at this. */
+  readonly attackAt: number
+  readonly stormAt: number
+  /** It has massed for a city when this many of its field units stand within three hexes of it. Until then they wait two hexes off. */
+  readonly mass: number
+  /** What ground that defends twice as well is worth to a unit choosing where to stop, in Movement spent to get there. */
+  readonly cover: number
+  /** What a hill or a mountain is worth to Rangers choosing where to stop, in Movement spent to get there. */
+  readonly perch: number
+  /** What it costs a unit to stop where others of its nation stand in the open: a stack there falls together. */
+  readonly spread: number
+  /** What it goes for: an enemy unit near one of its cities, an enemy unit anywhere, and a city to take. */
+  readonly defend: number
+  readonly hunt: number
+  readonly cities: number
+  /** The money put by that the city bot may not touch: it is for the units the military bot needs. */
+  readonly warChest: number
+  /** 1 if its units wreck the enemy's land while they wait on it, 0 if they leave it. */
+  readonly raids: number
+  /** Of its field units and aircraft together, the share that are aircraft; and of its aircraft, the share that are bombers. In percent. */
+  readonly aircraft: number
+  readonly bombers: number
+  /** A bomber bombs a city at this chance to win or better, in percent. */
+  readonly bombAt: number
+  /** The anti-aircraft guns a city has once an enemy aircraft can reach it. */
+  readonly flak: number
+  /** The warships it keeps for each of its ports on open sea. */
+  readonly warships: number
+  /** The ships that carry soldiers it keeps while every city it could take lies over the sea. */
+  readonly ferries: number
+}
+
+export interface BotTable {
+  /** Tells this table from a playbook of the old rivals. */
+  readonly kind: 'bots'
+  readonly government: GovernmentNumbers
+  readonly cities: CityNumbers
+  readonly military: MilitaryNumbers
+}
+
+/** The table the tournaments start from: every number a plain guess. */
+export const FIRST_BOTS: BotTable = {
+  kind: 'bots',
+  government: {
+    share: 50,
+    tax: 30,
+    luxury: 0,
+    rule: 1,
+    warAt: 100,
+    wars: 1,
+    learnAttack: 1,
+    learnDefense: 1,
+    learnRule: 1,
+    learnLand: 1,
+    learnWorks: 1,
+    learnSea: 0.5,
+  },
+  cities: {
+    food: 1,
+    production: 1,
+    money: 1,
+    science: 1,
+    content: 1,
+    walls: 1,
+    training: 1,
+    wonder: 1,
+    routes: 1,
+    settle: 1,
+    improve: 1,
+    settlersEvery: 3,
+    siteReach: 10,
+    siteWorth: 6,
+  },
+  military: {
+    guards: 1,
+    guardsNear: 1,
+    alarm: 3,
+    rangers: 10,
+    guns: 0,
+    speed: 0.5,
+    thrift: 0.5,
+    attackAt: 50,
+    stormAt: 40,
+    mass: 2,
+    cover: 0.5,
+    perch: 1,
+    spread: 0.5,
+    defend: 2,
+    hunt: 1,
+    cities: 1,
+    warChest: 60,
+    raids: 1,
+    aircraft: 10,
+    bombers: 50,
+    bombAt: 50,
+    flak: 1,
+    warships: 0.25,
+    ferries: 2,
+  },
+}
+
+/** A table read from a file, with the first table's number for any it does not name: a table from before a number was added. */
+export function wholeTable(table: BotTable): BotTable {
+  return {
+    kind: 'bots',
+    government: { ...FIRST_BOTS.government, ...table.government },
+    cities: { ...FIRST_BOTS.cities, ...table.cities },
+    military: { ...FIRST_BOTS.military, ...table.military },
+  }
+}
+
+/** Is this a table for the three bots, and not a playbook of the old rivals? */
+export function isBotTable(table: unknown): table is BotTable {
+  return typeof table === 'object' && table !== null && (table as { kind?: unknown }).kind === 'bots'
+}
+
+/** The table a nation's three bots play by, or null for a nation the old rivals play. */
+export function botsOf(game: GameState, nation: number): BotTable | null {
+  return game.bots?.[nation] ?? null
+}
+
+/** What the military is still owed of a nation's Production, in points: less than nothing when it has had more than its share. */
+export function owedOf(game: GameState, nation: number): number {
+  return game.owed?.[nation] ?? 0
+}
+
+export function withOwed(game: GameState, nation: number, owed: number): GameState {
+  const list = game.nations.map((_, other) => (other === nation ? owed : (game.owed?.[other] ?? 0)))
+  return { ...game, owed: list }
+}

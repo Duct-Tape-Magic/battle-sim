@@ -4,7 +4,7 @@
  *
  *   node tools/blend.ts <from> <to> <share> <out.json> [plain]
  *
- * A playbook is named `base` (version 1.0), `2` to `5` (a difficulty level),
+ * A playbook is named `base` (version 1.0), `2` to `5` (a level of the first tournament),
  * `marshal` (level 5) or a `.json` file. Every number is taken that share
  * of the way from the first to the second: 0 is the first, 1 the second. A
  * number one of them leaves out counts as 0. What is not a number (the
@@ -12,7 +12,8 @@
  */
 
 import { readFileSync, writeFileSync } from 'node:fs'
-import { DEFAULT_PLAYBOOK, LEVEL_PLAYBOOKS } from '../src/engine/ai/playbook.ts'
+import { DEFAULT_PLAYBOOK } from '../src/engine/ai/playbook.ts'
+import { LEVEL_PLAYBOOKS } from './old-levels.ts'
 import type { Playbook } from '../src/engine/ai/playbook.ts'
 
 declare const process: { readonly argv: readonly string[]; exit(code: number): never }

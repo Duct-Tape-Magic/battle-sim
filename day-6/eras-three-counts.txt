@@ -1,0 +1,11 @@
+day-6/round-1-pikes/final.json in every seat: 120 games of four nations.
+  Weapons of the winner (or the leader) at the end: early 68%, middle 18%, modern 14%.
+  Of its units outside its cities: early 63%, middle 22%, modern 15%. The latest land weapon it can make: early 50%, middle 32%, modern 18%.
+  Turns: a tenth over by 236, a quarter by 283, half by 347, three quarters by 446, nine in ten by 600. No winner by 600: 12%.
+  Won before turn 200: 6%; turns 200 to 399: 60%; turns 400 to 599: 23%. The winner or leader knows 26.7 discoveries at the end.
+players/day-6-rush.json in every seat: 120 games of four nations.
+  Weapons of the winner (or the leader) at the end: early 58%, middle 34%, modern 8%.
+  Of its units outside its cities: early 63%, middle 29%, modern 8%. The latest land weapon it can make: early 57%, middle 34%, modern 9%.
+  Turns: a tenth over by 76, a quarter by 107, half by 262, three quarters by 372, nine in ten by 533. No winner by 600: 8%.
+  Won before turn 200: 34%; turns 200 to 399: 48%; turns 400 to 599: 11%. The winner or leader knows 19.3 discoveries at the end.
+Tue Dec  8 06:12:07 EST 2026

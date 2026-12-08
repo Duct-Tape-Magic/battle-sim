@@ -38,20 +38,24 @@
  *
  * And fog of war shapes it too (see sight.ts). A unit is sent only over
  * land its side has seen, and the way is planned round the enemy units its
- * side can see. If an enemy it could not see turns out to bar the way, the
- * unit stops where it met it and keeps the Movement it had not yet spent.
+ * side can see. A unit sees one hex, so it seldom sees who is in a city it
+ * is sent beside: where the cheapest way runs from one hex beside such a
+ * city to another, and there is a way that does not, it takes the other,
+ * since a unit in the city would bar the first. If an enemy it could not
+ * see bars the way all the same, it sees it then and goes on to where it
+ * was sent by another way, if it has one; if not, it stops where it met the
+ * enemy and keeps the Movement it had not yet spent.
  */
 
 import { Route, routeDef } from '../../data/routes.ts'
 import { Terrain, terrainDef } from '../../data/terrain.ts'
 import { MinHeap } from '../core/heap.ts'
 import { Spread } from '../hex/path.ts'
-import { atWar, ownsCity, peacefulCities, STACK_LIMIT, takeCity, unitById } from '../game/game.ts'
+import { atWar, holderOf, loseCitizen, ownsCity, peacefulCities, razeCity, takeCity, townAt, unitById } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
 import { routeAt } from '../map/development.ts'
-import { explore, seesUnit, sightOf } from '../game/sight.ts'
+import { explore, seesHex, seesUnit, sightOf } from '../game/sight.ts'
 import type { Sight } from '../game/sight.ts'
-import { HANGAR } from '../../data/weapons.ts'
 import { carriesOf, hangarOf, isAircraft, isLandUnit, isShip, mobilityOf, numbersOf, standsAs } from './unit.ts'
 import type { Mobility, Unit } from './unit.ts'
 
@@ -297,10 +301,8 @@ export function knowledgeOf(ground: Ground, game: GameState, nation: number): Kn
 
 /** Who stands where, as it matters to one unit's move. Arrays have one entry per hex. */
 interface Standing {
-  /** Units of its own side of its own kind: ships for a ship, land units for a land unit. Three fill a hex. */
-  readonly friends: Uint8Array
-  /** Land units of its own side, whatever it is itself. */
-  readonly ashore: Uint8Array
+  /** Units of its own side of its own kind: ships for a ship, land units for a land unit. Any number share a hex. */
+  readonly friends: Uint16Array
   /** How many more land units its side's ships there can take aboard. */
   readonly room: Int16Array
   /** 1 where units of a nation at peace stand: the unit may pass, and may not stop. */
@@ -309,30 +311,22 @@ interface Standing {
   readonly closed: Uint8Array
   /** 1 where an enemy land unit stands on a neighboring hex: its zone of control. */
   readonly zone: Uint8Array
-  /** The land units a ship takes with it when it sails. */
-  readonly cargo: number
-  /** Aircraft of its own side based there. */
-  readonly aloft: Uint8Array
-  /** The aircraft a carrier takes with it when it sails. */
-  readonly planes: number
 }
 
 /**
  * The arrays of a `Standing` are made once for a size of map and used
  * again for every unit: a move is weighed many thousands of times a game,
- * and seven new arrays the size of the map each time is most of its cost.
+ * and five new arrays the size of the map each time is most of its cost.
  * Before each use only the hexes written the last time are cleared. So a
  * `Standing` is good only until the next is asked for.
  */
 interface Scratch {
   readonly n: number
-  readonly friends: Uint8Array
-  readonly ashore: Uint8Array
+  readonly friends: Uint16Array
   readonly room: Int16Array
   readonly guests: Uint8Array
   readonly closed: Uint8Array
   readonly zone: Uint8Array
-  readonly aloft: Uint8Array
   /** The hexes written since the arrays were last all clear. */
   dirty: number[]
 }
@@ -341,33 +335,31 @@ let scratch: Scratch | null = null
 /**
  * With `only`, 1 on some hexes and on every hex beside them, the standing
  * is right on those hexes and nothing is said of the rest: units anywhere
- * else are passed over.
+ * else are passed over. With `wary`, a city of a nation it is at war with
+ * that its side cannot see into counts as held: the hexes beside it are in
+ * a zone of control.
  */
-function standingFor(ground: Ground, game: GameState, unit: Unit, known?: Knowledge, only?: Uint8Array): Standing {
+function standingFor(ground: Ground, game: GameState, unit: Unit, known?: Knowledge, only?: Uint8Array, wary = false): Standing {
   const { neighbors } = ground
   const n = ground.map.width * ground.map.height
   if (!scratch || scratch.n !== n) {
     scratch = {
       n,
-      friends: new Uint8Array(n),
-      ashore: new Uint8Array(n),
+      friends: new Uint16Array(n),
       room: new Int16Array(n),
       guests: new Uint8Array(n),
       closed: new Uint8Array(n),
       zone: new Uint8Array(n),
-      aloft: new Uint8Array(n),
       dirty: [],
     }
   }
-  const { friends, ashore, room, guests, closed, zone, aloft } = scratch
+  const { friends, room, guests, closed, zone } = scratch
   for (const hex of scratch.dirty) {
     friends[hex] = 0
-    ashore[hex] = 0
     room[hex] = 0
     guests[hex] = 0
     closed[hex] = 0
     zone[hex] = 0
-    aloft[hex] = 0
   }
   const dirty: number[] = []
   scratch.dirty = dirty
@@ -379,11 +371,7 @@ function standingFor(ground: Ground, game: GameState, unit: Unit, known?: Knowle
     if (other.owner === unit.owner) {
       const as = standsAs(other)
       if (as === 'ship') room[other.hex] += carriesOf(other)
-      else if (as === 'aircraft') aloft[other.hex]++
-      else {
-        room[other.hex]--
-        if (other.id !== unit.id) ashore[other.hex]++
-      }
+      else if (as !== 'aircraft') room[other.hex]--
       if (other.id !== unit.id && as === kind) friends[other.hex]++
       continue
     }
@@ -409,25 +397,33 @@ function standingFor(ground: Ground, game: GameState, unit: Unit, known?: Knowle
     closed[hex] = 1
     dirty.push(hex)
   }
+  if (wary && known && kind === 'land') {
+    game.cities.forEach((held, nation) => {
+      if (nation === unit.owner || !atWar(game, unit.owner, nation)) return
+      for (const city of held) {
+        if (seesHex(ground, known.sight, city)) continue
+        for (let d = 0; d < 6; d++) {
+          const beside = neighbors[city * 6 + d]
+          if (beside >= 0) {
+            zone[beside] = 1
+            dirty.push(beside)
+          }
+        }
+      }
+    })
+  }
   // A land unit that is aboard already takes up no more room where it stands.
   dirty.push(unit.hex)
   if (!ship) room[unit.hex]++
-  const atSea = ship && isWater(ground, unit.hex)
-  const cargo = atSea ? Math.min(carriesOf(unit), ashore[unit.hex]) : 0
-  const planes = atSea ? Math.min(hangarOf(unit), aloft[unit.hex]) : 0
-  return { friends, ashore, room, guests, closed, zone, cargo, aloft, planes }
+  return { friends, room, guests, closed, zone }
 }
 
 /** May the unit end its move on a hex it can get to? */
 function mayStop(ground: Ground, standing: Standing, unit: Unit, hex: number): boolean {
   if (standing.guests[hex] === 1) return false
-  const water = isWater(ground, hex)
-  if (isShip(unit)) {
-    if (standing.friends[hex] >= STACK_LIMIT) return false
-    // Putting in at a city, it needs room there for the soldiers and the aircraft it brings.
-    return water || (standing.ashore[hex] + standing.cargo <= STACK_LIMIT && standing.aloft[hex] + standing.planes <= HANGAR)
-  }
-  return water ? standing.room[hex] > 0 : standing.friends[hex] < STACK_LIMIT
+  // Any number of units may share a hex. At sea a land unit needs a place aboard a ship.
+  if (isShip(unit)) return true
+  return !isWater(ground, hex) || standing.room[hex] > 0
 }
 
 /**
@@ -490,7 +486,7 @@ let briefly: { readonly left: Float32Array; readonly from: Int32Array; readonly 
 /** The heap of the search for a reach: empty between searches. */
 const reachHeap = new MinHeap()
 
-function reachNow(ground: Ground, game: GameState, unit: Unit, known: Knowledge | undefined, brief: boolean): Reach {
+function reachNow(ground: Ground, game: GameState, unit: Unit, known: Knowledge | undefined, brief: boolean, wary = false): Reach {
   const { neighbors } = ground
   const n = ground.map.width * ground.map.height
   let left: Float32Array
@@ -518,7 +514,7 @@ function reachNow(ground: Ground, game: GameState, unit: Unit, known: Knowledge 
   const mobility = mobilityOf(unit)
   if (mobility === null || unit.movesLeft < SPENT) return { unit, left, from, canStop, stops }
   const ship = isShip(unit)
-  const standing = standingFor(ground, game, unit, known)
+  const standing = standingFor(ground, game, unit, known, undefined, wary)
   const { friends, closed, zone } = standing
   const steps = stepsOf(ground, mobility)
 
@@ -606,8 +602,12 @@ export interface Move {
   readonly path: readonly number[]
   /** It stopped before the hex it was sent to: an enemy its side could not see was in the way. */
   readonly stoppedShort: boolean
-  /** The hexes of the cities it took on the way, in order. */
+  /** The hexes of the cities it took on the way, in order. Each lost a citizen as it was taken. */
   readonly captured: readonly number[]
+  /** The hexes of the cities of one citizen it took on the way: they are gone from the map. */
+  readonly razed: readonly number[]
+  /** The land as it is after: changed only when a city is gone. */
+  readonly ground: Ground
 }
 
 /**
@@ -624,12 +624,64 @@ export function canCapture(unit: Unit): boolean {
  * knows of no way for it to get there this turn.
  */
 export function moveUnit(ground: Ground, game: GameState, unitId: number, hex: number): Move | null {
+  let move = moveOnce(ground, game, unitId, hex)
+  // Stopped by an enemy its side had not seen, it sees it now: it goes on by another way while it has one.
+  for (let tries = 0; move && move.stoppedShort && move.path.length >= 2 && tries < RETHINKS; tries++) {
+    const next = moveOnce(move.ground, move.game, unitId, hex)
+    if (!next || next.path.length < 2) break
+    move = {
+      game: next.game,
+      path: [...move.path, ...next.path.slice(1)],
+      stoppedShort: next.stoppedShort,
+      captured: [...move.captured, ...next.captured],
+      razed: [...move.razed, ...next.razed],
+      ground: next.ground,
+    }
+  }
+  return move
+}
+
+/** How many times in one move a unit stopped by an enemy it had not seen looks for another way. */
+const RETHINKS = 4
+
+/** Is the hex beside a city of a nation at war with the unit's that its side cannot see into? */
+function besideUnseenCity(ground: Ground, game: GameState, unit: Unit, known: Knowledge, hex: number): boolean {
+  for (let d = 0; d < 6; d++) {
+    const city = ground.neighbors[hex * 6 + d]
+    if (city < 0 || ground.development.cityAt[city] < 0) continue
+    const holder = holderOf(game, city)
+    if (holder >= 0 && holder !== unit.owner && atWar(game, unit.owner, holder) && !seesHex(ground, known.sight, city)) return true
+  }
+  return false
+}
+
+/** One go at the move: the way planned by what its side sees, walked against what is really there. */
+function moveOnce(ground: Ground, game: GameState, unitId: number, hex: number): Move | null {
   const unit = unitById(game, unitId)
   const n = ground.map.width * ground.map.height
   if (!unit || hex < 0 || hex >= n) return null
-  const plan = reachBriefly(ground, game, unit, knowledgeOf(ground, game, unit.owner))
+  const known = knowledgeOf(ground, game, unit.owner)
+  let plan = reachBriefly(ground, game, unit, known)
   if (plan.canStop[hex] !== 1) return null
-  const planned = pathTo(plan, hex)
+  let planned = pathTo(plan, hex)
+  // The cheapest way may run from one hex beside an enemy city to another. A unit in the city, unseen from
+  // here, would bar that step: if there is a way that makes no such step, the unit takes it.
+  if (isLandUnit(unit)) {
+    let last = false
+    let risky = false
+    for (const step of planned) {
+      const now = besideUnseenCity(ground, game, unit, known, step)
+      if (now && last) risky = true
+      last = now
+    }
+    if (risky) {
+      const careful = reachNow(ground, game, unit, known, false, true)
+      if (careful.canStop[hex] === 1) {
+        plan = careful
+        planned = pathTo(careful, hex)
+      }
+    }
+  }
 
   // Walk it against what is really there: only who stands on the way, or beside it, matters.
   if (beside.length !== n) beside = new Uint8Array(n)
@@ -660,17 +712,29 @@ export function moveUnit(ground: Ground, game: GameState, unitId: number, hex: n
   while (reached > 0 && !mayStop(ground, standing, unit, planned[reached])) reached--
   const path = planned.slice(0, reached + 1)
   const stoppedShort = reached < planned.length - 1
-  if (reached === 0) return { game, path, stoppedShort, captured: [] }
+  if (reached === 0) return { game, path, stoppedShort, captured: [], razed: [], ground }
 
   // Walking into a city that is not its own takes it, as in Civilization. No enemy unit can be
-  // inside, since a hex with one is closed to it.
+  // inside, since a hex with one is closed to it. Taking it kills one of its citizens, and a
+  // city of one citizen is destroyed. (Only a land unit comes into a city that is not its own:
+  // a ship puts in only at its nation's cities.)
   let after = game
+  let land = ground
   const captured: number[] = []
+  const razed: number[] = []
   if (canCapture(unit)) {
     for (let k = 1; k < path.length; k++) {
-      if (ground.development.cityAt[path[k]] < 0 || ownsCity(after, unit.owner, path[k])) continue
-      after = takeCity(after, unit.owner, path[k])
-      captured.push(path[k])
+      const town = townAt(after, path[k])
+      if (land.development.cityAt[path[k]] < 0 || ownsCity(after, unit.owner, path[k])) continue
+      if (!town || town.citizens > 1) {
+        after = loseCitizen(takeCity(after, unit.owner, path[k]), path[k])
+        captured.push(path[k])
+        continue
+      }
+      const gone = razeCity(land, after, path[k])
+      after = gone.game
+      land = gone.ground
+      razed.push(path[k])
     }
   }
 
@@ -713,6 +777,8 @@ export function moveUnit(ground: Ground, game: GameState, unitId: number, hex: n
     path,
     stoppedShort,
     captured,
+    razed,
+    ground: land,
   }
 }
 

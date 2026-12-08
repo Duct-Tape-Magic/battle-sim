@@ -1,0 +1,44 @@
+WHAT IF discoveries cost a third of the original (a scratch copy of the game; the real rules are unchanged)
+day-6/round-1-pikes/final.json: one number changed at a time, 200 games each against the table itself.
+  taxRate 0 to 10              0.497   won 87, the table 87; 352 turns
+  taxRate 0 to 20              0.493   won 86, the table 92; 355 turns
+  taxRate 0 to 30              0.506   won 91, the table 89; 360 turns
+  taxRate 0 to 50              0.472   won 83, the table 97; 363 turns
+  luxuryRate 0 to 10           0.468   won 83, the table 97; 339 turns
+  luxuryRate 0 to 20           0.405   won 67, the table 103; 365 turns
+  luxuryRate 0 to 30           0.361   won 56, the table 115; 370 turns
+  stackMost 3 to 2             0.509   won 91, the table 85; 352 turns
+  stackMost 3 to 4             0.495   won 91, the table 92; 349 turns
+  stackMost 3 to 5             0.460   won 82, the table 96; 347 turns
+  stackMost 3 to 6             0.459   won 85, the table 98; 342 turns
+  stackMost 3 to 8             0.455   won 85, the table 99; 342 turns
+  unitsOver 40 to 4            0.392   won 61, the table 107; 381 turns
+  unitsOver 40 to 10           0.457   won 79, the table 97; 362 turns
+  unitsOver 40 to 20           0.498   won 90, the table 89; 348 turns
+  kingdomAfter 1 to 0          0.472   won 84, the table 93; 351 turns
+  kingdomAfter 1 to 2          0.462   won 83, the table 95; 359 turns
+  kingdomAfter 1 to 4          0.470   won 87, the table 94; 355 turns
+  republicAfter 2 to 0         0.383   won 69, the table 109; 345 turns
+  republicAfter 2 to 1         0.473   won 83, the table 94; 365 turns
+  republicAfter 2 to 3         0.497   won 87, the table 92; 356 turns
+  republicAfter 2 to 4         0.510   won 88, the table 89; 365 turns
+  democracyAfter 3 to 1        0.514   won 90, the table 87; 379 turns
+  democracyAfter 3 to 2        0.487   won 86, the table 90; 350 turns
+  democracyAfter 3 to 4        0.471   won 85, the table 95; 347 turns
+  courthouseAt 3 to 1          0.495   won 88, the table 90; 344 turns
+  courthouseAt 3 to 6          0.488   won 88, the table 91; 345 turns
+  courthouseAt 3 to 20         0.489   won 88, the table 91; 346 turns
+day-6/round-1-pikes/final.json: other lists of goals, 200 games each against the table itself (its list: city=defender:pike, horse-and-javelin, lance, rifle, tank).
+  no-javelin               0.527   won 96, the table 80; 365 turns   (city=defender:pike, lance, rifle, tank)
+  no-lance                 0.449   won 79, the table 97; 364 turns   (city=defender:pike, horse-and-javelin, rifle, tank)
+  chariot-first            0.418   won 76, the table 106; 367 turns   (city=defender:pike, chariot, horse-and-javelin, lance, rifle, tank)
+  javelin-before-pike      0.396   won 71, the table 107; 339 turns   (horse-and-javelin, city=defender:pike, lance, rifle, tank)
+  sword-then-lance         0.519   won 95, the table 85; 368 turns   (city=defender:pike, sword, lance, rifle, tank)
+  musket-in-cities         0.488   won 89, the table 91; 345 turns   (city=defender:pike, horse-and-javelin, lance, city=defender:musket, rifle, tank)
+  sabre-after-lance        0.492   won 88, the table 90; 342 turns   (city=defender:pike, horse-and-javelin, lance, sabre-and-pistol, rifle, tank)
+  cannon-after-lance       0.484   won 86, the table 91; 346 turns   (city=defender:pike, horse-and-javelin, lance, cannon, rifle, tank)
+  machine-gun-in-cities    0.490   won 87, the table 89; 346 turns   (city=defender:pike, horse-and-javelin, lance, rifle, city=defender:machine-gun, tank)
+  modern-tank-last         0.518   won 92, the table 85; 347 turns   (city=defender:pike, horse-and-javelin, lance, rifle, tank, modern-tank)
+  no-rifle                 0.493   won 82, the table 89; 350 turns   (city=defender:pike, horse-and-javelin, lance, tank)
+  stop-at-rifle            0.478   won 88, the table 92; 344 turns   (city=defender:pike, horse-and-javelin, lance, rifle)
+Tue Dec  8 08:26:54 EST 2026

@@ -4,8 +4,8 @@
  *
  *   node tools/duel.ts <first> <second> [games] [workers]
  *
- * A playbook is named `base` (version 1.0), `2` to `5` (a difficulty
- * level) or `marshal` (level 5). After the name can come, each with a `+`:
+ * A playbook is named `base` (version 1.0), `2` to `5` (a level of the
+ * first tournament) or `marshal` (level 5). After the name can come, each with a `+`:
  *
  *   value     its units decide to attack by what a fight is worth, not by
  *             the chance to win alone
@@ -36,7 +36,8 @@
 
 import { readFileSync } from 'node:fs'
 import { isMainThread, parentPort, Worker } from 'node:worker_threads'
-import { DEFAULT_PLAYBOOK, LEVEL_PLAYBOOKS } from '../src/engine/ai/playbook.ts'
+import { DEFAULT_PLAYBOOK } from '../src/engine/ai/playbook.ts'
+import { LEVEL_PLAYBOOKS } from './old-levels.ts'
 import type { Playbook } from '../src/engine/ai/playbook.ts'
 import { playMatch, sideScore } from './match.ts'
 import type { MatchJob, MatchResult } from './match.ts'
@@ -163,5 +164,5 @@ if (!isMainThread) {
   const percent = (count: number): string => `${played > 0 ? Math.round((count / played) * 100) : 0}%`
   console.log(`${firstName} against ${secondName}: ${played} games, ${Math.round(turns / Math.max(1, played))} turns each on average.`)
   console.log(`  ${firstName} won ${won} (${percent(won)}), ${secondName} won ${lost} (${percent(lost)}), and ${played - won - lost} had no winner by turn ${TURNS}.`)
-  console.log(`  Score of ${firstName}, counting a game with no winner by the share of cities held: ${(score / Math.max(1, played)).toFixed(3)} (0.500 is even).`)
+  console.log(`  Score of ${firstName}, counting a game with no winner by its share of the score: ${(score / Math.max(1, played)).toFixed(3)} (0.500 is even).`)
 }

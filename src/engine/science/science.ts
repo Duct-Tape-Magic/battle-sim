@@ -13,7 +13,7 @@ import { WONDERS } from '../../data/wonders.ts'
 import { BUILDINGS } from '../../data/buildings.ts'
 import type { BuildingDef } from '../../data/buildings.ts'
 import { IMPROVEMENTS, improvementDef } from '../../data/improvements.ts'
-import { DISCOVERIES, DISCOVERY_COST, discoveryDef, startingDiscoveries } from '../../data/discoveries.ts'
+import { costOfDiscovery, DISCOVERIES, discoveryDef, startingDiscoveries } from '../../data/discoveries.ts'
 import type { DiscoveryDef } from '../../data/discoveries.ts'
 import { CLEAR_DISCOVERY, PLANT_DISCOVERY } from '../../data/land.ts'
 import { RAILROAD_DISCOVERY } from '../../data/routes.ts'
@@ -50,13 +50,13 @@ export function openDiscoveries(game: GameState, nation: number): DiscoveryDef[]
 }
 
 /**
- * The science a nation's next discovery costs: 2 for the first it makes in
- * play, 8 for the second, 18 for the third, and so on by the square. It is
+ * The science a nation's next discovery costs: 1 for the first it makes in
+ * play, 5 for the second, 12 for the third, and so on by the square. It is
  * the same for every nation.
  */
 export function discoveryCost(game: GameState, nation: number): number {
   const made = Math.max(0, scienceOf(game, nation).known.length - startingDiscoveries().length)
-  return DISCOVERY_COST * (made + 1) ** 2
+  return costOfDiscovery(made)
 }
 
 /** Set what a nation works toward. Nothing changes if it cannot. What is stored carries over. */

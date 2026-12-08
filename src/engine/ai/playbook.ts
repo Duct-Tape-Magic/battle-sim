@@ -1,19 +1,22 @@
 /**
  * The numbers a nation the computer plays decides by, in one table: its
- * playbook. There is one for each difficulty level: the first is how the
- * rivals played in version 1.0, and the other four were found by tournament
- * (tools/train.ts, and trained.ts for what it found). A game can also give
- * a nation a playbook of its own (`GameState.playbooks`), which is how the
- * trainer sets two tables against each other in one game.
+ * playbook. There are three, one for each player a rival can be: the easy
+ * one is how the rivals played in version 1.0, and the medium and the hard
+ * one were found by tournament (trained.ts). A difficulty level is a mix
+ * of those players (`LEVEL_RIVALS`), dealt to the rivals when a game
+ * starts. A game can also give a nation a playbook of its own
+ * (`GameState.playbooks`), which is how the trainer sets two tables
+ * against each other in one game.
  *
  * The numbers for the sea and the air are not here yet: they stay where
  * they are used (navy.ts, air.ts).
  */
 
-import { PEACE_TURNS, PERSONALITIES, personalityDef, TALK_TURNS, TRIBUTE_AT, WAR_CHANCE_PERCENT } from '../../data/nations.ts'
+import { LEVEL_RIVALS, PEACE_TURNS, PERSONALITIES, personalityDef, TALK_TURNS, TRIBUTE_AT, WAR_CHANCE_PERCENT } from '../../data/nations.ts'
 import type { PersonalityDef } from '../../data/nations.ts'
+import { Rng } from '../core/rng.ts'
 import type { GameState } from '../game/game.ts'
-import { TRAINED_PLAYBOOKS } from './trained.ts'
+import { TRAINED_PLAYERS } from './trained.ts'
 
 /** What a playbook says for one personality. */
 export interface Mind {
@@ -40,6 +43,59 @@ export interface Playbook {
   readonly settlersEvery: number
   /** A city must have this many citizens before it sends out Settlers. */
   readonly settlersFrom: number
+  /**
+   * It raises no more military units for the field once it has this many
+   * more outside its cities than its government holds there in peace: past
+   * that number there is unrest in every city of its. Guards and aircraft,
+   * which stay in a city, are not held to it. Left out: it raises units
+   * while it can pay for them.
+   */
+  readonly unitsOver?: number
+  /**
+   * When it makes for a better government: it works toward Kingship, the
+   * republic or Parliament once it can raise this many of its weapon goals,
+   * counted from the first. 0 is before any weapon. Left out: it never makes
+   * for that government, and learns it only if a weapon leads there.
+   */
+  readonly kingdomAfter?: number
+  readonly republicAfter?: number
+  readonly democracyAfter?: number
+  /**
+   * When it learns to improve its land: it works toward Farming (farmland)
+   * or Mining (mines) once it can raise this many of its weapon goals,
+   * counted the same way, and before a government due at the same time.
+   * Left out: it learns them only if a weapon leads there, or once it has
+   * all its weapons and works toward whatever comes next.
+   */
+  readonly farmingAfter?: number
+  readonly miningAfter?: number
+  /**
+   * Any other discovery it makes for the same way, by its key: `{ coinage: 1 }`
+   * works toward coinage once it can raise the first of its weapon goals.
+   * Those named above come first when several are due, and then these, the
+   * oldest first. A discovery a weapon leads to anyway is only learned sooner.
+   */
+  readonly learnAfter?: Readonly<Record<string, number>>
+  /**
+   * The share of its Trade it puts into tax and into Luxury, in percent, in
+   * steps of ten; science gets the rest. It holds all game, whatever it is
+   * making for, and it still raises its tax when it cannot pay its way.
+   * Left out: all it may into science while it makes for a weapon, and its
+   * personality's rates after.
+   */
+  readonly taxRate?: number
+  readonly luxuryRate?: number
+  /**
+   * The most of its land units, of its ships and of its aircraft it puts
+   * on one hex, and so the most Defenders one of its cities can want. The
+   * game sets no limit. Left out: `RIVAL_STACK`, three.
+   */
+  readonly stackMost?: number
+  /**
+   * A city of its orders a Courthouse once corruption takes this much of its
+   * Production and Trade together in a turn. Left out: `COURTHOUSE_AT`.
+   */
+  readonly courthouseAt?: number
   /** It keeps this much back when it buys, hires or re-arms. */
   readonly reserve: number
   /** With this much money put by, it keeps one unit more than its tax pays for. */
@@ -228,12 +284,51 @@ export const DEFAULT_PLAYBOOK: Playbook = {
   })),
 }
 
-/** The playbook of each difficulty level, the easiest first. */
-export const LEVEL_PLAYBOOKS: readonly Playbook[] = [DEFAULT_PLAYBOOK, ...TRAINED_PLAYBOOKS]
+/** The playbook of each player a rival can be: easy (the 1.0 table), medium and hard (see Grade). */
+export const PLAYER_PLAYBOOKS: readonly Playbook[] = [DEFAULT_PLAYBOOK, ...TRAINED_PLAYERS]
 
-/** The playbook a nation plays by: its own if the game gives it one, or else that of the difficulty level. */
+/** How many of this many rivals are the odd ones of a level: one in three, at least one of two or more, none of one. */
+export function oddRivals(rivals: number): number {
+  return rivals < 2 ? 0 : Math.max(1, Math.round(rivals / 3))
+}
+
+/**
+ * The player each nation of a new game is, by its level: the level's odd
+ * ones and then the rest, dealt to the rivals by lot. The lot is drawn
+ * from `seed`, so the same world and level give the same deal. The
+ * player's own nation, which the computer does not play, counts as one of
+ * the rest.
+ */
+export function dealPlayers(level: number, nations: number, player: number, seed: string): number[] {
+  const mix = LEVEL_RIVALS[level] ?? LEVEL_RIVALS[0]
+  const rivals = Array.from({ length: nations }, (_, nation) => nation).filter((nation) => nation !== player)
+  const odd = oddRivals(rivals.length)
+  const dealt = new Rng(`${seed}/players`).shuffle(rivals.map((_, k) => (k < odd ? mix.odd : mix.most)))
+  const grades = Array.from({ length: nations }, () => mix.most)
+  rivals.forEach((nation, k) => {
+    grades[nation] = dealt[k]
+  })
+  return grades
+}
+
+/**
+ * The player a nation is. A game that was not dealt its players (one saved
+ * before the levels were mixes) gives the odd ones to the first rivals in
+ * the order of the nations.
+ */
+export function gradeOf(game: GameState, nation: number): number {
+  const dealt = game.grades?.[nation]
+  if (dealt !== undefined) return dealt
+  const mix = LEVEL_RIVALS[game.difficulty] ?? LEVEL_RIVALS[0]
+  if (mix.odd === mix.most) return mix.most
+  const human = game.player >= 0 && game.player < game.nations.length
+  const place = human && nation > game.player ? nation - 1 : nation
+  return place < oddRivals(game.nations.length - (human ? 1 : 0)) ? mix.odd : mix.most
+}
+
+/** The playbook a nation plays by: its own if the game gives it one, or else that of the player it is. */
 export function playbookOf(game: GameState, nation: number): Playbook {
-  const book = game.playbooks?.[nation] ?? LEVEL_PLAYBOOKS[game.difficulty] ?? DEFAULT_PLAYBOOK
+  const book = game.playbooks?.[nation] ?? PLAYER_PLAYBOOKS[gradeOf(game, nation)] ?? DEFAULT_PLAYBOOK
   return book.stages ? stagedAt(book, game.turn) : book
 }
 

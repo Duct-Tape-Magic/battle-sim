@@ -1,0 +1,9 @@
+players/day-6-final.json: one discovery made for early at a time, 160 games each against the table itself.
+  coinage after 1            0.504   won 65, the table 66; 384 turns
+  writing after 1            0.500   won 72, the table 72; 369 turns
+  laws after 1               0.500   won 72, the table 72; 369 turns
+  rites after 1              0.500   won 72, the table 72; 369 turns
+  masonry after 1            0.490   won 67, the table 72; 379 turns
+  trade after 1              0.588   won 84, the table 58; 365 turns
+  philosophy after 1         0.513   won 77, the table 71; 363 turns
+  engineering after 1        0.437   won 59, the table 78; 399 turns

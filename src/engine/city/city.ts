@@ -9,7 +9,7 @@
  * - Food feeds the citizens and what is left grows the city. Production
  *   goes into what the city is building. Trade is split, at the rates its
  *   nation has set, into tax, science and Luxury.
- * - The first four citizens who work the land are content, and every one
+ * - The first three citizens who work the land are content, and every one
  *   after them is unhappy. A nation with more cities than its government
  *   rules in peace has fewer content citizens in every city. Luxury, certain buildings and units stationed in
  *   the city make them happier. With more unhappy citizens than happy ones
@@ -30,6 +30,7 @@ import {
   MARKET_PERCENT,
   WORKSHOP_PERCENT,
   HARBOR_FOOD,
+  COURTHOUSE_PERCENT,
 } from '../../data/buildings.ts'
 import { CITY_WORK_RADIUS } from '../../data/cities.ts'
 import {
@@ -53,6 +54,7 @@ import {
   FARM_FOOD,
   improvementAdds,
   POOR_RULE_FROM,
+  RICH_TRADE_FROM,
   RAIL_PERCENT,
   RICH_GRASS_PRODUCTION,
   RIVER_TRADE,
@@ -62,7 +64,7 @@ import {
   TERRAIN_YIELD,
 } from '../../data/land.ts'
 import type { SpecialDef, Yield } from '../../data/land.ts'
-import { restlessOf } from '../../data/governments.ts'
+import { corruptionOf, unrestOf } from '../../data/governments.ts'
 import type { WonderEffect } from '../../data/wonders.ts'
 import { Terrain, terrainDef } from '../../data/terrain.ts'
 import { holderOf, Relation, relationOf } from '../game/game.ts'
@@ -70,7 +72,7 @@ import type { GameState, Ground, Town } from '../game/game.ts'
 import { forEachWithin } from '../hex/regions.ts'
 import { SPECIAL_RESOURCE, SPECIAL_SHIELD } from '../map/types.ts'
 import type { GameMap } from '../map/types.ts'
-import { numbersOf } from '../units/unit.ts'
+import { isMilitary, numbersOf } from '../units/unit.ts'
 import { atWarNow, governmentOf, revolutionOf } from './government.ts'
 import { wondersFor } from './wonders.ts'
 
@@ -169,13 +171,15 @@ export function centerYield(ground: Ground, hex: number): Yield {
 
 /**
  * What a hex gives under a government: 1 less of anything it gives 3 or
- * more of where the land is worked poorly, and Trade more from a hex that
- * gives any where trade is free.
+ * more of where the land is worked poorly; Trade more from a hex that
+ * gives any where trade is free; and more again from a hex rich in Trade
+ * where the government has `richTrade`.
  */
-export function ruledYield(gives: Yield, rule: { readonly poorLand: boolean; readonly tradeBonus: number } | null): Yield {
+export function ruledYield(gives: Yield, rule: { readonly poorLand: boolean; readonly tradeBonus: number; readonly richTrade?: number } | null): Yield {
   if (!rule) return gives
   const cut = (amount: number): number => (rule.poorLand && amount >= POOR_RULE_FROM ? amount - 1 : amount)
-  const trade = gives.trade > 0 ? gives.trade + rule.tradeBonus : gives.trade
+  const free = gives.trade > 0 ? gives.trade + rule.tradeBonus : gives.trade
+  const trade = free >= RICH_TRADE_FROM ? free + (rule.richTrade ?? 0) : free
   return { food: cut(gives.food), production: cut(gives.production), trade: cut(trade) }
 }
 
@@ -187,8 +191,8 @@ export interface Mood {
   readonly unhappy: number
   /** Citizens made unhappy by a war their government cannot make them bear. They are counted in `unhappy` too. */
   readonly war: number
-  /** Citizens born unhappy because their nation rules more cities than its government can keep in peace. */
-  readonly restless: number
+  /** Citizens born unhappy because their nation has more military units than its government holds in peace. They are counted in `unhappy` too. */
+  readonly unrest: number
   /** Citizens who work no land. They are neither happy nor unhappy. */
   readonly entertainers: number
   readonly taxmen: number
@@ -220,6 +224,8 @@ export interface Output {
   readonly luxury: number
   /** What its buildings cost its nation each turn. */
   readonly upkeep: number
+  /** What its nation's size has cost it: so much in a hundred, and the Production and Trade that came to (already taken off). */
+  readonly corruption: { readonly percent: number; readonly production: number; readonly trade: number }
 }
 
 /** The rates a nation has set. */
@@ -290,6 +296,13 @@ function tally(
   for (const other of town.routes ?? []) trade += routeTrade(game, holder, other)
   const workshops = has(town, Building.Workshop) ? WORKSHOP_PERCENT + (has(town, Building.Factory) ? FACTORY_PERCENT : 0) : 0
   production = Math.floor((production * (100 + workshops + wonder('productionPercent'))) / 100)
+  // A nation with more cities than its government rules in peace loses some of every city's Production and Trade.
+  // A Courthouse halves it in its city.
+  const whole = rule ? corruptionOf(rule, game.cities[holder]?.length ?? 0) : 0
+  const corrupt = has(town, Building.Courthouse) ? Math.floor((whole * (100 - COURTHOUSE_PERCENT)) / 100) : whole
+  const corruption = { percent: corrupt, production: Math.round((production * corrupt) / 100), trade: Math.round((trade * corrupt) / 100) }
+  production -= corruption.production
+  trade -= corruption.trade
 
   const idle = Math.max(0, town.citizens - worked.length)
   const tax1 = Math.min(idle, Math.max(0, taxmen))
@@ -315,13 +328,13 @@ function tally(
   // The mood of those who work the land. Under some governments a war makes more of them unhappy.
   const workers = town.citizens - idle
   const weary = rule && rule.warUnhappy > 0 && wonder('calmWar') <= 0 && atWarNow(game, holder) ? rule.warUnhappy : 0
-  // A nation with more cities than its government rules in peace has fewer content citizens in every one of them.
-  const tooMany = rule ? restlessOf(rule, game.cities[holder]?.length ?? 0) : 0
-  const born = Math.max(0, CONTENT_CITIZENS - tooMany)
+  // A nation with more military units outside its cities than its government holds in peace has fewer content citizens in every city.
+  const over = rule ? unrestOf(rule, afieldOf(game, holder)) : 0
+  const born = Math.max(0, CONTENT_CITIZENS - over)
   let content = Math.min(workers, Math.max(0, born - weary))
   let unhappy = workers - content
-  const war = Math.min(unhappy, Math.min(weary, born))
-  const restless = Math.min(workers, CONTENT_CITIZENS) - Math.min(workers, born)
+  const war = Math.min(workers - content, Math.min(weary, born))
+  const unrest = Math.min(workers, CONTENT_CITIZENS) - Math.min(workers, born)
   let happy = 0
   for (let steps = Math.floor(luxury / LUXURY_PER_STEP); steps > 0; steps--) {
     if (content > 0) {
@@ -356,7 +369,7 @@ function tally(
   const eaten = town.citizens * FOOD_PER_CITIZEN + settlers
   return {
     worked,
-    mood: { happy, content, unhappy, war, restless, entertainers, taxmen: tax1, scientists: sci1, disorder, calmed },
+    mood: { happy, content, unhappy, war, unrest, entertainers, taxmen: tax1, scientists: sci1, disorder, calmed },
     food,
     eaten,
     surplus: food - eaten,
@@ -367,6 +380,7 @@ function tally(
     science: disorder ? 0 : science,
     luxury,
     upkeep,
+    corruption,
   }
 }
 
@@ -410,8 +424,8 @@ function autoPlaced(ground: Ground, game: GameState, town: Town): Output {
  * game that differs in nothing an output is worked out from. That is: the
  * city, the land, who holds which city, the rates, governments,
  * revolutions, wonders and relations, and of the units only how many keep
- * order in the city, how many Settlers it feeds and which nations are still
- * in play.
+ * order in the city, how many Settlers it feeds, how many military units it
+ * has raised and which nations are still in play.
  */
 interface KeptOutput {
   readonly game: GameState
@@ -420,16 +434,18 @@ interface KeptOutput {
   readonly neighbors: Int32Array
   readonly garrison: number
   readonly settlers: number
+  readonly army: number
   readonly alive: number
   readonly output: Output
 }
 const OUTPUTS = new WeakMap<Town, KeptOutput>()
 
-/** What of the units an output depends on: the armed units of its holder in the city, the Settlers it feeds, and the nations in play, one bit each. */
-function unitsFor(game: GameState, town: Town): { garrison: number; settlers: number; alive: number } {
+/** What of the units an output depends on: the armed units of its holder in the city, the Settlers it feeds, the military units its holder has outside its cities, and the nations in play, one bit each. */
+function unitsFor(game: GameState, town: Town): { garrison: number; settlers: number; army: number; alive: number } {
   const holder = holderOf(game, town.hex)
   let garrison = 0
   let settlers = 0
+  let army = 0
   let alive = 0
   game.cities.forEach((held, nation) => {
     if (held.length > 0) alive |= 1 << nation
@@ -437,9 +453,10 @@ function unitsFor(game: GameState, town: Town): { garrison: number; settlers: nu
   for (const unit of game.units) {
     alive |= 1 << unit.owner
     if (unit.hex === town.hex && unit.owner === holder && numbersOf(unit).attack > 0) garrison++
+    if (unit.owner === holder && isMilitary(unit) && holderOf(game, unit.hex) !== holder) army++
     if (unit.home === town.hex && unit.owner === holder && unit.soldier === Soldier.Settlers) settlers++
   }
-  return { garrison, settlers, alive }
+  return { garrison, settlers, army, alive }
 }
 
 /** What a city comes to in a turn, as its citizens are placed now. The answer is kept: nobody may change it. */
@@ -458,7 +475,7 @@ export function outputOf(ground: Ground, game: GameState, town: Town): Output {
       before.nations === game.nations
     ) {
       const now = before.units === game.units ? kept : unitsFor(game, town)
-      if (now.garrison === kept.garrison && now.settlers === kept.settlers && now.alive === kept.alive) {
+      if (now.garrison === kept.garrison && now.settlers === kept.settlers && now.army === kept.army && now.alive === kept.alive) {
         OUTPUTS.set(town, { ...kept, game })
         return kept.output
       }
@@ -511,22 +528,39 @@ export interface Budget {
   readonly science: number
   /** What its buildings cost. */
   readonly buildings: number
-  /** What its units cost, beyond the ones its cities keep for nothing. */
+  /** What its military units cost, beyond the ones it keeps for nothing. */
   readonly units: number
   /** Tax less everything it pays out. */
   readonly net: number
 }
 
-/** The units a nation keeps for nothing: so many for each of its cities, by its government. */
+/** The military units a nation keeps for nothing: one number for the whole nation, by its government. */
 export function freeUnitsOf(game: GameState, nation: number): number {
-  return (game.cities[nation]?.length ?? 0) * governmentOf(game, nation).freeUnits
+  return governmentOf(game, nation).freeUnits
 }
 
-/** What a nation's units cost it each turn, beyond the ones its cities keep for nothing. */
+/** The military units a nation has: the ones it pays to keep. Settlers, caravans, envoys and transports are not counted. */
+export function militaryOf(game: GameState, nation: number): number {
+  let units = 0
+  for (const unit of game.units) if (unit.owner === nation && isMilitary(unit)) units++
+  return units
+}
+
+/**
+ * The military units a nation has outside its cities: the ones its
+ * government holds only so many of in peace. A unit standing in a city of
+ * its nation is at peace, whatever it is: soldiers, a ship in port, an
+ * aircraft at its base.
+ */
+export function afieldOf(game: GameState, nation: number): number {
+  let units = 0
+  for (const unit of game.units) if (unit.owner === nation && isMilitary(unit) && holderOf(game, unit.hex) !== nation) units++
+  return units
+}
+
+/** What a nation's military units cost it each turn, beyond the ones it keeps for nothing. */
 export function upkeepOf(game: GameState, nation: number): number {
-  const units = game.units.filter((unit) => unit.owner === nation).length
-  const free = freeUnitsOf(game, nation)
-  return Math.max(0, units - free) * UNIT_UPKEEP
+  return Math.max(0, militaryOf(game, nation) - freeUnitsOf(game, nation)) * UNIT_UPKEEP
 }
 
 export function budgetOf(ground: Ground, game: GameState, nation: number): Budget {

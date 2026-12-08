@@ -1,0 +1,36 @@
+PATCH {"discoveries":{"stirrup":{"needs":["riding","drill"]}}}  (4 nations, small)
+  0.771  rush, one guard                                -   0.833 0.542 0.833 0.875
+  0.750  pikes first, one guard                       0.458 0.833   -   0.917 0.792
+  0.406  rush, two guards                             0.167   -   0.167 0.583 0.708
+  0.308  pikes first, two guards                      0.167 0.417 0.083   -   0.564
+  0.265  no horse: pikes, rifles, tanks, two guards   0.125 0.292 0.208 0.436   -  
+  All games of the menu: 240 games. Weapons of the winner at the end: early 75%, middle 24%, modern 2%.
+    Turns: a tenth over by 89, a quarter by 132, half by 190, three quarters by 249, nine in ten by 325. No winner by 600: 1%.
+  "rush, one guard" against itself: 40 games. Weapons of the winner at the end: early 80%, middle 15%, modern 5%.
+    Turns: a tenth over by 122, a quarter by 156, half by 187, three quarters by 231, nine in ten by 416. No winner by 600: 5%.
+  "pikes first, one guard" against itself: 40 games. Weapons of the winner at the end: early 95%, middle 5%, modern 0%.
+    Turns: a tenth over by 136, a quarter by 160, half by 185, three quarters by 231, nine in ten by 352. No winner by 600: 8%.
+PATCH {"discoveries":{"iron-working":{"needs":["bronze-working","drill"]}}}  (4 nations, small)
+  0.727  pikes first, one guard                       0.458 0.699   -   0.833 0.917
+  0.708  rush, one guard                                -   0.667 0.542 0.833 0.792
+  0.455  rush, two guards                             0.333   -   0.301 0.542 0.643
+  0.333  pikes first, two guards                      0.167 0.458 0.167   -   0.542
+  0.277  no horse: pikes, rifles, tanks, two guards   0.208 0.357 0.083 0.458   -  
+  All games of the menu: 240 games. Weapons of the winner at the end: early 73%, middle 27%, modern 0%.
+    Turns: a tenth over by 89, a quarter by 136, half by 191, three quarters by 256, nine in ten by 342. No winner by 600: 1%.
+  "pikes first, one guard" against itself: 40 games. Weapons of the winner at the end: early 88%, middle 10%, modern 3%.
+    Turns: a tenth over by 149, a quarter by 165, half by 203, three quarters by 241, nine in ten by 299. No winner by 600: 5%.
+  "rush, one guard" against itself: 40 games. Weapons of the winner at the end: early 90%, middle 8%, modern 3%.
+    Turns: a tenth over by 135, a quarter by 147, half by 179, three quarters by 209, nine in ten by 282. No winner by 600: 5%.
+PATCH {"discoveries":{"stirrup":{"needs":["riding","iron-working","drill"]}}}  (4 nations, small)
+  0.726  pikes first, one guard                       0.500 0.625   -   0.863 0.917
+  0.720  rush, one guard                                -   0.648 0.500 0.833 0.901
+  0.494  rush, two guards                             0.352   -   0.375 0.625 0.625
+  0.305  pikes first, two guards                      0.167 0.375 0.137   -   0.542
+  0.254  no horse: pikes, rifles, tanks, two guards   0.099 0.375 0.083 0.458   -  
+  All games of the menu: 240 games. Weapons of the winner at the end: early 75%, middle 25%, modern 0%.
+    Turns: a tenth over by 87, a quarter by 130, half by 194, three quarters by 262, nine in ten by 337. No winner by 600: 1%.
+  "pikes first, one guard" against itself: 40 games. Weapons of the winner at the end: early 85%, middle 13%, modern 3%.
+    Turns: a tenth over by 127, a quarter by 161, half by 191, three quarters by 246, nine in ten by 337. No winner by 600: 3%.
+  "rush, one guard" against itself: 40 games. Weapons of the winner at the end: early 88%, middle 13%, modern 0%.
+    Turns: a tenth over by 91, a quarter by 132, half by 170, three quarters by 229, nine in ten by 299. No winner by 600: 5%.

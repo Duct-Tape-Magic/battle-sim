@@ -22,6 +22,7 @@ export const Building = {
   Workshop: 12,
   Factory: 13,
   Harbor: 14,
+  Courthouse: 15,
 } as const
 
 export type BuildingId = (typeof Building)[keyof typeof Building]
@@ -53,6 +54,8 @@ export const WORKSHOP_PERCENT = 25
 export const FACTORY_PERCENT = 50
 /** Defense a unit in a city with a Fortress gains, in percent. */
 export const FORTRESS_PERCENT = 100
+/** What a Courthouse takes off the corruption in its city, in percent. */
+export const COURTHOUSE_PERCENT = 50
 /** The share of its Food a city with a Granary keeps when it grows, in percent. */
 export const GRANARY_PERCENT = 50
 
@@ -84,6 +87,7 @@ export const BUILDINGS: readonly BuildingDef[] = [
   b(Building.Workshop, 'workshop', 'Workshop', 80, 1, 'guilds', '+25% Production'),
   b(Building.Factory, 'factory', 'Factory', 140, 3, 'factory-system', 'Another +50% Production', Building.Workshop),
   b(Building.Harbor, 'harbor', 'Harbor', 60, 1, 'compass', '+1 Food from every water hex the city works. Only in a city on the coast'),
+  b(Building.Courthouse, 'courthouse', 'Courthouse', 40, 1, 'laws', 'Halves the corruption in the city'),
 ]
 
 export function buildingDef(id: number): BuildingDef {

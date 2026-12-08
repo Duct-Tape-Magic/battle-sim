@@ -168,11 +168,11 @@ export function turnsLeft(ground: Ground, game: GameState, nation: number, town:
   return production <= 0 ? null : Math.ceil(missing / production)
 }
 
-/** Set how a nation splits its Trade. The three must be steps of ten that add up to a hundred, none above what its government allows. */
+/** Set how a nation splits its Trade. The three must be steps of ten that add up to a hundred, with tax and Luxury no higher than its government allows. Science has no limit. */
 export function setRates(game: GameState, nation: number, rates: Rates): GameState {
   const parts = [rates.tax, rates.science, rates.luxury]
   const most = governmentOf(game, nation).mostRate
-  if (parts.some((part) => part < 0 || part > most || part % RATE_STEP !== 0) || rates.tax + rates.science + rates.luxury !== 100) return game
+  if (parts.some((part) => part < 0 || part % RATE_STEP !== 0) || rates.tax > most || rates.luxury > most || rates.tax + rates.science + rates.luxury !== 100) return game
   return { ...game, rates: game.nations.map((_, owner) => (owner === nation ? rates : (game.rates[owner] ?? rates))) }
 }
 

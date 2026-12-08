@@ -75,7 +75,7 @@ import {
   ROAD_RUT,
   RouteLines,
 } from '../src/render/routeArt.ts'
-import { buildingCount, fieldColor, HEDGE, HEDGE_LIGHT, SMOKE, SMOKE_THIN } from '../src/render/settlementArt.ts'
+import { fieldColor, HEDGE, HEDGE_LIGHT } from '../src/render/settlementArt.ts'
 import { MIN_HEX_CSS, VIEW_HEXES, viewScale } from '../src/render/viewScale.ts'
 
 const HEX_AREA = HEX_W * ROW_STEP // 672 pixels: one hex-worth of the map
@@ -1118,28 +1118,10 @@ describe('settled world picture', () => {
     expect(cities).toBeGreaterThan(0)
   })
 
-  it('grows its cities: more buildings for more people', () => {
-    expect(buildingCount(0)).toBe(4)
-    expect(buildingCount(100000)).toBe(24)
-    for (let people = 1; people < 400; people++) {
-      expect(buildingCount(people)).toBeGreaterThanOrEqual(buildingCount(people - 1))
-    }
-    const early = composeMapPixels(map, developmentAt(plan, 1800))
-    let before = 0
-    let after = 0
-    for (const city of settled.cities) {
-      before += changed(early, city.hex)
-      after += changed(image, city.hex)
-    }
-    expect(after).toBeGreaterThan(before * 1.2)
-  })
-
   it('builds on the sea only at a harbor', () => {
     const sea = seaColors()
     const fish = fishColors()
     const pier = colors(PIER)
-    // Chimney smoke drifts where it likes. The planks of a road stop at the bank.
-    const smoke = new Set([SMOKE, SMOKE_THIN])
     // The shore can shift by a pixel where a field meets it, so ask this picture where its water is.
     const { grounds } = paintGround(map, settled)
     let piers = 0
@@ -1147,7 +1129,7 @@ describe('settled world picture', () => {
     let foreign = 0
     for (let g = 0; g < grounds.length; g++) {
       const pixel = image.pixels[g]
-      if (!isWaterGround(grounds[g]) || sea.has(pixel) || smoke.has(pixel)) continue
+      if (!isWaterGround(grounds[g]) || sea.has(pixel)) continue
       // Fish are nobody's building: they show on every sea hex that holds them.
       if (fish.has(pixel) && inFishHex(map, g % image.width, Math.floor(g / image.width))) continue
       if (pier.has(pixel)) piers++

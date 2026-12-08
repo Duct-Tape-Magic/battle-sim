@@ -1,0 +1,19 @@
+SPEARS AT DEFENSE 2 (four nations, small)
+=== the night's final table against the rush start, 200 games
+  players/day-6-final.json won 120 (60%), players/day-6-rush.json won 57 (28%), and 23 had no winner by turn 600.
+  Score of players/day-6-final.json, counting a game with no winner by its share of the score: 0.669 (0.500 is even).
+=== against the pikes-first start, 200 games
+  players/day-6-final.json won 112 (56%), players/day-6-pikes.json won 63 (32%), and 25 had no winner by turn 600.
+  Score of players/day-6-final.json, counting a game with no winner by its share of the score: 0.630 (0.500 is even).
+=== where games end, every seat the same, 240 games each
+players/day-6-final.json in every seat: 240 games of four nations.
+  Weapons of the winner (or the leader) at the end: early 62%, middle 25%, modern 13%.
+  Of its units outside its cities: early 60%, middle 25%, modern 15%. The latest land weapon it can make: early 45%, middle 33%, modern 22%.
+  Turns: a tenth over by 228, a quarter by 268, half by 338, three quarters by 467, nine in ten by 599. No winner by 600: 10%.
+  Won before turn 200: 6%; turns 200 to 399: 59%; turns 400 to 599: 25%. The winner or leader knows 28.7 discoveries at the end.
+players/day-6-rush.json in every seat: 240 games of four nations.
+  Weapons of the winner (or the leader) at the end: early 71%, middle 23%, modern 5%.
+  Of its units outside its cities: early 78%, middle 17%, modern 5%. The latest land weapon it can make: early 71%, middle 23%, modern 6%.
+  Turns: a tenth over by 63, a quarter by 84, half by 134, three quarters by 288, nine in ten by 429. No winner by 600: 2%.
+  Won before turn 200: 56%; turns 200 to 399: 31%; turns 400 to 599: 11%. The winner or leader knows 15.2 discoveries at the end.
+Tue Dec  8 09:28:01 EST 2026

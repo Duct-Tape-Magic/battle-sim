@@ -47,6 +47,8 @@ import { stepsOf } from '../units/movement.ts'
 import { canLandNear, seaReach } from './navy.ts'
 import type { SeaReach } from './navy.ts'
 import { personalityOf, playbookOf } from './playbook.ts'
+import { botStance } from '../bots/government.ts'
+import { botsOf } from '../bots/table.ts'
 
 /** Where a nation stands toward another: for war, for peace at a price, or for peace. */
 export interface Stance {
@@ -143,8 +145,12 @@ export function stanceOf(
   game: GameState,
   nation: number,
   other: number,
-  reach: Reach = reachFrom(ground, game, nation),
+  reach?: Reach,
 ): Stance {
+  // A nation its three bots play stands where its government bot says.
+  const bots = botsOf(game, nation)
+  if (bots) return { kind: botStance(ground, game, nation, other, bots), money: 0 }
+  reach ??= reachFrom(ground, game, nation)
   // A nation it cannot get at, it has no quarrel with.
   if (!canReach(ground, game, reach, other)) return { kind: 'peace', money: 0 }
   if (eagerness(game, nation, other) >= 1 && freeToFight(ground, game, nation, other, reach)) return { kind: 'war', money: 0 }

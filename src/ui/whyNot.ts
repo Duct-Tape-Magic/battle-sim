@@ -1,0 +1,70 @@
+/**
+ * Why an order was refused: what to tell the player when a click on a hex
+ * neither attacks it nor sends the selected unit there.
+ *
+ * The rules themselves live in the engine (`canAttack`, `moveUnit`). They
+ * answer yes or no. This says which rule said no, for the cases a player
+ * runs into at a rival's city: peace, an enemy that is not beside the unit,
+ * a unit with no Movement left, and the zone that enemy units hold round
+ * themselves. Anything else stays unexplained, as before.
+ */
+
+import { atWar, holderOf, ownsCity, unitsAt } from '../engine/game/game.ts'
+import type { GameState, Ground } from '../engine/game/game.ts'
+import { seesUnit, sightOf } from '../engine/game/sight.ts'
+import { isWater, SPENT } from '../engine/units/movement.ts'
+import { isAircraft, isLandUnit, isShip, numbersOf, unitName } from '../engine/units/unit.ts'
+import type { Unit } from '../engine/units/unit.ts'
+
+/** Is one hex beside another? */
+function beside(ground: Ground, a: number, b: number): boolean {
+  for (let d = 0; d < 6; d++) if (ground.neighbors[a * 6 + d] === b) return true
+  return false
+}
+
+/**
+ * Why this unit of the player's may neither attack that hex nor go there
+ * now, in words for the player, or null when there is nothing worth saying
+ * (a hex that is simply too far, or one it can go to after all).
+ */
+export function whyNot(ground: Ground, game: GameState, unit: Unit, hex: number): string | null {
+  if (hex < 0 || hex === unit.hex || isAircraft(unit)) return null
+  const others = unitsAt(game, hex).filter((one) => one.owner !== unit.owner)
+  const city = ground.development.cityAt[hex] >= 0 && !ownsCity(game, unit.owner, hex)
+  const holder = others.length > 0 ? others[0].owner : city ? holderOf(game, hex) : -1
+  const near = beside(ground, unit.hex, hex)
+
+  // A nation at peace: neither its units nor its cities may be touched.
+  if (holder >= 0 && !atWar(game, unit.owner, holder)) {
+    const name = game.nations[holder].name
+    return `You are at peace with ${name}: you can neither attack its units nor walk into its cities. Declare war in the Nations window first.`
+  }
+
+  // An enemy stands there.
+  if (others.length > 0) {
+    if (numbersOf(unit).attack <= 0) return `${unitName(unit)} cannot attack.`
+    if (!near) return 'A unit attacks only the hex beside it. Move next to the enemy first, and attack from there.'
+    if (unit.movesLeft < SPENT) return 'This unit has no Movement left this turn. It can attack next turn.'
+    if (!isShip(unit) && isWater(ground, unit.hex)) return 'Soldiers aboard a ship cannot attack. Land them first.'
+    if (!isShip(unit) && isWater(ground, hex)) return 'Land units cannot attack a ship at sea.'
+    return null
+  }
+
+  // Nobody there: it was an order to go.
+  if (!near) return null
+  if (unit.movesLeft < SPENT) return 'This unit has no Movement left this turn.'
+  if (!isLandUnit(unit) || isWater(ground, hex)) return null
+  const mine = unitsAt(game, hex).filter((one) => one.owner === unit.owner && isLandUnit(one))
+  // Out of one enemy zone straight into another: only to join its own side, or into a city of its own.
+  if (mine.length === 0 && !ownsCity(game, unit.owner, hex)) {
+    const sight = sightOf(ground, game, unit.owner)
+    const held = (at: number): boolean =>
+      game.units.some(
+        (one) => one.owner !== unit.owner && isLandUnit(one) && atWar(game, unit.owner, one.owner) && beside(ground, one.hex, at) && seesUnit(ground, sight, one),
+      )
+    if (held(unit.hex) && held(hex)) {
+      return 'Enemy units stand beside this unit and beside that hex. A unit cannot pass from one hex next to an enemy straight to another, unless your own units are already there.'
+    }
+  }
+  return null
+}

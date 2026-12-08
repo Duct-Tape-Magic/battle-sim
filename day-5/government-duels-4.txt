@@ -1,0 +1,21 @@
+kingdom-first.json against day-4/final.json: 60 games, 449 turns each on average.
+  kingdom-first.json won 5 (8%), day-4/final.json won 14 (23%), and 41 had no winner by turn 600.
+  Score of kingdom-first.json, counting a game with no winner by its share of the score: 0.437 (0.500 is even).
+republic-first.json against day-4/final.json: 60 games, 450 turns each on average.
+  republic-first.json won 4 (7%), day-4/final.json won 15 (25%), and 41 had no winner by turn 600.
+  Score of republic-first.json, counting a game with no winner by its share of the score: 0.404 (0.500 is even).
+kingdom-first-republic-after-javelins.json against day-4/final.json: 60 games, 448 turns each on average.
+  kingdom-first-republic-after-javelins.json won 5 (8%), day-4/final.json won 14 (23%), and 41 had no winner by turn 600.
+  Score of kingdom-first-republic-after-javelins.json, counting a game with no winner by its share of the score: 0.438 (0.500 is even).
+republic-after-javelins.json against day-4/final.json: 60 games, 444 turns each on average.
+  republic-after-javelins.json won 4 (7%), day-4/final.json won 15 (25%), and 41 had no winner by turn 600.
+  Score of republic-after-javelins.json, counting a game with no winner by its share of the score: 0.417 (0.500 is even).
+republic-after-lances.json against day-4/final.json: 60 games, 510 turns each on average.
+  republic-after-lances.json won 5 (8%), day-4/final.json won 6 (10%), and 49 had no winner by turn 600.
+  Score of republic-after-lances.json, counting a game with no winner by its share of the score: 0.573 (0.500 is even).
+republic-after-javelins-democracy-after-lances.json against day-4/final.json: 60 games, 444 turns each on average.
+  republic-after-javelins-democracy-after-lances.json won 4 (7%), day-4/final.json won 15 (25%), and 41 had no winner by turn 600.
+  Score of republic-after-javelins-democracy-after-lances.json, counting a game with no winner by its share of the score: 0.418 (0.500 is even).
+republic-first-democracy-after-javelins.json against day-4/final.json: 60 games, 460 turns each on average.
+  republic-first-democracy-after-javelins.json won 2 (3%), day-4/final.json won 15 (25%), and 43 had no winner by turn 600.
+  Score of republic-first-democracy-after-javelins.json, counting a game with no winner by its share of the score: 0.411 (0.500 is even).

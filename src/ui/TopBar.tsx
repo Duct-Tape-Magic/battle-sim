@@ -10,7 +10,7 @@ interface Props {
   /** How the player splits the Trade of its cities: tax, science and Luxury, in percent. */
   rates: Rates
   onRates: (rates: Rates) => void
-  /** The player's government: its name, the most any one rate may be, and the units each city keeps for nothing. */
+  /** The player's government: its name, the most any one rate may be, and the military units the nation keeps for nothing. */
   government: string
   mostRate: number
   freeUnits: number
@@ -37,6 +37,7 @@ interface Props {
   training: string
   onOpenTraining: () => void
   onOpenNations: () => void
+  onOpenPower: () => void
   /** The player is at war with a nation it has met. */
   atWar: boolean
   /** Turns played so far: 0 during the first turn. */
@@ -61,21 +62,13 @@ interface Props {
 export function TopBar(props: Props) {
   const { tax, science, luxury } = props.rates
   const most = props.mostRate
-  // Science is what tax and Luxury leave: a step up in either comes out of it. What science may not take, under
-  // this government, goes to the third.
+  // Science is what tax and Luxury leave: a step up in either comes out of it. Science has no limit.
   const step = (to: 'tax' | 'luxury', by: number): void => {
-    const next = { tax, science: science - by, luxury, [to]: props.rates[to] + by }
-    if (next.science > most) {
-      const over = next.science - most
-      next.science = most
-      if (to === 'tax') next.luxury += over
-      else next.tax += over
-    }
-    props.onRates(next)
+    props.onRates({ tax, science: science - by, luxury, [to]: props.rates[to] + by })
   }
   const keep =
-    props.freeUnits === 0 ? `${UNIT_UPKEEP} for every unit` : `${UNIT_UPKEEP} for every unit beyond ${props.freeUnits === 1 ? 'one' : props.freeUnits === 2 ? 'two' : 'three'} a city`
-  const limit = most < 100 ? ` A ${props.government.toLowerCase()} puts no more than ${most}% into one of the three.` : ''
+    props.freeUnits === 0 ? `${UNIT_UPKEEP} for every military unit` : `${UNIT_UPKEEP} for every military unit beyond the ${props.freeUnits} your nation keeps for nothing`
+  const limit = most < 100 ? ` A ${props.government.toLowerCase()} puts no more than ${most}% into tax, and no more into Luxury; science has no limit.` : ''
   return (
     <header className="topbar">
       <div className="brand">
@@ -250,6 +243,15 @@ export function TopBar(props: Props) {
         }
       >
         Nations
+      </button>
+
+      <button
+        type="button"
+        className="button second-row"
+        onClick={props.onOpenPower}
+        title={`The power graph: what every nation holds, turn by turn${props.keyOf('power')}`}
+      >
+        Power
       </button>
 
       <button type="button" className="button second-row" onClick={props.onOpenSaves} title={`Save or load a game${props.keyOf('game')}`}>

@@ -1,0 +1,15 @@
+kingdom-after-lances.json against day-4/final.json: 60 games, 510 turns each on average.
+  kingdom-after-lances.json won 5 (8%), day-4/final.json won 6 (10%), and 49 had no winner by turn 600.
+  Score of kingdom-after-lances.json, counting a game with no winner by its share of the score: 0.586 (0.500 is even).
+kingdom-and-republic-after-lances.json against day-4/final.json: 60 games, 510 turns each on average.
+  kingdom-and-republic-after-lances.json won 5 (8%), day-4/final.json won 6 (10%), and 49 had no winner by turn 600.
+  Score of kingdom-and-republic-after-lances.json, counting a game with no winner by its share of the score: 0.586 (0.500 is even).
+republic-and-democracy-after-lances.json against day-4/final.json: 60 games, 510 turns each on average.
+  republic-and-democracy-after-lances.json won 5 (8%), day-4/final.json won 6 (10%), and 49 had no winner by turn 600.
+  Score of republic-and-democracy-after-lances.json, counting a game with no winner by its share of the score: 0.578 (0.500 is even).
+republic-after-lances-democracy-after-rifles.json against day-4/final.json: 60 games, 510 turns each on average.
+  republic-after-lances-democracy-after-rifles.json won 5 (8%), day-4/final.json won 6 (10%), and 49 had no winner by turn 600.
+  Score of republic-after-lances-democracy-after-rifles.json, counting a game with no winner by its share of the score: 0.579 (0.500 is even).
+republic-after-rifles.json against day-4/final.json: 60 games, 503 turns each on average.
+  republic-after-rifles.json won 6 (10%), day-4/final.json won 6 (10%), and 48 had no winner by turn 600.
+  Score of republic-after-rifles.json, counting a game with no winner by its share of the score: 0.520 (0.500 is even).

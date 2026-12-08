@@ -9,7 +9,6 @@
 import { Government, governmentDef, GOVERNMENTS, REVOLUTION_TURNS } from '../../data/governments.ts'
 import type { GovernmentDef } from '../../data/governments.ts'
 import type { Rates } from '../../data/economy.ts'
-import { RATE_STEP } from '../../data/economy.ts'
 import { inPlay, Relation, relationOf } from '../game/game.ts'
 import type { GameState, Revolution } from '../game/game.ts'
 
@@ -48,29 +47,17 @@ export function revolutionBar(game: GameState, nation: number, to: number): stri
   return ''
 }
 
-/** Rates with nothing above a limit: what is over goes to the others, tax first, then science, then Luxury. */
+/** Rates with tax and Luxury no higher than a limit: what is over goes to science, which has none. */
 export function fitRates(rates: Rates, most: number): Rates {
-  const parts = [rates.tax, rates.science, rates.luxury]
-  let over = 0
-  for (let k = 0; k < 3; k++) {
-    if (parts[k] > most) {
-      over += parts[k] - most
-      parts[k] = most
-    }
-  }
-  for (let k = 0; k < 3 && over > 0; k++) {
-    const room = Math.max(0, most - parts[k])
-    const take = Math.min(room, over)
-    parts[k] += take - (take % RATE_STEP)
-    over -= take - (take % RATE_STEP)
-  }
-  return { tax: parts[0], science: parts[1], luxury: parts[2] }
+  const tax = Math.min(rates.tax, most)
+  const luxury = Math.min(rates.luxury, most)
+  return { tax, science: 100 - tax - luxury, luxury }
 }
 
 function withRates(game: GameState, nation: number): GameState {
   const most = governmentOf(game, nation).mostRate
   const now = game.rates[nation]
-  if (!now || (now.tax <= most && now.science <= most && now.luxury <= most)) return game
+  if (!now || (now.tax <= most && now.luxury <= most)) return game
   return { ...game, rates: game.rates.map((rates, owner) => (owner === nation ? fitRates(rates, most) : rates)) }
 }
 

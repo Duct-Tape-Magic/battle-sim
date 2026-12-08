@@ -27,13 +27,12 @@ import { Building, BUILDINGS, GRANARY_PERCENT } from '../../data/buildings.ts'
 import { FOUNDING_CITIZENS, SETTLERS_FOOD } from '../../data/economy.ts'
 import { Soldier } from '../../data/soldiers.ts'
 import { drillOf, runDrill } from '../units/training.ts'
-import { ownsCity, STACK_LIMIT } from '../game/game.ts'
+import { groundSince, ownsCity } from '../game/game.ts'
 import type { BuildOrder, GameState, Ground, Town } from '../game/game.ts'
 import { openDiscoveries, runScience, scienceOf } from '../science/science.ts'
 import { adrift } from '../units/battle.ts'
 import { autoSettle, landLeft, nextAutoCity, workOn } from '../units/settlers.ts'
-import { weaponDef } from '../../data/weapons.ts'
-import { FRESH, isSettlers, isUnarmed, numbersOf, standsAs } from '../units/unit.ts'
+import { FRESH, isMilitary, isSettlers, numbersOf } from '../units/unit.ts'
 import type { Build, Unit } from '../units/unit.ts'
 import { canSendSettlers, orderCost, trainingAt } from './build.ts'
 import { canGrow, growthNeed, has, inDisorder, outputOf, townsOf, upkeepOf } from './city.ts'
@@ -156,18 +155,19 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
     if (order === null) {
       if (nation === game.player) events.push({ kind: 'waiting', hex })
     } else {
+      // Whatever a city makes empties its store: what was over is gone, so one big store never pays for unit after unit.
       const cost = orderCost(game, nation, order)
       if (town.shields >= cost) {
         if (order.kind === 'building') {
           if (!has(town, order.building)) {
             const buildings = town.buildings.map((had, id) => (id === order.building ? 1 : had))
-            town = { ...town, buildings, shields: town.shields - cost }
+            town = { ...town, buildings, shields: 0 }
             events.push({ kind: 'completed', hex, order, unit: null })
           }
           town = { ...town, build: null }
         } else if (order.kind === 'wonder') {
           if (wonderCity(game, order.wonder) < 0) {
-            town = { ...town, shields: town.shields - cost }
+            town = { ...town, shields: 0 }
             // Every other city working on it stops. What it had stored stays for its next order.
             game = {
               ...game,
@@ -181,12 +181,8 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
           town = { ...town, build: null }
         } else {
           const settlers = order.soldier === Soldier.Settlers
-          // Land units, ships and aircraft are counted apart: three of each to a hex.
-          const travel = order.weapon !== null ? weaponDef(order.weapon).travel : 'foot'
-          const as = travel === 'sea' ? 'ship' : travel === 'air' ? 'aircraft' : 'land'
-          const room = game.units.filter((unit) => unit.hex === hex && standsAs(unit) === as).length < STACK_LIMIT
-          // Settlers wait for a citizen to take with them; any unit waits for room in the city.
-          if (room && (!settlers || canSendSettlers(town))) {
+          // Settlers wait for a citizen to take with them.
+          if (!settlers || canSendSettlers(town)) {
             const made: Unit = {
               ...FRESH,
               id: game.nextId,
@@ -200,7 +196,7 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
             }
             const unit = { ...made, movesLeft: numbersOf(made).movement }
             game = { ...game, units: [...game.units, unit], nextId: game.nextId + 1 }
-            town = { ...town, shields: town.shields - cost, citizens: town.citizens - (settlers ? 1 : 0) }
+            town = { ...town, shields: 0, citizens: town.citizens - (settlers ? 1 : 0) }
             events.push({ kind: 'completed', hex, order, unit })
           }
         }
@@ -213,12 +209,10 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
   let money = (game.treasury[nation] ?? 0) + income - upkeep
   if (money < 0) {
     money = 0
-    const mine = game.units.filter((unit) => unit.owner === nation)
+    // Only a unit the nation pays for deserts: a military unit, and only while it has more than it keeps for nothing.
+    const mine = game.units.filter((unit) => unit.owner === nation && isMilitary(unit))
     const deserter = mine[mine.length - 1]
-    // Only a unit the nation pays for deserts: those its cities keep for nothing stay whatever it owes.
-    // So do a nation's last Settlers, with no city yet.
-    const last = deserter && isUnarmed(deserter) && (game.cities[nation]?.length ?? 0) === 0
-    if (deserter && !last && upkeepOf(game, nation) > 0) {
+    if (deserter && upkeepOf(game, nation) > 0) {
       game = { ...game, units: game.units.filter((unit) => unit.id !== deserter.id) }
       events.push({ kind: 'deserted', unit: deserter })
     } else {
@@ -259,14 +253,19 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
     const city = unit.tends
     const done = !ownsCity(game, nation, city) || (!unit.job && !landLeft(ground, game, nation, city))
     if (!done) {
-      game = autoSettle(ground, game, unit.id)
+      const walked = autoSettle(ground, game, unit.id)
+      ground = groundSince(ground, game, walked)
+      game = walked
       continue
     }
     // That city is done, or lost: they move on to the nearest other city with land left, and come off auto only when there is none.
     const next = nextAutoCity(ground, game, unit)
     game = { ...game, units: game.units.map((other) => (other.id === unit.id ? { ...other, tends: next } : other)) }
-    if (next >= 0) game = autoSettle(ground, game, unit.id)
-    else if (ownsCity(game, nation, city)) events.push({ kind: 'idle', unit, hex: city })
+    if (next >= 0) {
+      const walked = autoSettle(ground, game, unit.id)
+      ground = groundSince(ground, game, walked)
+      game = walked
+    } else if (ownsCity(game, nation, city)) events.push({ kind: 'idle', unit, hex: city })
   }
 
   // 6. Training.

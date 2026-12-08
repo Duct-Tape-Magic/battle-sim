@@ -3,7 +3,7 @@ import { FIRST_YEAR } from '../src/data/cities.ts'
 import { Soldier } from '../src/data/soldiers.ts'
 import { Terrain, terrainDef } from '../src/data/terrain.ts'
 import { weaponByKey } from '../src/data/weapons.ts'
-import { endTurn, groundOf, STACK_LIMIT, unitsAt } from '../src/engine/game/game.ts'
+import { endTurn, groundOf, unitsAt } from '../src/engine/game/game.ts'
 import { SKIRMISH_ARMY, skirmishBases, startSkirmish } from './oldStart.ts'
 import { gridDistance } from '../src/engine/hex/grid.ts'
 import { developmentAt, planDevelopment } from '../src/engine/map/developmentPlan.ts'
@@ -165,7 +165,7 @@ describe('where a unit can go', () => {
     expect(hexes.sort((a, b) => a - b)).toEqual([at(0, 4), at(1, 4), at(3, 4)])
   })
 
-  it('lets three units of a side share a hex and no more, though a fourth may march through', () => {
+  it('lets any number of units of a side share a hex', () => {
     const ground = field((map) => {
       map.terrain.fill(Terrain.Ocean)
       for (let col = 0; col < SIZE; col++) map.terrain[at(col, 4)] = Terrain.Grassland
@@ -173,16 +173,18 @@ describe('where a unit can go', () => {
     const cavalry = unit(0, 0, at(2, 4), Soldier.Attacker, 'sabre-and-pistol')
     const two = [unit(1, 0, at(3, 4)), unit(2, 0, at(3, 4))]
     const third = unit(3, 0, at(3, 4))
-    expect(STACK_LIMIT).toBe(3)
     expect(reachOf(ground, game(cavalry, ...two), cavalry).canStop[at(3, 4)]).toBe(1)
-    const full = reachOf(ground, game(cavalry, ...two, third), cavalry)
-    expect(full.canStop[at(3, 4)]).toBe(0)
-    expect(full.canStop[at(4, 4)]).toBe(1)
-    // On foot, one step would end on the full hex, so the way past is shut after a first step.
+    // No number of units fills a hex.
+    const more = reachOf(ground, game(cavalry, ...two, third), cavalry)
+    expect(more.canStop[at(3, 4)]).toBe(1)
+    expect(more.canStop[at(4, 4)]).toBe(1)
+    // On foot, one step ends on the hex of three and makes it four.
     const walker = { ...unit(4, 0, at(2, 4)), movesLeft: 1 }
     const walk = reachOf(ground, game(walker, ...two, third), walker)
-    expect(walk.canStop[at(3, 4)]).toBe(0)
+    expect(walk.canStop[at(3, 4)]).toBe(1)
     expect(walk.canStop[at(4, 4)]).toBe(0)
+    const joined = moveUnit(ground, game(walker, ...two, third), 4, at(3, 4))
+    expect(joined?.game.units.filter((one) => one.hex === at(3, 4))).toHaveLength(4)
   })
 })
 
@@ -272,6 +274,17 @@ describe('a unit', () => {
       expect(changed).toBeGreaterThanOrEqual(count * 4)
     }
   })
+
+  it('shows four pips for four and one bar for any bigger stack, all inside the hexagon', () => {
+    const musket = weaponByKey('musket').id
+    const white = (pixels: Uint32Array): number => pixels.filter((pixel) => pixel === 0xffffffff).length
+    const alone = white(stackPixels(Soldier.Attacker, musket, 0x2e6fd6, 1))
+    expect(white(stackPixels(Soldier.Attacker, musket, 0x2e6fd6, 4)) - alone).toBe(4 * 4)
+    // A bar as long as four pips and the gaps between them: 14 by 2.
+    const five = stackPixels(Soldier.Attacker, musket, 0x2e6fd6, 5)
+    expect(white(five) - alone).toBe(14 * 2)
+    expect(stackPixels(Soldier.Attacker, musket, 0x2e6fd6, 40)).toEqual(five)
+  })
 })
 
 describe('a skirmish', () => {
@@ -290,7 +303,7 @@ describe('a skirmish', () => {
     for (const owner of [0, 1]) {
       const army = start.units.filter((one) => one.owner === owner)
       expect(army).toHaveLength(SKIRMISH_ARMY.length)
-      expect(unitsAt(start, bases[owner])).toHaveLength(STACK_LIMIT)
+      expect(unitsAt(start, bases[owner])).toHaveLength(3)
       for (const one of army) expect(gridDistance(map, one.hex, bases[owner])).toBeLessThanOrEqual(2)
     }
     expect(new Set(start.units.map((one) => one.id)).size).toBe(start.units.length)
@@ -306,7 +319,7 @@ describe('a skirmish', () => {
       expect(one.movesLeft).toBe(numbersOf(one).movement)
       expect(destinations(reachOf(ground, start, one)).length).toBeGreaterThan(0)
     }
-    for (const count of perHex.values()) expect(count).toBeLessThanOrEqual(STACK_LIMIT)
+    for (const count of perHex.values()) expect(count).toBeLessThanOrEqual(3)
   })
 
   it('is the same every time for the same world', () => {

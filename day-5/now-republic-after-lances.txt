@@ -1,0 +1,37 @@
+republic-after-lances.json: 28 games, 6 with a winner; 518 turns on average.
+  Turns 0-49: a nation has 1.2 cities and 1.6 military units, money 25. A city: 1.71 citizens, 1.28 units, 0.00 unhappy for the nation's army, 0.00 entertainers; 0% of cities in disorder.
+      It knows 2.0 discoveries; a turn it makes 1.5 science and 0.7 tax, and pays 0.0 for units and 0.0 for buildings. Corruption 0.00%: a city makes 2.67 Production and 1.76 Trade after losing 0.00 and 0.00.
+      Governments: chiefdom 100%, kingdom 0%, republic 0%, democracy 0%. 0% of cities have a Courthouse.
+  Turns 50-99: a nation has 3.6 cities and 4.4 military units, money 25. A city: 1.89 citizens, 1.23 units, 0.05 unhappy for the nation's army, 0.00 entertainers; 0% of cities in disorder.
+      It knows 4.9 discoveries; a turn it makes 3.2 science and 2.4 tax, and pays 1.0 for units and 0.0 for buildings. Corruption 4.73%: a city makes 2.83 Production and 1.56 Trade after losing 0.07 and 0.01.
+      Governments: chiefdom 100%, kingdom 0%, republic 0%, democracy 0%. 0% of cities have a Courthouse.
+  Turns 100-149: a nation has 8.7 cities and 7.2 military units, money 22. A city: 1.96 citizens, 0.82 units, 0.18 unhappy for the nation's army, 0.01 entertainers; 0% of cities in disorder.
+      It knows 6.9 discoveries; a turn it makes 3.7 science and 7.2 tax, and pays 5.0 for units and 1.4 for buildings. Corruption 22.55%: a city makes 2.33 Production and 1.25 Trade after losing 0.64 and 0.26.
+      Governments: chiefdom 100%, kingdom 0%, republic 0%, democracy 0%. 0% of cities have a Courthouse.
+  Turns 150-199: a nation has 13.0 cities and 7.7 military units, money 14. A city: 2.21 citizens, 0.59 units, 0.27 unhappy for the nation's army, 0.03 entertainers; 0% of cities in disorder.
+      It knows 8.2 discoveries; a turn it makes 4.5 science and 11.0 tax, and pays 6.0 for units and 4.7 for buildings. Corruption 35.94%: a city makes 2.04 Production and 1.11 Trade after losing 1.16 and 0.60.
+      Governments: chiefdom 98%, kingdom 0%, republic 2%, democracy 0%. 1% of cities have a Courthouse.
+  Turns 200-249: a nation has 15.9 cities and 8.1 military units, money 17. A city: 2.36 citizens, 0.51 units, 0.37 unhappy for the nation's army, 0.05 entertainers; 0% of cities in disorder.
+      It knows 9.8 discoveries; a turn it makes 14.2 science and 20.8 tax, and pays 7.5 for units and 11.1 for buildings. Corruption 36.46%: a city makes 2.16 Production and 1.70 Trade after losing 1.21 and 0.73.
+      Governments: chiefdom 77%, kingdom 0%, republic 23%, democracy 0%. 6% of cities have a Courthouse.
+  Turns 250-299: a nation has 18.4 cities and 8.4 military units, money 20. A city: 2.51 citizens, 0.46 units, 0.51 unhappy for the nation's army, 0.06 entertainers; 0% of cities in disorder.
+      It knows 12.6 discoveries; a turn it makes 32.1 science and 35.0 tax, and pays 9.1 for units and 23.3 for buildings. Corruption 30.00%: a city makes 2.64 Production and 2.78 Trade after losing 1.03 and 0.81.
+      Governments: chiefdom 48%, kingdom 0%, republic 52%, democracy 0%. 9% of cities have a Courthouse.
+  Turns 300-349: a nation has 19.7 cities and 8.6 military units, money 25. A city: 2.87 citizens, 0.44 units, 0.64 unhappy for the nation's army, 0.06 entertainers; 0% of cities in disorder.
+      It knows 16.4 discoveries; a turn it makes 65.0 science and 56.5 tax, and pays 10.2 for units and 41.6 for buildings. Corruption 22.51%: a city makes 3.44 Production and 4.57 Trade after losing 0.84 and 0.92.
+      Governments: chiefdom 25%, kingdom 0%, republic 75%, democracy 0%. 12% of cities have a Courthouse.
+  Turns 350-399: a nation has 20.2 cities and 8.6 military units, money 28. A city: 3.46 citizens, 0.43 units, 0.72 unhappy for the nation's army, 0.06 entertainers; 0% of cities in disorder.
+      It knows 20.9 discoveries; a turn it makes 109.5 science and 92.2 tax, and pays 10.6 for units and 70.4 for buildings. Corruption 17.73%: a city makes 4.50 Production and 6.94 Trade after losing 0.80 and 1.06.
+      Governments: chiefdom 15%, kingdom 0%, republic 85%, democracy 0%. 24% of cities have a Courthouse.
+  Turns 400-449: a nation has 20.2 cities and 8.6 military units, money 38. A city: 4.31 citizens, 0.43 units, 0.78 unhappy for the nation's army, 0.08 entertainers; 0% of cities in disorder.
+      It knows 25.8 discoveries; a turn it makes 170.6 science and 145.7 tax, and pays 10.9 for units and 111.1 for buildings. Corruption 13.84%: a city makes 5.87 Production and 9.72 Trade after losing 0.78 and 1.25.
+      Governments: chiefdom 8%, kingdom 0%, republic 92%, democracy 0%. 37% of cities have a Courthouse.
+  Turns 450-499: a nation has 20.2 cities and 8.7 military units, money 57. A city: 5.36 citizens, 0.43 units, 0.83 unhappy for the nation's army, 0.13 entertainers; 0% of cities in disorder.
+      It knows 30.8 discoveries; a turn it makes 232.2 science and 212.2 tax, and pays 11.0 for units and 161.8 for buildings. Corruption 12.55%: a city makes 7.38 Production and 12.67 Trade after losing 0.89 and 1.48.
+      Governments: chiefdom 7%, kingdom 0%, republic 93%, democracy 0%. 50% of cities have a Courthouse.
+  Turns 500-549: a nation has 20.2 cities and 8.7 military units, money 203. A city: 6.43 citizens, 0.43 units, 0.87 unhappy for the nation's army, 0.19 entertainers; 0% of cities in disorder.
+      It knows 36.0 discoveries; a turn it makes 302.2 science and 273.6 tax, and pays 11.1 for units and 210.4 for buildings. Corruption 11.78%: a city makes 8.98 Production and 15.61 Trade after losing 1.02 and 1.69.
+      Governments: chiefdom 6%, kingdom 0%, republic 94%, democracy 0%. 58% of cities have a Courthouse.
+  Turns 550-599: a nation has 20.2 cities and 8.7 military units, money 375. A city: 7.53 citizens, 0.43 units, 0.90 unhappy for the nation's army, 0.28 entertainers; 0% of cities in disorder.
+      It knows 41.0 discoveries; a turn it makes 361.1 science and 330.9 tax, and pays 11.1 for units and 262.8 for buildings. Corruption 10.24%: a city makes 11.91 Production and 18.22 Trade after losing 1.18 and 1.82.
+      Governments: chiefdom 4%, kingdom 0%, republic 96%, democracy 0%. 66% of cities have a Courthouse.

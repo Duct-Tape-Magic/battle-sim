@@ -1,0 +1,62 @@
+=== corruption 0% a city, free units as asked
+  "pikes first, one guard" against itself: 40 games. Weapons of the winner at the end: early 13%, middle 88%, modern 0%.
+    Turns: a tenth over by 437, a quarter by 493, half by 523, three quarters by 596, nine in ten by 600. No winner by 600: 23%.
+  "no horse: pikes, rifles, tanks, two guards" against itself: 40 games. Weapons of the winner at the end: early 8%, middle 90%, modern 3%.
+    Turns: a tenth over by 436, a quarter by 488, half by 543, three quarters by 600, nine in ten by 600. No winner by 600: 28%.
+players/day-2-start.json, 4 nations, small: 42 games, 39 with a winner. By chance a nation wins 1 game in 4 (25%).
+  The nation with most power at a turn, in the games still going then that had a winner:
+    turn 25: 39 games. It goes on to win 28%; it holds 33% of all power, 1.13 times the second. The weakest nation still in play wins 10%. The nation that knows most wins 46%.
+    turn 50: 38 games. It goes on to win 55%; it holds 43% of all power, 8.80 times the second. The weakest nation still in play wins 16%. The nation that knows most wins 47%.
+    turn 75: 36 games. It goes on to win 44%; it holds 50% of all power, 1.61 times the second. The weakest nation still in play wins 36%. The nation that knows most wins 61%.
+    turn 100: 35 games. It goes on to win 54%; it holds 52% of all power, 1.71 times the second. The weakest nation still in play wins 29%. The nation that knows most wins 57%.
+    turn 125: 34 games. It goes on to win 56%; it holds 50% of all power, 1.66 times the second. The weakest nation still in play wins 26%. The nation that knows most wins 62%.
+    turn 150: 34 games. It goes on to win 62%; it holds 51% of all power, 1.98 times the second. The weakest nation still in play wins 21%. The nation that knows most wins 65%.
+    turn 175: 34 games. It goes on to win 62%; it holds 52% of all power, 1.93 times the second. The weakest nation still in play wins 21%. The nation that knows most wins 74%.
+    turn 200: 34 games. It goes on to win 74%; it holds 51% of all power, 1.75 times the second. The weakest nation still in play wins 18%. The nation that knows most wins 82%.
+    turn 225: 34 games. It goes on to win 65%; it holds 52% of all power, 1.89 times the second. The weakest nation still in play wins 18%. The nation that knows most wins 91%.
+    turn 250: 34 games. It goes on to win 74%; it holds 54% of all power, 2.21 times the second. The weakest nation still in play wins 15%. The nation that knows most wins 97%.
+    turn 275: 34 games. It goes on to win 79%; it holds 55% of all power, 2.30 times the second. The weakest nation still in play wins 6%. The nation that knows most wins 100%.
+    turn 300: 32 games. It goes on to win 88%; it holds 55% of all power, 2.14 times the second. The weakest nation still in play wins 3%. The nation that knows most wins 100%.
+  Growth over the next 25 turns, as a multiple of the power held, by rank at the start of them (nations in play at both ends):
+    turns 25 to 50: rank 1 x1.71 (+151), rank 2 x1.67 (+129), rank 3 x1.55 (+89), rank 4 x1.86 (+114)
+    turns 50 to 75: rank 1 x1.61 (+276), rank 2 x1.41 (+153), rank 3 x1.26 (+101), rank 4 x0.71 (-37)
+    turns 75 to 100: rank 1 x1.41 (+305), rank 2 x1.46 (+275), rank 3 x1.57 (+227), rank 4 x1.47 (+127)
+    turns 100 to 125: rank 1 x1.17 (+179), rank 2 x1.32 (+246), rank 3 x1.35 (+217), rank 4 x1.33 (+151)
+    turns 125 to 150: rank 1 x1.10 (+176), rank 2 x1.21 (+151), rank 3 x1.12 (+127), rank 4 x1.60 (+180)
+    turns 150 to 175: rank 1 x1.20 (+330), rank 2 x1.21 (+176), rank 3 x1.14 (+104)
+    turns 175 to 200: rank 1 x1.13 (+273), rank 2 x1.18 (+164), rank 3 x1.08 (+93)
+    turns 200 to 225: rank 1 x1.12 (+317), rank 2 x1.07 (+98), rank 3 x1.21 (+75)
+  The lead changes hands 2.2 times a game (looked at every 25 turns). In 38 of 39 games the winner led at the last look before the end; it had led without a break from turn 179 on average, 44% of the way through the game.
+  At the end: 39.3 cities standing with 91.4 citizens. Lasted 428.6 turns on average.
+  Ended: 26 by 95 in 100 of the citizens, 0 by the last nation left, 2 with no winner by turn 600.
+=== corruption 1% a city, free units as asked
+  "pikes first, one guard" against itself: 40 games. Weapons of the winner at the end: early 23%, middle 78%, modern 0%.
+    Turns: a tenth over by 513, a quarter by 550, half by 580, three quarters by 600, nine in ten by 600. No winner by 600: 35%.
+  "no horse: pikes, rifles, tanks, two guards" against itself: 40 games. Weapons of the winner at the end: early 13%, middle 78%, modern 10%.
+    Turns: a tenth over by 550, a quarter by 600, half by 600, three quarters by 600, nine in ten by 600. No winner by 600: 75%.
+players/day-2-start.json, 4 nations, small: 42 games, 38 with a winner. By chance a nation wins 1 game in 4 (25%).
+  The nation with most power at a turn, in the games still going then that had a winner:
+    turn 25: 38 games. It goes on to win 32%; it holds 34% of all power, 1.14 times the second. The weakest nation still in play wins 8%. The nation that knows most wins 39%.
+    turn 50: 37 games. It goes on to win 57%; it holds 43% of all power, 9.05 times the second. The weakest nation still in play wins 8%. The nation that knows most wins 49%.
+    turn 75: 35 games. It goes on to win 54%; it holds 51% of all power, 1.68 times the second. The weakest nation still in play wins 26%. The nation that knows most wins 54%.
+    turn 100: 34 games. It goes on to win 59%; it holds 53% of all power, 1.76 times the second. The weakest nation still in play wins 24%. The nation that knows most wins 62%.
+    turn 125: 33 games. It goes on to win 61%; it holds 51% of all power, 1.78 times the second. The weakest nation still in play wins 18%. The nation that knows most wins 61%.
+    turn 150: 33 games. It goes on to win 61%; it holds 52% of all power, 2.01 times the second. The weakest nation still in play wins 21%. The nation that knows most wins 67%.
+    turn 175: 33 games. It goes on to win 70%; it holds 53% of all power, 1.97 times the second. The weakest nation still in play wins 18%. The nation that knows most wins 76%.
+    turn 200: 33 games. It goes on to win 70%; it holds 52% of all power, 1.72 times the second. The weakest nation still in play wins 18%. The nation that knows most wins 79%.
+    turn 225: 33 games. It goes on to win 70%; it holds 53% of all power, 1.86 times the second. The weakest nation still in play wins 15%. The nation that knows most wins 91%.
+    turn 250: 33 games. It goes on to win 73%; it holds 53% of all power, 2.11 times the second. The weakest nation still in play wins 12%. The nation that knows most wins 91%.
+    turn 275: 33 games. It goes on to win 76%; it holds 54% of all power, 2.20 times the second. The weakest nation still in play wins 3%. The nation that knows most wins 94%.
+    turn 300: 32 games. It goes on to win 78%; it holds 53% of all power, 1.91 times the second. The weakest nation still in play wins 6%. The nation that knows most wins 94%.
+  Growth over the next 25 turns, as a multiple of the power held, by rank at the start of them (nations in play at both ends):
+    turns 25 to 50: rank 1 x1.71 (+151), rank 2 x1.67 (+129), rank 3 x1.55 (+89), rank 4 x1.86 (+114)
+    turns 50 to 75: rank 1 x1.61 (+276), rank 2 x1.41 (+153), rank 3 x1.26 (+101), rank 4 x0.71 (-37)
+    turns 75 to 100: rank 1 x1.41 (+305), rank 2 x1.46 (+275), rank 3 x1.57 (+227), rank 4 x1.47 (+127)
+    turns 100 to 125: rank 1 x1.17 (+180), rank 2 x1.32 (+246), rank 3 x1.35 (+217), rank 4 x1.33 (+151)
+    turns 125 to 150: rank 1 x1.10 (+166), rank 2 x1.21 (+152), rank 3 x1.12 (+127), rank 4 x1.60 (+180)
+    turns 150 to 175: rank 1 x1.20 (+331), rank 2 x1.21 (+178), rank 3 x1.14 (+104)
+    turns 175 to 200: rank 1 x1.09 (+179), rank 2 x1.18 (+170), rank 3 x1.08 (+97)
+    turns 200 to 225: rank 1 x1.10 (+258), rank 2 x1.07 (+110), rank 3 x1.21 (+70)
+  The lead changes hands 2.4 times a game (looked at every 25 turns). In 37 of 38 games the winner led at the last look before the end; it had led without a break from turn 197 on average, 45% of the way through the game.
+  At the end: 40.2 cities standing with 101.8 citizens. Lasted 489.5 turns on average.
+  Ended: 25 by 95 in 100 of the citizens, 0 by the last nation left, 3 with no winner by turn 600.

@@ -1,0 +1,60 @@
+=== THE OLD LAND RULE (a kingdom gets its land whole; a democracy's Trade as a republic's), spears at 2: a scratch copy
+players/day-6-final.json in every seat: 120 games of four nations, 480 nations. Half the games are over by turn 331; 8% have no winner by 600.
+  Becomes a kingdom: 89% of nations; a quarter of those by turn 43, half by 56, three quarters by 67.
+  Becomes a republic: 72% of nations; a quarter of those by turn 108, half by 127, three quarters by 154.
+  Becomes a democracy: 11% of nations; a quarter of those by turn 307, half by 354, three quarters by 430.
+  By turn (nations in play): governments, cities a nation, citizens a city, the largest city of a nation, cities of 8 or more and of 10 or more.
+     50: 477 nations; chiefdom 66%, kingdom 34%, republic 0%, democracy 0%; 2.1 cities; 1.96 citizens a city; largest 2.4; 8+ 0%, 10+ 0%.
+    100: 397 nations; chiefdom 9%, kingdom 76%, republic 15%, democracy 0%; 6.7 cities; 2.14 citizens a city; largest 3.1; 8+ 0%, 10+ 0%.
+    150: 343 nations; chiefdom 2%, kingdom 29%, republic 69%, democracy 0%; 13.0 cities; 2.31 citizens a city; largest 3.5; 8+ 0%, 10+ 0%.
+    200: 295 nations; chiefdom 1%, kingdom 6%, republic 93%, democracy 0%; 16.5 cities; 2.49 citizens a city; largest 3.7; 8+ 0%, 10+ 0%.
+    250: 235 nations; chiefdom 0%, kingdom 2%, republic 97%, democracy 0%; 18.5 cities; 2.72 citizens a city; largest 4.2; 8+ 0%, 10+ 0%.
+    300: 188 nations; chiefdom 2%, kingdom 1%, republic 93%, democracy 5%; 19.8 cities; 2.81 citizens a city; largest 4.3; 8+ 0%, 10+ 0%.
+    350: 129 nations; chiefdom 1%, kingdom 1%, republic 87%, democracy 12%; 20.6 cities; 2.96 citizens a city; largest 4.7; 8+ 0%, 10+ 0%.
+    400:  95 nations; chiefdom 0%, kingdom 0%, republic 79%, democracy 21%; 21.9 cities; 3.28 citizens a city; largest 5.4; 8+ 2%, 10+ 1%.
+    450:  74 nations; chiefdom 0%, kingdom 0%, republic 76%, democracy 24%; 23.1 cities; 3.76 citizens a city; largest 6.4; 8+ 8%, 10+ 3%.
+    500:  54 nations; chiefdom 0%, kingdom 0%, republic 72%, democracy 28%; 23.6 cities; 4.35 citizens a city; largest 7.2; 8+ 15%, 10+ 7%.
+    550:  39 nations; chiefdom 0%, kingdom 0%, republic 67%, democracy 33%; 23.3 cities; 5.13 citizens a city; largest 8.2; 8+ 23%, 10+ 15%.
+  Around the turn a nation becomes a republic (the first mark after it is 0): citizens a city, cities, the largest city, and how many nations are counted.
+    -100 turns: 2.04 citizens a city; 2.7 cities; largest 2.5; 10 or more 0%; 284 nations.
+    -50 turns: 2.17 citizens a city; 6.3 cities; largest 3.1; 10 or more 0%; 345 nations.
+    -25 turns: 2.28 citizens a city; 9.2 cities; largest 3.4; 10 or more 0%; 345 nations.
+    0 turns: 2.29 citizens a city; 11.7 cities; largest 3.4; 10 or more 0%; 336 nations.
+    +25 turns: 2.33 citizens a city; 14.3 cities; largest 3.5; 10 or more 0%; 312 nations.
+    +50 turns: 2.42 citizens a city; 16.3 cities; largest 3.7; 10 or more 0%; 288 nations.
+    +75 turns: 2.52 citizens a city; 17.6 cities; largest 3.9; 10 or more 0%; 264 nations.
+    +100 turns: 2.65 citizens a city; 18.8 cities; largest 4.1; 10 or more 0%; 245 nations.
+    +150 turns: 2.83 citizens a city; 20.1 cities; largest 4.4; 10 or more 0%; 190 nations.
+    +200 turns: 2.91 citizens a city; 21.4 cities; largest 4.6; 10 or more 0%; 139 nations.
+    +250 turns: 3.18 citizens a city; 22.0 cities; largest 5.3; 10 or more 0%; 96 nations.
+
+=== THE NEW LAND RULE (decision 148)
+players/day-6-final.json in every seat: 120 games of four nations, 480 nations. Half the games are over by turn 336; 7% have no winner by 600.
+  Becomes a kingdom: 91% of nations; a quarter of those by turn 43, half by 56, three quarters by 69.
+  Becomes a republic: 70% of nations; a quarter of those by turn 109, half by 131, three quarters by 161.
+  Becomes a democracy: 18% of nations; a quarter of those by turn 302, half by 329, three quarters by 374.
+  By turn (nations in play): governments, cities a nation, citizens a city, the largest city of a nation, cities of 8 or more and of 10 or more.
+     50: 477 nations; chiefdom 66%, kingdom 34%, republic 0%, democracy 0%; 2.1 cities; 1.93 citizens a city; largest 2.4; 8+ 0%, 10+ 0%.
+    100: 411 nations; chiefdom 8%, kingdom 79%, republic 13%, democracy 0%; 5.7 cities; 2.04 citizens a city; largest 3.0; 8+ 0%, 10+ 0%.
+    150: 347 nations; chiefdom 2%, kingdom 35%, republic 63%, democracy 0%; 11.7 cities; 2.17 citizens a city; largest 3.1; 8+ 0%, 10+ 0%.
+    200: 298 nations; chiefdom 1%, kingdom 11%, republic 88%, democracy 0%; 16.1 cities; 2.38 citizens a city; largest 3.5; 8+ 0%, 10+ 0%.
+    250: 243 nations; chiefdom 1%, kingdom 3%, republic 93%, democracy 3%; 18.6 cities; 2.63 citizens a city; largest 4.0; 8+ 0%, 10+ 0%.
+    300: 181 nations; chiefdom 3%, kingdom 1%, republic 87%, democracy 9%; 20.1 cities; 2.79 citizens a city; largest 4.2; 8+ 0%, 10+ 0%.
+    350: 125 nations; chiefdom 1%, kingdom 1%, republic 61%, democracy 38%; 21.2 cities; 3.01 citizens a city; largest 4.8; 8+ 1%, 10+ 0%.
+    400:  81 nations; chiefdom 1%, kingdom 1%, republic 44%, democracy 53%; 21.3 cities; 3.20 citizens a city; largest 5.2; 8+ 2%, 10+ 0%.
+    450:  60 nations; chiefdom 2%, kingdom 2%, republic 28%, democracy 68%; 22.8 cities; 3.70 citizens a city; largest 6.2; 8+ 7%, 10+ 2%.
+    500:  50 nations; chiefdom 2%, kingdom 2%, republic 26%, democracy 70%; 22.7 cities; 4.39 citizens a city; largest 7.0; 8+ 15%, 10+ 7%.
+    550:  35 nations; chiefdom 3%, kingdom 3%, republic 34%, democracy 60%; 20.9 cities; 5.25 citizens a city; largest 8.1; 8+ 23%, 10+ 14%.
+  Around the turn a nation becomes a republic (the first mark after it is 0): citizens a city, cities, the largest city, and how many nations are counted.
+    -100 turns: 1.95 citizens a city; 3.1 cities; largest 2.4; 10 or more 0%; 281 nations.
+    -50 turns: 2.01 citizens a city; 6.2 cities; largest 2.9; 10 or more 0%; 337 nations.
+    -25 turns: 2.06 citizens a city; 8.6 cities; largest 3.0; 10 or more 0%; 337 nations.
+    0 turns: 2.16 citizens a city; 10.7 cities; largest 3.1; 10 or more 0%; 332 nations.
+    +25 turns: 2.26 citizens a city; 13.6 cities; largest 3.3; 10 or more 0%; 306 nations.
+    +50 turns: 2.33 citizens a city; 16.2 cities; largest 3.5; 10 or more 0%; 280 nations.
+    +75 turns: 2.44 citizens a city; 17.4 cities; largest 3.7; 10 or more 0%; 261 nations.
+    +100 turns: 2.58 citizens a city; 19.6 cities; largest 4.0; 10 or more 0%; 231 nations.
+    +150 turns: 2.79 citizens a city; 20.8 cities; largest 4.4; 10 or more 0%; 176 nations.
+    +200 turns: 2.94 citizens a city; 22.3 cities; largest 4.8; 10 or more 0%; 119 nations.
+    +250 turns: 3.20 citizens a city; 22.9 cities; largest 5.4; 10 or more 0%; 91 nations.
+Tue Dec  8 09:41:16 EST 2026

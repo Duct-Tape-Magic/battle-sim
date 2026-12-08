@@ -1,0 +1,13 @@
+players/day-2-start.json: 28 games.
+  Turns 0-49: a nation has 1.3 cities and 1.6 military units, money 22. A city: 1.69 citizens, 1.19 units, 0.00 unhappy for its units, 0.00 entertainers; 0% of cities in disorder.
+  Turns 50-99: a nation has 4.5 cities and 6.0 military units, money 20. A city: 2.00 citizens, 1.33 units, 0.18 unhappy for its units, 0.05 entertainers; 0% of cities in disorder.
+  Turns 100-149: a nation has 11.3 cities and 15.3 military units, money 31. A city: 2.10 citizens, 1.35 units, 0.20 unhappy for its units, 0.14 entertainers; 0% of cities in disorder.
+  Turns 150-199: a nation has 15.7 cities and 22.1 military units, money 37. A city: 2.25 citizens, 1.41 units, 0.10 unhappy for its units, 0.12 entertainers; 0% of cities in disorder.
+  Turns 200-249: a nation has 14.7 cities and 22.1 military units, money 34. A city: 2.49 citizens, 1.51 units, 0.06 unhappy for its units, 0.10 entertainers; 0% of cities in disorder.
+  Turns 250-299: a nation has 10.3 cities and 15.7 military units, money 31. A city: 2.76 citizens, 1.53 units, 0.11 unhappy for its units, 0.06 entertainers; 0% of cities in disorder.
+  Turns 300-349: a nation has 2.7 cities and 5.5 military units, money 33. A city: 5.47 citizens, 2.05 units, 0.50 unhappy for its units, 0.25 entertainers; 0% of cities in disorder.
+  Turns 350-399: a nation has 2.7 cities and 5.3 military units, money 16. A city: 5.50 citizens, 2.00 units, 0.50 unhappy for its units, 0.23 entertainers; 0% of cities in disorder.
+  Turns 400-449: a nation has 2.7 cities and 5.4 military units, money 7. A city: 5.50 citizens, 2.02 units, 0.50 unhappy for its units, 0.25 entertainers; 0% of cities in disorder.
+  Turns 450-499: a nation has 2.7 cities and 5.4 military units, money 10. A city: 5.45 citizens, 2.02 units, 0.50 unhappy for its units, 0.25 entertainers; 0% of cities in disorder.
+  Turns 500-549: a nation has 2.7 cities and 5.4 military units, money 11. A city: 5.50 citizens, 2.02 units, 0.50 unhappy for its units, 0.25 entertainers; 0% of cities in disorder.
+  Turns 550-599: a nation has 2.7 cities and 5.6 military units, money 6. A city: 5.50 citizens, 2.10 units, 0.57 unhappy for its units, 0.25 entertainers; 0% of cities in disorder.

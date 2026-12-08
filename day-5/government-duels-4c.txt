@@ -1,0 +1,12 @@
+all-three-units-4.json against day-4/final.json: 60 games, 510 turns each on average.
+  all-three-units-4.json won 5 (8%), day-4/final.json won 6 (10%), and 49 had no winner by turn 600.
+  Score of all-three-units-4.json, counting a game with no winner by its share of the score: 0.585 (0.500 is even).
+all-three-units-8.json against day-4/final.json: 60 games, 525 turns each on average.
+  all-three-units-8.json won 3 (5%), day-4/final.json won 6 (10%), and 51 had no winner by turn 600.
+  Score of all-three-units-8.json, counting a game with no winner by its share of the score: 0.560 (0.500 is even).
+all-three-units-16.json against day-4/final.json: 60 games, 517 turns each on average.
+  all-three-units-16.json won 5 (8%), day-4/final.json won 6 (10%), and 49 had no winner by turn 600.
+  Score of all-three-units-16.json, counting a game with no winner by its share of the score: 0.598 (0.500 is even).
+all-three-units-40.json against day-4/final.json: 60 games, 415 turns each on average.
+  all-three-units-40.json won 32 (53%), day-4/final.json won 6 (10%), and 22 had no winner by turn 600.
+  Score of all-three-units-40.json, counting a game with no winner by its share of the score: 0.724 (0.500 is even).

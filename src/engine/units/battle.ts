@@ -35,10 +35,11 @@ import { Building, FORTRESS_PERCENT } from '../../data/buildings.ts'
 import { WINS_PER_PROMOTION } from '../../data/economy.ts'
 import { Improvement, improvementDef } from '../../data/improvements.ts'
 import { RANGER_HILLS_PERCENT, RANGER_MOUNTAIN_PERCENT, Soldier, Training } from '../../data/soldiers.ts'
+import { withSpecialOps } from './training.ts'
 import { DUG_IN_PERCENT, Terrain, terrainDef } from '../../data/terrain.ts'
 import { wondersFor } from '../city/wonders.ts'
 import { nextUint32 } from '../core/rng.ts'
-import { atWar, ownsCity, townAt, unitById, unitsAt } from '../game/game.ts'
+import { atWar, loseCitizen, ownsCity, townAt, unitById, unitsAt } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
 import { ANTI_AIRCRAFT_PERCENT, FIGHTER_PERCENT } from '../../data/weapons.ts'
 import { gridDistance } from '../hex/grid.ts'
@@ -306,6 +307,8 @@ export interface BattleReport extends Odds {
   readonly intercepted: boolean
   /** The winner as it is after the fight, if the win promoted it, or null. */
   readonly promoted: Unit | null
+  /** The attack on a city was won, and a citizen of the city was killed. Never its last. */
+  readonly citizen: boolean
 }
 
 /**
@@ -335,12 +338,18 @@ export function adrift(ground: Ground, all: readonly Unit[], gone: ReadonlySet<n
   return lost
 }
 
-/** A unit after a fight it won: one more win to its name, and promoted if that makes enough. */
-export function afterWin(unit: Unit): Unit {
-  if (unit.training >= Training.Elite) return unit
-  return unit.wins + 1 >= WINS_PER_PROMOTION
-    ? { ...unit, training: unit.training + 1, wins: 0 }
-    : { ...unit, wins: unit.wins + 1 }
+/**
+ * A unit after a fight it won: one more win to its name for each unit it
+ * beat (a whole stack that falls counts unit by unit), and promoted each
+ * time that makes enough.
+ */
+export function afterWin(unit: Unit, beaten = 1): Unit {
+  // Operators count every unit they beat toward Special Ops as well, Elite or not.
+  let now: Unit = unit.soldier === Soldier.Operator && unit.training < Training.SpecialOps ? { ...unit, beaten: (unit.beaten ?? 0) + beaten } : unit
+  for (let k = 0; k < beaten && now.training < Training.Elite; k++) {
+    now = now.wins + 1 >= WINS_PER_PROMOTION ? { ...now, training: now.training + 1, wins: 0 } : { ...now, wins: now.wins + 1 }
+  }
+  return withSpecialOps(now)
 }
 
 export interface Battle {
@@ -389,11 +398,16 @@ export function attackHex(ground: Ground, game: GameState, unitId: number, hex: 
     if (gone.has(other.id)) continue
     let now = other.id === unit.id ? { ...other, movesLeft: left < SPENT ? 0 : left, fortified: false, dugIn: false } : other
     if (other.id === winner) {
-      now = afterWin(now)
-      if (now.training !== other.training) promoted = now
+      // The attacker that beats a stack has beaten every unit of it.
+      now = afterWin(now, won ? Math.max(1, destroyed.filter((lost) => lost.owner !== unit.owner).length) : 1)
+      // Nothing is said of a unit that becomes Special Ops.
+      if (now.training !== other.training && now.training !== Training.SpecialOps) promoted = now
     }
     units.push(now)
   }
-  const after: GameState = { ...game, units, rng }
-  return { game: after, report: { ...odds, hex, won, roll, destroyed, stack, sheltered, intercepted, promoted } }
+  let after: GameState = { ...game, units, rng }
+  // Each attack won against a city kills one of its citizens, as in Civilization: never the last.
+  const citizen = won && ground.development.cityAt[hex] >= 0 && (townAt(game, hex)?.citizens ?? 0) > 1
+  if (citizen) after = loseCitizen(after, hex)
+  return { game: after, report: { ...odds, hex, won, roll, destroyed, stack, sheltered, intercepted, promoted, citizen } }
 }

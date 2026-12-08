@@ -1,0 +1,13 @@
+PATCH {}  (6 nations, small)
+  0.820  rush, one guard                                -   0.833 0.583 0.875 0.989
+  0.629  pikes first, one guard                       0.417 0.583   -   0.725 0.792
+  0.521  rush, two guards                             0.167   -   0.417 0.750 0.750
+  0.303  pikes first, two guards                      0.125 0.250 0.275   -   0.561
+  0.227  no horse: pikes, rifles, tanks, two guards   0.011 0.250 0.208 0.439   -  
+  All games of the menu: 240 games. Weapons of the winner at the end: early 60%, middle 38%, modern 2%.
+    Turns: a tenth over by 119, a quarter by 165, half by 219, three quarters by 290, nine in ten by 374. No winner by 600: 4%.
+  "rush, one guard" against itself: 40 games. Weapons of the winner at the end: early 78%, middle 20%, modern 3%.
+    Turns: a tenth over by 84, a quarter by 113, half by 165, three quarters by 198, nine in ten by 324. No winner by 600: 5%.
+  "pikes first, one guard" against itself: 40 games. Weapons of the winner at the end: early 68%, middle 28%, modern 5%.
+    Turns: a tenth over by 155, a quarter by 193, half by 232, three quarters by 378, nine in ten by 600. No winner by 600: 10%.
+WORKERS=7 node $S/rules.ts '{}' 24 40 6 small  231.72s user 1.39s system 807% cpu 28.852 total

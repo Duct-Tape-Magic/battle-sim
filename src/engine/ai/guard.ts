@@ -5,7 +5,7 @@
  * the numbers left out a rival plays as it did without them.
  */
 
-import { atWar, STACK_LIMIT } from '../game/game.ts'
+import { atWar } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
 import { seesUnit, sightOf } from '../game/sight.ts'
 import { gridDistance } from '../hex/grid.ts'
@@ -13,6 +13,20 @@ import { Soldier } from '../../data/soldiers.ts'
 import { isLandUnit, isUnarmed } from '../units/unit.ts'
 import type { Unit } from '../units/unit.ts'
 import { personalityOf, playbookOf } from './playbook.ts'
+
+/**
+ * A rival keeps at most this many of its land units, of its ships and of its
+ * aircraft on one hex, unless its playbook says another number
+ * (`stackMost`). The game once allowed no more to anyone; the rule is gone,
+ * and this is the rivals' own habit: a stack that loses in the open falls
+ * whole.
+ */
+export const RIVAL_STACK = 3
+
+/** The most units of a kind the nation puts on one hex. */
+export function stackOf(game: GameState, nation: number): number {
+  return playbookOf(game, nation).stackMost ?? RIVAL_STACK
+}
 
 /** An enemy this near a city, in hexes, is near it. */
 export const GUARD_SIGHT = 3
@@ -44,9 +58,10 @@ export function guardPlan(ground: Ground, game: GameState, nation: number): Map<
     return plan
   }
   const foes = foesSeen(ground, game, nation)
+  const most = stackOf(game, nation)
   for (const city of cities) {
     const threatened = foes.some((unit) => gridDistance(ground.map, city, unit.hex) <= GUARD_SIGHT)
-    plan.set(city, Math.max(1, Math.min(STACK_LIMIT, Math.round(base + (threatened ? near : -quiet)))))
+    plan.set(city, Math.max(1, Math.min(most, Math.round(base + (threatened ? near : -quiet)))))
   }
   return plan
 }

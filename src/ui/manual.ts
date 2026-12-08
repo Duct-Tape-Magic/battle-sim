@@ -6,16 +6,15 @@
  * Numbers that the rules keep in one place are read from there.
  */
 
-import { DISCOVERY_COST } from '../data/discoveries.ts'
+import { costOfDiscovery, DISCOVERIES } from '../data/discoveries.ts'
 import { DIFFICULTIES } from '../data/nations.ts'
-import { END_TURN, SETTLERS_FOOD, START_TREASURY, UNIT_UPKEEP, WINS_PER_PROMOTION } from '../data/economy.ts'
-import { GOVERNMENTS, RESTLESS_STEP, REVOLUTION_TURNS } from '../data/governments.ts'
-import { CLEAR, IMPROVE_TURNS, IMPROVE_TURNS_USUAL, MINE_PRODUCTION, PLANT, POOR_RULE_FROM, RAIL_PERCENT, SPECIALS, TERRAIN_YIELD } from '../data/land.ts'
+import { CONTENT_CITIZENS, END_TURN, SETTLERS_FOOD, START_TREASURY, UNIT_UPKEEP, WINS_PER_PROMOTION } from '../data/economy.ts'
+import { CORRUPTION_MOST, GOVERNMENTS, REVOLUTION_TURNS, UNREST_STEP } from '../data/governments.ts'
+import { CLEAR, IMPROVE_TURNS, IMPROVE_TURNS_USUAL, MINE_PRODUCTION, PLANT, POOR_RULE_FROM, RAIL_PERCENT, RICH_TRADE_FROM, SPECIALS, TERRAIN_YIELD } from '../data/land.ts'
 import { DUG_IN_PERCENT, Terrain, terrainDef } from '../data/terrain.ts'
 import { RAIL_TURNS } from '../data/routes.ts'
 import { RANGER_HILLS_PERCENT, RANGER_MOUNTAIN_PERCENT, Soldier, soldierDef, TRAIN_TURNS } from '../data/soldiers.ts'
 import { HANGAR } from '../data/weapons.ts'
-import { STACK_LIMIT } from '../engine/game/game.ts'
 
 /** A stretch of a chapter: a paragraph, a list of points, or numbered steps. */
 export type Block =
@@ -77,12 +76,13 @@ export const MANUAL: readonly Chapter[] = [
     title: 'Winning',
     blocks: [
       points(
-        'You win the moment you hold four cities in every five in the world.',
+        'You win the moment your cities hold 95 in every 100 citizens in the world. The citizens of every city count, whoever holds it.',
         'You win if you are the only nation left.',
         `Otherwise the game ends when turn ${END_TURN} ends, and the highest score wins: 10 for a city, 1 for a citizen, 1 for a unit, 5 for a discovery and 20 for a wonder.`,
         'You are out of the game when you lose your last city.',
       ),
       text('The Nations window (N) shows every nation you have met, its score and how you stand with it.'),
+      text('The Power window (Shift+G) draws a line for every nation over the turns: 60 for each citizen of its cities, and for each of its units the Production the unit cost.'),
     ],
   },
   {
@@ -98,10 +98,10 @@ export const MANUAL: readonly Chapter[] = [
         'Or step one hex with the keys: Q and E go up, A and D across, Z and C down. The number pad does the same with 7 and 9, 4 and 6, 1 and 3. A step onto an enemy attacks it.',
         'To move in with your own units, or to board a ship, right-click the hex (press and hold on a touch screen), or step there with a key.',
         'Click a city of yours to take a unit from it. Double-click the city to open its screen (or press O).',
-        'A unit is a counter in its nation\'s colour, with the land showing round it. Dots above it count the units on the hex. A fortified unit is greyed. Units fortified in a city are inside it: the city shows, with a dot for each of them.',
+        'A unit is a counter in its nation\'s colour, with the land showing round it. Dots above it count the units on the hex. A fortified unit is greyed. Units fortified in a city are inside it: the city shows, with a dot for each of them. A city is a box in its nation\'s colour, grey if nobody holds it, and the number on it is how many citizens it has. A unit drawn on a city covers it.',
         'You see only the land you have explored and the units your own units and cities can see.',
       ),
-      text('Keys: Enter ends the turn. S opens Science, T the Training, N the Nations, V the Government and wonders, U the Units, H this Help. G shows the grid, Shift+N the city names, Shift+M turns the sound on or off. Esc closes a window.'),
+      text('Keys: Enter ends the turn. S opens Science, T the Training, N the Nations, Shift+G the Power, V the Government and wonders, U the Units, H this Help. G shows the grid, Shift+N the city names, Shift+M turns the sound on or off. Esc closes a window.'),
       text('Settlers: B founds a city, R builds a road or a railroad, I lays farmland, M digs a mine, L builds a lumber camp, Shift+F a fort, K clears the land, P plants a forest, Shift+A puts them on auto or takes them off it. Shift+P wrecks what a unit stands on, and Shift+D disbands it.'),
       text('Every one of these keys can be changed. Open Keys in the top bar (Shift+K), click a key and press the one you want.'),
     ],
@@ -116,7 +116,7 @@ export const MANUAL: readonly Chapter[] = [
         'Production goes into the one thing the city is building: a unit, a building or a wonder.',
         'Trade is split into tax (money), science and Luxury by the three rates in the top bar. The rates are for the whole nation.',
       ),
-      text('A city builds the same unit again and again until you change the order. After a building or a wonder it waits for a new order and stores its Production meanwhile.'),
+      text('A city builds the same unit again and again until you change the order. After a building or a wonder it waits for a new order and stores its Production meanwhile. Whatever a city finishes empties its store: anything stored beyond the cost is gone, so a big store is best spent on something dear, such as a wonder.'),
       text('Buy finishes the order for money, and it is ready next turn: 3 money for each Production still missing on a unit, 2 on a building, 4 on a wonder, and double if nothing has gone in yet.'),
       text('The city screen covers the map. The citizens stand in a row across the top. On the left is what the city makes, a mark for each Food, Production and Trade, how its people feel, and its store of Food. In the middle is its land. On the right is what it builds, with Change and Buy, and its buildings.'),
       text('Click a hex of the land to put a citizen on it or take one off. A worked hex shows a mark for everything it gives. A citizen off the land entertains, collects tax or studies: click one in the row to change their trade. Leave Auto ticked and the city sees to this itself, and feeds itself first.'),
@@ -144,7 +144,7 @@ export const MANUAL: readonly Chapter[] = [
         'A river runs through the middle of some hexes. It gives its hex 1 more Trade, and it is water for farmland on its own hex and on the hexes beside it. It does nothing to marching or to fights.',
         'A road gives 1 more Trade on grassland, plains and desert.',
         `A railroad gives its hex half as much Production again (${RAIL_PERCENT}%, rounded down).`,
-        `A chiefdom works its land poorly: a hex that gives ${POOR_RULE_FROM} or more of Food, of Production or of Trade gives 1 less of it. That is one good reason to change your government.`,
+        `A chiefdom and a kingdom work their land poorly: a hex that gives ${POOR_RULE_FROM} or more of Food, of Production or of Trade gives 1 less of it. A republic and a democracy get all of it, and 1 Trade more from every hex that gives Trade; a democracy gets 1 more again from a hex that gives ${RICH_TRADE_FROM} or more with that. Farmland that feeds 2 under a king feeds 3 in a republic, so cities grow larger and faster there.`,
       ),
     ],
   },
@@ -152,8 +152,9 @@ export const MANUAL: readonly Chapter[] = [
     key: 'mood',
     title: 'Happy and unhappy citizens',
     blocks: [
-      text('The first 4 citizens of a city are content and the rest are unhappy. If a city has more unhappy citizens than happy ones it is in disorder: it makes no Production and no Trade until that is put right.'),
-      text(`A big nation is restless. Each government rules only so many cities in peace: ${GOVERNMENTS.map((one) => `a ${one.name.toLowerCase()} ${one.calmCities}`).join(', ')}. With one city more than that, one more citizen in every city of yours is unhappy instead of content, and another for every ${RESTLESS_STEP} cities beyond. The city screen says how many.`),
+      text(`The first ${CONTENT_CITIZENS} citizens of a city are content and the rest are unhappy. If a city has more unhappy citizens than happy ones it is in disorder: it makes no Production and no Trade until that is put right.`),
+      text(`A big army is a weight on the whole nation. A military unit standing in a city of yours is at peace. Each government holds only so many outside your cities in peace: ${GOVERNMENTS.map((one) => `a ${one.name.toLowerCase()} ${one.peaceUnits === 0 ? 'none' : one.peaceUnits}`).join(', ')}. For every ${UNREST_STEP} military units outside your cities beyond that, or part of ${UNREST_STEP}, one more citizen in every city of yours is unhappy instead of content. It does not matter which city raised a unit; a ship in port and an aircraft based in a city are in a city; Settlers, caravans, envoys and transports do not count. Every military unit is still paid for, in a city or out of it. The city screen says how many.`),
+      text(`A big nation is corrupt, and how corrupt goes by its government. For each city beyond those the government rules well, every city of yours loses some of its Production and of its Trade, up to ${CORRUPTION_MOST}%: ${GOVERNMENTS.map((one) => `a ${one.name.toLowerCase()} ${one.corruption}% for each city past ${one.ruledCities}`).join(', ')}. With 20 cities a chiefdom loses ${16 * 3}% of everything, a kingdom ${14 * 2}%, a republic ${12}% and a democracy nothing. A Courthouse halves the loss in its city. The city screen says what it comes to.`),
       points(
         'Every 2 Luxury make one content citizen happy, or one unhappy citizen content.',
         'A Temple calms 2 citizens, a Theater 3 and a Stadium 4.',
@@ -168,7 +169,7 @@ export const MANUAL: readonly Chapter[] = [
     title: 'Money',
     blocks: [
       text('Tax comes in. The keep of your buildings (1 to 3 each a turn), and of your units goes out. The top bar shows your money and what it gains or loses a turn.'),
-      text(`Each city keeps a few units for nothing, by your government; every unit beyond that costs ${UNIT_UPKEEP} a turn. If you cannot pay, you lose what you are paying for: first your newest unit beyond the free ones, then a building.`),
+      text(`Your nation keeps some military units for nothing, by its government: ${GOVERNMENTS.map((one) => `a ${one.name.toLowerCase()} ${one.freeUnits === 0 ? 'none' : one.freeUnits}`).join(', ')}. The number is for the whole nation, however many cities it has. Every military unit beyond that costs ${UNIT_UPKEEP} a turn. Settlers, caravans, envoys and transports cost no money. If you cannot pay, you lose what you are paying for: first your newest military unit beyond the free ones, then a building.`),
     ],
   },
   {
@@ -176,9 +177,9 @@ export const MANUAL: readonly Chapter[] = [
     title: 'Science',
     blocks: [
       text(
-        `The science of all your cities adds up toward one discovery you have chosen in the Science window (L). Each discovery needs one or two earlier ones. The cost goes by the square of how many you have made: ${DISCOVERY_COST} science for your first, ${(100 * DISCOVERY_COST).toLocaleString('en-US')} for your tenth, ${(400 * DISCOVERY_COST).toLocaleString('en-US')} for your twentieth, ${(2500 * DISCOVERY_COST).toLocaleString('en-US')} for your fiftieth. The early ones come quickly and the last ones take the whole game.`,
+        `The science of all your cities adds up toward one discovery you have chosen in the Science window (L). Each discovery needs one or two earlier ones. The cost goes by the square of how many you have made: ${costOfDiscovery(0)} science for your first, ${costOfDiscovery(9).toLocaleString('en-US')} for your tenth, ${costOfDiscovery(19).toLocaleString('en-US')} for your twentieth, ${costOfDiscovery(49).toLocaleString('en-US')} for your fiftieth. The early ones come quickly and the last ones take the whole game.`,
       ),
-      text('There are 66 discoveries in six ages, from Farming to Computers. A discovery brings weapons, buildings, wonders, governments or things Settlers can build. The window says what each one brings and what it leads to.'),
+      text(`There are ${DISCOVERIES.length} discoveries in six ages, from Farming to Computers. A discovery brings weapons, buildings, wonders, governments or things Settlers can build. The window says what each one brings and what it leads to.`),
       text('Libraries and Universities raise a city\'s science. So do citizens set to study.'),
     ],
   },
@@ -193,11 +194,11 @@ export const MANUAL: readonly Chapter[] = [
         'Operators run the machines: chariots, armored cars and tanks, every ship and every aircraft. Nobody else can, and Operators carry nothing else. They have no bonus.',
         'Attack and Defense come from the weapon, changed by the soldiers who carry it. Movement is how far it goes in a turn.',
         'A unit is raised as Conscripts (80% of its numbers), as Regulars (100%) in a city with a Barracks and as Veterans (120%) in a city with an Academy.',
-        `Every ${WINS_PER_PROMOTION} fights it wins, attacking or defending, a unit goes up a level, as far as Elite (140%).`,
+        `Every ${WINS_PER_PROMOTION} wins, attacking or defending, a unit goes up a level, as far as Elite (140%). A unit that attacks a stack and destroys it counts a win for every unit of the stack.`,
         `Training raises it too. In the Training window (T) you choose one of the four types: every unit of that type goes up a level after ${TRAIN_TURNS} turns of training. A unit keeps the turns it has trained when you turn to another type. Training costs nothing.`,
         'A unit standing in a city of yours can be re-armed with a newer weapon for money. It keeps its soldiers, its training and its wins.',
         'Armored cars and tanks must stand in a city of yours again within so many turns, or they are lost: their card counts the turns.',
-        `Up to ${STACK_LIMIT} land units share a hex.`,
+        'Any number of units share a hex. Outside a city or a fort, a stack that loses its fight is lost whole.',
       ),
       text('Settlers, caravans and envoys carry no weapon and cannot fight.'),
     ],
@@ -213,7 +214,8 @@ export const MANUAL: readonly Chapter[] = [
         `Fortify is an order (F). The unit stays where it is until you give it another order, and the game no longer comes to it for orders. Once it has stood a whole turn without moving or attacking it defends at +${DUG_IN_PERCENT}%. A unit that only stands still, without the order, gets nothing. A ship, an aircraft or an unarmed unit given the same order stands on sentry: it waits, and gets nothing for it.`,
         'If the defender is destroyed, every unit on its hex is destroyed with it, unless the hex is a city or a fort: there only the defender is lost.',
         'A unit may not step from one hex beside an enemy unit straight to another hex beside one.',
-        'Walk into a city with nobody in it and it is yours. Any land unit takes it, Settlers, Caravans and Envoys too.',
+        'Each attack won against a unit in a city kills one of the city\'s citizens, but never its last.',
+        'Walk into a city with nobody in it and it is yours. Any land unit takes it, Settlers, Caravans and Envoys too. Taking it kills one of its citizens, and a city with only 1 citizen is destroyed: it is gone from the map.',
         'A howitzer takes no notice of forts and Fortresses.',
       ),
     ],
@@ -255,7 +257,7 @@ export const MANUAL: readonly Chapter[] = [
     key: 'aircraft',
     title: 'Aircraft',
     blocks: [
-      text(`Aircrew fly aircraft. An aircraft does not move over the map: it is based in a city of yours or on an aircraft carrier, ${HANGAR} to a base. Once a turn it flies as far as its card says and does one of three things.`),
+      text(`Aircrew fly aircraft. An aircraft does not move over the map: it is based in a city of yours, any number of them, or on an aircraft carrier, ${HANGAR} to a carrier. Once a turn it flies as far as its card says and does one of three things.`),
       points(
         'It attacks an enemy you can see, ringed in red. It is the same one roll as any fight, and afterwards the aircraft is back at its base, unless it was shot down.',
         'It bombs a city of a nation you are at war with (the buttons on its card). It fights the city\'s best defender. A win takes one citizen from the city, and a city with one citizen is gone from the map.',
@@ -272,7 +274,7 @@ export const MANUAL: readonly Chapter[] = [
     key: 'government',
     title: 'Governments and wonders',
     blocks: [
-      text(`You start as a chiefdom. Kingdom, Republic, Democracy and Party state come with discoveries. Each sets how high a rate may go, how many units a city keeps for nothing, how many cities it rules in peace, and how your people take a war. Changing takes a revolution of ${REVOLUTION_TURNS} turns, and for those turns you are ruled as a chiefdom. The Government window (V) lists them all.`),
+      text(`You start as a chiefdom. Kingdom, Republic and Democracy come with discoveries. Each sets how high tax and Luxury may go (science has no limit), how many military units your nation holds in peace outside its cities and keeps for nothing, how many cities it rules well, and how your people take a war. Changing takes a revolution of ${REVOLUTION_TURNS} turns, and for those turns you are ruled as a chiefdom. The Government window (V) lists them all.`),
       text('A wonder is built once in the whole world, by the first nation to finish it, and gives its owner one strong effect. Whoever holds the city holds the wonder. The same window lists the 18 wonders and who has them.'),
     ],
   },
@@ -302,7 +304,7 @@ export const MANUAL: readonly Chapter[] = [
     key: 'levels',
     title: 'Difficulty, worlds and saves',
     blocks: [
-      text(`New world lets you choose your nation, how many rivals you face, the size of the world and the difficulty: ${DIFFICULTIES.map((one) => one.name).join(', ')}. The five levels are five different rivals: the higher the level, the better they play. No level gives them more income or lower prices than you have.`),
+      text(`New world lets you choose your nation, how many rivals you face, the size of the world and the difficulty: ${DIFFICULTIES.map((one) => one.name).join(', ')}. A rival is one of three players: an easy one that plays a plain game, a medium one from the middle of training, and a hard one, the best that training found. A Recruit's rivals are all easy, a Captain's all medium, a Marshal's all hard. A Sergeant meets two easy rivals in three and one medium, a Colonel two medium in three and one hard; which rival is the odd one changes with the world, and you are not told. No level gives them more income or lower prices than you have.`),
       text('A world is made from its seed: the same seed and size always give the same world. The page address holds both, so a link opens the same world.'),
       text('The game saves itself at the start of every turn, in this browser, and carries on from there when you come back. The Game button saves under a name, loads, and saves to a file you can keep or move to another device.'),
     ],

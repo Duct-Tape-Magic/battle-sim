@@ -1,0 +1,24 @@
+players/day-2-start.json, 4 nations, small: 42 games, 7 with a winner. By chance a nation wins 1 game in 4 (25%).
+  The nation with most power at a turn, in the games still going then that had a winner:
+  Growth over the next 25 turns, as a multiple of the power held, by rank at the start of them (nations in play at both ends):
+    turns 25 to 50: rank 1 x1.71 (+151), rank 2 x1.67 (+129), rank 3 x1.55 (+89), rank 4 x1.86 (+114)
+    turns 50 to 75: rank 1 x1.61 (+273), rank 2 x1.41 (+153), rank 3 x1.26 (+101), rank 4 x0.71 (-37)
+    turns 75 to 100: rank 1 x1.39 (+289), rank 2 x1.46 (+274), rank 3 x1.48 (+220), rank 4 x1.47 (+127)
+    turns 100 to 125: rank 1 x1.14 (+129), rank 2 x1.30 (+213), rank 3 x1.39 (+200), rank 4 x1.33 (+125)
+    turns 125 to 150: rank 1 x1.05 (+93), rank 2 x1.20 (+130), rank 3 x1.15 (+113), rank 4 x1.59 (+190)
+    turns 150 to 175: rank 1 x1.12 (+142), rank 2 x1.30 (+178), rank 3 x1.10 (+43)
+    turns 175 to 200: rank 1 x1.11 (+162), rank 2 x1.12 (+136), rank 3 x1.23 (+87)
+    turns 200 to 225: rank 1 x1.05 (+100), rank 2 x1.12 (+119), rank 3 x1.08 (+85)
+  The lead changes hands 0.9 times a game (looked at every 25 turns). In 6 of 7 games the winner led at the last look before the end; it had led without a break from turn 54 on average, 46% of the way through the game.
+players/day-2-start.json, 6 nations, standard: 42 games, 0 with a winner. By chance a nation wins 1 game in 6 (17%).
+  The nation with most power at a turn, in the games still going then that had a winner:
+  Growth over the next 25 turns, as a multiple of the power held, by rank at the start of them (nations in play at both ends):
+    turns 25 to 50: rank 1 x1.82 (+179), rank 2 x1.78 (+156), rank 3 x1.86 (+154), rank 4 x1.66 (+103), rank 5 x1.49 (+62), rank 6 x1.79 (+99)
+    turns 50 to 75: rank 1 x1.57 (+264), rank 2 x1.52 (+209), rank 3 x1.45 (+169), rank 4 x1.12 (+58), rank 5 x0.93 (+19), rank 6 x1.17 (+53)
+    turns 75 to 100: rank 1 x1.41 (+321), rank 2 x1.49 (+319), rank 3 x1.45 (+240), rank 4 x1.42 (+157), rank 5 x0.93 (+44)
+    turns 100 to 125: rank 1 x1.17 (+170), rank 2 x1.30 (+265), rank 3 x1.39 (+255), rank 4 x1.51 (+251), rank 5 x1.26 (+97)
+    turns 125 to 150: rank 1 x1.08 (+104), rank 2 x1.12 (+144), rank 3 x1.44 (+241), rank 4 x1.40 (+153), rank 5 x1.51 (+203)
+    turns 150 to 175: rank 1 x1.13 (+212), rank 2 x1.10 (+130), rank 3 x1.17 (+177), rank 4 x1.45 (+198), rank 5 x1.28 (+155)
+    turns 175 to 200: rank 1 x1.09 (+199), rank 2 x1.06 (+96), rank 3 x1.08 (+89), rank 4 x1.19 (+168), rank 5 x1.15 (+58)
+    turns 200 to 225: rank 1 x1.11 (+237), rank 2 x1.08 (+137), rank 3 x1.07 (+98), rank 4 x1.09 (+90), rank 5 x1.44 (+186)
+  The lead changes hands NaN times a game (looked at every 25 turns). In 0 of 0 games the winner led at the last look before the end; it had led without a break from turn 0 on average, 0% of the way through the game.

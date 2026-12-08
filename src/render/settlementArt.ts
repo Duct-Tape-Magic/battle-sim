@@ -1,6 +1,7 @@
 /**
- * Cities and what people have made of the land: fields, farmsteads, mines,
- * lumber camps and forts.
+ * What people have made of the land: fields, farmsteads, mines, lumber
+ * camps and forts, and the ground a city stands on. (A city itself is a box
+ * in its holder's colour, drawn by the map over this picture.)
  *
  * Like the roads, all of it is drawn straight onto the picture of the world
  * before the trees and hills go on, and noted in the `built` layer so that
@@ -8,9 +9,8 @@
  * Nothing here is loaded from a file.
  */
 
-import { CitySize, Industry } from '../data/cities.ts'
 import { Improvement } from '../data/improvements.ts'
-import type { City, Development } from '../engine/map/development.ts'
+import type { Development } from '../engine/map/development.ts'
 import type { GameMap } from '../engine/map/types.ts'
 import { Ground, groundTone, isWaterGround, RAMP_BASE } from './groundArt.ts'
 import { hash2 } from './noise.ts'
@@ -23,8 +23,6 @@ const SALT_BAND = 41
 const SALT_LOT = 42
 const SALT_CROP = 43
 const SALT_FIELD = 44
-const SALT_PLOT = 45
-const SALT_HOUSE = 46
 const SALT_PATCH = 47
 const SALT_FARM = 48
 const SALT_CAMP = 49
@@ -229,69 +227,17 @@ function roofs(roof: number, roofDark: number, other: number, otherDark: number,
   }
 }
 
-/** Each part of the world builds in its own colours. */
-const ROOFS: readonly Roofs[] = [
-  // Red tile over cream walls.
-  roofs(0xcf6044, 0x9c3f2c, 0xb7774e, 0x8a5636, 0xf1e6cc, 0xb9aa8a),
-  // Blue-grey slate over pale stone.
-  roofs(0x6b83ad, 0x47597e, 0xa87858, 0x7d563c, 0xefe8d8, 0xb5ac98),
-  // Terracotta over whitewash.
-  roofs(0xe58a4e, 0xb5632f, 0xd2a25a, 0xa67a3c, 0xfaf4e4, 0xc9bda2),
-  // Dark red and green over grey.
-  roofs(0xa94c40, 0x7b312a, 0x5f8a5a, 0x426840, 0xdcd8cf, 0xa39f95),
-  // Ochre over sand.
-  roofs(0xd9b66c, 0xae8b48, 0xc2925a, 0x95693c, 0xf0dfb2, 0xbfa878),
-  // Thatch over white.
-  roofs(0xbb9c5c, 0x8d7242, 0x9a8f7a, 0x736a58, 0xeeece2, 0xb5b1a5),
-]
-
 const DOOR = rgb(0x3b2a20)
 const STONE = rgb(0xd9d3c3)
 const STONE_MID = rgb(0xb7b09e)
 const STONE_DARK = rgb(0x8a8474)
 const GATE = rgb(0x2e2824)
-const FLAG_GOLD = rgb(0xf6c632)
-const FLAG_GOLD_DARK = rgb(0xc8921e)
 const POLE = rgb(0x3a3430)
-const DOME_SHINE = rgb(0xfdeea0)
 const FLAG_WHITE = rgb(0xf6f3ea)
-const FLAG_SHADE = rgb(0xc4c0b6)
-const BRICK = rgb(0xa35b45)
-const BRICK_DARK = rgb(0x753d2f)
-const SHED_LIGHT = rgb(0xb9bcc0)
-const SHED_DARK = rgb(0x7d8188)
-const CHIMNEY = rgb(0x5f3328)
-/** Chimney smoke, as packed pixels. It rises clear of the works, so it may drift out over water. */
-export const SMOKE = rgb(0xdadada)
-export const SMOKE_THIN = rgb(0xbcbcbc)
-
-interface Block {
-  readonly top: number
-  readonly face: number
-  readonly glass: number
-  readonly side: number
-}
-/** Tall buildings: stone-faced at first, glass later. */
-const BLOCKS: readonly Block[] = [
-  { top: rgb(0xf3ead2), face: rgb(0xdccfae), glass: rgb(0x6d6250), side: rgb(0x8f8366) },
-  { top: rgb(0xf4f8fb), face: rgb(0xcfe0ee), glass: rgb(0x5f86ad), side: rgb(0x52677d) },
-  { top: rgb(0xe9e4dc), face: rgb(0xcfc7ba), glass: rgb(0x70685e), side: rgb(0x837a6e) },
-]
-const SPIRE = rgb(0xf3ecd8)
-
 /** The shadow a building throws on the ground at its foot. */
 function footShadow(layers: Layers, left: number, y: number, width: number): void {
   for (let i = 1; i <= width; i++) shade(layers, left + i, y + 1, 0.34)
 }
-
-/** The size of each kind of building: how wide, and how tall not counting any flag or smoke. */
-const HOUSE = 0
-const CHURCH = 1
-const KEEP = 2
-const FACTORY = 3
-const TOWER = 4
-const WIDTHS = [5, 4, 9, 7, 3]
-const HEIGHTS = [4, 8, 7, 5, 10]
 
 /** A house: two rows of roof over two of wall. (x, y) is the middle of its foot. */
 function house(layers: Layers, x: number, y: number, style: Roofs, h: number): void {
@@ -319,235 +265,30 @@ function house(layers: Layers, x: number, y: number, style: Roofs, h: number): v
   footShadow(layers, left, y, width)
 }
 
-/** A church or a town hall: taller than the houses, with a spire. */
-function church(layers: Layers, x: number, y: number, style: Roofs): void {
-  const left = x - 2
-  for (let i = 0; i < 4; i++) {
-    setPixel(layers, left + i, y - 4, i === 3 ? style.roofDark : style.roof)
-    setPixel(layers, left + i, y - 3, style.roofDark)
-    for (let j = 0; j < 3; j++) setPixel(layers, left + i, y - 2 + j, i === 3 ? STONE_DARK : STONE)
-  }
-  setPixel(layers, left + 2, y, DOOR)
-  setPixel(layers, left + 2, y - 1, DOOR)
-  // The spire stands at the left end.
-  setPixel(layers, left, y - 5, STONE)
-  setPixel(layers, left + 1, y - 5, STONE_DARK)
-  setPixel(layers, left, y - 6, style.roof)
-  setPixel(layers, left + 1, y - 6, style.roofDark)
-  setPixel(layers, left, y - 7, style.roof)
-  setPixel(layers, left, y - 8, SPIRE)
-  footShadow(layers, left, y, 4)
-}
-
-/** The seat of a capital: a hall of pale stone under a gilded dome, with a flag flying over it. */
-function keep(layers: Layers, x: number, y: number): void {
-  const left = x - 4
-  for (let i = 0; i < 9; i++) {
-    const last = i === 8
-    setPixel(layers, left + i, y - 4, last ? STONE_MID : SPIRE)
-    // A row of columns with shadow between them.
-    const column = (i & 1) === 0
-    setPixel(layers, left + i, y - 3, last ? STONE_DARK : column ? STONE : GATE)
-    setPixel(layers, left + i, y - 2, last ? STONE_DARK : column ? STONE : GATE)
-    setPixel(layers, left + i, y - 1, last ? STONE_DARK : STONE)
-    setPixel(layers, left + i, y, last ? STONE_DARK : STONE_MID)
-  }
-  setPixel(layers, x, y - 1, GATE)
-  setPixel(layers, x, y, GATE)
-  // The dome.
-  for (let i = -2; i <= 2; i++) setPixel(layers, x + i, y - 5, i >= 1 ? FLAG_GOLD_DARK : FLAG_GOLD)
-  for (let i = -1; i <= 1; i++) setPixel(layers, x + i, y - 6, i === 1 ? FLAG_GOLD_DARK : FLAG_GOLD)
-  setPixel(layers, x - 1, y - 6, DOME_SHINE)
-  setPixel(layers, x, y - 7, FLAG_GOLD)
-  // The flag.
-  for (let j = 8; j <= 10; j++) setPixel(layers, x, y - j, POLE)
-  setPixel(layers, x + 1, y - 10, FLAG_WHITE)
-  setPixel(layers, x + 2, y - 10, FLAG_WHITE)
-  setPixel(layers, x + 1, y - 9, FLAG_WHITE)
-  setPixel(layers, x + 2, y - 9, FLAG_SHADE)
-  footShadow(layers, left, y, 9)
-}
-
-/** A works: a brick shed with a saw-tooth roof and a smoking chimney. */
-function factory(layers: Layers, x: number, y: number): void {
-  const left = x - 3
-  for (let i = 0; i < 6; i++) {
-    setPixel(layers, left + i, y - 3, (i & 1) === 0 ? SHED_LIGHT : SHED_DARK)
-    setPixel(layers, left + i, y - 2, SHED_DARK)
-    setPixel(layers, left + i, y - 1, i === 5 ? BRICK_DARK : BRICK)
-    setPixel(layers, left + i, y, i === 5 ? BRICK_DARK : (i & 1) === 1 ? DOOR : BRICK)
-  }
-  for (let j = 0; j <= 6; j++) setPixel(layers, left + 6, y - j, j === 6 ? BRICK : CHIMNEY)
-  setPixel(layers, left + 7, y - 7, SMOKE)
-  setPixel(layers, left + 7, y - 8, SMOKE)
-  setPixel(layers, left + 8, y - 9, SMOKE)
-  setPixel(layers, left + 9, y - 9, SMOKE_THIN)
-  setPixel(layers, left + 9, y - 10, SMOKE_THIN)
-  footShadow(layers, left, y, 7)
-}
-
-/** A tall block: a lit face with a strip of windows down it and a dark side. */
-function tower(layers: Layers, x: number, y: number, h: number, glassAge: boolean): void {
-  const rows = 7 + (h % 4)
-  const block = BLOCKS[glassAge && (h >>> 3) % 3 !== 0 ? 1 : (h >>> 5) % 2 === 0 ? 0 : 2]
-  const left = x - 1
-  for (let j = 0; j <= rows; j++) {
-    const row = y - j
-    if (j === rows) {
-      setPixel(layers, left, row, block.top)
-      setPixel(layers, left + 1, row, block.top)
-      setPixel(layers, left + 2, row, block.face)
-      continue
-    }
-    // Floors show as a broken strip of windows.
-    setPixel(layers, left, row, block.face)
-    setPixel(layers, left + 1, row, j % 3 === 2 || j === 0 ? block.face : block.glass)
-    setPixel(layers, left + 2, row, block.side)
-  }
-  footShadow(layers, left, y, 4)
-  shade(layers, left + 3, y, 0.34)
-  shade(layers, left + 4, y - 1, 0.24)
-}
-
 // ---------------------------------------------------------------------------
 // Cities
 // ---------------------------------------------------------------------------
 
-/** The largest a city's footprint gets, in pixels either side of its middle. */
-const CITY_HALF_W = 12.6
-const CITY_HALF_H = 9.2
-
-interface Plot {
-  readonly dx: number
-  readonly dy: number
-  /** How far out from the middle of the city it is: 0 at the heart, about 1 at the edge. */
-  readonly out: number
-}
-
-/**
- * Where a city's buildings can stand, the middle ones first. A city fills
- * these up in order as it grows, so its old heart never moves.
- */
-function cityPlots(cityId: number): Plot[] {
-  const plots: Plot[] = []
-  for (let row = -3; row <= 3; row++) {
-    for (let col = -3; col <= 3; col++) {
-      const h = hash2(cityId * 64 + (row + 3) * 8 + col + 3, 0, SALT_PLOT)
-      // Rows of buildings, every other row shifted along, each nudged off the line.
-      const dx = col * 5 + ((row & 1) !== 0 ? 2 : 0) + ((h % 3) - 1)
-      const dy = row * 3
-      const out = (dx * dx) / (CITY_HALF_W * CITY_HALF_W) + (dy * dy) / (CITY_HALF_H * CITY_HALF_H)
-      if (out > 1) continue
-      plots.push({ dx, dy, out: out + (((h >>> 4) & 0xff) / 255) * 0.14 })
-    }
-  }
-  plots.sort((a, b) => a.out - b.out || a.dy - b.dy || a.dx - b.dx)
-  return plots
-}
-
-/** How many buildings a city of a population (in thousands) is drawn with. */
-export function buildingCount(population: number): number {
-  return Math.min(24, Math.max(4, Math.round(2 + 1.45 * Math.sqrt(population))))
-}
-
-interface Building {
-  readonly x: number
-  readonly y: number
-  readonly kind: number
-  readonly h: number
-}
-
-/**
- * Everything that stands in a city, in the order to draw it: far buildings
- * first. Nothing is built on water or across a river.
- */
-function cityBuildings(layers: Layers, map: GameMap, city: City, year: number): Building[] {
-  const cx = centerX(map, city.hex)
-  const cy = centerY(map, city.hex) + 2
-  const plots = cityPlots(city.id)
-  const taken = plots.map(() => false)
-  const buildings: Building[] = []
-  /**
-   * Put a building on the first plot with room for it, looking from the
-   * middle out or the edge in. `back` keeps it to the far side of town.
-   */
-  const build = (kind: number, fromEdge: boolean, within: number, back = false): boolean => {
-    const width = WIDTHS[kind]
-    for (let step = 0; step < within; step++) {
-      const k = fromEdge ? within - 1 - step : step
-      if (taken[k] || (back && plots[k].dy >= 0)) continue
-      const x = cx + plots[k].dx
-      const y = cy + plots[k].dy
-      if (!areaIsFree(layers, x - (width >> 1), y - HEIGHTS[kind] + 1, width, HEIGHTS[kind])) continue
-      // Nothing else stands where this one does.
-      for (let j = 0; j < plots.length; j++) {
-        if (plots[j].dy === plots[k].dy && Math.abs(plots[j].dx - plots[k].dx) < (width + 4) / 2) taken[j] = true
-      }
-      taken[k] = true
-      buildings.push({ x, y, kind, h: hash2(city.id * 64 + k, 1, SALT_HOUSE) })
-      return true
-    }
-    return false
-  }
-
-  let wanted = buildingCount(city.population)
-  const count = (done: boolean): void => {
-    if (done) wanted--
-  }
-  if (city.capital) count(build(KEEP, false, plots.length))
-  if (wanted >= 8) count(build(CHURCH, false, plots.length))
-  // Tall blocks rise behind the old town once it is a great city.
-  const towers =
-    city.size === CitySize.GreatCity ? (year >= 1975 ? 5 : year >= 1925 ? 3 : 0) : city.size === CitySize.City && year >= 1975 ? 2 : 0
-  for (let k = 0; k < towers; k++) count(build(TOWER, false, plots.length, true))
-  // Works go up at the edge of town, makers of guns and iron first.
-  const heavy = city.industry === Industry.Foundry || city.industry === Industry.Gunsmiths
-  const works = year < (heavy ? 1850 : 1870) ? 0 : city.size === CitySize.Town ? (heavy ? 1 : 0) : city.size
-  // How far out the town reaches: a little beyond the houses it still has to place.
-  const reach = Math.min(plots.length, wanted + buildings.length + 6)
-  for (let k = 0; k < works; k++) count(build(FACTORY, true, reach))
-  while (wanted > 0 && build(HOUSE, false, plots.length)) wanted--
-  buildings.sort((a, b) => a.y - b.y || a.x - b.x)
-  return buildings
-}
-
 const STREET = rgb(0xb7a57e)
 const STREET_SPECK = rgb(0xa08e6c)
 const STREET_WAY = rgb(0xd6c096)
-const PAVING = rgb(0xc3bcab)
-const PAVING_SPECK = rgb(0xaaa392)
-const PAVING_WAY = rgb(0xdad4c6)
+
+/** How far the packed earth a city stands on reaches from the middle of its hex: it lies under the city's box. */
+const CITY_HALF_W = 10
+const CITY_HALF_H = 8.5
 
 /**
- * Cities: packed earth underfoot (paving, once a place is a real city in the
- * age of the motor car), and the buildings on it. Drawn after the roads:
- * where they run into town they become its streets.
+ * Cities: the packed earth they stand on. A city itself is not painted here:
+ * the map draws it as a box in its holder's colour with the number of its
+ * citizens, as in Civilization (see `cityPixels` in unitSprites.ts), and the
+ * box lies over this ground. Laid after the roads, which become its streets,
+ * and noted as built, so that nothing natural is drawn in the middle of the
+ * city's hex and what the hex holds does not show there.
  */
 export function paintCities(layers: Layers, map: GameMap, development: Development, span: Span): void {
   for (const city of development.cities) {
     if (span.inside[city.hex] === 0) continue
-    const style = ROOFS[city.region % ROOFS.length]
-    const paved = development.year >= 1900 && city.size !== CitySize.Town
-    const buildings = cityBuildings(layers, map, city, development.year)
-    for (const b of buildings) {
-      apron(
-        layers,
-        b.x + 0.5,
-        b.y - 0.5,
-        WIDTHS[b.kind] / 2 + 2.6,
-        3.6,
-        paved ? PAVING : STREET,
-        paved ? PAVING_SPECK : STREET_SPECK,
-        paved ? PAVING_WAY : STREET_WAY,
-      )
-    }
-    for (const b of buildings) {
-      if (b.kind === HOUSE) house(layers, b.x, b.y, style, b.h)
-      else if (b.kind === CHURCH) church(layers, b.x, b.y, style)
-      else if (b.kind === KEEP) keep(layers, b.x, b.y)
-      else if (b.kind === FACTORY) factory(layers, b.x, b.y)
-      else tower(layers, b.x, b.y, b.h, development.year >= 1960)
-    }
+    apron(layers, centerX(map, city.hex), centerY(map, city.hex), CITY_HALF_W, CITY_HALF_H, STREET, STREET_SPECK, STREET_WAY)
   }
 }
 

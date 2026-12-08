@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { Building } from '../src/data/buildings.ts'
 import { ROUTE_TRADE, ROUTE_TRADE_ABROAD, START_RATES, STIR_TURNS } from '../src/data/economy.ts'
 import { Government, GOVERNMENTS, REVOLUTION_TURNS } from '../src/data/governments.ts'
-import { Personality, personalityDef } from '../src/data/nations.ts'
+import { Personality } from '../src/data/nations.ts'
 import { Soldier, Training } from '../src/data/soldiers.ts'
 import { Terrain } from '../src/data/terrain.ts'
 import { WONDERS } from '../src/data/wonders.ts'
@@ -29,7 +29,7 @@ import { oddsBetween } from '../src/engine/units/battle.ts'
 import { caravanWorth, errandsOf, hasEmbassy, runErrand, stealable } from '../src/engine/units/errands.ts'
 import { FRESH, isCaravan, isEnvoy } from '../src/engine/units/unit.ts'
 import type { Unit } from '../src/engine/units/unit.ts'
-import { at, field, game, town, toward, unit } from './field.ts'
+import { at, field, game, toward, town, unit } from './field.ts'
 
 // Three cities on the small world: two of the first nation's, eight hexes apart, and one of the second's.
 const HOME = at(0, 4)
@@ -119,8 +119,9 @@ describe('governments', () => {
     expect(outputOf(river, kingdom, townAt(kingdom, HOME)!)).toMatchObject({ trade: 2, science: 1 })
     expect(outputOf(river, risen, townAt(risen, HOME)!)).toMatchObject({ trade: 2, science: 0 })
     expect(outputOf(ground, risen, townAt(risen, HOME)!).science).toBe(0)
-    // Ruled as a chiefdom, the city's own hex of rich grassland gives 2 Food, not the kingdom's 3: with three hexes worked, 8 and not 9.
-    expect(outputOf(ground, kingdom, townAt(kingdom, HOME)!).food).toBe(9)
+    // A kingdom works its land as a chiefdom does: the city's own hex of rich grassland gives 2 Food of its 3 under both,
+    // 8 with three hexes worked. (A republic would get 9.)
+    expect(outputOf(ground, kingdom, townAt(kingdom, HOME)!).food).toBe(8)
     expect(outputOf(ground, risen, townAt(risen, HOME)!).food).toBe(8)
     expect(revolutionBar(risen, 0, Government.Kingdom)).toBe('a revolution is under way')
 
@@ -133,21 +134,27 @@ describe('governments', () => {
     expect(second.events).toContainEqual({ kind: 'government', government: Government.Republic })
   })
 
-  it('cap the rates: 60 percent for a chiefdom, up to 100 for a democracy', () => {
+  it('cap tax and Luxury, 60 percent for a chiefdom and up to 100 for a democracy, and never science', () => {
     const state = world()
     expect(setRates(state, 0, { tax: 70, science: 30, luxury: 0 })).toBe(state)
+    expect(setRates(state, 0, { tax: 0, science: 30, luxury: 70 })).toBe(state)
     expect(setRates(ruledBy(state, Government.Kingdom), 0, { tax: 70, science: 30, luxury: 0 }).rates[0].tax).toBe(70)
-    expect(setRates(ruledBy(state, Government.Democracy), 0, { tax: 0, science: 100, luxury: 0 }).rates[0].science).toBe(100)
+    // Science has no limit under any government.
+    for (const government of [Government.Chiefdom, Government.Kingdom, Government.Republic, Government.Democracy]) {
+      expect(setRates(ruledBy(state, government), 0, { tax: 0, science: 100, luxury: 0 }).rates[0].science).toBe(100)
+    }
     expect(fitRates({ tax: 100, science: 0, luxury: 0 }, 60)).toEqual({ tax: 60, science: 40, luxury: 0 })
-    expect(fitRates({ tax: 0, science: 100, luxury: 0 }, 80)).toEqual({ tax: 20, science: 80, luxury: 0 })
+    expect(fitRates({ tax: 0, science: 100, luxury: 0 }, 80)).toEqual({ tax: 0, science: 100, luxury: 0 })
+    expect(fitRates({ tax: 20, science: 0, luxury: 80 }, 60)).toEqual({ tax: 20, science: 20, luxury: 60 })
   })
 
-  it('say how many units a city keeps for nothing', () => {
+  it('say how many military units the nation keeps for nothing', () => {
     const units = [0, 1, 2, 3, 4, 5, 6].map((id) => unit(id, 0, at(id, 8)))
     const state = world(...units)
-    expect(GOVERNMENTS.map((one) => freeUnitsOf(ruledBy(state, one.id), 0))).toEqual([4, 6, 2, 0, 6])
-    // 2 money a turn for each unit beyond those.
-    expect(GOVERNMENTS.map((one) => upkeepOf(ruledBy(state, one.id), 0))).toEqual([6, 2, 10, 14, 2])
+    expect(GOVERNMENTS.map((one) => one.name)).toEqual(['Chiefdom', 'Kingdom', 'Republic', 'Democracy'])
+    expect(GOVERNMENTS.map((one) => freeUnitsOf(ruledBy(state, one.id), 0))).toEqual([6, 10, 5, 0])
+    // 3 money a turn for each of its seven beyond those.
+    expect(GOVERNMENTS.map((one) => upkeepOf(ruledBy(state, one.id), 0))).toEqual([3, 0, 6, 21])
   })
 
   it('give a republic and a democracy 1 Trade more from every hex that gives any', () => {
@@ -161,27 +168,27 @@ describe('governments', () => {
     expect(outputOf(coast, state, working).trade).toBe(7)
     // 1 more from each of the four: 2 and three times 3.
     expect(outputOf(coast, ruledBy(state, Government.Republic), working).trade).toBe(11)
-    expect(outputOf(coast, ruledBy(state, Government.Democracy), working).trade).toBe(11)
+    // A democracy gets 1 more again from each hex of sea, which gives 3 with the first: 2 and three times 4.
+    expect(outputOf(coast, ruledBy(state, Government.Democracy), working).trade).toBe(14)
     expect(outputOf(coast, ruledBy(state, Government.Kingdom), working).trade).toBe(7)
   })
 
   it('make a war hard to bear for a republic and a democracy, and let units keep order elsewhere', () => {
-    const six: Town = { ...town(HOME, 6), auto: false, worked: landOf(ground, HOME).slice(0, 6) }
-    const state = withTowns(world(unit(0, 0, HOME), unit(1, 0, HOME)), (one) => (one.hex === HOME ? six : one))
-    const mood = (now: GameState) => outputOf(ground, now, six).mood
-    // A chiefdom at war: four content, two unhappy, and the two units make both content.
-    expect(mood(state)).toMatchObject({ content: 6, unhappy: 0, war: 0, disorder: false })
-    // A republic at war: three content, three unhappy, one of them by the war, and units calm nobody.
-    expect(mood(ruledBy(state, Government.Republic))).toMatchObject({ content: 3, unhappy: 3, war: 1, disorder: true })
-    expect(mood(ruledBy(state, Government.Democracy))).toMatchObject({ content: 2, unhappy: 4, war: 2 })
+    const five: Town = { ...town(HOME, 5), auto: false, worked: landOf(ground, HOME).slice(0, 5) }
+    const state = withTowns(world(unit(0, 0, HOME), unit(1, 0, HOME)), (one) => (one.hex === HOME ? five : one))
+    const mood = (now: GameState) => outputOf(ground, now, five).mood
+    // A chiefdom at war: three content, two unhappy, and the two units make both content.
+    expect(mood(state)).toMatchObject({ content: 5, unhappy: 0, war: 0, disorder: false })
+    // A republic at war: two content, three unhappy, one of them by the war, and units calm nobody.
+    expect(mood(ruledBy(state, Government.Republic))).toMatchObject({ content: 2, unhappy: 3, war: 1, disorder: true })
+    // A democracy's two units stand in the city, at peace: three content, and the war makes two of those unhappy.
+    expect(mood(ruledBy(state, Government.Democracy))).toMatchObject({ content: 1, unhappy: 4, war: 2, unrest: 0 })
     // At peace the war weighs on nobody.
-    expect(mood({ ...ruledBy(state, Government.Republic), relations: PEACE })).toMatchObject({ content: 4, unhappy: 2, war: 0 })
+    expect(mood({ ...ruledBy(state, Government.Republic), relations: PEACE })).toMatchObject({ content: 3, unhappy: 2, war: 0 })
     // The Assembly Hall takes the weight of war away.
-    expect(mood(standing(ruledBy(state, Government.Democracy), 'assembly-hall', FAR))).toMatchObject({ content: 4, unhappy: 2, war: 0 })
-    // In a party state each unit calms two: one unit is enough.
-    const one = { ...ruledBy(state, Government.PartyState), units: [unit(0, 0, HOME)] }
-    expect(mood(one)).toMatchObject({ content: 6, unhappy: 0 })
+    expect(mood(standing(ruledBy(state, Government.Democracy), 'assembly-hall', FAR))).toMatchObject({ content: 3, unhappy: 2, war: 0 })
   })
+
 })
 
 describe('wonders', () => {
@@ -237,7 +244,7 @@ describe('wonders', () => {
     // The Standing Stones, in Home, make a citizen content in Far too.
     const calmed = far(standing(sized(6), 'standing-stones', HOME)).mood.calmed
     expect(calmed).toContainEqual({ label: 'The Standing Stones', citizens: 1 })
-    const state = sized(4)
+    const state = sized(3)
     const plain = far(state)
     // The Royal Road gives every city 2 Trade; the Great Exhibition 2 Production.
     expect(far(standing(state, 'royal-road', HOME)).trade).toBe(plain.trade + 2)
@@ -424,25 +431,23 @@ describe("the computer's peaceful side", () => {
     nations: state.nations.map((one, id) => (id === 0 ? { ...one, personality } : one)),
   })
 
-  it('picks a government by its nature and by what it would bring in, and never goes back', () => {
-    const trader = personalityDef(Personality.Trader)
-    const aggressor = personalityDef(Personality.Aggressor)
+  it('picks a government by what it would bring in, and never goes back', () => {
     const peace = { ...world(), relations: PEACE }
     // KNOWN has kingship and the republic. With no units to keep, a republic's Trade is all gain.
     expect(worthUnder(ground, peace, 0, Government.Republic)).toBeGreaterThan(worthUnder(ground, peace, 0, Government.Chiefdom))
-    expect(governmentFor(ground, peace, 0, trader)).toBe(Government.Republic)
-    // With six units a republic would pay for four of them: a kingdom keeps them all for nothing.
-    const armed = { ...peace, units: [0, 1, 2, 3, 4, 5].map((id) => unit(id, 0, id % 2 === 0 ? HOME : FAR)) }
-    expect(governmentFor(ground, armed, 0, trader)).toBe(Government.Kingdom)
+    expect(governmentFor(ground, peace, 0)).toBe(Government.Republic)
+    // With ten units a republic would pay for five of them, and a kingdom keeps them all for nothing: a kingdom stays one.
+    const armed = { ...peace, units: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((id) => unit(id, 0, id % 2 === 0 ? HOME : FAR)) }
+    expect(governmentFor(ground, ruledBy(armed, Government.Kingdom), 0)).toBe(-1)
+    // A chiefdom with that army becomes a kingdom, not a republic.
+    expect(governmentFor(ground, armed, 0)).toBe(Government.Kingdom)
     // A democracy brings in as much, and is the newer of the two.
-    expect(governmentFor(ground, knowing(peace, 0, 'parliament'), 0, trader)).toBe(Government.Democracy)
-    expect(governmentFor(ground, ruledBy(peace, Government.Republic), 0, trader)).toBe(-1)
-    // The warlike become a kingdom, and then a party state.
-    expect(governmentFor(ground, peace, 0, aggressor)).toBe(Government.Kingdom)
-    expect(governmentFor(ground, knowing(peace, 0, 'party-state'), 0, aggressor)).toBe(Government.PartyState)
-    expect(governmentFor(ground, ruledBy(knowing(peace, 0, 'party-state'), Government.PartyState), 0, aggressor)).toBe(-1)
+    expect(governmentFor(ground, knowing(peace, 0, 'parliament'), 0)).toBe(Government.Democracy)
+    expect(governmentFor(ground, ruledBy(peace, Government.Republic), 0)).toBe(-1)
+    // Every nature chooses the same way: the warlike are no longer held to a kingdom.
+    expect(runEconomy(ground, as(Personality.Aggressor, peace), 0).revolution[0]).toEqual({ to: Government.Republic, left: REVOLUTION_TURNS })
     // A nation in the middle of a revolution waits for it to end.
-    expect(governmentFor(ground, startRevolution(peace, 0, Government.Kingdom)!, 0, trader)).toBe(-1)
+    expect(governmentFor(ground, startRevolution(peace, 0, Government.Kingdom)!, 0)).toBe(-1)
     const ran = runEconomy(ground, as(Personality.Trader, peace), 0)
     expect(ran.revolution[0]).toEqual({ to: Government.Republic, left: REVOLUTION_TURNS })
   })

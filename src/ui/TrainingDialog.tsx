@@ -19,8 +19,8 @@ export function levelsText(game: GameState, nation: number, soldier: number): st
   }
   const parts = TRAININGS.filter((level) => counts[level.id] > 0).map((level) => {
     const count = counts[level.id]
-    // "Elite" reads the same for one unit and for many.
-    return `${count} ${count === 1 || level.id === Training.Elite ? level.name : `${level.name}s`}`
+    // "Elite" and "Special Ops" read the same for one unit and for many.
+    return `${count} ${count === 1 || level.id >= Training.Elite ? level.name : `${level.name}s`}`
   })
   return parts.length === 0 ? 'none yet' : parts.join(', ')
 }

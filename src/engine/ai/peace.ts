@@ -2,11 +2,10 @@
  * The peaceful side of a rival's play (PLAN.md, section 0.6, stage C5):
  * its government, its wonders, its caravans and its envoys.
  *
- * - Government. The warlike (Aggressor, Fortress) become a kingdom and then
- *   a party state. The others become a kingdom, and then a republic or a
- *   democracy if, as things stand, that would bring in a tenth more than
- *   they make now: tax and science, less the keep of their units. A nation
- *   never goes back to a government it has left behind.
+ * - Government. Every rival becomes a kingdom when it can, and then a
+ *   republic or a democracy if, as things stand, that would bring in a
+ *   tenth more than it makes now: tax and science, less the keep of its
+ *   units. A nation never goes back to a government it has left behind.
  * - Wonders. A city with nothing else to build works on the oldest wonder
  *   the nation could build: one city at a time, the one that makes most.
  * - Caravans. While a wonder is in work, other cities with nothing to build
@@ -17,8 +16,6 @@
  */
 
 import { Government } from '../../data/governments.ts'
-import { Personality } from '../../data/nations.ts'
-import type { PersonalityDef } from '../../data/nations.ts'
 import { Soldier } from '../../data/soldiers.ts'
 import { WONDERS } from '../../data/wonders.ts'
 import { orderBar } from '../city/build.ts'
@@ -36,9 +33,7 @@ import { playbookOf } from './playbook.ts'
 export const MOST_CARAVANS = 2
 export const CITIES_PER_CARAVAN = 3
 
-const WARLIKE: readonly number[] = [Personality.Aggressor, Personality.Fortress]
-const WARLIKE_LADDER: readonly number[] = [Government.Chiefdom, Government.Kingdom, Government.PartyState]
-const PEACEFUL_LADDER: readonly number[] = [Government.Chiefdom, Government.Kingdom, Government.Republic, Government.Democracy]
+const LADDER: readonly number[] = [Government.Chiefdom, Government.Kingdom, Government.Republic, Government.Democracy]
 
 /** What a nation would make each turn under a government, as things stand: tax and science, less the keep of its units. */
 export function worthUnder(ground: Ground, game: GameState, nation: number, government: number): number {
@@ -55,17 +50,17 @@ export function worthUnder(ground: Ground, game: GameState, nation: number, gove
 export const REVOLUTION_GAIN = 10
 
 /** The government a nation should change to now, or -1 to stay as it is. */
-export function governmentFor(ground: Ground, game: GameState, nation: number, personality: PersonalityDef): number {
+export function governmentFor(ground: Ground, game: GameState, nation: number): number {
   if (revolutionOf(game, nation)) return -1
-  const ladder = WARLIKE.includes(personality.id) ? WARLIKE_LADDER : PEACEFUL_LADDER
+  const ladder = LADDER
   const now = ladder.indexOf(chosenGovernment(game, nation).id)
   const known = governmentsOf(game, nation).map((one) => one.id)
   let having = -1
   for (let step = ladder.length - 1; step > now; step--) {
     const to = ladder[step]
     if (!known.includes(to)) continue
-    // A kingdom and a party state only add to what it had. The others give and take: it counts first.
-    if (to === Government.Kingdom || to === Government.PartyState) return to
+    // A kingdom only adds to what it had. The others give and take: it counts first.
+    if (to === Government.Kingdom) return to
     if (having < 0) having = worthUnder(ground, game, nation, chosenGovernment(game, nation).id)
     if (worthUnder(ground, game, nation, to) * 100 >= having * (100 + playbookOf(game, nation).revolutionGain) && worthUnder(ground, game, nation, to) > having) return to
   }
@@ -73,8 +68,8 @@ export function governmentFor(ground: Ground, game: GameState, nation: number, p
 }
 
 /** Start the revolution the nation should have, if any. */
-export function runGovernment(ground: Ground, game: GameState, nation: number, personality: PersonalityDef): GameState {
-  const to = governmentFor(ground, game, nation, personality)
+export function runGovernment(ground: Ground, game: GameState, nation: number): GameState {
+  const to = governmentFor(ground, game, nation)
   return to < 0 ? game : (startRevolution(game, nation, to) ?? game)
 }
 

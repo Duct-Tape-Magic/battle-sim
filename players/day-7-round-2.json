@@ -1,0 +1,52 @@
+{
+  "kind": "bots",
+  "government": {
+    "share": 50,
+    "tax": 30,
+    "luxury": 0,
+    "rule": 2,
+    "warAt": 180,
+    "wars": 1,
+    "learnAttack": 1,
+    "learnDefense": 1.218,
+    "learnRule": 1.941,
+    "learnLand": 1,
+    "learnWorks": 1
+  },
+  "cities": {
+    "food": 1,
+    "production": 1,
+    "money": 1,
+    "science": 1.268,
+    "content": 1,
+    "walls": 1,
+    "training": 1,
+    "wonder": 0.697,
+    "routes": 0.424,
+    "settle": 1,
+    "improve": 1,
+    "settlersEvery": 2,
+    "siteReach": 10,
+    "siteWorth": 6
+  },
+  "military": {
+    "guards": 1,
+    "guardsNear": 1,
+    "alarm": 3,
+    "rangers": 10,
+    "guns": 0,
+    "speed": 0.5,
+    "thrift": 0.5,
+    "attackAt": 50,
+    "stormAt": 28,
+    "mass": 2,
+    "cover": 0.5,
+    "perch": 1,
+    "spread": 0.031,
+    "defend": 1.703,
+    "hunt": 1,
+    "cities": 0.856,
+    "warChest": 60,
+    "raids": 1
+  }
+}

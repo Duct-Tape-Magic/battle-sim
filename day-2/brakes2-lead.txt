@@ -1,0 +1,36 @@
+players/day-2-start.json, 4 nations, small: 42 games, 20 with a winner. By chance a nation wins 1 game in 4 (25%).
+  The nation with most power at a turn, in the games still going then that had a winner:
+    turn 25: 20 games. It goes on to win 60%; it holds 34% of all power, 1.17 times the second. The weakest nation still in play wins 15%. The nation that knows most wins 30%.
+    turn 50: 19 games. It goes on to win 68%; it holds 47% of all power, 16.33 times the second. The weakest nation still in play wins 16%. The nation that knows most wins 53%.
+    turn 75: 17 games. It goes on to win 76%; it holds 53% of all power, 1.92 times the second. The weakest nation still in play wins 24%. The nation that knows most wins 53%.
+    turn 100: 15 games. It goes on to win 67%; it holds 62% of all power, 2.88 times the second. The weakest nation still in play wins 27%. The nation that knows most wins 73%.
+    turn 125: 12 games. It goes on to win 75%; it holds 59% of all power, 2.41 times the second. The weakest nation still in play wins 25%. The nation that knows most wins 83%.
+    turn 150: 11 games. It goes on to win 64%; it holds 61% of all power, 3.58 times the second. The weakest nation still in play wins 27%. The nation that knows most wins 100%.
+    turn 175: 11 games. It goes on to win 82%; it holds 61% of all power, 3.81 times the second. The weakest nation still in play wins 9%. The nation that knows most wins 100%.
+    turn 200: 10 games. It goes on to win 60%; it holds 57% of all power, 2.35 times the second. The weakest nation still in play wins 20%. The nation that knows most wins 90%.
+    turn 225: 10 games. It goes on to win 70%; it holds 55% of all power, 1.99 times the second. The weakest nation still in play wins 10%. The nation that knows most wins 90%.
+    turn 250: 9 games. It goes on to win 78%; it holds 53% of all power, 1.49 times the second. The weakest nation still in play wins 11%. The nation that knows most wins 89%.
+    turn 275: 9 games. It goes on to win 67%; it holds 53% of all power, 1.53 times the second. The weakest nation still in play wins 22%. The nation that knows most wins 78%.
+    turn 300: 9 games. It goes on to win 67%; it holds 53% of all power, 1.56 times the second. The weakest nation still in play wins 11%. The nation that knows most wins 100%.
+  Growth over the next 25 turns, as a multiple of the power held, by rank at the start of them (nations in play at both ends):
+    turns 25 to 50: rank 1 x1.73 (+155), rank 2 x1.69 (+132), rank 3 x1.56 (+90), rank 4 x1.87 (+114)
+    turns 50 to 75: rank 1 x1.69 (+318), rank 2 x1.52 (+187), rank 3 x1.13 (+62), rank 4 x0.87 (-15)
+    turns 75 to 100: rank 1 x1.31 (+252), rank 2 x1.26 (+179), rank 3 x1.03 (+79), rank 4 x0.76 (-39)
+    turns 100 to 125: rank 1 x1.09 (+105), rank 2 x1.26 (+200), rank 3 x1.27 (+160)
+    turns 125 to 150: rank 1 x1.21 (+291), rank 2 x1.10 (+79), rank 3 x1.20 (+161)
+    turns 150 to 175: rank 1 x1.21 (+338), rank 2 x1.21 (+187), rank 3 x1.28 (+175)
+    turns 175 to 200: rank 1 x1.10 (+224), rank 2 x1.19 (+188), rank 3 x1.22 (+148)
+    turns 200 to 225: rank 1 x1.07 (+171), rank 2 x1.10 (+117), rank 3 x1.22 (+128)
+  The lead changes hands 2.0 times a game (looked at every 25 turns). In 19 of 20 games the winner led at the last look before the end; it had led without a break from turn 134 on average, 49% of the way through the game.
+players/day-2-start.json, 6 nations, standard: 42 games, 2 with a winner. By chance a nation wins 1 game in 6 (17%).
+  The nation with most power at a turn, in the games still going then that had a winner:
+  Growth over the next 25 turns, as a multiple of the power held, by rank at the start of them (nations in play at both ends):
+    turns 25 to 50: rank 1 x1.83 (+180), rank 2 x1.82 (+163), rank 3 x1.87 (+155), rank 4 x1.67 (+104), rank 5 x1.42 (+53), rank 6 x1.83 (+105)
+    turns 50 to 75: rank 1 x1.68 (+317), rank 2 x1.48 (+187), rank 3 x1.38 (+145), rank 4 x1.13 (+81), rank 5 x0.80 (-15), rank 6 x0.99 (+3)
+    turns 75 to 100: rank 1 x1.43 (+371), rank 2 x1.35 (+260), rank 3 x1.34 (+210), rank 4 x1.14 (+108), rank 5 x0.64 (-52)
+    turns 100 to 125: rank 1 x1.18 (+222), rank 2 x1.37 (+328), rank 3 x1.38 (+264), rank 4 x1.04 (+93)
+    turns 125 to 150: rank 1 x1.19 (+306), rank 2 x1.22 (+274), rank 3 x1.21 (+180), rank 4 x1.50 (+179)
+    turns 150 to 175: rank 1 x1.15 (+282), rank 2 x1.15 (+259), rank 3 x1.24 (+249), rank 4 x1.33 (+194)
+    turns 175 to 200: rank 1 x1.19 (+392), rank 2 x1.11 (+197), rank 3 x1.14 (+180), rank 4 x1.41 (+207)
+    turns 200 to 225: rank 1 x1.10 (+279), rank 2 x1.13 (+224), rank 3 x1.08 (+116), rank 4 x1.28 (+198)
+  The lead changes hands 1.5 times a game (looked at every 25 turns). In 2 of 2 games the winner led at the last look before the end; it had led without a break from turn 63 on average, 50% of the way through the game.

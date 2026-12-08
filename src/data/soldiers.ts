@@ -70,6 +70,8 @@ export const Training = {
   Regular: 1,
   Veteran: 2,
   Elite: 3,
+  /** Above Elite, and for Operators only: see `SPECIAL_OPS_TURNS`. The game says nothing of it until a unit is one. */
+  SpecialOps: 4,
 } as const
 
 export type TrainingId = (typeof Training)[keyof typeof Training]
@@ -79,14 +81,28 @@ export interface TrainingDef {
   readonly name: string
   /** Attack and Defense, in percent of a Regular's. */
   readonly percent: number
+  /** Movement more than the weapon and the soldiers give. */
+  readonly movement: number
 }
 
 export const TRAININGS: readonly TrainingDef[] = [
-  { id: Training.Conscript, name: 'Conscript', percent: 80 },
-  { id: Training.Regular, name: 'Regular', percent: 100 },
-  { id: Training.Veteran, name: 'Veteran', percent: 120 },
-  { id: Training.Elite, name: 'Elite', percent: 140 },
+  { id: Training.Conscript, name: 'Conscript', percent: 80, movement: 0 },
+  { id: Training.Regular, name: 'Regular', percent: 100, movement: 0 },
+  { id: Training.Veteran, name: 'Veteran', percent: 120, movement: 0 },
+  { id: Training.Elite, name: 'Elite', percent: 140, movement: 0 },
+  // Twice an Elite's Attack and Defense, and 2 more Movement.
+  { id: Training.SpecialOps, name: 'Special Ops', percent: 280, movement: 2 },
 ]
+
+/**
+ * Special Ops, the hidden level. Operators that are Elite become Special
+ * Ops once their nation has trained Operators for this many turns of their
+ * life and they have beaten this many units, attacking or defending (a
+ * stack that falls counts unit by unit). Nothing in the game counts toward
+ * it where the player can see, and nothing reports it when it happens.
+ */
+export const SPECIAL_OPS_TURNS = 100
+export const SPECIAL_OPS_WINS = 10
 
 export function trainingDef(id: number): TrainingDef {
   const def = TRAININGS[id]

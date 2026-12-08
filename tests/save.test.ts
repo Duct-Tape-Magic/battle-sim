@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { BUILDINGS } from '../src/data/buildings.ts'
+import { Government } from '../src/data/governments.ts'
 import { Soldier } from '../src/data/soldiers.ts'
 import { loadGame, pack, SAVE_VERSION, saveGame, unpack } from '../src/engine/game/save.ts'
 import type { GameState } from '../src/engine/game/game.ts'
@@ -48,6 +50,34 @@ describe('a saved game', () => {
     expect(saved).toMatchObject({ app: 'battle-sim', version: SAVE_VERSION, seed: 'free-4', size: 'small' })
     expect(loadGame(saved, SIZE * SIZE)).toEqual(state)
     expect(loadGame(saved)).toEqual(state)
+  })
+
+  it('brings a save from when there was a party state up to date', () => {
+    const state = played()
+    const old = {
+      ...state,
+      government: [4, 2],
+      revolution: [null, { to: 4, left: 1 }],
+      science: [
+        { ...state.science[0], known: [...state.science[0].known, 'party-state'] },
+        { ...state.science[1], researching: 'party-state' },
+      ],
+    }
+    const loaded = loadGame(JSON.parse(JSON.stringify(saveGame(old, 'free-4', 'small'))))
+    // The nation it ruled is a kingdom, a revolution toward it is called off, and nobody knows or works on it.
+    expect(loaded?.government).toEqual([Government.Kingdom, Government.Republic])
+    expect(loaded?.revolution).toEqual([null, null])
+    expect(loaded?.science[0].known).toEqual(state.science[0].known)
+    expect(loaded?.science[1].researching).toBeNull()
+  })
+
+  it('gives the cities of a save from before the Courthouse a place for one', () => {
+    const state = played()
+    expect(state.towns.length).toBeGreaterThan(0)
+    const old = { ...state, towns: state.towns.map((town) => ({ ...town, buildings: town.buildings.slice(0, 15) })) }
+    const loaded = loadGame(JSON.parse(JSON.stringify(saveGame(old, 'free-4', 'small'))))
+    expect(loaded?.towns.map((town) => town.buildings.length)).toEqual(state.towns.map(() => BUILDINGS.length))
+    expect(loaded?.towns).toEqual(state.towns)
   })
 
   it('is turned away when it is not a save this version can read', () => {

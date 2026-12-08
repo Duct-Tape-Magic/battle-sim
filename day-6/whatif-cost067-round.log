@@ -1,0 +1,8 @@
+08:48  Started: 35 minutes, 10 games at a time, 50 numbers to tune. To be over by 09:23.
+08:54  Generation 1: best candidate 0.530, all 0.469; against the champion 0.499 and 0.515. 1560 games so far, 363 s.
+09:01  Generation 2: best candidate 0.573, all 0.476; against the champion 0.525 and 0.499. 3120 games so far, 389 s.
+09:07  Generation 3: best candidate 0.575, all 0.489; against the champion 0.500 and 0.500. 4680 games so far, 387 s.
+09:15  Generation 4: best candidate 0.587, all 0.478; against the champion 0.482 and 0.530; champion against the starting table 0.500. 6440 games so far, 448 s.
+09:15  Time to finish: 4 generations done, 0 changes of champion. Trying the tables on new worlds.
+09:16  The last champion against the starting table: 0.500 (give or take 0.000) over 400 games.
+09:16  Done. The report is in night-cost067/report.txt and the final table in night-cost067/final.json.

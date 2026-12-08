@@ -1,0 +1,15 @@
+Started 2026-12-08T18:00:13.472Z for 120 minutes on 14 workers, from day-7/round-1/final.json.
+Generation 1: best 0.553, mean 0.452, 556 turns a game, 1360 games, 11 min. New champion (0.551 over 200 games): government.learnDefense 1 to 1.218.
+Generation 2: best 0.617, mean 0.402, 546 turns a game, 2720 games, 21 min.
+Generation 3: best 0.547, mean 0.409, 545 turns a game, 4080 games, 31 min.
+Generation 4: best 0.514, mean 0.421, 541 turns a game, 5440 games, 41 min. Against the yardstick: 0.687.
+Generation 5: best 0.532, mean 0.399, 559 turns a game, 6900 games, 53 min.
+Generation 6: best 0.550, mean 0.434, 556 turns a game, 8260 games, 63 min.
+Generation 7: best 0.565, mean 0.423, 535 turns a game, 9620 games, 75 min.
+Generation 8: best 0.554, mean 0.412, 559 turns a game, 10980 games, 86 min.
+Generation 9: best 0.563, mean 0.447, 513 turns a game, 12340 games, 95 min.
+Generation 10: best 0.545, mean 0.459, 558 turns a game, 13700 games, 105 min.
+Generation 11: best 0.510, mean 0.360, 554 turns a game, 15060 games, 115 min.
+Final: against the table it started from 0.540 over 300 games (137 with a winner, 553 turns a game).
+Final: against the yardstick 0.655 over 300 games (218 with a winner, 472 turns a game).
+1 changes of champion in 15660 games and 118 minutes.

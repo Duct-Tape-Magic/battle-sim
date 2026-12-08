@@ -1,0 +1,6 @@
+/private/tmp/claude-501/s/363340965730/scratchpad/gov-all-three-units-4.json against players/day-5-start.json: 60 games, 387 turns each on average.
+  /private/tmp/claude-501/s/363340965730/scratchpad/gov-all-three-units-4.json won 22 (37%), players/day-5-start.json won 29 (48%), and 9 had no winner by turn 600.
+  Score of /private/tmp/claude-501/s/363340965730/scratchpad/gov-all-three-units-4.json, counting a game with no winner by its share of the score: 0.454 (0.500 is even).
+/private/tmp/claude-501/s/363340965730/scratchpad/gov-all-three-units-16.json against players/day-5-start.json: 60 games, 370 turns each on average.
+  /private/tmp/claude-501/s/363340965730/scratchpad/gov-all-three-units-16.json won 26 (43%), players/day-5-start.json won 27 (45%), and 7 had no winner by turn 600.
+  Score of /private/tmp/claude-501/s/363340965730/scratchpad/gov-all-three-units-16.json, counting a game with no winner by its share of the score: 0.494 (0.500 is even).

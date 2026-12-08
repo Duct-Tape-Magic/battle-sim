@@ -1,0 +1,4 @@
+day-4/final.json, 6 nations, standard: 28 games.
+  A game: 110.6 cities founded, 13.4 taken (a citizen killed each), 16.6 destroyed on being taken, 10.0 citizens killed by won attacks.
+  At the end: 93.0 cities standing with 297.5 citizens. Lasted 600.0 turns on average.
+  Ended: 0 by 95 in 100 of the citizens, 0 by the last nation left, 28 with no winner by turn 600.

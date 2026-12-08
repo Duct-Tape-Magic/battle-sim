@@ -1,0 +1,26 @@
+THE LEADER, the night's final table (players/day-6-final.json) in every seat
+players/day-6-final.json, 4 nations, small: 42 games, 32 with a winner. By chance a nation wins 1 game in 4 (25%).
+  The nation with most power at a turn, in the games still going then that had a winner:
+    turn 25: 32 games. It goes on to win 38%; it holds 29% of all power, 1.14 times the second. The weakest nation still in play wins 9%. The nation that knows most wins 25%.
+    turn 50: 32 games. It goes on to win 38%; it holds 33% of all power, 1.14 times the second. The weakest nation still in play wins 13%. The nation that knows most wins 41%.
+    turn 75: 32 games. It goes on to win 63%; it holds 40% of all power, 1.33 times the second. The weakest nation still in play wins 3%. The nation that knows most wins 44%.
+    turn 100: 32 games. It goes on to win 59%; it holds 46% of all power, 1.62 times the second. The weakest nation still in play wins 0%. The nation that knows most wins 47%.
+    turn 125: 31 games. It goes on to win 65%; it holds 49% of all power, 1.66 times the second. The weakest nation still in play wins 16%. The nation that knows most wins 48%.
+    turn 150: 31 games. It goes on to win 65%; it holds 50% of all power, 1.60 times the second. The weakest nation still in play wins 13%. The nation that knows most wins 45%.
+    turn 175: 31 games. It goes on to win 71%; it holds 54% of all power, 1.82 times the second. The weakest nation still in play wins 16%. The nation that knows most wins 58%.
+    turn 200: 30 games. It goes on to win 77%; it holds 58% of all power, 2.08 times the second. The weakest nation still in play wins 13%. The nation that knows most wins 67%.
+    turn 225: 28 games. It goes on to win 82%; it holds 61% of all power, 2.67 times the second. The weakest nation still in play wins 11%. The nation that knows most wins 68%.
+    turn 250: 25 games. It goes on to win 88%; it holds 64% of all power, 3.40 times the second. The weakest nation still in play wins 4%. The nation that knows most wins 68%.
+    turn 275: 22 games. It goes on to win 86%; it holds 66% of all power, 3.16 times the second. The weakest nation still in play wins 5%. The nation that knows most wins 68%.
+    turn 300: 18 games. It goes on to win 94%; it holds 71% of all power, 4.57 times the second. The weakest nation still in play wins 6%. The nation that knows most wins 78%.
+  Growth over the next 25 turns, as a multiple of the power held, by rank at the start of them (nations in play at both ends):
+    turns 25 to 50: rank 1 x2.23 (+205), rank 2 x2.45 (+217), rank 3 x2.22 (+178), rank 4 x1.98 (+135)
+    turns 50 to 75: rank 1 x1.82 (+355), rank 2 x1.98 (+372), rank 3 x1.82 (+266), rank 4 x1.50 (+140)
+    turns 75 to 100: rank 1 x1.68 (+621), rank 2 x1.60 (+442), rank 3 x1.41 (+263), rank 4 x1.00 (+44)
+    turns 100 to 125: rank 1 x1.45 (+715), rank 2 x1.37 (+447), rank 3 x1.23 (+263), rank 4 x0.71 (-103)
+    turns 125 to 150: rank 1 x1.24 (+577), rank 2 x1.29 (+420), rank 3 x1.28 (+347), rank 4 x0.82 (+5)
+    turns 150 to 175: rank 1 x1.20 (+596), rank 2 x1.17 (+363), rank 3 x0.96 (+40), rank 4 x0.85 (+21)
+    turns 175 to 200: rank 1 x1.15 (+584), rank 2 x1.08 (+166), rank 3 x0.92 (-48), rank 4 x0.67 (-172)
+    turns 200 to 225: rank 1 x1.13 (+600), rank 2 x1.02 (+145), rank 3 x0.81 (-154)
+  The lead changes hands 2.2 times a game (looked at every 25 turns). In 32 of 32 games the winner led at the last look before the end; it had led without a break from turn 151 on average, 45% of the way through the game.
+Tue Dec  8 08:49:18 EST 2026

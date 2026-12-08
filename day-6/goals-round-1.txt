@@ -1,0 +1,14 @@
+day-6/round-1-pikes/final.json: other lists of goals, 200 games each against the table itself (its list: city=defender:pike, horse-and-javelin, lance, rifle, tank).
+  no-javelin               0.498   won 87, the table 85; 383 turns   (city=defender:pike, lance, rifle, tank)
+  no-lance                 0.477   won 84, the table 93; 380 turns   (city=defender:pike, horse-and-javelin, rifle, tank)
+  chariot-first            0.459   won 80, the table 97; 374 turns   (city=defender:pike, chariot, horse-and-javelin, lance, rifle, tank)
+  javelin-before-pike      0.402   won 69, the table 102; 333 turns   (horse-and-javelin, city=defender:pike, lance, rifle, tank)
+  sword-then-lance         0.511   won 84, the table 86; 383 turns   (city=defender:pike, sword, lance, rifle, tank)
+  musket-in-cities         0.486   won 85, the table 90; 367 turns   (city=defender:pike, horse-and-javelin, lance, city=defender:musket, rifle, tank)
+  sabre-after-lance        0.496   won 87, the table 89; 367 turns   (city=defender:pike, horse-and-javelin, lance, sabre-and-pistol, rifle, tank)
+  cannon-after-lance       0.495   won 86, the table 89; 367 turns   (city=defender:pike, horse-and-javelin, lance, cannon, rifle, tank)
+  machine-gun-in-cities    0.498   won 87, the table 87; 368 turns   (city=defender:pike, horse-and-javelin, lance, rifle, city=defender:machine-gun, tank)
+  modern-tank-last         0.505   won 91, the table 88; 367 turns   (city=defender:pike, horse-and-javelin, lance, rifle, tank, modern-tank)
+  no-rifle                 0.501   won 85, the table 86; 368 turns   (city=defender:pike, horse-and-javelin, lance, tank)
+  stop-at-rifle            0.499   won 89, the table 89; 366 turns   (city=defender:pike, horse-and-javelin, lance, rifle)
+Tue Dec  8 06:08:06 EST 2026

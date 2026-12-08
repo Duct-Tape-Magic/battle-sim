@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { discoveryDef } from '../data/discoveries.ts'
-import { GOVERNMENTS, RESTLESS_STEP, restlessOf, REVOLUTION_TURNS } from '../data/governments.ts'
+import { corruptionOf, GOVERNMENTS, REVOLUTION_TURNS, UNREST_STEP, unrestOf } from '../data/governments.ts'
 import { WONDERS } from '../data/wonders.ts'
+import { afieldOf } from '../engine/city/city.ts'
 import { chosenGovernment, governmentOf, revolutionBar, revolutionOf } from '../engine/city/government.ts'
 import { wonderCity, wonderHolder } from '../engine/city/wonders.ts'
 import { hasMet } from '../engine/game/game.ts'
@@ -39,10 +40,12 @@ export function GovernmentDialog({ game, locked, cityName, onRevolution, onClose
 
   const now = chosenGovernment(game, player)
   const revolution = revolutionOf(game, player)
-  // How restless the nation is goes by who rules it now: a chiefdom, while a revolution lasts.
+  // The unrest of the nation goes by who rules it now: a chiefdom, while a revolution lasts.
   const ruling = governmentOf(game, player)
   const held = game.cities[player]?.length ?? 0
-  const restless = restlessOf(ruling, held)
+  const afield = afieldOf(game, player)
+  const unrest = unrestOf(ruling, afield)
+  const corrupt = corruptionOf(ruling, held)
   const mine = WONDERS.filter((wonder) => wonderHolder(game, wonder.id) === player).length
   /** Where a wonder stands, in words. */
   const standing = (wonder: number): string => {
@@ -74,10 +77,15 @@ export function GovernmentDialog({ game, locked, cityName, onRevolution, onClose
               } it becomes a ${GOVERNMENTS[revolution.to].name.toLowerCase()}.`
             : `Your nation is a ${now.name.toLowerCase()}. Changing government takes a revolution: for ${REVOLUTION_TURNS} turns the nation is ruled as a chiefdom and makes no science, and then the new government begins.`}
         </p>
-        <p className={restless > 0 ? 'is-warning' : 'muted'}>
-          {restless > 0
-            ? `You hold ${held} cities, and a ${ruling.name.toLowerCase()} rules ${ruling.calmCities} in peace: ${restless} more ${restless === 1 ? 'citizen is' : 'citizens are'} unhappy in every city of yours. Another is for every ${RESTLESS_STEP} cities more.`
-            : `You hold ${held} ${held === 1 ? 'city' : 'cities'}, and a ${ruling.name.toLowerCase()} rules ${ruling.calmCities} in peace. Past that, one more citizen is unhappy in every city of yours, and another for every ${RESTLESS_STEP} cities more.`}
+        <p className={unrest > 0 ? 'is-warning' : 'muted'}>
+          {unrest > 0
+            ? `You have ${afield} military ${afield === 1 ? 'unit' : 'units'} outside your cities, and a ${ruling.name.toLowerCase()} holds ${ruling.peaceUnits === 0 ? 'none' : ruling.peaceUnits} there in peace: ${unrest} more ${unrest === 1 ? 'citizen is' : 'citizens are'} unhappy in every city of yours. One is for every ${UNREST_STEP} units beyond, or part of ${UNREST_STEP}.`
+            : `You have ${afield} military ${afield === 1 ? 'unit' : 'units'} outside your cities, and a ${ruling.name.toLowerCase()} holds ${ruling.peaceUnits === 0 ? 'none' : ruling.peaceUnits} there in peace. Units standing in a city of yours are at peace and do not count. Past that, one more citizen is unhappy in every city of yours for every ${UNREST_STEP} units beyond, or part of ${UNREST_STEP}.`}
+        </p>
+        <p className={corrupt > 0 ? 'is-warning' : 'muted'}>
+          {corrupt > 0
+            ? `Corruption takes ${corrupt}% of the Production and Trade of every city of yours: ${ruling.corruption}% for each city beyond the ${ruling.ruledCities} a ${ruling.name.toLowerCase()} rules well. A Courthouse halves it in its city.`
+            : `Past ${ruling.ruledCities} cities, corruption takes ${ruling.corruption}% of the Production and Trade of every city of yours for each city more. A Courthouse halves it in its city.`}
         </p>
         <ul className="building-list">
           {GOVERNMENTS.map((one) => {

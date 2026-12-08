@@ -1,0 +1,26 @@
+players/day-6-final.json in every seat: 120 games of four nations.
+  Turn 150: 119 games, 4050 cities, 11.7 a nation; 1.7 Settlers a nation.
+      A city: 2.17 citizens, 2.11 working the land (0.00 on farmland, 0.39 on a hex of 3 Food or more), 0.07 specialists; 0.00 unhappy, 2.04 content, 0.06 happy.
+      Food left over a turn: 1.13 on average; none or less in 30% of cities, 1 in 34%, 2 in 28%, 3 or more in 7%. Food from a worked hex: 1.93. Settlers eat 0.29 a city.
+      Building Settlers now: 6% of cities. Held at 10 for want of a Waterworks: 0%. With a Temple: 22%. Cities of 1 citizen: 22%, of 2: 43%, of 3: 31%, of 4 or 5: 4%, of 6 or more: 0%.
+  Turn 250: 97 games, 4516 cities, 18.6 a nation; 4.7 Settlers a nation.
+      A city: 2.63 citizens, 2.55 working the land (0.00 on farmland, 0.41 on a hex of 3 Food or more), 0.08 specialists; 0.01 unhappy, 2.49 content, 0.05 happy.
+      Food left over a turn: 0.61 on average; none or less in 54% of cities, 1 in 29%, 2 in 13%, 3 or more in 4%. Food from a worked hex: 1.81. Settlers eat 0.50 a city.
+      Building Settlers now: 3% of cities. Held at 10 for want of a Waterworks: 0%. With a Temple: 64%. Cities of 1 citizen: 18%, of 2: 27%, of 3: 35%, of 4 or 5: 20%, of 6 or more: 1%.
+  Turn 350: 53 games, 2646 cities, 21.2 a nation; 5.0 Settlers a nation.
+      A city: 3.01 citizens, 2.91 working the land (0.25 on farmland, 0.60 on a hex of 3 Food or more), 0.10 specialists; 0.00 unhappy, 2.89 content, 0.02 happy.
+      Food left over a turn: 0.65 on average; none or less in 57% of cities, 1 in 25%, 2 in 13%, 3 or more in 6%. Food from a worked hex: 1.84. Settlers eat 0.47 a city.
+      Building Settlers now: 2% of cities. Held at 10 for want of a Waterworks: 0%. With a Temple: 83%. Cities of 1 citizen: 15%, of 2: 22%, of 3: 30%, of 4 or 5: 28%, of 6 or more: 5%.
+  Turn 450: 25 games, 1369 cities, 22.8 a nation; 6.3 Settlers a nation.
+      A city: 3.70 citizens, 3.59 working the land (1.17 on farmland, 1.21 on a hex of 3 Food or more), 0.12 specialists; 0.00 unhappy, 3.56 content, 0.02 happy.
+      Food left over a turn: 1.04 on average; none or less in 49% of cities, 1 in 24%, 2 in 15%, 3 or more in 12%. Food from a worked hex: 2.02. Settlers eat 0.55 a city.
+      Building Settlers now: 2% of cities. Held at 10 for want of a Waterworks: 1%. With a Temple: 89%. Cities of 1 citizen: 13%, of 2: 19%, of 3: 24%, of 4 or 5: 26%, of 6 or more: 17%.
+  Turn 550: 13 games, 733 cities, 20.9 a nation; 6.6 Settlers a nation.
+      A city: 5.25 citizens, 5.10 working the land (2.47 on farmland, 2.14 on a hex of 3 Food or more), 0.15 specialists; 0.02 unhappy, 5.01 content, 0.07 happy.
+      Food left over a turn: 1.51 on average; none or less in 41% of cities, 1 in 23%, 2 in 14%, 3 or more in 22%. Food from a worked hex: 2.13. Settlers eat 0.63 a city.
+      Building Settlers now: 1% of cities. Held at 10 for want of a Waterworks: 6%. With a Temple: 92%. Cities of 1 citizen: 8%, of 2: 15%, of 3: 15%, of 4 or 5: 20%, of 6 or more: 41%.
+players/day-6-final.json in every seat: 120 games of four nations, 480 nations. Half the games are over by turn 336; 7% have no winner by 600.
+  Becomes a kingdom: 91% of nations; a quarter of those by turn 43, half by 56, three quarters by 69.
+  Becomes a republic: 70% of nations; a quarter of those by turn 109, half by 131, three quarters by 161.
+  Becomes a democracy: 18% of nations; a quarter of those by turn 302, half by 329, three quarters by 374.
+  Learns Farming: 16% of nations; a quarter of those by turn 328, half by 359, three quarters by 417.

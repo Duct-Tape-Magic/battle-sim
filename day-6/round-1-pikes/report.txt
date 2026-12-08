@@ -1,0 +1,70 @@
+THE NIGHT TRAINER
+
+The starting table is players/day-6-pikes.json.
+The run took 113 minutes: 14 generations and 23640 games.
+The champion changed 1 times.
+A score of 0.500 means level. 1.000 would mean winning every game. Games are played to the end, turn 600.
+
+ON WORLDS NEVER USED IN THE TOURNAMENT, AGAINST THE STARTING TABLE
+  The last champion                              0.579  (give or take 0.022, 400 games)
+  The final table is the last champion: 0.579.
+
+THE CHANGES OF CHAMPION (what the candidate scored against the champion before it, 600 games)
+  Generation   4    0.566    kingdomAfter 2 to 1
+
+THE CHAMPION AGAINST THE STARTING TABLE AS THE RUN WENT (200 games each time)
+  Generation   4    0.532
+
+THE NUMBERS                             starting table    final table
+  taxRate                                        0              0   at the edge of its range
+  luxuryRate                                     0              0   at the edge of its range
+  fieldGuards                                    4              4
+  guardNear                                      0              0   at the edge of its range
+  guardQuiet                                     1              1   at the edge of its range
+  stackShy                                       2              2
+  stackMost                                      3              3
+  settlersShy                                    1              1
+  unitsOver                                     40             40   at the edge of its range
+  kingdomAfter                                   2              1
+  republicAfter                                  2              2
+  democracyAfter                                 3              3
+  courthouseAt                                   3              3
+  boldAtStack                                   40             40
+  fieldPerCity                                   0              0   at the edge of its range
+  fieldBesides                                   1              1
+  fieldAtWar                                     1              1
+  siteReach                                     11             11
+  siteWorth                                      6              6
+  settlersEvery                                  3              3
+  settlersFrom                                   2              2   at the edge of its range
+  reserve                                       73             73
+  savingsPerUnit                                10             10   at the edge of its range
+  savingsPerUpkeep                              16             16
+  inHand                                         0              0   at the edge of its range
+  mostBought                                     4              4
+  homeGuards                                     1              1   at the edge of its range
+  mostCaravans                                   2              2
+  citiesPerCaravan                               3              3
+  revolutionGain                                13             13
+  tributeAt                                    139            139
+  talkTurns                                     14             14
+  peaceTurns                                    20             20
+  warChance                                      6              6
+  Aggressor.warAt                               97             97
+  Aggressor.garrison                             1              1   at the edge of its range
+  Aggressor.fairChance                        0.51           0.51
+  Aggressor.science                              4              4
+  Fortress.warAt                                70             70   at the edge of its range
+  Fortress.garrison                              1              1   at the edge of its range
+  Fortress.fairChance                         0.62           0.62
+  Fortress.science                               8              8   at the edge of its range
+  Trader.warAt                                 108            108
+  Trader.garrison                                1              1   at the edge of its range
+  Trader.fairChance                            0.4            0.4
+  Trader.science                                 6              6
+  Technologist.warAt                           185            185
+  Technologist.garrison                          1              1   at the edge of its range
+  Technologist.fairChance                     0.56           0.56
+  Technologist.science                           5              5
+
+(The first six are the numbers of the light tactics and of attacking stacks. Science is in tens of points: 4 means 40% of Trade to science.)

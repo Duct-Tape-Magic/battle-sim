@@ -1,0 +1,56 @@
+### horses move 2, dearer, Defenders +500%
+PATCH {"weapons":{"horse-and-javelin":{"movement":2,"cost":30},"lance":{"movement":2,"cost":40},"sabre-and-pistol":{"movement":2},"chariot":{"movement":2}},"soldiers":{"0":{"defensePercent":500}}}  (4 nations, small)
+  0.635  rush, one guard                                -   0.578 0.525 0.787 0.649
+  0.558  rush, two guards                             0.422   -   0.518 0.765 0.529
+  0.540  pikes first, one guard                       0.475 0.482   -   0.620 0.584
+  0.471  no horse: pikes, rifles, tanks, two guards   0.351 0.471 0.416 0.646   -  
+  0.296  pikes first, two guards                      0.213 0.235 0.380   -   0.354
+  All games of the menu: 1200 games. Weapons of the winner at the end: early 28%, middle 66%, modern 6%.
+    Turns: a tenth over by 158, a quarter by 247, half by 316, three quarters by 400, nine in ten by 541. No winner by 600: 7%.
+  "rush, one guard" against itself: 200 games. Weapons of the winner at the end: early 31%, middle 57%, modern 13%.
+    Turns: a tenth over by 190, a quarter by 211, half by 281, three quarters by 367, nine in ten by 537. No winner by 600: 8%.
+  "rush, two guards" against itself: 200 games. Weapons of the winner at the end: early 9%, middle 85%, modern 6%.
+    Turns: a tenth over by 260, a quarter by 310, half by 366, three quarters by 455, nine in ten by 591. No winner by 600: 9%.
+
+### horses move 2, dearer, Defenders +300%, Attackers +25%
+PATCH {"weapons":{"horse-and-javelin":{"movement":2,"cost":30},"lance":{"movement":2,"cost":40},"sabre-and-pistol":{"movement":2},"chariot":{"movement":2}},"soldiers":{"0":{"defensePercent":300},"1":{"attackPercent":25}}}  (4 nations, small)
+  0.695  rush, one guard                                -   0.626 0.629 0.829 0.697
+  0.564  rush, two guards                             0.374   -   0.535 0.820 0.525
+  0.512  pikes first, one guard                       0.371 0.465   -   0.642 0.571
+  0.454  no horse: pikes, rifles, tanks, two guards   0.303 0.475 0.429 0.610   -  
+  0.275  pikes first, two guards                      0.171 0.180 0.358   -   0.390
+  All games of the menu: 1200 games. Weapons of the winner at the end: early 29%, middle 66%, modern 5%.
+    Turns: a tenth over by 172, a quarter by 239, half by 305, three quarters by 387, nine in ten by 490. No winner by 600: 6%.
+  "rush, one guard" against itself: 200 games. Weapons of the winner at the end: early 37%, middle 57%, modern 7%.
+    Turns: a tenth over by 180, a quarter by 219, half by 274, three quarters by 353, nine in ten by 458. No winner by 600: 6%.
+  "rush, two guards" against itself: 200 games. Weapons of the winner at the end: early 4%, middle 93%, modern 4%.
+    Turns: a tenth over by 266, a quarter by 307, half by 356, three quarters by 423, nine in ten by 505. No winner by 600: 5%.
+
+### horses move 2, dearer, Defenders +300%, spear 4, pike 8
+PATCH {"weapons":{"horse-and-javelin":{"movement":2,"cost":30},"lance":{"movement":2,"cost":40},"sabre-and-pistol":{"movement":2},"chariot":{"movement":2},"spear":{"defense":4},"pike":{"defense":8}},"soldiers":{"0":{"defensePercent":300}}}  (4 nations, small)
+  0.668  rush, one guard                                -   0.607 0.602 0.806 0.656
+  0.543  rush, two guards                             0.393   -   0.544 0.751 0.485
+  0.496  no horse: pikes, rifles, tanks, two guards   0.344 0.515 0.515 0.611   -  
+  0.492  pikes first, one guard                       0.398 0.456   -   0.627 0.485
+  0.301  pikes first, two guards                      0.194 0.249 0.373   -   0.389
+  All games of the menu: 1200 games. Weapons of the winner at the end: early 32%, middle 63%, modern 6%.
+    Turns: a tenth over by 181, a quarter by 239, half by 310, three quarters by 397, nine in ten by 514. No winner by 600: 7%.
+  "rush, one guard" against itself: 200 games. Weapons of the winner at the end: early 35%, middle 58%, modern 7%.
+    Turns: a tenth over by 187, a quarter by 214, half by 272, three quarters by 353, nine in ten by 422. No winner by 600: 4%.
+  "rush, two guards" against itself: 200 games. Weapons of the winner at the end: early 8%, middle 84%, modern 9%.
+    Turns: a tenth over by 259, a quarter by 313, half by 367, three quarters by 455, nine in ten by 541. No winner by 600: 8%.
+
+### horses move 2, dearer, Defenders +300%: SIX NATIONS
+PATCH {"weapons":{"horse-and-javelin":{"movement":2,"cost":30},"lance":{"movement":2,"cost":40},"sabre-and-pistol":{"movement":2},"chariot":{"movement":2}},"soldiers":{"0":{"defensePercent":300}}}  (6 nations, standard)
+  0.703  rush, one guard                                -   0.675 0.668 0.843 0.626
+  0.524  no horse: pikes, rifles, tanks, two guards   0.374 0.542 0.505 0.676   -  
+  0.506  rush, two guards                             0.325   -   0.511 0.731 0.458
+  0.489  pikes first, one guard                       0.332 0.489   -   0.639 0.495
+  0.278  pikes first, two guards                      0.157 0.269 0.361   -   0.324
+  All games of the menu: 1200 games. Weapons of the winner at the end: early 5%, middle 56%, modern 39%.
+    Turns: a tenth over by 295, a quarter by 344, half by 405, three quarters by 483, nine in ten by 600. No winner by 600: 12%.
+  "rush, one guard" against itself: 200 games. Weapons of the winner at the end: early 4%, middle 49%, modern 48%.
+    Turns: a tenth over by 272, a quarter by 325, half by 380, three quarters by 479, nine in ten by 600. No winner by 600: 16%.
+  "no horse: pikes, rifles, tanks, two guards" against itself: 200 games. Weapons of the winner at the end: early 7%, middle 65%, modern 29%.
+    Turns: a tenth over by 263, a quarter by 320, half by 384, three quarters by 459, nine in ten by 599. No winner by 600: 10%.
+

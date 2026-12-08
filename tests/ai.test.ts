@@ -15,7 +15,8 @@ import { buyPrice, rearmPrice } from '../src/engine/city/build.ts'
 import { budgetOf, outputOf } from '../src/engine/city/city.ts'
 import { learn, openDiscoveries, scienceOf, startScience } from '../src/engine/science/science.ts'
 import { Improvement } from '../src/data/improvements.ts'
-import { runEconomy, runSettlers, rushNeeds, siteNear } from '../src/engine/ai/economy.ts'
+import { COURTHOUSE_AT, runEconomy, runSettlers, rushNeeds, siteNear, unitRoom } from '../src/engine/ai/economy.ts'
+import { guardPlan, RIVAL_STACK, stackOf } from '../src/engine/ai/guard.ts'
 import { END_TURN } from '../src/data/economy.ts'
 import { groundAfter, groundOf, restSide, townAt, unitById, winnerOf, wonOnScore } from '../src/engine/game/game.ts'
 import type { GameState, Ground, Town } from '../src/engine/game/game.ts'
@@ -328,10 +329,12 @@ describe("the computer's money", () => {
   })
 
   const MUSKET = weaponByKey('musket').id
+  /** A Defender in the city with the weapon that defends best of those the nation knows: a guard it has no need to relieve. */
+  const guard = (id: number): Unit => unit(id, 1, MIDDLE, Soldier.Defender, 'pike')
   const build = (state: GameState) => townAt(runEconomy(ground, state, 1), MIDDLE)!.build
 
   it('gives a city with nobody in it a defender before anything else', () => {
-    // Of the weapons it knows the pike defends as well as the musket, and costs less.
+    // Of the weapons it knows the pike defends best.
     const PIKE = weaponByKey('pike').id
     expect(build(realm(town(MIDDLE, 3), 50))).toEqual({ kind: 'unit', soldier: Soldier.Defender, weapon: PIKE })
     // Even with more units in the field than it can pay for.
@@ -348,7 +351,7 @@ describe("the computer's money", () => {
     // Its playbook lets it keep many units for the field, so that the next order is always a unit.
     const roomy = (every?: number) => ({ ...DEFAULT_PLAYBOOK, fieldBesides: 12, ...(every === undefined ? {} : { rangersEvery: every }) })
     const realmOf = (armed: number, every?: number): GameState => ({
-      ...realm(home, 900, unit(0, 1, MIDDLE, Soldier.Defender), ...Array.from({ length: armed - 1 }, (_, k) => unit(k + 1, 1, at(0, k + 1))), settlers(9, 1, at(0, 0))),
+      ...realm(home, 1500, guard(0), ...Array.from({ length: armed - 1 }, (_, k) => unit(k + 1, 1, at(0, k + 1))), settlers(9, 1, at(0, 0))),
       playbooks: [null, roomy(every)],
     })
     // Left to itself, the tenth unit is Rangers. With a playbook that says every fourth, the fourth is.
@@ -371,37 +374,109 @@ describe("the computer's money", () => {
     const home: Town = { ...town(MIDDLE, 3), buildings: town(MIDDLE).buildings.map((_, id) => (id < 6 ? 1 : 0)) }
     const roomy = { ...DEFAULT_PLAYBOOK, fieldBesides: 12 }
     // A city that only Attackers hold orders Defenders before anything else: the Attackers are wanted in the field.
-    const taken = { ...realm(home, 900, unit(0, 1, MIDDLE), settlers(9, 1, at(0, 0))), playbooks: [null, roomy] }
+    const taken = { ...realm(home, 1500, unit(0, 1, MIDDLE), settlers(9, 1, at(0, 0))), playbooks: [null, roomy] }
     expect(build(taken)).toEqual({ kind: 'unit', soldier: Soldier.Defender, weapon: PIKE })
     // The old way took any unit for a guard.
     expect(build({ ...taken, playbooks: [null, { ...roomy, mixed: true }] })).not.toMatchObject({ soldier: Soldier.Defender })
     // Whatever place of its shopping list comes up, the field gets no Defenders.
     for (let armed = 1; armed <= 4; armed++) {
       const others = Array.from({ length: armed - 1 }, (_, k) => unit(k + 1, 1, at(0, k + 1)))
-      const state = { ...realm(home, 900, unit(0, 1, MIDDLE, Soldier.Defender), ...others, settlers(9, 1, at(0, 0))), playbooks: [null, roomy] }
+      const state = { ...realm(home, 1500, guard(0), ...others, settlers(9, 1, at(0, 0))), playbooks: [null, roomy] }
       const order = build(state)
       expect(order).toMatchObject({ kind: 'unit' })
       expect(order).not.toMatchObject({ soldier: Soldier.Defender })
     }
   })
 
+  it('sends no more military units out of its cities than its playbook says beyond what its government holds in peace', () => {
+    const PIKE = weaponByKey('pike').id
+    const capped = (state: GameState, over: number): GameState => ({ ...state, playbooks: [null, { ...DEFAULT_PLAYBOOK, unitsOver: over }] })
+    // A chiefdom holds 6 in peace. With none said there is no end to them.
+    const empty = realm(town(MIDDLE, 3), 50)
+    expect(unitRoom(empty, 1)).toBe(Infinity)
+    expect(unitRoom(capped(empty, 0), 1)).toBe(6)
+    expect(unitRoom(capped(empty, 2), 1)).toBe(8)
+    // With room, an empty city gets its defender as always.
+    expect(build(capped(empty, 0))).toEqual({ kind: 'unit', soldier: Soldier.Defender, weapon: PIKE })
+    // With six units in the field already it has all it means to have there. An empty city still orders its
+    // defender: a guard stays in the city, and a unit in a city is at peace.
+    const six = [0, 1, 2, 3, 4, 5].map((id) => unit(id, 1, at(id, 0)))
+    const full = capped(realm(town(MIDDLE, 3), 50, ...six), 0)
+    expect(unitRoom(full, 1)).toBe(0)
+    expect(build(full)).toEqual({ kind: 'unit', soldier: Soldier.Defender, weapon: PIKE })
+    // With its guard in the city, a nation that would raise a unit for the field raises none when it is full.
+    const home: Town = { ...town(MIDDLE, 3), buildings: town(MIDDLE).buildings.map((_, id) => (id < 10 ? 1 : 0)) }
+    const roomy = { ...DEFAULT_PLAYBOOK, fieldBesides: 12 }
+    const fielded = (over: number | undefined): GameState => ({
+      ...realm(home, 1500, guard(10), ...six, settlers(9, 1, at(0, 8))),
+      playbooks: [null, over === undefined ? roomy : { ...roomy, unitsOver: over }],
+    })
+    expect(build(fielded(undefined))).toMatchObject({ kind: 'unit' })
+    expect(build(fielded(1))).toMatchObject({ kind: 'unit' })
+    expect(build(fielded(0))).not.toMatchObject({ kind: 'unit' })
+    // Units in its cities and Settlers take none of the room.
+    expect(unitRoom(capped(realm(town(MIDDLE, 3), 50, guard(0), guard(1), unit(2, 1, MIDDLE)), 0), 1)).toBe(6)
+    expect(unitRoom(capped(realm(town(MIDDLE, 3), 50, settlers(9, 1, at(0, 0))), 0), 1)).toBe(6)
+  })
+
+  it('keeps three of a kind to a hex by habit, or as many as its playbook says', () => {
+    // An enemy beside the city: with four more guards wanted near an enemy, the city wants as many as the nation stacks.
+    const seen = realm(town(MIDDLE, 3), 50, guard(0), unit(1, 0, at(3, 4)))
+    const near = (most?: number): GameState => ({ ...seen, playbooks: [null, { ...DEFAULT_PLAYBOOK, guardNear: 4, ...(most === undefined ? {} : { stackMost: most }) }] })
+    expect(RIVAL_STACK).toBe(3)
+    expect(stackOf(near(), 1)).toBe(3)
+    expect(guardPlan(ground, near(), 1).get(MIDDLE)).toBe(3)
+    expect(stackOf(near(5), 1)).toBe(5)
+    expect(guardPlan(ground, near(5), 1).get(MIDDLE)).toBe(5)
+  })
+
   it('then sends out Settlers, from a city of three citizens or more, and only one unit of them', () => {
     const settlersOrder = { kind: 'unit', soldier: Soldier.Settlers, weapon: null }
-    expect(build(realm(town(MIDDLE, 3), 50, unit(0, 1, MIDDLE, Soldier.Defender)))).toEqual(settlersOrder)
-    expect(build(realm(town(MIDDLE, 2), 50, unit(0, 1, MIDDLE, Soldier.Defender)))).not.toEqual(settlersOrder)
-    expect(build(realm(town(MIDDLE, 3), 50, unit(0, 1, MIDDLE, Soldier.Defender), settlers(1, 1, at(0, 0))))).not.toEqual(settlersOrder)
+    expect(build(realm(town(MIDDLE, 3), 50, guard(0)))).toEqual(settlersOrder)
+    expect(build(realm(town(MIDDLE, 2), 50, guard(0)))).not.toEqual(settlersOrder)
+    expect(build(realm(town(MIDDLE, 3), 50, guard(0), settlers(1, 1, at(0, 0))))).not.toEqual(settlersOrder)
   })
 
   it("then puts up the buildings its personality likes, while it can pay their keep and its science has not given way", () => {
     // A Trader starts with a Market hall.
-    const state = realm(town(MIDDLE, 3), 50, unit(0, 1, MIDDLE, Soldier.Defender), settlers(1, 1, at(0, 0)))
+    const state = realm(town(MIDDLE, 3), 50, guard(0), settlers(1, 1, at(0, 0)))
     expect(build(state)).toEqual({ kind: 'building', building: Building.MarketHall })
-    // Two more units to keep take its tax. A chiefdom puts no more than 60 percent into tax, so it stays short,
-    // and orders nothing it would have to keep: a wonder costs no keep.
-    const stretched = runEconomy(ground, { ...state, units: [...state.units, unit(2, 1, at(0, 1)), unit(3, 1, at(0, 2))] }, 1)
+    // Two military units beyond the six it keeps for nothing take its tax. A chiefdom puts no more than 60 percent
+    // into tax, so it stays short, and orders nothing it would have to keep: a wonder costs no keep.
+    const more = [2, 3, 4, 5, 6, 7, 8].map((id) => unit(id, 1, at(0, id - 1)))
+    const stretched = runEconomy(ground, { ...state, units: [...state.units, ...more] }, 1)
     expect(stretched.rates[1]).toEqual({ tax: 60, science: 40, luxury: 0 })
-    expect(budgetOf(ground, stretched, 1).net).toBe(-3)
+    expect(budgetOf(ground, stretched, 1).net).toBe(-5)
     expect(townAt(stretched, MIDDLE)!.build).toEqual({ kind: 'wonder', wonder: 0 })
+  })
+
+  it('goes on putting up buildings with a tax and Luxury it chose itself', () => {
+    // A Trader likes 40% in science. With 60% in tax and 10% in Luxury by its playbook its science is lower than that,
+    // and not for want of money: it can pay for a Market hall as before.
+    const state = realm(town(MIDDLE, 3), 50, guard(0), settlers(1, 1, at(0, 0)))
+    const next = runEconomy(ground, { ...state, playbooks: [null, { ...DEFAULT_PLAYBOOK, taxRate: 60, luxuryRate: 10 }] }, 1)
+    expect(next.rates[1]).toEqual({ tax: 60, science: 30, luxury: 10 })
+    expect(budgetOf(ground, next, 1).net).toBe(1)
+    expect(townAt(next, MIDDLE)!.build).toEqual({ kind: 'building', building: Building.MarketHall })
+  })
+
+  it('puts up a Courthouse first in a city that loses enough to corruption', () => {
+    // A chiefdom that holds twenty cities loses 48% of everything: the small city in the middle loses 2 a turn.
+    const many = (state: GameState): GameState => ({ ...state, cities: [[], [MIDDLE, ...Array.from({ length: 19 }, () => -1)]] })
+    // It has Settlers enough out for a nation of that size.
+    const out = [1, 2, 3, 4, 5, 6, 7, 8].map((id) => settlers(id, 1, at(id, 0)))
+    const state = many(learn(realm(town(MIDDLE, 3), 50, guard(0), ...out), 1, 'laws'))
+    const output = outputOf(ground, state, state.towns[0])
+    expect(output.corruption.percent).toBe(48)
+    expect(output.corruption.production + output.corruption.trade).toBe(2)
+    // Left to itself it waits for a loss of 3, and puts up what its personality likes.
+    expect(COURTHOUSE_AT).toBe(3)
+    expect(build(state)).toEqual({ kind: 'building', building: Building.MarketHall })
+    // A playbook that says 2 orders the Courthouse first. Not in a nation that loses nothing.
+    const keen = (one: GameState): GameState => ({ ...one, playbooks: [null, { ...DEFAULT_PLAYBOOK, courthouseAt: 2 }] })
+    expect(build(keen(state))).toEqual({ kind: 'building', building: Building.Courthouse })
+    const small = learn(realm(town(MIDDLE, 3), 50, guard(0), settlers(1, 1, at(0, 0))), 1, 'laws')
+    expect(build(keen(small))).toEqual({ kind: 'building', building: Building.MarketHall })
   })
 
   it('sets the rates its personality likes, and picks the oldest discovery to work toward', () => {
@@ -412,14 +487,14 @@ describe("the computer's money", () => {
   })
 
   it('calms a city that keeps entertainers, with a Temple', () => {
-    const state = realm(town(MIDDLE, 8), 50, unit(0, 1, MIDDLE, Soldier.Defender), settlers(1, 1, at(0, 0)))
+    const state = realm(town(MIDDLE, 8), 50, guard(0), settlers(1, 1, at(0, 0)))
     expect(outputOf(ground, state, state.towns[0]).mood.entertainers).toBeGreaterThan(0)
     expect(build(state)).toEqual({ kind: 'building', building: Building.Temple })
   })
 
   it('buys what a city has begun, while it keeps 40 back', () => {
     const begun: Town = { ...town(MIDDLE, 2), shields: 10, build: { kind: 'building', building: Building.MarketHall } }
-    const state = realm(begun, 1000, unit(0, 1, MIDDLE, Soldier.Defender), settlers(1, 1, at(0, 0)))
+    const state = realm(begun, 1000, guard(0), settlers(1, 1, at(0, 0)))
     const price = buyPrice(state, 1, begun)!
     expect(price).toBe((buildingDef(Building.MarketHall).cost - 10) * 2)
     const next = runEconomy(ground, state, 1)
@@ -427,7 +502,7 @@ describe("the computer's money", () => {
     expect(townAt(next, MIDDLE)!.shields).toBe(buildingDef(Building.MarketHall).cost)
     // Not with too little over, and not an order nothing has gone into yet.
     expect(runEconomy(ground, { ...state, treasury: [0, price + 39] }, 1).treasury[1]).toBe(price + 39)
-    const fresh = realm(town(MIDDLE, 2), 1000, unit(0, 1, MIDDLE, Soldier.Defender), settlers(1, 1, at(0, 0)))
+    const fresh = realm(town(MIDDLE, 2), 1000, guard(0), settlers(1, 1, at(0, 0)))
     expect(runEconomy(ground, fresh, 1).treasury[1]).toBe(1000)
   })
 
@@ -437,6 +512,75 @@ describe("the computer's money", () => {
     const next = runEconomy(ground, state, 1)
     expect(next.units.map((one) => one.weapon)).toEqual([rifle, MUSKET, null])
     expect(next.treasury[1]).toBe(1000 - rearmPrice(state, 1, rifle))
+  })
+})
+
+describe("the computer's guards", () => {
+  const ground = groundAfter(field(), { kind: 'city', hex: MIDDLE, name: 'Home' })
+  const PIKE = weaponByKey('pike').id
+  const MUSKET = weaponByKey('musket').id
+  /** The computer holds the city in the middle with this much money. Its nation knows pikes, which defend better than muskets. */
+  const realm = (money: number, ...units: Unit[]): GameState => ({
+    ...game(...units),
+    home: [-1, MIDDLE],
+    cities: [[], [MIDDLE]],
+    towns: [town(MIDDLE, 3)],
+    treasury: [0, money],
+  })
+  const old = (id: number): Unit => unit(id, 1, MIDDLE, Soldier.Defender)
+
+  it('gives them the weapon that defends best before it spends on anything else, as many as it has money for', () => {
+    const price = rearmPrice(realm(0), 1, PIKE)
+    // Two guards and an Attacker in the city, all with muskets, and money for two pikes: the guards get them.
+    const state = realm(2 * price, old(0), old(1), unit(2, 1, MIDDLE), settlers(3, 1, at(0, 0)))
+    const next = runEconomy(ground, state, 1)
+    expect(next.units.map((one) => one.weapon)).toEqual([PIKE, PIKE, MUSKET, null])
+    expect(next.treasury[1]).toBe(0)
+    // With money for one, one: what it keeps back for other things is not kept back from this.
+    expect(DEFAULT_PLAYBOOK.reserve).toBeGreaterThan(0)
+    const one = runEconomy(ground, { ...state, treasury: [0, price] }, 1)
+    expect(one.units.map((unit) => unit.weapon)).toEqual([PIKE, MUSKET, MUSKET, null])
+    // A Defender out of its cities keeps what it carries.
+    const out = runEconomy(ground, realm(2 * price, unit(0, 1, at(0, 2), Soldier.Defender), unit(1, 1, MIDDLE, Soldier.Defender, 'pike')), 1)
+    expect(out.units[0].weapon).toBe(MUSKET)
+  })
+
+  it('makes a Defender with the better weapon to relieve one it has no money to rearm', () => {
+    const relief = { kind: 'unit', soldier: Soldier.Defender, weapon: PIKE }
+    const state = realm(0, old(0), settlers(1, 1, at(0, 0)))
+    expect(townAt(runEconomy(ground, state, 1), MIDDLE)!.build).toEqual(relief)
+    // A guard with pikes needs none, and the old way never made one.
+    const kept = realm(0, unit(0, 1, MIDDLE, Soldier.Defender, 'pike'), settlers(1, 1, at(0, 0)))
+    expect(townAt(runEconomy(ground, kept, 1), MIDDLE)!.build).not.toEqual(relief)
+    const mixed = { ...state, playbooks: [null, { ...DEFAULT_PLAYBOOK, mixed: true }] }
+    expect(townAt(runEconomy(ground, mixed, 1), MIDDLE)!.build).not.toEqual(relief)
+  })
+
+  it('lets the old guard go when the new one has come', () => {
+    /** The same realm with its capital elsewhere, so that this city wants one Defender and no more, and too little money to rearm anyone. */
+    const city = (...units: Unit[]): GameState => ({ ...realm(10, ...units), home: [-1, -1] })
+    expect(rearmPrice(city(), 1, PIKE)).toBeGreaterThan(10)
+    // With two that are not armed alike, the worse armed goes, whichever came first.
+    for (const [first, second] of [
+      ['pike', 'musket'],
+      ['musket', 'pike'],
+    ]) {
+      const next = runEconomy(ground, city(unit(0, 1, MIDDLE, Soldier.Defender, first), unit(1, 1, MIDDLE, Soldier.Defender, second)), 1)
+      expect(next.units.map((one) => one.weapon)).toEqual([PIKE])
+    }
+    // Two armed alike both stay.
+    expect(runEconomy(ground, city(old(0), old(1)), 1).units).toHaveLength(2)
+    // So do an old guard and a new one where the city wants two: in its capital, which keeps two, or under a leader who does.
+    const pair = [old(0), unit(1, 1, MIDDLE, Soldier.Defender, 'pike')]
+    expect(DEFAULT_PLAYBOOK.homeGuards).toBe(2)
+    expect(runEconomy(ground, realm(10, ...pair), 1).units).toHaveLength(2)
+    expect(runEconomy(ground, realm(10, ...pair, old(2)), 1).units.map((one) => one.id)).toEqual([0, 1])
+    const careful = { ...city(...pair), nations: game().nations.map((one) => ({ ...one, personality: Personality.Fortress })) }
+    expect(personalityDef(Personality.Fortress).garrison).toBe(2)
+    expect(runEconomy(ground, careful, 1).units).toHaveLength(2)
+    // The old way lets nobody go.
+    const mixed = { ...city(...pair), playbooks: [null, { ...DEFAULT_PLAYBOOK, mixed: true }] }
+    expect(runEconomy(ground, mixed, 1).units).toHaveLength(2)
   })
 })
 
@@ -601,8 +745,8 @@ describe('ending the turn', () => {
     // Three citizens on grassland: the 2 Trade of the city's own hex (1 as a road would bring, 1 for the river),
     // half of it tax, and its one unit kept for nothing.
     expect(end).toMatchObject({ income: 1, upkeep: 0 })
-    // The computer has no city: it only pays for its unit, 2 a turn.
-    expect(end.game.treasury).toEqual([101, 98])
+    // The computer has no city, and its one unit is among the six a chiefdom keeps for nothing.
+    expect(end.game.treasury).toEqual([101, 100])
     // 8 Food come in (2 from the city's own hex under a chiefdom, 2 from each of three hexes) and 6 are eaten.
     expect(townAt(end.game, MIDDLE)!.food).toBe(2)
   })
@@ -734,6 +878,42 @@ describe('a rival that makes for a weapon', () => {
     expect(rushNeeds(armed(realm(50)), 1)).toEqual([])
   })
 
+  it('makes for a government when its playbook says so, before its weapons or between them', () => {
+    const laws = (book: Partial<Playbook>): GameState => ({ ...realm(50), playbooks: [null, { ...RIFLES, ...book }] })
+    // The republic before any weapon: the republic and what it rests on, and nothing of rifles.
+    const first = rushNeeds(laws({ republicAfter: 0 }), 1)
+    expect(first).toContain('republic')
+    expect(first).toContain('philosophy')
+    expect(first).not.toContain('rifling')
+    expect(first).not.toContain('kingship')
+    // Once it knows the republic it goes on to rifles.
+    const republican = first.reduce((now, key) => learn(now, 1, key), laws({ republicAfter: 0 }))
+    expect(rushNeeds(republican, 1)).toContain('rifling')
+    expect(rushNeeds(republican, 1)).not.toContain('republic')
+    // After its one weapon: rifles first, and then the republic.
+    expect(rushNeeds(laws({ republicAfter: 1 }), 1)).toContain('rifling')
+    expect(rushNeeds(laws({ republicAfter: 1 }), 1)).not.toContain('republic')
+    expect(rushNeeds(armed(laws({ republicAfter: 1 })), 1)).toContain('republic')
+    // Farming and Mining the same way, and before a government due with them: Farming needs nothing, Mining bronze.
+    expect(rushNeeds(laws({ farmingAfter: 0, kingdomAfter: 0 }), 1)).toEqual(['farming'])
+    expect(rushNeeds(learn(laws({ farmingAfter: 0, miningAfter: 0 }), 1, 'farming'), 1)).toContain('mining')
+    expect(rushNeeds(laws({ farmingAfter: 1 }), 1)).not.toContain('farming')
+    expect(rushNeeds(armed(laws({ farmingAfter: 1 })), 1)).toEqual(['farming'])
+    // Any other discovery by its key, after the named ones: coinage (a Market hall) and what it rests on.
+    const coins = rushNeeds(laws({ learnAfter: { coinage: 0 } }), 1)
+    expect(coins).toContain('coinage')
+    expect(coins).not.toContain('rifling')
+    expect(rushNeeds(laws({ farmingAfter: 0, learnAfter: { coinage: 0 } }), 1)).toEqual(['farming'])
+    expect(rushNeeds(laws({ learnAfter: { coinage: 1 } }), 1)).not.toContain('coinage')
+    expect(rushNeeds(coins.reduce((now, key) => learn(now, 1, key), laws({ learnAfter: { coinage: 0 } })), 1)).toContain('rifling')
+    // Kingship comes before the republic when both are due, and Parliament last.
+    const all = { kingdomAfter: 0, republicAfter: 0, democracyAfter: 0 }
+    expect(rushNeeds(laws(all), 1)).toContain('kingship')
+    expect(rushNeeds(laws(all), 1)).not.toContain('republic')
+    const crowned = learn(rushNeeds(laws(all), 1).reduce((now, key) => learn(now, 1, key), laws(all)), 1, 'republic')
+    expect(rushNeeds(learn(learn(crowned, 1, 'philosophy'), 1, 'republic'), 1)).toContain('parliament')
+  })
+
   it('works only toward what leads there, and leaves anything else it was at', () => {
     const next = runEconomy(ground, realm(50, unit(0, 1, MIDDLE)), 1)
     expect(rushNeeds(next, 1)).toContain(scienceOf(next, 1).researching)
@@ -745,11 +925,21 @@ describe('a rival that makes for a weapon', () => {
     expect(scienceOf(back, 1).beakers).toBe(7)
   })
 
-  it('puts all the Trade its government allows into science until it is there', () => {
+  it('puts all its Trade into science until it is there, unless its playbook names its tax and Luxury', () => {
+    // No government caps science: a chiefdom puts all of it there.
     const rushing = runEconomy(ground, realm(150, unit(0, 1, MIDDLE)), 1)
-    expect(rushing.rates[1]).toEqual({ tax: 40, science: 60, luxury: 0 })
+    expect(rushing.rates[1]).toEqual({ tax: 0, science: 100, luxury: 0 })
     const there = runEconomy(ground, armed(realm(150, unit(0, 1, MIDDLE))), 1)
     expect(there.rates[1]).toEqual(personalityDef(Personality.Trader).rates)
+    // A playbook's own rates hold whatever it is making for; science gets the rest.
+    const named = (state: GameState, taxRate: number, luxuryRate: number): GameState => ({
+      ...state,
+      playbooks: (state.playbooks ?? []).map((book, nation) => (nation === 1 && book ? { ...book, taxRate, luxuryRate } : book)),
+    })
+    expect(runEconomy(ground, named(realm(150, unit(0, 1, MIDDLE)), 30, 20), 1).rates[1]).toEqual({ tax: 30, science: 50, luxury: 20 })
+    expect(runEconomy(ground, named(armed(realm(150, unit(0, 1, MIDDLE))), 30, 20), 1).rates[1]).toEqual({ tax: 30, science: 50, luxury: 20 })
+    // A chiefdom takes no more than 60% in tax or in Luxury: what is over goes to science.
+    expect(runEconomy(ground, named(realm(150, unit(0, 1, MIDDLE)), 0, 80), 1).rates[1]).toEqual({ tax: 0, science: 40, luxury: 60 })
   })
 
   it('then orders nothing on land but soldiers with rifles, and rearms its soldiers with them', () => {

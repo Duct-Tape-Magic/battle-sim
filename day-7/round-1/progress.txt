@@ -1,0 +1,16 @@
+Started 2026-12-08T15:59:13.521Z for 120 minutes on 14 workers, from players/bots-first.json.
+Generation 1: best 0.555, mean 0.476, 599 turns a game, 1360 games, 6 min. New champion (0.565 over 200 games): government.rule 1 to 2.
+Generation 2: best 0.509, mean 0.433, 590 turns a game, 2720 games, 13 min.
+Generation 3: best 0.532, mean 0.451, 596 turns a game, 4080 games, 20 min. New champion (0.544 over 200 games): cities.routes 1 to 0.424, government.warAt 100 to 170, military.defend 2 to 1.504.
+Generation 4: best 0.525, mean 0.457, 593 turns a game, 5440 games, 29 min. Against the yardstick: 0.368.
+Generation 5: best 0.649, mean 0.488, 596 turns a game, 6900 games, 38 min. New champion (0.701 over 200 games): government.learnRule 1 to 1.941, government.warAt 170 to 180, military.defend 1.504 to 1.703.
+Generation 6: best 0.543, mean 0.449, 591 turns a game, 8260 games, 48 min.
+Generation 7: best 0.536, mean 0.448, 581 turns a game, 9620 games, 60 min. New champion (0.544 over 200 games): cities.science 1 to 1.268.
+Generation 8: best 0.533, mean 0.437, 583 turns a game, 10980 games, 70 min. Against the yardstick: 0.647.
+Generation 9: best 0.545, mean 0.450, 572 turns a game, 12440 games, 82 min.
+Generation 10: best 0.563, mean 0.430, 574 turns a game, 13800 games, 93 min. New champion (0.559 over 200 games): cities.wonder 1 to 0.697, military.cities 1 to 0.856, cities.settlersEvery 3 to 2.
+Generation 11: best 0.558, mean 0.418, 593 turns a game, 15160 games, 105 min.
+Generation 12: best 0.562, mean 0.426, 593 turns a game, 16520 games, 117 min. New champion (0.566 over 200 games): military.spread 0.5 to 0.031, military.stormAt 40 to 28. Against the yardstick: 0.686.
+Final: against the table it started from 0.806 over 300 games (118 with a winner, 570 turns a game).
+Final: against the yardstick 0.625 over 300 games (216 with a winner, 477 turns a game).
+6 changes of champion in 17220 games and 121 minutes.

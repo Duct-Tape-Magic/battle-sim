@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { BUILDINGS, buildingDef } from '../data/buildings.ts'
+import { Building, BUILDINGS, buildingDef } from '../data/buildings.ts'
 import { CITY_SIZES, CitySize } from '../data/cities.ts'
 import { SETTLERS_FOOD, UNIT_UPKEEP, WATERWORKS_LIMIT } from '../data/economy.ts'
-import { restlessOf } from '../data/governments.ts'
+import { UNREST_STEP, unrestOf } from '../data/governments.ts'
 import { Improvement, improvementDef } from '../data/improvements.ts'
 import { POOR_RULE_FROM } from '../data/land.ts'
 import { terrainDef } from '../data/terrain.ts'
@@ -27,6 +27,8 @@ import {
   growthNeed,
   has,
   landOf,
+  afieldOf,
+  militaryOf,
   outputOf,
   richGrass,
   routeTrade,
@@ -179,6 +181,7 @@ function Pips({ count, kind, used = 0, short = 0 }: { count: number; kind: PipKi
 export function Resources({ ground, game, town }: Props) {
   const output = outputOf(ground, game, town)
   const rule = governmentOf(game, game.player)
+  const held = game.cities[game.player]?.length ?? 0
   const fed = Math.min(output.food, output.eaten)
   return (
     <>
@@ -233,6 +236,14 @@ export function Resources({ ground, game, town }: Props) {
             .join(' · ')}
         </p>
       )}
+      {output.corruption.percent > 0 && (
+        <p className="is-warning">
+          Corruption takes {output.corruption.percent}% of its Production and Trade ({output.corruption.production} Production and{' '}
+          {output.corruption.trade} Trade this turn): you hold {held} cities, and a {rule.name.toLowerCase()} rules {rule.ruledCities} well.
+          Every city beyond costs every city of yours {rule.corruption}%.{' '}
+          {has(town, Building.Courthouse) ? 'The Courthouse here has halved it.' : 'A Courthouse here would halve it.'}
+        </p>
+      )}
       {rule.poorLand && (
         <p className="muted">
           A {rule.name.toLowerCase()} works its land poorly: a hex that gives {POOR_RULE_FROM} or more of anything gives 1 less.
@@ -246,7 +257,7 @@ export function Resources({ ground, game, town }: Props) {
 export function People({ ground, game, town }: Props) {
   const { mood } = outputOf(ground, game, town)
   const rule = governmentOf(game, game.player)
-  const held = game.cities[game.player]?.length ?? 0
+  const afield = afieldOf(game, game.player)
   const specialists = mood.entertainers + mood.taxmen + mood.scientists
   return (
     <>
@@ -268,16 +279,17 @@ export function People({ ground, game, town }: Props) {
         <span className="key-unhappy">{mood.unhappy} unhappy</span>
         {specialists > 0 && ` · ${specialists} off the land`}
       </p>
-      {mood.restless > 0 && (
+      {mood.unrest > 0 && (
         <p className="muted">
-          {mood.restless} more unhappy because your nation is too big: you hold {held} cities, and a {rule.name.toLowerCase()}{' '}
-          rules {rule.calmCities} in peace.
+          {mood.unrest} unhappy because of your army: you have {afield} military {afield === 1 ? 'unit' : 'units'} outside your cities, and a{' '}
+          {rule.name.toLowerCase()} holds {rule.peaceUnits === 0 ? 'none' : rule.peaceUnits} there in peace. Every {UNREST_STEP} beyond, or part of{' '}
+          {UNREST_STEP}, make 1 more citizen unhappy in every city. Bring units into your cities, disband some, or change your government.
         </p>
       )}
-      {mood.restless === 0 && restlessOf(rule, held + 1) > 0 && (
+      {mood.unrest === 0 && unrestOf(rule, afield + 1) > 0 && (
         <p className="muted">
-          Your {rule.name.toLowerCase()} rules {rule.calmCities} cities in peace, and you hold {held}: one more and every city
-          has another unhappy citizen.
+          Your {rule.name.toLowerCase()} holds {rule.peaceUnits === 0 ? 'no' : rule.peaceUnits} military units outside your cities in peace, and
+          you have {afield} there: one more and every city has another unhappy citizen. Units standing in a city of yours do not count.
         </p>
       )}
       {mood.war > 0 && (
@@ -599,6 +611,7 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
   const order = town.build
   const toBuild = buildingsOf(game, nation).filter((building) => !has(town, building.id))
   const free = governmentOf(game, nation).freeUnits
+  const military = militaryOf(game, nation)
   const wonders = WONDERS.filter((wonder) => knows(game, nation, wonder.discovery) && wonderCity(game, wonder.id) < 0)
   return (
     <>
@@ -652,8 +665,9 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
       <p className="muted">
         A city keeps building the same unit until you change its order.{' '}
         {free === 0
-          ? `Under your government every unit costs ${UNIT_UPKEEP} money a turn.`
-          : `Under your government each city keeps ${free === 1 ? '1 unit' : `${free} units`} for nothing; every unit beyond costs ${UNIT_UPKEEP} money a turn.`}{town.port ? '' : ' Ships are built only in a city beside water.'}
+          ? `Under your government every military unit costs ${UNIT_UPKEEP} money a turn.`
+          : `Under your government your nation keeps ${free} military units for nothing, and has ${military}; every one beyond costs ${UNIT_UPKEEP} money a turn.`}{' '}
+        Settlers, caravans, envoys and transports cost no money.{town.port ? '' : ' Ships are built only in a city beside water.'}
       </p>
 
       <h3 className="section-title">Build a building</h3>
@@ -683,7 +697,7 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
           )
         })}
       </ul>
-      <p className="muted">What is stored carries over when you change the order. More buildings come with discoveries.</p>
+      <p className="muted">What is stored carries over when you change the order, and is all used up by whatever the city finishes. More buildings come with discoveries.</p>
 
       <h3 className="section-title">Build a wonder</h3>
       {wonders.length === 0 && <p className="muted">No wonder you know how to build is left to build.</p>}

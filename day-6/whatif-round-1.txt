@@ -1,0 +1,36 @@
+=== WHAT IF: cost1 (a scratch copy of the game; the real rules are unchanged)
+day-6/round-1-pikes/final.json in every seat: 120 games of four nations.
+  Weapons of the winner (or the leader) at the end: early 53%, middle 24%, modern 23%.
+  Of its units outside its cities: early 51%, middle 26%, modern 23%. The latest land weapon it can make: early 38%, middle 33%, modern 30%.
+  Turns: a tenth over by 211, a quarter by 269, half by 330, three quarters by 473, nine in ten by 600. No winner by 600: 12%.
+  Won before turn 200: 8%; turns 200 to 399: 57%; turns 400 to 599: 23%. The winner or leader knows 31.2 discoveries at the end.
+=== WHAT IF: upkeep2 (a scratch copy of the game; the real rules are unchanged)
+day-6/round-1-pikes/final.json in every seat: 120 games of four nations.
+  Weapons of the winner (or the leader) at the end: early 73%, middle 13%, modern 14%.
+  Of its units outside its cities: early 68%, middle 14%, modern 18%. The latest land weapon it can make: early 55%, middle 24%, modern 21%.
+  Turns: a tenth over by 187, a quarter by 235, half by 298, three quarters by 434, nine in ten by 549. No winner by 600: 8%.
+  Won before turn 200: 13%; turns 200 to 399: 57%; turns 400 to 599: 23%. The winner or leader knows 26.8 discoveries at the end.
+=== WHAT IF: cost1-upkeep2 (a scratch copy of the game; the real rules are unchanged)
+day-6/round-1-pikes/final.json in every seat: 120 games of four nations.
+  Weapons of the winner (or the leader) at the end: early 52%, middle 27%, modern 22%.
+  Of its units outside its cities: early 46%, middle 28%, modern 26%. The latest land weapon it can make: early 38%, middle 30%, modern 33%.
+  Turns: a tenth over by 178, a quarter by 253, half by 338, three quarters by 462, nine in ten by 600. No winner by 600: 10%.
+  Won before turn 200: 15%; turns 200 to 399: 53%; turns 400 to 599: 23%. The winner or leader knows 32.0 discoveries at the end.
+Tue Dec  8 06:16:43 EST 2026
+=== WHAT IF: cost08 (a scratch copy of the game; the real rules are unchanged)
+day-6/round-1-pikes/final.json in every seat: 120 games of four nations.
+  Weapons of the winner (or the leader) at the end: early 47%, middle 24%, modern 29%.
+  Of its units outside its cities: early 43%, middle 27%, modern 31%. The latest land weapon it can make: early 33%, middle 31%, modern 37%.
+  Turns: a tenth over by 221, a quarter by 257, half by 321, three quarters by 451, nine in ten by 600. No winner by 600: 12%.
+  Won before turn 200: 6%; turns 200 to 399: 58%; turns 400 to 599: 24%. The winner or leader knows 34.1 discoveries at the end.
+=== WHAT IF: cost067 (a scratch copy of the game; the real rules are unchanged)
+day-6/round-1-pikes/final.json in every seat: 120 games of four nations.
+  Weapons of the winner (or the leader) at the end: early 41%, middle 33%, modern 26%.
+  Of its units outside its cities: early 36%, middle 38%, modern 27%. The latest land weapon it can make: early 26%, middle 43%, modern 32%.
+  Turns: a tenth over by 218, a quarter by 255, half by 306, three quarters by 396, nine in ten by 600. No winner by 600: 10%.
+  Won before turn 200: 7%; turns 200 to 399: 70%; turns 400 to 599: 13%. The winner or leader knows 35.0 discoveries at the end.
+Tue Dec  8 06:19:54 EST 2026
+=== WHAT IF cost067: the round 1 champion against the rush start, 200 games (scratch copy)
+  day-6/round-1-pikes/final.json won 106 (53%), players/day-6-rush.json won 69 (35%), and 25 had no winner by turn 600.
+  Score of day-6/round-1-pikes/final.json, counting a game with no winner by its share of the score: 0.596 (0.500 is even).
+Tue Dec  8 06:22:46 EST 2026

@@ -65,13 +65,13 @@ import {
   peacefulCities,
   restSide,
   roomAboard,
-  STACK_LIMIT,
   townAt,
   turnsFromLoss,
   unitById,
   winnerOf,
 } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
+import { recordPower } from '../game/power.ts'
 import { seesHex, seesUnit, sightOf, wouldSeeEnemy } from '../game/sight.ts'
 import { gridDistance } from '../hex/grid.ts'
 import type { Spread } from '../hex/path.ts'
@@ -91,6 +91,7 @@ import {
   isUnarmed,
   mobilityOf,
   numbersOf,
+  standsAs,
   unitWeapon,
 } from '../units/unit.ts'
 import { wreck } from '../units/wreck.ts'
@@ -117,7 +118,7 @@ import {
   SUPPOSED_DEFENDERS,
 } from './picture.ts'
 import { LEAST_FAIR_PERCENT, personalityOf, playbookOf } from './playbook.ts'
-import { fieldArmy, fieldTakesGuard, guardPlan, POST_REACH } from './guard.ts'
+import { fieldArmy, fieldTakesGuard, guardPlan, POST_REACH, stackOf } from './guard.ts'
 import { isCarrier, isFerry, LANDING_REACH, seaPorts } from './navy.ts'
 import { basesFor, bombCity, bombTargets, canFly, flyTo } from '../units/air.ts'
 import type { BombReport } from '../units/air.ts'
@@ -125,6 +126,8 @@ import { envoyTarget, nearestCityOf, peacePlan, routePartner } from './peace.ts'
 import { errandsOf, runErrand } from '../units/errands.ts'
 import type { Errand } from '../units/errands.ts'
 import type { Mobility, Unit } from '../units/unit.ts'
+import { playBots } from '../bots/play.ts'
+import { botsOf } from '../bots/table.ts'
 
 /** A hunter always attacks when its chance to win is at least this. */
 export const FAIR_CHANCE = 0.5
@@ -190,6 +193,8 @@ export type TurnStep =
       readonly path: readonly number[]
       /** The hexes of the cities it took on the way. */
       readonly captured: readonly number[]
+      /** The hexes of the cities of one citizen it took on the way: they are gone from the map. */
+      readonly razed: readonly number[]
       /** The game after the move. */
       readonly game: GameState
     }
@@ -264,6 +269,9 @@ export function guardsOf(game: GameState, nation: number): number[] {
  * a given chance to win; the simulator passes other rules to try them out.
  */
 export function playSide(land: Ground, start: GameState, nation: number, will: Will = attackWill): SideTurn {
+  // A nation its three bots play (src/engine/bots) has its turn from them.
+  const bots = botsOf(start, nation)
+  if (bots) return playBots(land, start, nation, bots)
   let ground = land
   const personality = personalityOf(start, nation)
   const byValue = playbookOf(start, nation).byValue === true
@@ -369,6 +377,25 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
   }
 
   /**
+   * The hexes a unit of the nation keeps off because as many as it stacks (`stackOf`) of its
+   * own kind stand there already: land units for a land unit, ships for a
+   * ship. The game lets any number share a hex; this is the rivals' habit.
+   */
+  const packedFor = (unit: Unit): Set<number> => {
+    const kind = standsAs(unit)
+    const most = stackOf(game, nation)
+    const held = new Map<number, number>()
+    const packed = new Set<number>()
+    for (const other of game.units) {
+      if (other.owner !== nation || other.id === unit.id || standsAs(other) !== kind) continue
+      const now = (held.get(other.hex) ?? 0) + 1
+      held.set(other.hex, now)
+      if (now >= most) packed.add(other.hex)
+    }
+    return packed
+  }
+
+  /**
    * Move a unit as near a hex as it can get this turn. Says whether it
    * moved. A `wary` unit halts at the first hex from which it sees an enemy.
    */
@@ -390,6 +417,7 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
       }
     }
     const farness = (hex: number): number => cost.at(hex) + (taken.has(hex) ? stackShy : 0)
+    const packed = packedFor(unit)
     /** For a unit that gathers: how many units of its nation stand on a hex within the gathering ground, and 0 outside it. */
     const crowd = (hex: number): number =>
       gather && gridDistance(ground.map, hex, target) <= READY_DISTANCE
@@ -397,7 +425,7 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
         : 0
     let best = -1
     for (const hex of reach.stops) {
-      if (!(cost.at(hex) < from)) continue
+      if (!(cost.at(hex) < from) || packed.has(hex)) continue
       // Gathering, it stops short of the city.
       if (gather && gridDistance(ground.map, hex, target) < GATHER_DISTANCE) continue
       if (best < 0 || better(hex, best)) best = hex
@@ -412,8 +440,9 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
     const move = moveUnit(ground, game, unit.id, best)
     if (!move || move.path.length < 2) return false
     // Coming up beside a nation it had not met, it meets it.
+    ground = move.ground
     game = settleMeetings(ground, move.game)
-    steps.push({ kind: 'move', unit, path: move.path, captured: move.captured, game })
+    steps.push({ kind: 'move', unit, path: move.path, captured: move.captured, razed: move.razed, game })
     return true
 
     function high(hex: number): boolean {
@@ -491,7 +520,7 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
     const full = (hex: number): boolean => {
       let standing = 0
       for (const other of game.units) if (other.hex === hex && isLandUnit(other)) standing++
-      return standing >= STACK_LIMIT
+      return standing >= stackOf(game, nation)
     }
     for (const hex of game.cities[nation] ?? []) {
       const far = gridDistance(ground.map, unit.hex, hex)
@@ -742,11 +771,12 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
   const climbs = (unit: Unit, now: Odds | null): boolean => {
     if (unit.soldier !== Soldier.Ranger || unit.movesLeft < SPENT) return false
     const reach = reachBriefly(ground, game, unit, knowledgeOf(ground, game, nation))
+    const packed = packedFor(unit)
     let perch = -1
     let chance = (now ? now.chance : 0) + CLIMB_GAIN
     for (const hex of reach.stops) {
       const land = ground.map.terrain[hex]
-      if (hex === unit.hex || (land !== Terrain.Hills && land !== Terrain.Mountain) || reach.left[hex] < SPENT) continue
+      if (hex === unit.hex || packed.has(hex) || (land !== Terrain.Hills && land !== Terrain.Mountain) || reach.left[hex] < SPENT) continue
       const there = fightFor({ ...unit, hex, movesLeft: reach.left[hex] })
       if (there && there.chance > chance) {
         perch = hex
@@ -756,8 +786,9 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
     if (perch < 0) return false
     const move = moveUnit(ground, game, unit.id, perch)
     if (!move || move.path.length < 2) return false
+    ground = move.ground
     game = settleMeetings(ground, move.game)
-    steps.push({ kind: 'move', unit, path: move.path, captured: move.captured, game })
+    steps.push({ kind: 'move', unit, path: move.path, captured: move.captured, razed: move.razed, game })
     return true
   }
 
@@ -821,7 +852,7 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
     if (ownsCity(game, nation, unit.hex)) return
     let best = -1
     for (const hex of ports()) {
-      if (sea.at(hex) === Infinity || game.units.filter((other) => other.hex === hex && isShip(other)).length >= STACK_LIMIT) continue
+      if (sea.at(hex) === Infinity || game.units.filter((other) => other.hex === hex && isShip(other)).length >= stackOf(game, nation)) continue
       if (best < 0 || sea.at(hex) < sea.at(best)) best = hex
     }
     if (best >= 0) approach(unit, best, false)
@@ -980,8 +1011,9 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
       if (beside < 0 || !isWater(ground, beside) || roomAboard(game, nation, beside) <= 0) continue
       const move = moveUnit(ground, game, unit.id, beside)
       if (!move || move.path.length < 2) continue
+      ground = move.ground
       game = move.game
-      steps.push({ kind: 'move', unit, path: move.path, captured: move.captured, game })
+      steps.push({ kind: 'move', unit, path: move.path, captured: move.captured, razed: move.razed, game })
       return
     }
     const port = portFor(unit)
@@ -1083,6 +1115,7 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
       if (bombing) {
         steps.push({ kind: 'bomb', report: bombing.report, game: bombing.game })
         game = bombing.game
+        ground = bombing.ground
         continue
       }
     }
@@ -1151,7 +1184,7 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
         standing++
         if (other.owner === nation && other.soldier === Soldier.Defender) defenders++
       }
-      if (defenders >= wanted || standing >= STACK_LIMIT) continue
+      if (defenders >= wanted || standing >= stackOf(game, nation)) continue
       if (!(costTo(city, mobility).at(unit.hex) < Infinity)) continue
       best = city
       least = far
@@ -1177,7 +1210,7 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
     }
     for (const [city, wanted] of [...short].sort((a, b) => b[1] - a[1] || a[0] - b[0])) {
       let need = wanted
-      let room = STACK_LIMIT - game.units.filter((unit) => unit.hex === city && isLandUnit(unit)).length
+      let room = stackOf(game, nation) - game.units.filter((unit) => unit.hex === city && isLandUnit(unit)).length
       const near = hunters
         .map((id) => unitById(game, id))
         .filter((unit): unit is Unit => unit !== null && unit !== undefined)
@@ -1410,6 +1443,8 @@ export function endPlayerTurn(land: Ground, start: GameState): TurnEnd {
     }
     game = restSide(game, nation)
   }
+  // The turn is over for everyone: what each nation holds goes on the power graph.
+  game = recordPower(game, start.turn)
   // A game that has just ended stays on the turn it ended in.
   if (winnerOf(game) !== null) return { rested, steps, game, ground, events: [], income: 0, upkeep: 0 }
   // Turn 600 has ended: the scores are counted, and no turn begins.

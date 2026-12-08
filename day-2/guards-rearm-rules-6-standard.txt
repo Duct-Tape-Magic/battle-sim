@@ -1,0 +1,26 @@
+AFTER
+PATCH {}  (6 nations, standard)
+  0.836  rush, one guard                                -   0.708 0.723 0.914 1.000
+  0.612  rush, two guards                             0.292   -   0.459 0.833 0.864
+  0.533  pikes first, one guard                       0.277 0.541   -   0.625 0.689
+  0.261  pikes first, two guards                      0.086 0.167 0.375   -   0.417
+  0.258  no horse: pikes, rifles, tanks, two guards   0.000 0.136 0.311 0.583   -  
+  All games of the menu: 240 games. Weapons of the winner at the end: early 25%, middle 58%, modern 16%.
+    Turns: a tenth over by 189, a quarter by 228, half by 297, three quarters by 383, nine in ten by 481. No winner by 600: 5%.
+  "rush, one guard" against itself: 40 games. Weapons of the winner at the end: early 45%, middle 40%, modern 15%.
+    Turns: a tenth over by 145, a quarter by 173, half by 215, three quarters by 364, nine in ten by 600. No winner by 600: 10%.
+  "rush, two guards" against itself: 40 games. Weapons of the winner at the end: early 13%, middle 68%, modern 20%.
+    Turns: a tenth over by 174, a quarter by 269, half by 328, three quarters by 427, nine in ten by 600. No winner by 600: 10%.
+BEFORE
+PATCH {}  (6 nations, standard)
+  0.787  rush, one guard                                -   0.792 0.606 0.875 0.875
+  0.626  pikes first, one guard                       0.394 0.529   -   0.707 0.875
+  0.584  rush, two guards                             0.208   -   0.471 0.750 0.907
+  0.287  pikes first, two guards                      0.125 0.250 0.293   -   0.480
+  0.216  no horse: pikes, rifles, tanks, two guards   0.125 0.093 0.125 0.520   -  
+  All games of the menu: 240 games. Weapons of the winner at the end: early 40%, middle 46%, modern 14%.
+    Turns: a tenth over by 156, a quarter by 209, half by 269, three quarters by 353, nine in ten by 420. No winner by 600: 3%.
+  "rush, one guard" against itself: 40 games. Weapons of the winner at the end: early 60%, middle 28%, modern 13%.
+    Turns: a tenth over by 133, a quarter by 168, half by 207, three quarters by 414, nine in ten by 600. No winner by 600: 15%.
+  "pikes first, one guard" against itself: 40 games. Weapons of the winner at the end: early 60%, middle 20%, modern 20%.
+    Turns: a tenth over by 181, a quarter by 204, half by 268, three quarters by 429, nine in ten by 600. No winner by 600: 10%.

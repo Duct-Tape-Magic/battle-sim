@@ -1,0 +1,30 @@
+day-6/round-1-pikes/final.json: one number changed at a time, 200 games each against the table itself.
+  taxRate 0 to 10              0.530   won 96, the table 85; 361 turns
+  taxRate 0 to 20              0.484   won 83, the table 92; 370 turns
+  taxRate 0 to 30              0.430   won 73, the table 100; 377 turns
+  taxRate 0 to 50              0.463   won 83, the table 93; 380 turns
+  luxuryRate 0 to 10           0.496   won 83, the table 88; 383 turns
+  luxuryRate 0 to 20           0.344   won 58, the table 115; 383 turns
+  luxuryRate 0 to 30           0.288   won 43, the table 128; 394 turns
+  stackMost 3 to 2             0.519   won 88, the table 81; 373 turns
+  stackMost 3 to 4             0.488   won 84, the table 90; 367 turns
+  stackMost 3 to 5             0.499   won 84, the table 88; 376 turns
+  stackMost 3 to 6             0.489   won 84, the table 89; 374 turns
+  stackMost 3 to 8             0.487   won 82, the table 89; 374 turns
+  unitsOver 40 to 4            0.421   won 58, the table 99; 399 turns
+  unitsOver 40 to 10           0.474   won 79, the table 92; 379 turns
+  unitsOver 40 to 20           0.493   won 87, the table 90; 370 turns
+  kingdomAfter 1 to 0          0.444   won 77, the table 97; 367 turns
+  kingdomAfter 1 to 2          0.424   won 69, the table 104; 366 turns
+  kingdomAfter 1 to 4          0.406   won 71, the table 109; 366 turns
+  republicAfter 2 to 0         0.398   won 70, the table 111; 350 turns
+  republicAfter 2 to 1         0.487   won 87, the table 89; 368 turns
+  republicAfter 2 to 3         0.499   won 90, the table 90; 366 turns
+  republicAfter 2 to 4         0.468   won 79, the table 95; 385 turns
+  democracyAfter 3 to 1        0.428   won 74, the table 102; 390 turns
+  democracyAfter 3 to 2        0.467   won 79, the table 95; 376 turns
+  democracyAfter 3 to 4        0.491   won 89, the table 91; 366 turns
+  courthouseAt 3 to 1          0.486   won 86, the table 90; 368 turns
+  courthouseAt 3 to 6          0.501   won 85, the table 89; 367 turns
+  courthouseAt 3 to 20         0.498   won 83, the table 89; 366 turns
+Tue Dec  8 05:36:47 EST 2026

@@ -1,0 +1,244 @@
+/**
+ * The government bot: what a nation finds out, how it is ruled, its rates,
+ * and its wars (see table.ts for the three bots).
+ *
+ * - **Government.** It changes to the best government it knows, up to the
+ *   one its table names.
+ * - **Rates.** It sets the tax and the Luxury its table names and puts the
+ *   rest into science. While the nation cannot pay its way and has too
+ *   little put by, tax goes up a step at a time, out of science first and
+ *   Luxury after, as far as its government allows.
+ * - **Science.** Every discovery has a worth: for a weapon that attacks or
+ *   defends better than the best it can make now, by how much better; for a
+ *   government it means to have; for what lets Settlers improve the land;
+ *   for a building or a wonder, by what the city bot thinks of it. It makes
+ *   for the discovery whose way there is worth most for the science the
+ *   whole way costs, and works at the open one on that way that is itself
+ *   worth most.
+ * - **War and peace.** It stands for war with a nation it can march to
+ *   once it is as strong beside it as its table asks, and for peace
+ *   otherwise (diplomacy.ts makes the war and the peace).
+ *
+ * The share of Production that goes to the military is its one number for
+ * the other two bots: play.ts shares the cities out by it.
+ */
+
+import { BUILDINGS } from '../../data/buildings.ts'
+import { costOfDiscovery, DISCOVERIES, discoveryDef, startingDiscoveries } from '../../data/discoveries.ts'
+import type { DiscoveryDef } from '../../data/discoveries.ts'
+import { RATE_STEP } from '../../data/economy.ts'
+import type { Rates } from '../../data/economy.ts'
+import { GOVERNMENTS } from '../../data/governments.ts'
+import { Soldier } from '../../data/soldiers.ts'
+import { WEAPONS } from '../../data/weapons.ts'
+import type { WeaponDef } from '../../data/weapons.ts'
+import { WONDERS } from '../../data/wonders.ts'
+import { setRates } from '../city/build.ts'
+import { budgetOf } from '../city/city.ts'
+import { chosenGovernment, fitRates, governmentOf, governmentsOf, revolutionBar, startRevolution } from '../city/government.ts'
+import { canLandNear, seaReach } from '../ai/navy.ts'
+import { strengthBeside } from '../diplomacy/diplomacy.ts'
+import { inPlay, Relation, relationOf } from '../game/game.ts'
+import type { GameState, Ground } from '../game/game.ts'
+import { openDiscoveries, scienceOf, setResearch } from '../science/science.ts'
+import { routeTo } from '../units/movement.ts'
+import { unitNumbers } from '../units/numbers.ts'
+import { buildingWorth, wonderWorth } from './cities.ts'
+import type { BotTable } from './table.ts'
+
+/** The discoveries that let Settlers improve the land. */
+const LAND: readonly string[] = ['farming', 'mining', 'railroad']
+
+/** Start the revolution the nation should have, if any: toward the best government it knows, no higher than its table names. */
+export function runRule(game: GameState, nation: number, table: BotTable): GameState {
+  const now = chosenGovernment(game, nation).id
+  let best = now
+  for (const one of governmentsOf(game, nation)) if (one.id <= table.government.rule && one.id > best) best = one.id
+  if (best === now || revolutionBar(game, nation, best) !== '') return game
+  return startRevolution(game, nation, best) ?? game
+}
+
+/** A rate as the game takes it: a whole number of steps from 0 to 100. */
+function whole(rate: number): number {
+  return Math.max(0, Math.min(100, Math.round(rate / RATE_STEP) * RATE_STEP))
+}
+
+/** The turns of loss the money put by must cover before tax is left alone. */
+const LOSS_TURNS = 10
+
+/** Set the nation's rates for the turn. */
+export function runRates(ground: Ground, start: GameState, nation: number, table: BotTable): GameState {
+  const most = governmentOf(start, nation).mostRate
+  const tax = whole(table.government.tax)
+  const luxury = Math.min(whole(table.government.luxury), 100 - tax)
+  let rates: Rates = fitRates({ tax, luxury, science: 100 - tax - luxury }, most)
+  let game = setRates(start, nation, rates)
+  const money = game.treasury[nation] ?? 0
+  for (;;) {
+    const net = budgetOf(ground, game, nation).net
+    if (net >= 0 || money + net * LOSS_TURNS >= 0 || rates.tax >= most || (rates.science <= 0 && rates.luxury <= 0)) break
+    rates =
+      rates.science > 0
+        ? { ...rates, tax: rates.tax + RATE_STEP, science: rates.science - RATE_STEP }
+        : { ...rates, tax: rates.tax + RATE_STEP, luxury: rates.luxury - RATE_STEP }
+    game = setRates(game, nation, rates)
+  }
+  return game
+}
+
+/**
+ * What a nation would have over each turn with its tax as high as its
+ * government allows: what new units and new buildings can be kept out of.
+ */
+export function flatOutNet(ground: Ground, game: GameState, nation: number): number {
+  const most = governmentOf(game, nation).mostRate
+  return budgetOf(ground, setRates(game, nation, fitRates({ tax: 100, science: 0, luxury: 0 }, most)), nation).net
+}
+
+/** What a field unit is worth by its numbers: its Attack, and more for Movement as the military bot values it. */
+export function fieldWorth(soldier: number, weapon: WeaponDef, speed: number): number {
+  const numbers = unitNumbers(soldier, weapon)
+  return numbers.attack * Math.max(0.1, 1 + (speed * (numbers.movement - 2)) / 2)
+}
+
+/** The soldiers who take a weapon into the field: Operators for a machine, Attackers for the rest. */
+export function crewOf(weapon: WeaponDef): number {
+  return weapon.kind === 'vehicle' ? Soldier.Operator : Soldier.Attacker
+}
+
+/** Is this a weapon for the land: no ship and no aircraft, and not the gun that is only for aircraft? */
+export function forLand(weapon: WeaponDef): boolean {
+  return weapon.travel !== 'sea' && weapon.travel !== 'air' && weapon.key !== 'anti-aircraft-gun'
+}
+
+/** Everything a discovery rests on, itself first. */
+const RESTS = new Map<string, readonly string[]>()
+function restsOn(key: string): readonly string[] {
+  let all = RESTS.get(key)
+  if (all) return all
+  const list: string[] = []
+  const add = (one: string): void => {
+    if (list.includes(one)) return
+    list.push(one)
+    for (const need of discoveryDef(one).needs) add(need)
+  }
+  add(key)
+  all = list
+  RESTS.set(key, all)
+  return all
+}
+
+/** What each discovery is worth to a nation now, by its key: how much better it could attack and defend with it, and everything else it brings. */
+interface Worths {
+  readonly attack: Map<string, number>
+  readonly defense: Map<string, number>
+  readonly rest: Map<string, number>
+}
+
+function worths(game: GameState, nation: number, table: BotTable, bySea: boolean): Worths {
+  const known = new Set(scienceOf(game, nation).known)
+  const has = (key: string | null): boolean => key === null || known.has(key)
+  const numbers = table.government
+  // The best it can make now, to attack with and to hold a city with.
+  let attackNow = 0
+  let defenseNow = 0
+  for (const weapon of WEAPONS) {
+    if (!forLand(weapon) || !has(weapon.discovery)) continue
+    attackNow = Math.max(attackNow, fieldWorth(crewOf(weapon), weapon, table.military.speed))
+    if (weapon.kind === 'hand') defenseNow = Math.max(defenseNow, unitNumbers(Soldier.Defender, weapon).defense)
+  }
+  const now = chosenGovernment(game, nation).id
+  const attack = new Map<string, number>()
+  const defense = new Map<string, number>()
+  const rest = new Map<string, number>()
+  const most = (map: Map<string, number>, key: string | null, gain: number): void => {
+    if (key !== null && gain > (map.get(key) ?? 0)) map.set(key, gain)
+  }
+  const add = (key: string | null, more: number): void => {
+    if (key !== null && more > 0) rest.set(key, (rest.get(key) ?? 0) + more)
+  }
+  for (const weapon of WEAPONS) {
+    if (has(weapon.discovery)) continue
+    // An aircraft is a weapon to attack with for a nation that keeps aircraft; a ship is worth what its table says to one with a port on open sea.
+    if (weapon.travel === 'air' && table.military.aircraft > 0) most(attack, weapon.discovery, weapon.attack / Math.max(0.1, attackNow) - 1)
+    if (weapon.travel === 'sea' && bySea) add(weapon.discovery, numbers.learnSea)
+    if (!forLand(weapon)) continue
+    most(attack, weapon.discovery, fieldWorth(crewOf(weapon), weapon, table.military.speed) / Math.max(0.1, attackNow) - 1)
+    if (weapon.kind === 'hand') most(defense, weapon.discovery, unitNumbers(Soldier.Defender, weapon).defense / Math.max(0.1, defenseNow) - 1)
+  }
+  for (const one of GOVERNMENTS) if (one.id > now && one.id <= numbers.rule) add(one.discovery, numbers.learnRule)
+  for (const key of LAND) add(key, numbers.learnLand)
+  for (const building of BUILDINGS) add(building.discovery, numbers.learnWorks * buildingWorth(table, building.id))
+  for (const wonder of WONDERS) if ((game.wonders[wonder.id] ?? -1) < 0) add(wonder.discovery, numbers.learnWorks * wonderWorth(table))
+  return { attack, defense, rest }
+}
+
+/**
+ * Choose what the nation works toward. What it has stored carries over, so
+ * it thinks again every turn. A way to a discovery is worth the best
+ * weapon on it to attack with, the best to defend with, and everything
+ * else the discoveries on it bring; and it is worth that for each point of
+ * science the whole way costs.
+ */
+export function runScience(game: GameState, nation: number, table: BotTable, bySea = false): GameState {
+  const open = openDiscoveries(game, nation)
+  if (open.length === 0) return game
+  const numbers = table.government
+  const science = scienceOf(game, nation)
+  const known = new Set(science.known)
+  const made = Math.max(0, science.known.length - startingDiscoveries().length)
+  const worth = worths(game, nation, table, bySea)
+  const own = (key: string): number => numbers.learnAttack * (worth.attack.get(key) ?? 0) + numbers.learnDefense * (worth.defense.get(key) ?? 0) + (worth.rest.get(key) ?? 0)
+  let best: readonly string[] = []
+  let most = 0
+  for (const one of DISCOVERIES) {
+    if (known.has(one.key)) continue
+    const way = restsOn(one.key).filter((key) => !known.has(key))
+    let attack = 0
+    let defense = 0
+    let rest = 0
+    let cost = 0
+    way.forEach((key, at) => {
+      attack = Math.max(attack, worth.attack.get(key) ?? 0)
+      defense = Math.max(defense, worth.defense.get(key) ?? 0)
+      rest += worth.rest.get(key) ?? 0
+      cost += costOfDiscovery(made + at)
+    })
+    const each = (numbers.learnAttack * attack + numbers.learnDefense * defense + rest) / cost
+    if (each > most) {
+      most = each
+      best = way
+    }
+  }
+  const onWay = open.filter((one) => best.includes(one.key))
+  // On that way, the open discovery worth most itself; with none worth anything, the oldest there is.
+  const pick = (list: readonly DiscoveryDef[]): DiscoveryDef => [...list].sort((a, b) => own(b.key) - own(a.key) || a.age - b.age)[0]
+  const next = pick(onWay.length > 0 ? onWay : open)
+  return science.researching === next.key ? game : setResearch(game, nation, next.key)
+}
+
+/** Can the nation march from its first city to a city of another's? */
+export function canMarchTo(ground: Ground, game: GameState, nation: number, other: number): boolean {
+  const from = game.cities[nation]?.includes(game.home[nation]) ? game.home[nation] : game.cities[nation]?.[0]
+  if (from === undefined || from < 0) return false
+  const march = routeTo(ground, 'foot', from)
+  return (game.cities[other] ?? []).some((hex) => march.at(hex) < Infinity)
+}
+
+/** Can the nation's ferries land soldiers near a city of another's? */
+export function canSailTo(ground: Ground, game: GameState, nation: number, other: number): boolean {
+  const reach = seaReach(ground, game, nation)
+  return reach !== null && (game.cities[other] ?? []).some((hex) => canLandNear(ground, reach, hex))
+}
+
+/** Does the nation stand for war with another now, or for peace? */
+export function botStance(ground: Ground, game: GameState, nation: number, other: number, table: BotTable): 'war' | 'peace' {
+  if (!canMarchTo(ground, game, nation, other) && !canSailTo(ground, game, nation, other)) return 'peace'
+  if (strengthBeside(game, nation, other) < table.government.warAt) return 'peace'
+  let wars = 0
+  for (let third = 0; third < game.nations.length; third++) {
+    if (third === nation || third === other || !inPlay(game, third)) continue
+    if (relationOf(game, nation, third) === Relation.War) wars++
+  }
+  return wars < table.government.wars ? 'war' : 'peace'
+}

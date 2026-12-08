@@ -89,6 +89,8 @@ const UNEXPLORED = 0x04060b
 
 /** How far past the top and bottom of the world the view may slide, in art pixels. */
 const EDGE_MARGIN = 12
+/** A hex the game turns to is left where it is on screen if it is at least this share of the way in from every edge. */
+const FOCUS_MARGIN = 0.2
 const GRID_COLOR = 'rgba(8, 14, 26, 0.3)'
 const LABEL_FONT = "ui-monospace, 'SF Mono', 'Cascadia Mono', 'Segoe UI Mono', Menlo, Consolas, monospace"
 const LABEL_EDGE = 'rgba(8, 14, 26, 0.92)'
@@ -572,6 +574,52 @@ export class MapView {
     if (moveX === 0 && moveY === 0) return
     this.camX -= moveX / s
     this.camY -= moveY / s
+    this.clampCamera()
+    this.invalidate()
+  }
+
+  /**
+   * Go to a hex, as the game does when it turns to the next unit: if the hex
+   * is off screen, behind the covering panel or near an edge, the view
+   * moves to put it in the middle of the part of the screen that no panel
+   * covers. A hex already well inside that part is left where it is, unless
+   * `always`.
+   */
+  focus(index: number, always = false): void {
+    const map = this.map
+    const image = this.image
+    if (!map || !image || !this.sized || index < 0 || index >= map.width * map.height) return
+    const s = this.scale
+    const cw = this.canvas.width
+    const ch = this.canvas.height
+    const col = index % map.width
+    const row = (index - col) / map.width
+    // Centre of the hex on screen, using the nearest copy of a wrapping world.
+    let dx = hexOriginX(col, row) + HEX_W / 2 - this.camX
+    if (image.wraps) dx = mod(dx + image.width / 2, image.width) - image.width / 2
+    const x = cw / 2 + dx * s
+    const y = ch / 2 + (hexOriginY(row) + HEX_H / 2 - this.camY) * s
+
+    // The largest part of the screen clear of the panel: beside it, above it or below it.
+    let free: Box = { left: 0, top: 0, right: cw, bottom: ch }
+    const c = this.coverPixels()
+    if (c) {
+      const parts: Box[] = [
+        { left: Math.min(cw, Math.max(0, c.right)), top: 0, right: cw, bottom: ch },
+        { left: 0, top: 0, right: Math.max(0, Math.min(cw, c.left)), bottom: ch },
+        { left: 0, top: 0, right: cw, bottom: Math.max(0, Math.min(ch, c.top)) },
+        { left: 0, top: Math.min(ch, Math.max(0, c.bottom)), right: cw, bottom: ch },
+      ]
+      const area = (box: Box): number => Math.max(0, box.right - box.left) * Math.max(0, box.bottom - box.top)
+      free = parts.reduce((best, part) => (area(part) > area(best) ? part : best), parts[0])
+    }
+    // Well inside it: no nearer an edge than a fifth of the way across.
+    const marginX = (free.right - free.left) * FOCUS_MARGIN
+    const marginY = (free.bottom - free.top) * FOCUS_MARGIN
+    const inside = x >= free.left + marginX && x <= free.right - marginX && y >= free.top + marginY && y <= free.bottom - marginY
+    if (inside && !always) return
+    this.camX += (x - (free.left + free.right) / 2) / s
+    this.camY += (y - (free.top + free.bottom) / 2) / s
     this.clampCamera()
     this.invalidate()
   }

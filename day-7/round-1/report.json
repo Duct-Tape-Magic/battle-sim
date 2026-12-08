@@ -1,0 +1,60 @@
+{
+  "start": "players/bots-first.json",
+  "yardstick": "players/day-6-final.json",
+  "minutes": 120,
+  "games": 17220,
+  "steps": [
+    {
+      "generation": 1,
+      "changes": "government.rule 1 to 2",
+      "first": 0.5552653066153468,
+      "confirmed": 0.5648041537124322
+    },
+    {
+      "generation": 3,
+      "changes": "cities.routes 1 to 0.424, government.warAt 100 to 170, military.defend 2 to 1.504",
+      "first": 0.5324988835128174,
+      "confirmed": 0.5435255526269559
+    },
+    {
+      "generation": 5,
+      "changes": "government.learnRule 1 to 1.941, government.warAt 170 to 180, military.defend 1.504 to 1.703",
+      "first": 0.6484168429540369,
+      "confirmed": 0.700656615876712
+    },
+    {
+      "generation": 7,
+      "changes": "cities.science 1 to 1.268",
+      "first": 0.5182606027271979,
+      "confirmed": 0.544142587975609
+    },
+    {
+      "generation": 10,
+      "changes": "cities.wonder 1 to 0.697, military.cities 1 to 0.856, cities.settlersEvery 3 to 2",
+      "first": 0.563290648095607,
+      "confirmed": 0.5586935481334033
+    },
+    {
+      "generation": 12,
+      "changes": "military.spread 0.5 to 0.031, military.stormAt 40 to 28",
+      "first": 0.5615861396597113,
+      "confirmed": 0.566047942456429
+    }
+  ],
+  "benches": [
+    {
+      "generation": 4,
+      "score": 0.3682330872762874
+    },
+    {
+      "generation": 8,
+      "score": 0.6469757593775856
+    },
+    {
+      "generation": 12,
+      "score": 0.685583569100827
+    }
+  ],
+  "overStart": 0.8063753899795805,
+  "overYardstick": 0.6250663482573071
+}

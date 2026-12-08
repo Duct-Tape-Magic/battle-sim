@@ -5,6 +5,8 @@ import {
   CITY_POWER,
   DIFFICULTIES,
   FIRST_DIFFICULTY,
+  Grade,
+  LEVEL_RIVALS,
   MOST_NATIONS,
   NATIONS,
   PEACE_TURNS,
@@ -16,9 +18,8 @@ import { Soldier } from '../src/data/soldiers.ts'
 import { drillOf } from '../src/engine/units/training.ts'
 import { weaponByKey } from '../src/data/weapons.ts'
 import { askPeace, eagerness, peaceBar, runDiplomacy, settleMeetings, stanceOf } from '../src/engine/ai/diplomacyAi.ts'
-import { DEFAULT_PLAYBOOK, LEVEL_PLAYBOOKS, personalityOf, playbookOf } from '../src/engine/ai/playbook.ts'
+import { dealPlayers, DEFAULT_PLAYBOOK, gradeOf, oddRivals, personalityOf, playbookOf, PLAYER_PLAYBOOKS } from '../src/engine/ai/playbook.ts'
 import { endPlayerTurn, playSide } from '../src/engine/ai/skirmishAi.ts'
-import { TRAINED_SCORES } from '../src/engine/ai/trained.ts'
 import { orderCost, rearmPrice } from '../src/engine/city/build.ts'
 import { outputOf } from '../src/engine/city/city.ts'
 import { discoveryCost } from '../src/engine/science/science.ts'
@@ -399,26 +400,64 @@ describe('what a personality keeps in its cities', () => {
 })
 
 describe('the difficulty level', () => {
-  it('is five levels, each with a playbook of its own, the first the 1.0 playbook', () => {
+  it('is five levels made of three players, the easy one the 1.0 playbook', () => {
     expect(DIFFICULTIES).toHaveLength(5)
-    expect(LEVEL_PLAYBOOKS).toHaveLength(5)
-    expect(LEVEL_PLAYBOOKS[FIRST_DIFFICULTY]).toBe(DEFAULT_PLAYBOOK)
-    expect(new Set(LEVEL_PLAYBOOKS.map((book) => JSON.stringify(book))).size).toBe(5)
-    // Each trained table did better against the 1.0 playbook than the one before.
-    expect(TRAINED_SCORES).toHaveLength(4)
-    TRAINED_SCORES.forEach((score, k) => expect(score).toBeGreaterThan(k === 0 ? 0.5 : TRAINED_SCORES[k - 1]))
+    expect(LEVEL_RIVALS).toHaveLength(5)
+    expect(PLAYER_PLAYBOOKS).toHaveLength(3)
+    expect(PLAYER_PLAYBOOKS[Grade.Easy]).toBe(DEFAULT_PLAYBOOK)
+    expect(new Set(PLAYER_PLAYBOOKS.map((book) => JSON.stringify(book))).size).toBe(3)
+    // With three rivals: all easy; two easy and a medium; all medium; two medium and a hard; all hard.
+    const rivals = (level: number): number[] => dealPlayers(level, 4, 0, 'a world').slice(1).sort()
+    expect(DIFFICULTIES.map((_, level) => rivals(level))).toEqual([
+      [Grade.Easy, Grade.Easy, Grade.Easy],
+      [Grade.Easy, Grade.Easy, Grade.Medium],
+      [Grade.Medium, Grade.Medium, Grade.Medium],
+      [Grade.Medium, Grade.Medium, Grade.Hard],
+      [Grade.Hard, Grade.Hard, Grade.Hard],
+    ])
   })
 
-  it('chooses the playbook the rivals play by, unless the game gives a nation its own', () => {
+  it('keeps the mix with more rivals or fewer: one in three is the odd one, and one of two', () => {
+    expect([1, 2, 3, 4, 5, 6, 7].map(oddRivals)).toEqual([0, 1, 1, 1, 2, 2, 2])
+    for (let nations = 2; nations <= 8; nations++) {
+      for (const player of [0, nations - 1, -1]) {
+        const dealt = dealPlayers(3, nations, player, 'a world')
+        expect(dealt).toHaveLength(nations)
+        const rivals = dealt.filter((_, nation) => nation !== player)
+        expect(rivals.filter((grade) => grade === Grade.Hard)).toHaveLength(oddRivals(rivals.length))
+        expect(rivals.filter((grade) => grade === Grade.Medium)).toHaveLength(rivals.length - oddRivals(rivals.length))
+      }
+    }
+    // Which rival is the odd one goes by the world: the same world, the same deal; another world, in time another.
+    expect(dealPlayers(1, 4, 0, 'a world')).toEqual(dealPlayers(1, 4, 0, 'a world'))
+    const places = new Set(Array.from({ length: 40 }, (_, k) => dealPlayers(1, 4, 0, `world ${k}`).indexOf(Grade.Medium)))
+    expect([...places].sort()).toEqual([1, 2, 3])
+  })
+
+  it('chooses the playbook each rival plays by, unless the game gives a nation its own', () => {
     const { state } = realm(false)
     DIFFICULTIES.forEach((_, id) => {
-      const hard = { ...state, difficulty: id }
-      expect(playbookOf(hard, 1)).toBe(LEVEL_PLAYBOOKS[id])
+      const grades = dealPlayers(id, 2, 0, 'a world')
+      const hard = { ...state, difficulty: id, grades }
+      expect(gradeOf(hard, 1)).toBe(LEVEL_RIVALS[id].most)
+      expect(playbookOf(hard, 1)).toBe(PLAYER_PLAYBOOKS[LEVEL_RIVALS[id].most])
       expect(playbookOf({ ...hard, playbooks: [null, DEFAULT_PLAYBOOK] }, 1)).toBe(DEFAULT_PLAYBOOK)
       // A ruler keeps its own nature at every level: only the numbers it plays by change.
       expect(personalityOf(hard, 1).name).toBe(personalityOf(state, 1).name)
-      expect(personalityOf(hard, 1).warAt).toBe(LEVEL_PLAYBOOKS[id].minds[state.nations[1].personality].warAt)
+      expect(personalityOf(hard, 1).warAt).toBe(PLAYER_PLAYBOOKS[LEVEL_RIVALS[id].most].minds[state.nations[1].personality].warAt)
     })
+  })
+
+  it('deals a game saved before the levels were mixes its players in the order of the nations', () => {
+    const { state } = realm(false)
+    const four = { ...state, nations: [...state.nations, ...state.nations], player: 1 }
+    // No deal was written down: the first rival is the odd one.
+    expect([0, 2, 3].map((nation) => gradeOf({ ...four, difficulty: 3 }, nation))).toEqual([Grade.Hard, Grade.Medium, Grade.Medium])
+    expect([0, 2, 3].map((nation) => gradeOf({ ...four, difficulty: 1 }, nation))).toEqual([Grade.Medium, Grade.Easy, Grade.Easy])
+    expect([0, 2, 3].map((nation) => gradeOf({ ...four, difficulty: 4 }, nation))).toEqual([Grade.Hard, Grade.Hard, Grade.Hard])
+    expect(playbookOf({ ...four, difficulty: 0 }, 0)).toBe(DEFAULT_PLAYBOOK)
+    // A deal written down is kept to.
+    expect(gradeOf({ ...four, difficulty: 3, grades: [1, 1, 2, 1] }, 2)).toBe(Grade.Hard)
   })
 
   it("changes nothing of anyone's income or prices", () => {
@@ -485,6 +524,8 @@ describe('a new game', () => {
     // Every nation trains Defenders until it says otherwise.
     for (let nation = 0; nation < count; nation++) expect(drillOf(state, nation)).toBe(Soldier.Defender)
     expect(state.difficulty).toBe(3)
+    // The level deals the rivals their players: on the fourth, one hard and the rest medium.
+    expect(state.grades).toEqual(dealPlayers(3, count, 0, ground.map.seed))
     expect(state.talks).toEqual([])
     for (let a = 0; a < count; a++) {
       expect(inPlay(state, a)).toBe(true)

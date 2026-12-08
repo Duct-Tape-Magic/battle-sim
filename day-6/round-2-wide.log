@@ -1,0 +1,16 @@
+05:37  Started: 120 minutes, 6 games at a time, 50 numbers to tune. To be over by 07:37.
+05:45  Generation 1: best candidate 0.590, all 0.478; against the champion 0.484 and 0.510. 1560 games so far, 527 s.
+05:55  Generation 2: best candidate 0.587, all 0.482; against the champion 0.514 and 0.509. 3120 games so far, 554 s.
+06:04  Generation 3: best candidate 0.561, all 0.478; against the champion 0.456 and 0.496. 4680 games so far, 558 s.
+06:18  Generation 4: best candidate 0.551, all 0.474; against the champion 0.528 and 0.516; champion against the starting table 0.500. 6740 games so far, 847 s.
+06:27  Generation 5: best candidate 0.719, all 0.489; against the champion 0.484 and 0.510. 8300 games so far, 540 s.
+06:35  Generation 6: best candidate 0.549, all 0.403; against the champion 0.479 and 0.484. 9860 games so far, 458 s.
+06:42  Generation 7: best candidate 0.524, all 0.447; against the champion 0.492 and 0.500. 11420 games so far, 431 s.
+06:50  Generation 8: best candidate 0.634, all 0.442; against the champion 0.503 and 0.513. 12980 games so far, 500 s.
+07:01  Generation 9: best candidate 0.591, all 0.484; against the champion 0.509 and 0.500. 14540 games so far, 640 s.
+07:09  Generation 10: best candidate 0.594, all 0.455; against the champion 0.491 and 0.513. 16100 games so far, 513 s.
+07:17  Generation 11: best candidate 0.565, all 0.475; against the champion 0.505 and 0.495. 17660 games so far, 434 s.
+07:25  Generation 12: best candidate 0.601, all 0.496; against the champion 0.523 and 0.386. 19520 games so far, 522 s.
+07:25  Time to finish: 12 generations done, 0 changes of champion. Trying the tables on new worlds.
+07:27  The last champion against the starting table: 0.500 (give or take 0.000) over 400 games.
+07:27  Done. The report is in day-6/round-2-wide/report.txt and the final table in day-6/round-2-wide/final.json.

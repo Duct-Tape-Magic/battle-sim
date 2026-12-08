@@ -1,0 +1,20 @@
+00:02  Started: 45 minutes, 14 games at a time, 43 numbers to tune. To be over by 00:47.
+00:04  Generation 1: best candidate 0.598, all 0.500; against the champion 0.474 and 0.491. 1560 games so far, 134 s.
+00:06  Generation 2: best candidate 0.544, all 0.499; against the champion 0.472 and 0.492. 3120 games so far, 117 s.
+00:08  Generation 3: best candidate 0.540, all 0.501; against the champion 0.499 and 0.508. 4680 games so far, 128 s.
+00:10  Generation 4: best candidate 0.545, all 0.487; against the champion 0.518 and 0.498; champion against the starting table 0.500. 6440 games so far, 136 s.
+00:13  Generation 5: best candidate 0.562, all 0.495; against the champion 0.474 and 0.458. 8000 games so far, 132 s.
+00:15  Generation 6: best candidate 0.577, all 0.516; against the champion 0.496 and 0.501. 9560 games so far, 176 s.
+00:19  Generation 7: best candidate 0.515, all 0.448; against the champion 0.506 and 0.506. 11120 games so far, 191 s.
+00:22  Generation 8: best candidate 0.573, all 0.490; against the champion 0.474 and 0.482. 12680 games so far, 190 s.
+00:24  Generation 9: best candidate 0.530, all 0.429; against the champion 0.485 and 0.476. 14240 games so far, 133 s.
+00:26  Generation 10: best candidate 0.542, all 0.491; against the champion 0.468 and 0.453. 15800 games so far, 147 s.
+00:29  Generation 11: best candidate 0.539, all 0.499; against the champion 0.528 and 0.505. 17360 games so far, 134 s.
+00:31  Generation 12: best candidate 0.576, all 0.521; against the champion 0.511 and 0.500. 18920 games so far, 121 s.
+00:33  Generation 13: best candidate 0.530, all 0.468; against the champion 0.501 and 0.458. 20480 games so far, 129 s.
+00:35  Generation 14: best candidate 0.559, all 0.517; against the champion 0.487 and 0.500. 22040 games so far, 142 s.
+00:37  Generation 15: best candidate 0.521, all 0.477; against the champion 0.495 and 0.507. 23600 games so far, 123 s.
+00:40  Generation 16: best candidate 0.572, all 0.485; against the champion 0.473 and 0.499. 25160 games so far, 152 s.
+00:40  Time to finish: 16 generations done, 0 changes of champion. Trying the tables on new worlds.
+00:41  The last champion against the starting table: 0.500 (give or take 0.000) over 400 games.
+00:41  Done. The report is in day-4/report.txt and the final table in day-4/final.json.

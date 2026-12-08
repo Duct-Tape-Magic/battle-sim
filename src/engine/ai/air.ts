@@ -24,13 +24,14 @@ import { FIGHTERS, weaponByKey, weaponDef } from '../../data/weapons.ts'
 import type { WeaponDef } from '../../data/weapons.ts'
 import { townsOf } from '../city/city.ts'
 import { orderBar } from '../city/build.ts'
-import { inPlay, Relation, relationOf, STACK_LIMIT } from '../game/game.ts'
+import { inPlay, Relation, relationOf } from '../game/game.ts'
 import type { BuildOrder, GameState, Ground, Town } from '../game/game.ts'
 import { gridDistance } from '../hex/grid.ts'
 import { hasWeapon, weaponsOf } from '../science/science.ts'
 import { inRange, rangeOf } from '../units/battle.ts'
 import { isAircraft, isFighter, unitWeapon } from '../units/unit.ts'
 import type { Unit } from '../units/unit.ts'
+import { stackOf } from './guard.ts'
 
 /** A nation keeps no more bombers than this, and no more fighters. */
 export const MOST_BOMBERS = 3
@@ -83,7 +84,7 @@ export function aircraftFor(game: GameState, nation: number, fighter: boolean): 
 /** The aircraft a city of the nation should build now, or null if its air force is what it wants. */
 export function aircraftOrder(game: GameState, nation: number, town: Town, plan: AirPlan): BuildOrder | null {
   if (plan.fighters === 0 && plan.bombers === 0) return null
-  if (game.units.filter((unit) => unit.hex === town.hex && isAircraft(unit)).length >= STACK_LIMIT) return null
+  if (game.units.filter((unit) => unit.hex === town.hex && isAircraft(unit)).length >= stackOf(game, nation)) return null
   const have = game.units.filter((unit) => unit.owner === nation && isAircraft(unit))
   // What its other cities are building already counts as built.
   const ordered = townsOf(game, nation)

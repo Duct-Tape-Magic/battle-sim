@@ -1,0 +1,6 @@
+    Turns: a tenth over by 75, a quarter by 101, half by 153, three quarters by 223, nine in ten by 285. No winner by 600: 0%.
+  "rush, one guard" against itself: 40 games. Weapons of the winner at the end: early 93%, middle 8%, modern 0%.
+    Turns: a tenth over by 69, a quarter by 80, half by 111, three quarters by 161, nine in ten by 226. No winner by 600: 3%.
+  "rush, two guards" against itself: 40 games. Weapons of the winner at the end: early 80%, middle 20%, modern 0%.
+    Turns: a tenth over by 81, a quarter by 96, half by 163, three quarters by 227, nine in ten by 287. No winner by 600: 3%.
+WORKERS=7 node $S/ctl-rules.ts '{}' 24 40 4 small  118.46s user 0.83s system 724% cpu 16.464 total

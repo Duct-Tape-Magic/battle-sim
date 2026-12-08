@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { Government } from '../src/data/governments.ts'
 import {
   aimScore,
   alarmsOf,
@@ -202,9 +203,12 @@ describe('a rival that masses', () => {
     ),
     home: [CITY, HOME],
     cities: [[CITY], [HOME]],
-    towns: [town(HOME), town(CITY)],
+    // Its first city is big enough for its tax to pay for the army.
+    towns: [town(HOME, 8), town(CITY)],
     // With less money than it keeps back it buys nobody, so the army stays what it is.
     treasury: [0, 39],
+    // A kingdom: its one city keeps three of the six for nothing.
+    government: [Government.Chiefdom, Government.Kingdom],
   })
   const guardsDefense = numbersOf(unit(10, 0, CITY, Soldier.Defender)).defense
   /** It has looked into the city and seen the two Defenders. */

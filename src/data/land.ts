@@ -133,3 +133,5 @@ export const CITY_PRODUCTION = 1
  * more of Food, of Production or of Trade gives 1 less of it.
  */
 export const POOR_RULE_FROM = 3
+/** Under a government with `richTrade`, a hex that gives this much Trade or more gives that much more again. */
+export const RICH_TRADE_FROM = 3

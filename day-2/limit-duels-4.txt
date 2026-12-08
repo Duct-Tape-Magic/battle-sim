@@ -1,0 +1,12 @@
+limit-0.json against players/day-2-start.json: 120 games, 343 turns each on average.
+  limit-0.json won 74 (62%), players/day-2-start.json won 22 (18%), and 24 had no winner by turn 600.
+  Score of limit-0.json, counting a game with no winner by its share of the score: 0.689 (0.500 is even).
+limit-2.json against players/day-2-start.json: 120 games, 367 turns each on average.
+  limit-2.json won 76 (63%), players/day-2-start.json won 22 (18%), and 22 had no winner by turn 600.
+  Score of limit-2.json, counting a game with no winner by its share of the score: 0.693 (0.500 is even).
+limit-4.json against players/day-2-start.json: 120 games, 415 turns each on average.
+  limit-4.json won 74 (62%), players/day-2-start.json won 21 (18%), and 25 had no winner by turn 600.
+  Score of limit-4.json, counting a game with no winner by its share of the score: 0.690 (0.500 is even).
+limit-8.json against players/day-2-start.json: 120 games, 460 turns each on average.
+  limit-8.json won 67 (56%), players/day-2-start.json won 21 (18%), and 32 had no winner by turn 600.
+  Score of limit-8.json, counting a game with no winner by its share of the score: 0.652 (0.500 is even).

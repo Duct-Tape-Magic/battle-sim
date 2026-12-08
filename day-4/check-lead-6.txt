@@ -1,0 +1,12 @@
+day-4/final.json, 6 nations, standard: 42 games, 1 with a winner. By chance a nation wins 1 game in 6 (17%).
+  The nation with most power at a turn, in the games still going then that had a winner:
+  Growth over the next 25 turns, as a multiple of the power held, by rank at the start of them (nations in play at both ends):
+    turns 25 to 50: rank 1 x1.78 (+161), rank 2 x1.66 (+125), rank 3 x1.71 (+126), rank 4 x1.73 (+117), rank 5 x1.55 (+82), rank 6 x1.02 (+4)
+    turns 50 to 75: rank 1 x1.51 (+240), rank 2 x1.75 (+288), rank 3 x1.61 (+195), rank 4 x1.05 (+18), rank 5 x1.06 (+35), rank 6 x0.90 (-20)
+    turns 75 to 100: rank 1 x1.59 (+500), rank 2 x1.56 (+376), rank 3 x1.34 (+222), rank 4 x0.89 (+9), rank 5 x0.96 (+12)
+    turns 100 to 125: rank 1 x1.45 (+621), rank 2 x1.40 (+431), rank 3 x1.34 (+223), rank 4 x0.95 (+63)
+    turns 125 to 150: rank 1 x1.35 (+722), rank 2 x1.37 (+500), rank 3 x1.36 (+345), rank 4 x1.12 (+177)
+    turns 150 to 175: rank 1 x1.25 (+711), rank 2 x1.30 (+555), rank 3 x1.23 (+323), rank 4 x1.75 (+517)
+    turns 175 to 200: rank 1 x1.21 (+759), rank 2 x1.19 (+432), rank 3 x1.31 (+472), rank 4 x1.29 (+281)
+    turns 200 to 225: rank 1 x1.15 (+680), rank 2 x1.18 (+528), rank 3 x1.19 (+379), rank 4 x1.10 (+142)
+  The lead changes hands 1.0 times a game (looked at every 25 turns). In 1 of 1 games the winner led at the last look before the end; it had led without a break from turn 50 on average, 78% of the way through the game.

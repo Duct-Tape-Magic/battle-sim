@@ -1,0 +1,80 @@
+=== g1, four nations
+  Turns: average 144, shortest 40, a quarter over by 91, half by 114, three quarters by 172, nine in ten by 227, longest 600.
+  Won outright: 196. Ran to turn 600: 4.
+  day-2/guards/g1.json, at war: 3072 field units counted; alone on their hex 87.2%, in a stack of two 10.4%, in a stack of three 2.3%.
+=== g1, six nations
+  Turns: average 300, shortest 79, a quarter over by 174, half by 244, three quarters by 389, nine in ten by 600, longest 600.
+  Won outright: 48. Ran to turn 600: 12.
+  day-2/guards/g1.json, at war: 9226 field units counted; alone on their hex 69.8%, in a stack of two 15.3%, in a stack of three 14.8%.
+=== g2, four nations
+  Turns: average 184, shortest 52, a quarter over by 116, half by 162, three quarters by 222, nine in ten by 346, longest 600.
+  Won outright: 198. Ran to turn 600: 2.
+  day-2/guards/g2.json, at war: 4524 field units counted; alone on their hex 86.4%, in a stack of two 11.1%, in a stack of three 2.6%.
+=== g2, six nations
+  Turns: average 293, shortest 109, a quarter over by 192, half by 258, three quarters by 350, nine in ten by 522, longest 600.
+  Won outright: 56. Ran to turn 600: 4.
+  day-2/guards/g2.json, at war: 9172 field units counted; alone on their hex 72.5%, in a stack of two 14.8%, in a stack of three 12.7%.
+=== g3, four nations
+  Turns: average 600, shortest 600, a quarter over by 600, half by 600, three quarters by 600, nine in ten by 600, longest 600.
+  Won outright: 0. Ran to turn 600: 200.
+  day-2/guards/g3.json, at war: 435 field units counted; alone on their hex 100%, in a stack of two 0%, in a stack of three 0%.
+=== g3, six nations
+  Turns: average 600, shortest 600, a quarter over by 600, half by 600, three quarters by 600, nine in ten by 600, longest 600.
+  Won outright: 0. Ran to turn 600: 60.
+  day-2/guards/g3.json, at war: 167 field units counted; alone on their hex 100%, in a stack of two 0%, in a stack of three 0%.
+=== g1-near2, four nations
+  Turns: average 156, shortest 53, a quarter over by 90, half by 126, three quarters by 184, nine in ten by 266, longest 600.
+  Won outright: 196. Ran to turn 600: 4.
+  day-2/guards/g1-near2.json, at war: 3883 field units counted; alone on their hex 86%, in a stack of two 10.9%, in a stack of three 3.1%.
+=== g1-near2, six nations
+  Turns: average 279, shortest 55, a quarter over by 174, half by 211, three quarters by 392, nine in ten by 600, longest 600.
+  Won outright: 52. Ran to turn 600: 8.
+  day-2/guards/g1-near2.json, at war: 7093 field units counted; alone on their hex 72.3%, in a stack of two 17.2%, in a stack of three 10.5%.
+=== g2-near1, four nations
+  Turns: average 187, shortest 50, a quarter over by 102, half by 156, three quarters by 249, nine in ten by 344, longest 600.
+  Won outright: 198. Ran to turn 600: 2.
+  day-2/guards/g2-near1.json, at war: 4445 field units counted; alone on their hex 87.6%, in a stack of two 9.8%, in a stack of three 2.6%.
+=== g2-near1, six nations
+  Turns: average 287, shortest 91, a quarter over by 175, half by 241, three quarters by 374, nine in ten by 600, longest 600.
+  Won outright: 54. Ran to turn 600: 6.
+  day-2/guards/g2-near1.json, at war: 6774 field units counted; alone on their hex 76.6%, in a stack of two 14.6%, in a stack of three 8.8%.
+=== g1-pike-first, four nations
+  Turns: average 193, shortest 59, a quarter over by 118, half by 183, three quarters by 216, nine in ten by 318, longest 600.
+  Won outright: 192. Ran to turn 600: 8.
+  day-2/guards/g1-pike-first.json, at war: 5470 field units counted; alone on their hex 83.5%, in a stack of two 11.1%, in a stack of three 5.4%.
+=== g1-pike-first, six nations
+  Turns: average 336, shortest 71, a quarter over by 202, half by 287, three quarters by 511, nine in ten by 600, longest 600.
+  Won outright: 48. Ran to turn 600: 12.
+  day-2/guards/g1-pike-first.json, at war: 12004 field units counted; alone on their hex 67.9%, in a stack of two 17.4%, in a stack of three 14.7%.
+=== g2-pike-first, four nations
+  Turns: average 209, shortest 49, a quarter over by 115, half by 194, three quarters by 243, nine in ten by 356, longest 600.
+  Won outright: 194. Ran to turn 600: 6.
+  day-2/guards/g2-pike-first.json, at war: 4058 field units counted; alone on their hex 87.3%, in a stack of two 9.4%, in a stack of three 3.3%.
+=== g2-pike-first, six nations
+  Turns: average 305, shortest 97, a quarter over by 207, half by 318, three quarters by 394, nine in ten by 473, longest 529.
+  Won outright: 60. Ran to turn 600: 0.
+  day-2/guards/g2-pike-first.json, at war: 8226 field units counted; alone on their hex 73.7%, in a stack of two 16.1%, in a stack of three 10.2%.
+=== g2-pike-late, four nations
+  Turns: average 204, shortest 52, a quarter over by 119, half by 183, three quarters by 259, nine in ten by 362, longest 600.
+  Won outright: 196. Ran to turn 600: 4.
+  day-2/guards/g2-pike-late.json, at war: 4199 field units counted; alone on their hex 87%, in a stack of two 9.6%, in a stack of three 3.4%.
+=== g2-pike-late, six nations
+  Turns: average 316, shortest 111, a quarter over by 194, half by 268, three quarters by 398, nine in ten by 600, longest 600.
+  Won outright: 54. Ran to turn 600: 6.
+  day-2/guards/g2-pike-late.json, at war: 8096 field units counted; alone on their hex 73.8%, in a stack of two 15.2%, in a stack of three 11%.
+=== g3-pike-first, four nations
+  Turns: average 593, shortest 125, a quarter over by 600, half by 600, three quarters by 600, nine in ten by 600, longest 600.
+  Won outright: 6. Ran to turn 600: 194.
+  day-2/guards/g3-pike-first.json, at war: 258 field units counted; alone on their hex 100%, in a stack of two 0%, in a stack of three 0%.
+=== g3-pike-first, six nations
+  Turns: average 600, shortest 600, a quarter over by 600, half by 600, three quarters by 600, nine in ten by 600, longest 600.
+  Won outright: 0. Ran to turn 600: 60.
+  day-2/guards/g3-pike-first.json, at war: 119 field units counted; alone on their hex 100%, in a stack of two 0%, in a stack of three 0%.
+=== g2-near1-pike-first, four nations
+  Turns: average 213, shortest 73, a quarter over by 118, half by 197, three quarters by 257, nine in ten by 375, longest 600.
+  Won outright: 192. Ran to turn 600: 8.
+  day-2/guards/g2-near1-pike-first.json, at war: 3888 field units counted; alone on their hex 88%, in a stack of two 9.1%, in a stack of three 2.9%.
+=== g2-near1-pike-first, six nations
+  Turns: average 312, shortest 106, a quarter over by 222, half by 296, three quarters by 402, nine in ten by 512, longest 600.
+  Won outright: 56. Ran to turn 600: 4.
+  day-2/guards/g2-near1-pike-first.json, at war: 7735 field units counted; alone on their hex 74.4%, in a stack of two 14.1%, in a stack of three 11.5%.

@@ -1,0 +1,8 @@
+players/day-2-start.json, 4 nations, small: 28 games.
+  A game: 57.5 cities founded, 5.9 taken (a citizen killed each), 12.0 destroyed on being taken, 5.4 citizens killed by won attacks.
+  At the end: 44.4 cities standing with 98.9 citizens. Lasted 581.6 turns on average.
+  Ended: 2 by 95 in 100 of the citizens, 0 by the last nation left, 26 with no winner by turn 600.
+players/day-2-start.json, 6 nations, standard: 28 games.
+  A game: 94.6 cities founded, 4.7 taken (a citizen killed each), 13.3 destroyed on being taken, 5.5 citizens killed by won attacks.
+  At the end: 80.0 cities standing with 135.7 citizens. Lasted 581.2 turns on average.
+  Ended: 0 by 95 in 100 of the citizens, 1 by the last nation left, 27 with no winner by turn 600.

@@ -16,6 +16,7 @@ import { FIRST_DIFFICULTY, MOST_NATIONS, Personality } from '../../data/nations.
 import { Soldier } from '../../data/soldiers.ts'
 import { terrainDef } from '../../data/terrain.ts'
 import { Rng, seedFromString } from '../core/rng.ts'
+import { dealPlayers } from '../ai/playbook.ts'
 import { startScience } from '../science/science.ts'
 import { gridDistance } from '../hex/grid.ts'
 import { forEachWithin, labelRegions } from '../hex/regions.ts'
@@ -207,6 +208,7 @@ export function startGame(ground: Ground, setup: GameSetup): GameState {
     spoke: allRelations(nations.length, 0),
     talks: [],
     difficulty: setup.difficulty,
+    grades: dealPlayers(setup.difficulty, nations.length, setup.player, ground.map.seed),
     ...freshRule(nations.length),
   }
   return game

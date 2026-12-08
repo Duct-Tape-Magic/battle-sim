@@ -1,0 +1,19 @@
+=== WHAT IF cost067 (a third of the original), round 2's champion in every seat, 240 games (scratch copy)
+day-6/round-2-near/final.json in every seat: 240 games of four nations.
+  Weapons of the winner (or the leader) at the end: early 28%, middle 42%, modern 30%.
+  Of its units outside its cities: early 22%, middle 43%, modern 35%. The latest land weapon it can make: early 13%, middle 42%, modern 45%.
+  Turns: a tenth over by 214, a quarter by 265, half by 334, three quarters by 438, nine in ten by 583. No winner by 600: 9%.
+  Won before turn 200: 6%; turns 200 to 399: 64%; turns 400 to 599: 20%. The winner or leader knows 37.8 discoveries at the end.
+=== WHAT IF cost05 (a quarter of the original), round 2's champion in every seat, 120 games (scratch copy)
+day-6/round-2-near/final.json in every seat: 120 games of four nations.
+  Weapons of the winner (or the leader) at the end: early 27%, middle 32%, modern 42%.
+  Of its units outside its cities: early 16%, middle 34%, modern 50%. The latest land weapon it can make: early 7%, middle 37%, modern 57%.
+  Turns: a tenth over by 207, a quarter by 266, half by 338, three quarters by 423, nine in ten by 544. No winner by 600: 9%.
+  Won before turn 200: 6%; turns 200 to 399: 66%; turns 400 to 599: 19%. The winner or leader knows 41.3 discoveries at the end.
+=== NOW (two thirds of the original), round 2's champion in every seat, 240 games
+day-6/round-2-near/final.json in every seat: 240 games of four nations.
+  Weapons of the winner (or the leader) at the end: early 63%, middle 24%, modern 13%.
+  Of its units outside its cities: early 62%, middle 24%, modern 14%. The latest land weapon it can make: early 46%, middle 33%, modern 22%.
+  Turns: a tenth over by 228, a quarter by 262, half by 334, three quarters by 467, nine in ten by 599. No winner by 600: 10%.
+  Won before turn 200: 6%; turns 200 to 399: 60%; turns 400 to 599: 25%. The winner or leader knows 28.4 discoveries at the end.
+Tue Dec  8 08:31:13 EST 2026

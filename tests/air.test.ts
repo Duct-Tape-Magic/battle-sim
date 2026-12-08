@@ -96,9 +96,9 @@ describe('the aircraft', () => {
     expect(rearmBar(one, 0, weaponByKey('chariot').id)).toBe('an aircraft is re-armed as an aircraft')
   })
 
-  it('stand three to a base, counted apart from the land units there, and get nothing from fortifying', () => {
+  it('stand any number to a city and nowhere else on land, and get nothing from fortifying', () => {
     const { state } = twoCities(field(), unit(0, 0, WEST), unit(1, 0, WEST), unit(2, 0, WEST), plane(3, 0, WEST))
-    expect(roomToLand(state, 0, WEST)).toBe(HANGAR - 1)
+    expect(roomToLand(state, 0, WEST)).toBe(Infinity)
     expect(roomToLand(state, 0, EAST)).toBe(0)
     expect(roomToLand(state, 0, MIDDLE)).toBe(0)
     const rested = restSide(setFortified(setFortified(state, 0, true), 3, true), 0)
@@ -198,7 +198,7 @@ describe('an air attack', () => {
 })
 
 describe('landing at another base', () => {
-  it('takes the aircraft to a city of its nation in range that has room, and uses its flight', () => {
+  it('takes the aircraft to a city of its nation in range, and uses its flight', () => {
     const NEAR = at(3, 4)
     const base = twoCities(field(), plane(0, 0, WEST, 'biplane'))
     const ground = settle(base.ground, NEAR, at(6, 4))
@@ -210,9 +210,9 @@ describe('landing at another base', () => {
     const flown = flyTo(ground, state, 0, NEAR)!
     expect(unitById(flown, 0)).toMatchObject({ hex: NEAR, movesLeft: 0 })
     expect(flyTo(ground, flown, 0, WEST)).toBeNull()
-    // A base with three aircraft is full.
+    // A city has room for any number of aircraft.
     const full = { ...state, units: [...state.units, plane(1, 0, NEAR), plane(2, 0, NEAR), plane(3, 0, NEAR)] }
-    expect(basesFor(ground, full, full.units[0])).toEqual([])
+    expect(basesFor(ground, full, full.units[0])).toEqual([NEAR])
   })
 })
 
@@ -258,12 +258,12 @@ describe('an aircraft carrier', () => {
     expect(adrift(ground, [ship(0, 0, OFFSHORE, 'transport'), plane(1, 0, OFFSHORE)], new Set())).toHaveLength(1)
   })
 
-  it('puts in at a city only if the city has room for the aircraft it brings', () => {
+  it('puts in at a city however many aircraft are based there', () => {
     const ground = shore()
     const empty = port(ship(0, 0, OFFSHORE), plane(1, 0, OFFSHORE))
     expect(reachOf(ground, empty, empty.units[0]).canStop[MIDDLE]).toBe(1)
     const full = port(ship(0, 0, OFFSHORE), plane(1, 0, OFFSHORE), plane(2, 0, MIDDLE), plane(3, 0, MIDDLE), plane(4, 0, MIDDLE))
-    expect(reachOf(ground, full, full.units[0]).canStop[MIDDLE]).toBe(0)
+    expect(reachOf(ground, full, full.units[0]).canStop[MIDDLE]).toBe(1)
   })
 })
 

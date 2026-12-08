@@ -9,7 +9,12 @@
  * rules change.
  */
 
+import { BUILDINGS } from '../../data/buildings.ts'
+import { Government, GOVERNMENTS } from '../../data/governments.ts'
 import type { GameState } from './game.ts'
+
+/** The party state, a government and a discovery the game no longer has: a save may still hold them. */
+const GONE_DISCOVERY = 'party-state'
 
 /**
  * The version of the save format. Raise it whenever the shape of a game
@@ -112,5 +117,21 @@ export function loadGame(saved: unknown, hexes?: number): GameState | null {
   const units = game.units.map((unit) =>
     typeof unit.fortified === 'boolean' ? unit : { ...unit, fortified: unit.dugIn && unit.owner !== game.player },
   )
-  return { ...game, units, explored }
+  // A save from when there was a party state: the nation it ruled is a kingdom, a revolution toward it is called
+  // off, and nobody knows or works on its discovery any more.
+  const gone = (id: number): boolean => GOVERNMENTS[id] === undefined
+  const government = Array.isArray(game.government) ? game.government.map((id) => (gone(id) ? Government.Kingdom : id)) : game.government
+  const revolution = Array.isArray(game.revolution) ? game.revolution.map((one) => (one && gone(one.to) ? null : one)) : game.revolution
+  const science = game.science.map((one) =>
+    one.known.includes(GONE_DISCOVERY) || one.researching === GONE_DISCOVERY
+      ? { ...one, known: one.known.filter((key) => key !== GONE_DISCOVERY), researching: one.researching === GONE_DISCOVERY ? null : one.researching }
+      : one,
+  )
+  // A save from before a building was added: its cities have the place for it, empty.
+  const towns = game.towns.map((town) =>
+    Array.isArray(town.buildings) && town.buildings.length < BUILDINGS.length
+      ? { ...town, buildings: BUILDINGS.map((_, id) => town.buildings[id] ?? 0) }
+      : town,
+  )
+  return { ...game, units, explored, government, revolution, science, towns }
 }

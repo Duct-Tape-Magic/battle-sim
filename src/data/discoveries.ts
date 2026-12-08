@@ -95,7 +95,6 @@ export const DISCOVERIES: readonly DiscoveryDef[] = [
   d('high-explosives', 'High explosives', 5, 'steel', 'chemistry'),
   d('electricity', 'Electricity', 5, 'physics', 'steam-engine'),
   d('steel-hulls', 'Steel hulls', 5, 'steel', 'ironclads'),
-  d('party-state', 'The party state', 5, 'factory-system', 'parliament'),
   // 6. Engines and flight
   d('engine', 'The oil engine', 6, 'steel', 'chemistry'),
   d('flight', 'Flight', 6, 'engine'),
@@ -132,9 +131,15 @@ export function startingDiscoveries(): string[] {
 }
 
 /**
- * Science the first discovery costs. A nation's second costs four times
- * this, its third nine times: this times the square of which discovery it
- * is. The early ones come quickly and the late ones slowly, so that the
- * last weapons arrive in the last hundred turns, not by turn 400.
+ * What a discovery costs in science, for each point of the square of which
+ * discovery it is: a nation's tenth costs 100 times this. The early ones
+ * come quickly and the late ones slowly. It was 2 until 8 December 2026,
+ * and is two thirds of that now, so that more games are settled with the
+ * later weapons (PLAN.md, decision 144).
  */
-export const DISCOVERY_COST = 2
+export const DISCOVERY_COST = 4 / 3
+
+/** The science a nation's next discovery costs when it has made this many in play: 1, 5, 12, 21, 33 and so on, to the nearest whole number. */
+export function costOfDiscovery(made: number): number {
+  return Math.max(1, Math.round(DISCOVERY_COST * (made + 1) ** 2))
+}

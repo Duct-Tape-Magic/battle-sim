@@ -1,0 +1,26 @@
+=== FOUR NATIONS, SMALL WORLDS
+players/day-3-start.json against base: 84 games, 410 turns each on average.
+  players/day-3-start.json won 64 (76%), base won 0 (0%), and 20 had no winner by turn 600.
+  Score of players/day-3-start.json, counting a game with no winner by its share of the score: 0.924 (0.500 is even).
+players/day-3-start.json against night-3/levels/level-3.json: 84 games, 445 turns each on average.
+  players/day-3-start.json won 48 (57%), night-3/levels/level-3.json won 1 (1%), and 35 had no winner by turn 600.
+  Score of players/day-3-start.json, counting a game with no winner by its share of the score: 0.796 (0.500 is even).
+players/day-3-start.json against night-3/levels/level-5.json: 86 games, 406 turns each on average.
+  players/day-3-start.json won 50 (58%), night-3/levels/level-5.json won 13 (15%), and 23 had no winner by turn 600.
+  Score of players/day-3-start.json, counting a game with no winner by its share of the score: 0.710 (0.500 is even).
+players/day-3-start.json against players/day-2-start.json: 86 games, 412 turns each on average.
+  players/day-3-start.json won 46 (53%), players/day-2-start.json won 11 (13%), and 29 had no winner by turn 600.
+  Score of players/day-3-start.json, counting a game with no winner by its share of the score: 0.693 (0.500 is even).
+=== SIX NATIONS, STANDARD WORLDS
+players/day-3-start.json against base: 40 games, 551 turns each on average.
+  players/day-3-start.json won 18 (45%), base won 0 (0%), and 22 had no winner by turn 600.
+  Score of players/day-3-start.json, counting a game with no winner by its share of the score: 0.858 (0.500 is even).
+players/day-3-start.json against night-3/levels/level-3.json: 40 games, 542 turns each on average.
+  players/day-3-start.json won 17 (43%), night-3/levels/level-3.json won 0 (0%), and 23 had no winner by turn 600.
+  Score of players/day-3-start.json, counting a game with no winner by its share of the score: 0.759 (0.500 is even).
+players/day-3-start.json against night-3/levels/level-5.json: 40 games, 514 turns each on average.
+  players/day-3-start.json won 21 (53%), night-3/levels/level-5.json won 0 (0%), and 19 had no winner by turn 600.
+  Score of players/day-3-start.json, counting a game with no winner by its share of the score: 0.794 (0.500 is even).
+players/day-3-start.json against players/day-2-start.json: 40 games, 538 turns each on average.
+  players/day-3-start.json won 19 (48%), players/day-2-start.json won 0 (0%), and 21 had no winner by turn 600.
+  Score of players/day-3-start.json, counting a game with no winner by its share of the score: 0.815 (0.500 is even).

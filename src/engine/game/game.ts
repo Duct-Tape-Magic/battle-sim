@@ -10,7 +10,6 @@ import { WONDERS } from '../../data/wonders.ts'
 import {
   END_TURN,
   SCORE_PER_CITIZEN,
-  SCORE_PER_CITY,
   SCORE_PER_DISCOVERY,
   SCORE_PER_UNIT,
   SCORE_PER_WONDER,
@@ -22,14 +21,11 @@ import { buildNeighborTable } from '../hex/grid.ts'
 import { changeLand, mapAfter } from '../map/development.ts'
 import type { Development, LandChange } from '../map/development.ts'
 import type { GameMap } from '../map/types.ts'
-import { HANGAR } from '../../data/weapons.ts'
 import { carriesOf, hangarOf, homeLimit, isAircraft, isLandUnit, isShip, numbersOf } from '../units/unit.ts'
 import type { Unit } from '../units/unit.ts'
 import type { Playbook } from '../ai/playbook.ts'
+import type { BotTable } from '../bots/table.ts'
 import type { Alarm, Objective, Picture } from '../ai/picture.ts'
-
-/** How many land units may share a hex (PLAN.md, section 3.4). */
-export const STACK_LIMIT = 3
 
 export interface Nation {
   readonly name: string
@@ -178,8 +174,18 @@ export interface GameState {
   readonly talks: readonly Talk[]
   /** The difficulty level (see DIFFICULTIES in src/data/nations.ts). */
   readonly difficulty: number
+  /** For each nation, which player the computer plays it as (see Grade): dealt by the level when the game starts. */
+  readonly grades?: readonly number[]
+  /** For each nation, the power it held at the end of each turn from `powerFrom` on (see power.ts). */
+  readonly power?: readonly (readonly number[])[]
+  /** The turn the record of power begins with. */
+  readonly powerFrom?: number
   /** For each nation, the playbook the computer plays it by, where that is not the usual one (see src/engine/ai/playbook.ts). */
   readonly playbooks?: readonly (Playbook | null)[]
+  /** For each nation its three bots play, the table they play by (see src/engine/bots/table.ts); null for a nation the old rivals play. */
+  readonly bots?: readonly (BotTable | null)[]
+  /** For each such nation, the Production its military is still owed of its share. */
+  readonly owed?: readonly number[]
   /** For each nation the computer plays with a memory, what it knows of the others' units (see src/engine/ai/picture.ts). */
   readonly pictures?: readonly Picture[]
   /** For each such nation, the city it is going for, or null. */
@@ -245,6 +251,13 @@ export function groundAfter(ground: Ground, change: LandChange): Ground {
   return map === ground.map && development === ground.development ? ground : { ...ground, map, development }
 }
 
+/** The ground brought up to date with what the game has done to the land between two of its states. */
+export function groundSince(ground: Ground, before: GameState, after: GameState): Ground {
+  let now = ground
+  for (let k = before.changes.length; k < after.changes.length; k++) now = groundAfter(now, after.changes[k])
+  return now
+}
+
 /** The city on a hex as the game knows it, or null. */
 export function townAt(game: GameState, hex: number): Town | null {
   return game.towns.find((town) => town.hex === hex) ?? null
@@ -280,17 +293,16 @@ export function roomAboard(game: GameState, nation: number, hex: number): number
 }
 
 /**
- * How many more aircraft a nation can base on a hex: three in a city it
- * holds, three for each of its aircraft carriers on water, less the aircraft
- * already there. None anywhere else.
+ * How many more aircraft a nation can base on a hex: any number in a city
+ * it holds, three for each of its aircraft carriers on water, less the
+ * aircraft already aboard them. None anywhere else.
  */
 export function roomToLand(game: GameState, nation: number, hex: number): number {
-  let room = ownsCity(game, nation, hex) ? HANGAR : 0
-  const city = room > 0
+  if (ownsCity(game, nation, hex)) return Infinity
+  let room = 0
   for (const unit of game.units) {
     if (unit.hex !== hex || unit.owner !== nation) continue
-    if (isAircraft(unit)) room--
-    else if (!city) room += hangarOf(unit)
+    room += isAircraft(unit) ? -1 : hangarOf(unit)
   }
   return room
 }
@@ -335,6 +347,41 @@ export function takeCity(game: GameState, nation: number, hex: number): GameStat
     // A nation that is finished has nothing more to say.
     talks: finished ? game.talks.filter((talk) => talk.from !== loser) : game.talks,
     units: finished ? game.units.filter((unit) => unit.owner !== loser) : game.units,
+  }
+}
+
+/** A citizen of the city on a hex is killed. Never its last: a city of one citizen is left as it is. */
+export function loseCitizen(game: GameState, hex: number): GameState {
+  const town = townAt(game, hex)
+  if (!town || town.citizens <= 1) return game
+  return withTown(game, { ...town, citizens: town.citizens - 1, worked: town.worked.slice(0, town.citizens - 1) })
+}
+
+/**
+ * The city on a hex is gone from the map. Its nation holds it no more, the
+ * trade routes that ran to it end, and the ships and aircraft that stood in
+ * it are lost. A nation that loses its last city this way is finished.
+ */
+export function razeCity(ground: Ground, game: GameState, hex: number): { game: GameState; ground: Ground; lost: Unit[] } {
+  const loser = holderOf(game, hex)
+  const cities = game.cities.map((held) => held.filter((other) => other !== hex))
+  const finished = loser >= 0 && cities[loser].length === 0
+  const lost = game.units.filter((unit) => (unit.hex === hex && !isLandUnit(unit)) || (finished && unit.owner === loser))
+  const gone = new Set(lost.map((unit) => unit.id))
+  const change = { kind: 'raze', hex } as const
+  return {
+    game: {
+      ...game,
+      cities,
+      towns: game.towns
+        .filter((town) => town.hex !== hex)
+        .map((town) => (town.routes.includes(hex) ? { ...town, routes: town.routes.filter((other) => other !== hex) } : town)),
+      units: game.units.filter((unit) => !gone.has(unit.id)),
+      talks: finished ? game.talks.filter((talk) => talk.from !== loser) : game.talks,
+      changes: [...game.changes, change],
+    },
+    ground: groundAfter(ground, change),
+    lost,
   }
 }
 
@@ -395,13 +442,27 @@ export function inPlay(game: GameState, nation: number): boolean {
   return (game.cities[nation]?.length ?? 0) > 0 || game.units.some((unit) => unit.owner === nation)
 }
 
+/** How many citizens live in the cities a nation holds, and how many in all the cities of the world. */
+export function citizensOf(game: GameState, nation: number): { readonly own: number; readonly all: number } {
+  let own = 0
+  let all = 0
+  for (const town of game.towns) {
+    all += town.citizens
+    if (holderOf(game, town.hex) === nation) own += town.citizens
+  }
+  return { own, all }
+}
+
 /**
- * Does a nation hold four cities in five of all the cities in the world?
- * Not while a nation still in the game has yet to found its first city:
- * the world's cities are not all there to be counted.
+ * Do a nation's cities hold 95 in 100 of all the citizens in the world?
+ * The citizens of free cities are counted in the world's. Not while a
+ * nation still in the game has yet to found its first city: the world's
+ * cities are not all there to be counted.
  */
 function isSuperpower(game: GameState, nation: number): boolean {
-  if (game.towns.length === 0 || (game.cities[nation]?.length ?? 0) < SUPERPOWER_SHARE * game.towns.length) return false
+  if ((game.cities[nation]?.length ?? 0) === 0) return false
+  const { own, all } = citizensOf(game, nation)
+  if (all === 0 || own * 100 < Math.round(SUPERPOWER_SHARE * 100) * all) return false
   return game.nations.every((_, other) => (game.cities[other]?.length ?? 0) > 0 || !inPlay(game, other))
 }
 
@@ -412,7 +473,6 @@ export function timeUp(game: GameState): boolean {
 
 /** The parts of a nation's score: what it has of each thing that counts. */
 export interface ScoreParts {
-  readonly cities: number
   readonly citizens: number
   readonly units: number
   readonly discoveries: number
@@ -427,18 +487,17 @@ export function scorePartsOf(game: GameState, nation: number): ScoreParts {
   for (const unit of game.units) if (unit.owner === nation && unit.weapon !== null) units++
   const discoveries = game.science?.[nation]?.known.length ?? 0
   const wonders = (game.wonders ?? []).filter((hex) => hex >= 0 && held.includes(hex)).length
-  return { cities: held.length, citizens, units, discoveries, wonders }
+  return { citizens, units, discoveries, wonders }
 }
 
 /**
- * A nation's score: 20 for each wonder, 10 for each city, 5 for
- * each discovery, and 1 for each citizen and each armed unit. The highest score wins when turn 600 ends
+ * A nation's score: 20 for each wonder, 10 for each discovery, and 1 for
+ * each citizen and each armed unit. A city scores nothing but its citizens. The highest score wins when turn 600 ends
  * (PLAN.md, section 3.13).
  */
 export function scoreOf(game: GameState, nation: number): number {
   const parts = scorePartsOf(game, nation)
   return (
-    parts.cities * SCORE_PER_CITY +
     parts.citizens * SCORE_PER_CITIZEN +
     parts.units * SCORE_PER_UNIT +
     parts.discoveries * SCORE_PER_DISCOVERY +
@@ -448,8 +507,8 @@ export function scoreOf(game: GameState, nation: number): number {
 
 /**
  * The winner, or null while the game goes on. A nation wins when it is the
- * only one left in play, or the moment it holds four cities in five of all
- * the cities in the world: the Dominant Superpower. When turn 600 ends
+ * only one left in play, or the moment its cities hold 95 in 100 of all
+ * the citizens in the world: the Dominant Superpower. When turn 600 ends
  * with neither, the nation in play with the highest score has won
  * (PLAN.md, section 3.13): between equal scores, the one that moves first.
  * (A game with nobody in it has no winner.)

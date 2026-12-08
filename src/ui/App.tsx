@@ -71,7 +71,7 @@ import { buildMapImage, repaintMapImage } from '../render/mapImage.ts'
 import type { MapImage } from '../render/mapImage.ts'
 import { DOUBLE_TIME } from '../render/mapView.ts'
 import type { MapLabel, MapUnit, MapView } from '../render/mapView.ts'
-import { garrisonSprite, unitSprite } from '../render/unitSprites.ts'
+import { citySprite, garrisonSprite, unitSprite } from '../render/unitSprites.ts'
 import { BattleReportCard } from './BattleReportCard.tsx'
 import type { News } from './BattleReportCard.tsx'
 import { CityDialog } from './CityDialog.tsx'
@@ -81,6 +81,7 @@ import { Inspector } from './Inspector.tsx'
 import { MapCanvas } from './MapCanvas.tsx'
 import { Minimap } from './Minimap.tsx'
 import { NationsDialog } from './NationsDialog.tsx'
+import { PowerDialog } from './PowerDialog.tsx'
 import { NewGameDialog } from './NewGameDialog.tsx'
 import { SaveDialog } from './SaveDialog.tsx'
 import { ScienceDialog } from './ScienceDialog.tsx'
@@ -104,6 +105,7 @@ import type { Bindings } from './keys.ts'
 import { KeysDialog } from './KeysDialog.tsx'
 import { drawnStacks, shipTaken, tapOrder } from './stacks.ts'
 import { awaitsOrders, nextWaiting, waitingUnits } from './waiting.ts'
+import { whyNot } from './whyNot.ts'
 
 const NO_HEXES: readonly number[] = []
 const NO_WORKS: readonly Work[] = []
@@ -152,6 +154,8 @@ export function App() {
   const closeTraining = useCallback(() => setTrainingOpen(false), [])
   const [nationsOpen, setNationsOpen] = useState(false)
   const closeNations = useCallback(() => setNationsOpen(false), [])
+  const [powerOpen, setPowerOpen] = useState(false)
+  const closePower = useCallback(() => setPowerOpen(false), [])
   const [scienceOpen, setScienceOpen] = useState(false)
   const [governmentOpen, setGovernmentOpen] = useState(false)
   // The manual, open at a chapter, or null. A new player is shown the guide to the first turns once.
@@ -326,17 +330,19 @@ export function App() {
   }, [holders])
   /** "You took Elmbury." and the like, for every city taken on a move. */
   const cityNews = useCallback(
-    (taken: readonly number[], by: number, before: GameState): News[] =>
+    (taken: readonly number[], razed: readonly number[], by: number, before: GameState): News[] =>
       // A rival taking a city the player has never seen is no news: the player does not know the place.
-      taken
+      [...taken, ...razed]
         .filter((hex) => by === game.player || before.explored[game.player][hex] === 1)
         .map((hex) => {
           const name = development.cities[development.cityAt[hex]]?.name ?? 'a city'
           const from = holderOf(before, hex)
           const who = (nation: number): string => game.nations[nation]?.name ?? 'A rival'
-          if (by === game.player) return { text: `You took ${name} from ${who(from)}.`, good: true }
-          if (from === game.player) return { text: `${who(by)} took ${name} from you.`, good: false }
-          return { text: `${who(by)} took ${name} from ${who(from)}.`, good: false }
+          // Taking a city kills one of its citizens, and a city of one citizen is destroyed.
+          const cost = razed.includes(hex) ? ' It had 1 citizen, and is destroyed.' : ' One of its citizens was killed.'
+          if (by === game.player) return { text: `You took ${name} from ${who(from)}.${cost}`, good: true }
+          if (from === game.player) return { text: `${who(by)} took ${name} from you.${cost}`, good: false }
+          return { text: `${who(by)} took ${name} from ${who(from)}.${cost}`, good: false }
         }),
     [development, game.player, game.nations],
   )
@@ -387,15 +393,27 @@ export function App() {
     [ground, game, selected, sight],
   )
 
+  // Every city the player has found is a box in its holder's colour with the number of its citizens, as in Civilization.
+  const cityBoxes = useMemo<readonly MapUnit[]>(
+    () =>
+      game.towns
+        .filter((town) => explored[town.hex] === 1)
+        .map((town) => ({ hex: town.hex, picture: citySprite(town.citizens, holders.get(town.hex)?.color ?? null) })),
+    [game.towns, explored, holders],
+  )
   // One picture per occupied hex: the selected unit if it stands there, or else the first that is not fortified.
   // A fortified unit is greyed. Units fortified in a city are inside it: the city shows, with a mark for each.
+  // The units come after the cities: a unit drawn on a city covers it.
   const mapUnits = useMemo<readonly MapUnit[]>(() => {
     const seen = game.units.filter((one) => one.id !== marching && seesUnit(ground, sight, one))
-    return drawnStacks(ground, seen, unitId).map(({ hex, top, count, faded }) => ({
-      hex,
-      picture: top ? unitSprite(top.soldier, top.weapon, game.nations[top.owner].color, count, faded) : garrisonSprite(count),
-    }))
-  }, [ground, game, sight, unitId, marching])
+    return [
+      ...cityBoxes,
+      ...drawnStacks(ground, seen, unitId).map(({ hex, top, count, faded }) => ({
+        hex,
+        picture: top ? unitSprite(top.soldier, top.weapon, game.nations[top.owner].color, count, faded) : garrisonSprite(count),
+      })),
+    ]
+  }, [ground, game, sight, unitId, marching, cityBoxes])
   /** How many of the player's units still wait for orders this turn. */
   const waiting = useMemo(() => (over ? 0 : waitingUnits(game, passed).length), [game, passed, over])
 
@@ -411,6 +429,7 @@ export function App() {
     setSavesOpen(false)
     setTrainingOpen(false)
     setNationsOpen(false)
+    setPowerOpen(false)
     setScienceOpen(false)
   }, [])
 
@@ -459,7 +478,7 @@ export function App() {
       // Coming up beside a nation the player had not met, the player meets it: its ruler speaks at once.
       setGame(settleMeetings(ground, move.game))
       clearReport()
-      setNews(cityNews(move.captured, unit.owner, game))
+      setNews(cityNews(move.captured, move.razed, unit.owner, game))
       // It may have stopped short of where it was sent, on meeting an enemy it had not seen.
       setSelected(move.path[move.path.length - 1])
       // Once it has arrived with nothing left to do, the game goes to the next unit that waits.
@@ -524,6 +543,19 @@ export function App() {
       return true
     },
     [ground, game, unit, view, over],
+  )
+
+  /** Tell the player why the selected unit may neither attack a hex nor go there, if there is a reason worth telling. Says whether it did. */
+  const refused = useCallback(
+    (index: number): boolean => {
+      if (!unit || over || unit.owner !== game.player) return false
+      const why = whyNot(ground, game, unit, index)
+      if (!why) return false
+      clearReport()
+      setNews([{ text: why, good: false }])
+      return true
+    },
+    [ground, game, unit, over, clearReport],
   )
 
   /** Wreck what the selected unit stands on. */
@@ -901,6 +933,8 @@ export function App() {
         return
       }
       if (mine.length === 0 && (fight(index) || march(index))) return
+      // An order the rules refuse is answered: the unit stays selected and the player is told why.
+      if (mine.length === 0 && refused(index)) return
       if (index === selected) {
         // The same hex again: the next unit of the stack, and after the last one, let go.
         // With the hex selected and no unit of it (a city just looked into), the first unit there.
@@ -921,7 +955,7 @@ export function App() {
       setUnitId(taken?.id ?? -1)
       if (mine.length > 0) playSound('select')
     },
-    [ground, game, fight, march, selected, unit, passed],
+    [ground, game, fight, march, refused, selected, unit, passed],
   )
   useEffect(() => {
     tapNow.current = handleTap
@@ -948,9 +982,9 @@ export function App() {
 
   const handleAltTap = useCallback(
     (index: number) => {
-      if (!fighting.current) march(index)
+      if (!fighting.current && !march(index)) refused(index)
     },
-    [march],
+    [march, refused],
   )
 
   /**
@@ -1050,7 +1084,7 @@ export function App() {
               run = []
             }
           }
-          const taken = cityNews(step.captured, step.unit.owner, shown)
+          const taken = cityNews(step.captured, step.razed, step.unit.owner, shown)
           show(step.game)
           if (taken.length > 0) {
             setNews((list) => [...list, ...taken])
@@ -1284,13 +1318,14 @@ export function App() {
     if (!next) return
     setSelected(next.hex)
     setUnitId(next.id)
-    view.reveal(next.hex, 2)
+    // The map goes to it: unless it is already well in view, it is put in the middle of the screen.
+    view.focus(next.hex)
   }, [seek, view, marching, enemyMoving, cityShown, talk, over, unit, passed, later, marks, targets, works, cityBar, errands, bombs, ground, game, selected, home])
 
   // The keyboard: every action has a key, and the player may change any of them (see keys.ts and the Keys window).
   // While a window is open the map's keys rest; the windows close themselves on Escape.
   useEffect(() => {
-    if (!view || unitsOpen || savesOpen || trainingOpen || nationsOpen || scienceOpen || governmentOpen || keysOpen || help !== null || cityShown || talk !== null) return
+    if (!view || unitsOpen || savesOpen || trainingOpen || nationsOpen || powerOpen || scienceOpen || governmentOpen || keysOpen || help !== null || cityShown || talk !== null) return
     /** Do what a key is for. Says whether there was anything to do. */
     const act = (action: string): boolean => {
       if (action in PANS) {
@@ -1300,7 +1335,7 @@ export function App() {
       if (action in STEPS) {
         if (!unit || fighting.current) return false
         const hex = neighbors[unit.hex * 6 + STEPS[action]]
-        return hex >= 0 && (fight(hex) || march(hex))
+        return hex >= 0 && (fight(hex) || march(hex) || refused(hex))
       }
       if (action in WORK_KEYS) {
         const build = WORK_KEYS[action].find((one) => works.some((work) => work.build === one))
@@ -1332,7 +1367,7 @@ export function App() {
           handleWait()
           return true
         case 'show-unit':
-          if (selected >= 0) view.reveal(selected, 2)
+          if (selected >= 0) view.focus(selected, true)
           return selected >= 0
         case 'open-city':
           if (selected < 0 || !ownsCity(game, game.player, selected)) return false
@@ -1378,6 +1413,9 @@ export function App() {
           return true
         case 'nations':
           setNationsOpen(true)
+          return true
+        case 'power':
+          setPowerOpen(true)
           return true
         case 'government':
           setGovernmentOpen(true)
@@ -1434,6 +1472,7 @@ export function App() {
     savesOpen,
     trainingOpen,
     nationsOpen,
+    powerOpen,
     scienceOpen,
     governmentOpen,
     keysOpen,
@@ -1452,6 +1491,7 @@ export function App() {
     wreckLabel,
     fight,
     march,
+    refused,
     handleEndTurn,
     clearReport,
     toggleSound,
@@ -1500,6 +1540,7 @@ export function App() {
         training={soldierDef(drillOf(game, game.player)).name}
         onOpenTraining={() => setTrainingOpen(true)}
         onOpenNations={() => setNationsOpen(true)}
+        onOpenPower={() => setPowerOpen(true)}
         atWar={game.nations.some(
           (_, nation) => nation !== game.player && inPlay(game, nation) && relationOf(game, game.player, nation) === Relation.War,
         )}
@@ -1688,6 +1729,7 @@ export function App() {
             onClose={closeNations}
           />
         )}
+        {powerOpen && <PowerDialog game={game} onClose={closePower} />}
         {talk && !enemyMoving && <TalkDialog game={game} talk={talk} onAnswer={handleAnswer} />}
         {savesOpen && (
           <SaveDialog

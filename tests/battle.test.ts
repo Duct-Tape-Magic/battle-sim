@@ -389,7 +389,8 @@ describe('the battle report', () => {
       attack: '13.5',
       defense: '12 (6, hills +50%, fortified +50%)',
       chance: '53%',
-      outcome: 'Enemy Defenders with musket was destroyed, and the other unit on the hex with it.',
+      // Two units beaten are two wins, and two wins are a level.
+      outcome: 'Enemy Defenders with musket was destroyed, and the other unit on the hex with it. Your unit is promoted to Veteran.',
     })
     const lost = battleText(fight(ground, state, 0, EAST, false).report, 0, 'city')
     expect(lost.title).toBe('Defeat')

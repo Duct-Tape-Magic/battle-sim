@@ -8,8 +8,9 @@ import { moveUnit } from '../src/engine/units/movement.ts'
 import { orderWork } from '../src/engine/units/settlers.ts'
 import { Terrain } from '../src/data/terrain.ts'
 import { inHex } from '../src/render/pixelHex.ts'
+import { rgb } from '../src/render/palette.ts'
 import { COUNTER, inCounter, paintUnit, UNIT_H, UNIT_W } from '../src/render/unitArt.ts'
-import { fadedPixels, garrisonPixels, stackPixels } from '../src/render/unitSprites.ts'
+import { cityPixels, fadedPixels, FREE_CITY, garrisonPixels, stackPixels } from '../src/render/unitSprites.ts'
 import { actionOf, KEY_ACTIONS, keyHint, keyLabel, keyName, readBindings, rebind, usualBindings, withKey } from '../src/ui/keys.ts'
 import { drawnStacks, shipTaken, tapOrder } from '../src/ui/stacks.ts'
 import { awaitsOrders, nextWaiting, waitingUnits } from '../src/ui/waiting.ts'
@@ -167,6 +168,43 @@ describe('what the map draws on a hex', () => {
       for (let i = 0; i < pixels.length; i++) if (pixels[i] !== 0) expect(Math.floor(i / UNIT_W)).toBeLessThan(7)
     }
     expect(garrisonPixels(0).every((pixel) => pixel === 0)).toBe(true)
+  })
+
+  it('draws a city as a box of its holder’s colour with the number of its citizens, the size of a unit’s counter', () => {
+    const WHITE = 0xffffffff
+    const DARK = rgb(0x15161c)
+    const count = (pixels: Uint32Array, color: number): number => pixels.filter((pixel) => pixel === color).length
+    const digits = (pixels: Uint32Array, ink: number): number => {
+      // The dark line round the box is not ink: count only what lies inside it.
+      let found = 0
+      for (let y = COUNTER.top + 2; y <= COUNTER.bottom - 2; y++) {
+        for (let x = COUNTER.left + 2; x <= COUNTER.right - 2; x++) if (pixels[y * UNIT_W + x] === ink) found++
+      }
+      return found
+    }
+    const one = cityPixels(1, 0x2e6fd6)
+    // The box is the counter, pixel for pixel: a unit drawn on the hex covers it, and the pips above are clear of it.
+    for (let y = 0; y < UNIT_H; y++) {
+      for (let x = 0; x < UNIT_W; x++) expect(one[y * UNIT_W + x] !== 0).toBe(inCounter(x, y))
+    }
+    // Its holder's colour, with white digits on a dark colour.
+    expect(count(one, rgb(0x2e6fd6))).toBeGreaterThan(200)
+    expect(digits(one, WHITE)).toBe(27)
+    expect(digits(one, DARK)).toBe(0)
+    // Every number is its own picture, and two digits fit in the box.
+    const seen = new Set<string>()
+    for (let citizens = 0; citizens <= 30; citizens++) {
+      const pixels = cityPixels(citizens, 0x2e6fd6)
+      seen.add(Array.from(pixels).join())
+      for (let i = 0; i < pixels.length; i++) expect(pixels[i] !== 0).toBe(one[i] !== 0)
+    }
+    expect(seen.size).toBe(31)
+    expect(digits(cityPixels(11, 0x2e6fd6), WHITE)).toBe(54)
+    // Dark digits on a light colour, and grey for a city nobody holds.
+    const pale = cityPixels(1, 0xf0e050)
+    expect(digits(pale, DARK)).toBe(27)
+    expect(digits(pale, WHITE)).toBe(0)
+    expect(count(cityPixels(1, null), rgb(FREE_CITY))).toBe(count(one, rgb(0x2e6fd6)))
   })
 })
 

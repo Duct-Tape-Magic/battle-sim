@@ -1,0 +1,3 @@
+10:18  Started: 55 minutes, 10 games at a time, 28 numbers to tune. To be over by 11:13.
+10:26  Generation 1: best candidate 0.547, all 0.486; against the champion 0.466 and 0.451. 1560 games so far, 460 s.
+10:32  Generation 2: best candidate 0.650, all 0.479; against the champion 0.502 and 0.502. 3120 games so far, 332 s.

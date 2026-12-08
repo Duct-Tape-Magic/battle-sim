@@ -43,6 +43,13 @@ export interface Unit {
   readonly wins: number
   /** Turns its nation has spent training its type since it was last promoted (see TRAIN_TURNS). */
   readonly drilled: number
+  /**
+   * For Operators only, and never shown: the turns their nation has trained
+   * Operators in all their life, and the units they have beaten in all of
+   * it (see SPECIAL_OPS_TURNS).
+   */
+  readonly served?: number
+  readonly beaten?: number
   /** What Settlers are building where they stand, and the turns of work still to do. Null for a unit at no work. */
   readonly job: Job | null
   /**
@@ -107,6 +114,8 @@ export function unitName(unit: Unit): string {
   const weapon = unitWeapon(unit)
   const soldiers = soldierDef(unit.soldier).name
   if (!weapon) return soldiers
+  // Special Ops are called that, and nothing else.
+  if (unit.training === Training.SpecialOps) return `${trainingDef(unit.training).name} with ${weapon.name.toLowerCase()}`
   const level = unit.training === Training.Regular ? '' : `${trainingDef(unit.training).name} `
   return `${level}${soldiers} with ${weapon.name.toLowerCase()}`
 }
@@ -114,6 +123,15 @@ export function unitName(unit: Unit): string {
 /** Does the unit carry no weapon? Settlers, caravans and envoys: they do not fight, and count for no army. */
 export function isUnarmed(unit: Unit): boolean {
   return unit.weapon === null
+}
+
+/**
+ * Is this a military unit? One that can attack: not Settlers, a caravan or
+ * an envoy, and not a ship that only carries. Military units are the ones a
+ * nation pays to keep, and the ones that weigh on the city that raised them.
+ */
+export function isMilitary(unit: Unit): boolean {
+  return numbersOf(unit).attack > 0
 }
 
 /** Are these Settlers, who build and found cities? */

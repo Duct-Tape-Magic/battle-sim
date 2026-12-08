@@ -10,7 +10,7 @@ import { gridDistance } from '../src/engine/hex/grid.ts'
 import { developmentAt, planDevelopment } from '../src/engine/map/developmentPlan.ts'
 import { generateMap, mapSettings } from '../src/engine/map/generator.ts'
 import { destinations, knowledgeOf, moveUnit, reachOf } from '../src/engine/units/movement.ts'
-import { at, field, game, MIDDLE, SIZE, toward, unit } from './field.ts'
+import { at, field, game, MIDDLE, settle, SIZE, toward, town, unit } from './field.ts'
 
 const count = (list: Uint8Array): number => list.reduce((sum, value) => sum + value, 0)
 
@@ -170,6 +170,77 @@ describe('an enemy nobody saw', () => {
     expect(move.stoppedShort).toBe(true)
     expect(move.path).toEqual([at(1, 4), at(2, 4), at(3, 4)])
     expect(move.game.units[0].movesLeft).toBe(2)
+  })
+
+  /**
+   * A place beside a hex in the middle (a city, or an enemy), and two ways to it from two hexes off: the
+   * short one by another hex beside the middle, and one through a forest that keeps clear of the middle.
+   */
+  const twoWays = (): { ground: ReturnType<typeof field>; from: number; place: number; short: number; clear: number } => {
+    const plain = field()
+    const place = toward(plain, MIDDLE, 0)
+    const short = toward(plain, MIDDLE, 1)
+    const both = (a: number, b: number, not: number): number => {
+      for (let d = 0; d < 6; d++) {
+        const hex = toward(plain, a, d)
+        if (hex !== not && gridDistance(plain.map, hex, b) === 1) return hex
+      }
+      throw new Error('no such hex')
+    }
+    const clear = both(short, place, MIDDLE)
+    const from = both(short, clear, place)
+    const ground = field((map) => {
+      map.terrain[clear] = Terrain.Forest
+    })
+    return { ground, from, place, short, clear }
+  }
+
+  it('in a city is not seen from two hexes off, and a unit sent beside the city goes round to get there', () => {
+    const { ground: open, from, place, short, clear } = twoWays()
+    const ground = settle(open, MIDDLE)
+    const cavalry = unit(0, 0, from, Soldier.Attacker, 'sabre-and-pistol')
+    const state: GameState = { ...game(cavalry, unit(1, 1, MIDDLE)), cities: [[], [MIDDLE]], towns: [town(MIDDLE)] }
+    const known = knowledgeOf(ground, state, 0)
+    expect(seesUnit(ground, known.sight, state.units[1])).toBe(false)
+    // Its side plans the short way, by the other hex beside the city: the garrison would bar the step between the two.
+    const reach = reachOf(ground, state, cavalry, known)
+    expect(reach.canStop[place]).toBe(1)
+    expect(reach.from[place]).toBe(short)
+    // Sent there, it comes up from outside, through the forest, and arrives.
+    const move = moveUnit(ground, state, 0, place)
+    if (!move) throw new Error('the move was refused')
+    expect(move.stoppedShort).toBe(false)
+    expect(move.path).toEqual([from, clear, place])
+    expect(move.game.units[0].hex).toBe(place)
+    // The same with nobody in the city: it could not know.
+    const empty = moveUnit(ground, { ...state, units: [cavalry] }, 0, place)
+    expect(empty?.path).toEqual([from, clear, place])
+  })
+
+  it('in a city stops a unit that has no Movement for the way round', () => {
+    const { ground: open, from, place, short } = twoWays()
+    const ground = settle(open, MIDDLE)
+    const infantry = unit(0, 0, from)
+    const state: GameState = { ...game(infantry, unit(1, 1, MIDDLE)), cities: [[], [MIDDLE]], towns: [town(MIDDLE)] }
+    expect(reachOf(ground, state, infantry, knowledgeOf(ground, state, 0)).canStop[place]).toBe(1)
+    const move = moveUnit(ground, state, 0, place)
+    if (!move) throw new Error('the move was refused')
+    // Two steps are all it has, and the forest would take both: it goes the short way and is stopped beside the city.
+    expect(move.stoppedShort).toBe(true)
+    expect(move.path).toEqual([from, short])
+    expect(move.game.units[0]).toMatchObject({ hex: short, movesLeft: 1 })
+  })
+
+  it('in the open stops a unit beside it, which then goes on by another way if it has one', () => {
+    const { ground, from, place, short, clear } = twoWays()
+    const cavalry = unit(0, 0, from, Soldier.Attacker, 'sabre-and-pistol')
+    const state = game(cavalry, unit(1, 1, MIDDLE))
+    const move = moveUnit(ground, state, 0, place)
+    if (!move) throw new Error('the move was refused')
+    // No city warned it: it took the short way, met the enemy's zone, saw the enemy, and went round through the forest.
+    expect(move.path).toEqual([from, short, clear, place])
+    expect(move.stoppedShort).toBe(false)
+    expect(move.game.units[0]).toMatchObject({ hex: place, movesLeft: 0 })
   })
 
   it('does not stop a unit that it only bars from going further', () => {

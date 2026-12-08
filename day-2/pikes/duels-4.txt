@@ -1,0 +1,9 @@
+day-2/pikes/pike-first.json against players/day-2-start.json: 120 games, 185 turns each on average.
+  day-2/pikes/pike-first.json won 36 (30%), players/day-2-start.json won 81 (68%), and 3 had no winner by turn 600.
+  Score of day-2/pikes/pike-first.json, counting a game with no winner by the share of cities held: 0.309 (0.500 is even).
+day-2/pikes/pike-second.json against players/day-2-start.json: 120 games, 170 turns each on average.
+  day-2/pikes/pike-second.json won 44 (37%), players/day-2-start.json won 71 (59%), and 5 had no winner by turn 600.
+  Score of day-2/pikes/pike-second.json, counting a game with no winner by the share of cities held: 0.389 (0.500 is even).
+day-2/pikes/pike-third.json against players/day-2-start.json: 120 games, 156 turns each on average.
+  day-2/pikes/pike-third.json won 51 (43%), players/day-2-start.json won 64 (53%), and 5 had no winner by turn 600.
+  Score of day-2/pikes/pike-third.json, counting a game with no winner by the share of cities held: 0.449 (0.500 is even).

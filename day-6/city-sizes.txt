@@ -1,0 +1,9 @@
+players/day-6-final.json in every seat: 120 games of four nations.
+  Turn 100: 120 games, 2659 cities. A city has 2.1 citizens on average; half have 2 or fewer, nine in ten 3 or fewer. 8 or more: 0%; 10 or more: 0%; 15 or more: 0%; 20 or more: 0%. The largest city of a game: 3.7 on average, 5 at most.
+  Turn 200: 111 games, 4866 cities. A city has 2.5 citizens on average; half have 3 or fewer, nine in ten 4 or fewer. 8 or more: 0%; 10 or more: 0%; 15 or more: 0%; 20 or more: 0%. The largest city of a game: 4.4 on average, 11 at most.
+  Turn 300: 77 games, 3714 cities. A city has 2.8 citizens on average; half have 3 or fewer, nine in ten 4 or fewer. 8 or more: 0%; 10 or more: 0%; 15 or more: 0%; 20 or more: 0%. The largest city of a game: 5.2 on average, 12 at most.
+  Turn 400: 41 games, 2081 cities. A city has 3.3 citizens on average; half have 3 or fewer, nine in ten 5 or fewer. 8 or more: 2%; 10 or more: 1%; 15 or more: 0%; 20 or more: 0%. The largest city of a game: 6.7 on average, 12 at most.
+  Turn 500: 23 games, 1273 cities. A city has 4.3 citizens on average; half have 4 or fewer, nine in ten 9 or fewer. 8 or more: 15%; 10 or more: 7%; 15 or more: 1%; 20 or more: 0%. The largest city of a game: 9.6 on average, 18 at most.
+  At the end, games that went to turn 600: 10 games, 577 cities. A city has 5.8 citizens on average; half have 5 or fewer, nine in ten 10 or fewer. 8 or more: 31%; 10 or more: 21%; 15 or more: 2%; 20 or more: 0%. The largest city of a game: 12.5 on average, 19 at most.
+  At the end, all games: 120 games, 5423 cities. A city has 3.6 citizens on average; half have 3 or fewer, nine in ten 7 or fewer. 8 or more: 8%; 10 or more: 4%; 15 or more: 0%; 20 or more: 0%. The largest city of a game: 6.3 on average, 19 at most.
+  Cities with a Waterworks at the end: 5%.

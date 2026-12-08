@@ -1,0 +1,50 @@
+day-6/sweep/farm-1.json in every seat: 120 games of four nations.
+  Turn 150: 117 games, 4044 cities, 11.2 a nation; 1.6 Settlers a nation.
+      A city: 2.13 citizens, 2.08 working the land (0.09 on farmland, 0.45 on a hex of 3 Food or more), 0.05 specialists; 0.00 unhappy, 2.02 content, 0.05 happy.
+      Food left over a turn: 1.11 on average; none or less in 31% of cities, 1 in 34%, 2 in 29%, 3 or more in 6%. Food from a worked hex: 1.97. Settlers eat 0.28 a city.
+      Building Settlers now: 6% of cities. Held at 10 for want of a Waterworks: 0%. With a Temple: 15%. Cities of 1 citizen: 23%, of 2: 46%, of 3: 27%, of 4 or 5: 4%, of 6 or more: 0%.
+  Turn 250: 106 games, 4756 cities, 17.9 a nation; 5.1 Settlers a nation.
+      A city: 3.11 citizens, 2.98 working the land (1.03 on farmland, 1.10 on a hex of 3 Food or more), 0.13 specialists; 0.01 unhappy, 2.87 content, 0.10 happy.
+      Food left over a turn: 1.15 on average; none or less in 38% of cities, 1 in 31%, 2 in 18%, 3 or more in 13%. Food from a worked hex: 2.08. Settlers eat 0.56 a city.
+      Building Settlers now: 3% of cities. Held at 10 for want of a Waterworks: 0%. With a Temple: 66%. Cities of 1 citizen: 15%, of 2: 22%, of 3: 27%, of 4 or 5: 31%, of 6 or more: 6%.
+  Turn 350: 63 games, 3090 cities, 21.3 a nation; 6.6 Settlers a nation.
+      A city: 4.46 citizens, 4.28 working the land (2.17 on farmland, 1.83 on a hex of 3 Food or more), 0.18 specialists; 0.01 unhappy, 4.21 content, 0.06 happy.
+      Food left over a turn: 1.36 on average; none or less in 42% of cities, 1 in 23%, 2 in 15%, 3 or more in 19%. Food from a worked hex: 2.14. Settlers eat 0.62 a city.
+      Building Settlers now: 2% of cities. Held at 10 for want of a Waterworks: 4%. With a Temple: 86%. Cities of 1 citizen: 12%, of 2: 13%, of 3: 18%, of 4 or 5: 26%, of 6 or more: 32%.
+  Turn 450: 33 games, 1752 cities, 23.7 a nation; 8.0 Settlers a nation.
+      A city: 5.63 citizens, 5.48 working the land (3.21 on farmland, 2.47 on a hex of 3 Food or more), 0.15 specialists; 0.01 unhappy, 5.44 content, 0.04 happy.
+      Food left over a turn: 1.59 on average; none or less in 42% of cities, 1 in 20%, 2 in 14%, 3 or more in 23%. Food from a worked hex: 2.15. Settlers eat 0.67 a city.
+      Building Settlers now: 2% of cities. Held at 10 for want of a Waterworks: 11%. With a Temple: 93%. Cities of 1 citizen: 9%, of 2: 10%, of 3: 11%, of 4 or 5: 21%, of 6 or more: 48%.
+  Turn 550: 17 games, 988 cities, 25.3 a nation; 8.5 Settlers a nation.
+      A city: 6.78 citizens, 6.57 working the land (3.75 on farmland, 2.88 on a hex of 3 Food or more), 0.22 specialists; 0.02 unhappy, 6.46 content, 0.09 happy.
+      Food left over a turn: 1.70 on average; none or less in 44% of cities, 1 in 18%, 2 in 12%, 3 or more in 26%. Food from a worked hex: 2.16. Settlers eat 0.67 a city.
+      Building Settlers now: 1% of cities. Held at 10 for want of a Waterworks: 14%. With a Temple: 97%. Cities of 1 citizen: 6%, of 2: 6%, of 3: 12%, of 4 or 5: 16%, of 6 or more: 60%.
+day-6/sweep/farm-1.json in every seat: 120 games of four nations, 480 nations. Half the games are over by turn 358; 10% have no winner by 600.
+  Becomes a kingdom: 85% of nations; a quarter of those by turn 58, half by 70, three quarters by 86.
+  Becomes a republic: 69% of nations; a quarter of those by turn 127, half by 152, three quarters by 186.
+  Becomes a democracy: 20% of nations; a quarter of those by turn 321, half by 354, three quarters by 382.
+  By turn (nations in play): governments, cities a nation, citizens a city, the largest city of a nation, cities of 8 or more and of 10 or more.
+     50: 477 nations; chiefdom 93%, kingdom 7%, republic 0%, democracy 0%; 2.1 cities; 1.93 citizens a city; largest 2.4; 8+ 0%, 10+ 0%.
+    100: 422 nations; chiefdom 19%, kingdom 79%, republic 1%, democracy 0%; 5.5 cities; 2.02 citizens a city; largest 2.9; 8+ 0%, 10+ 0%.
+    150: 360 nations; chiefdom 8%, kingdom 49%, republic 43%, democracy 0%; 11.2 cities; 2.13 citizens a city; largest 3.1; 8+ 0%, 10+ 0%.
+    200: 320 nations; chiefdom 1%, kingdom 23%, republic 77%, democracy 0%; 15.3 cities; 2.48 citizens a city; largest 3.7; 8+ 0%, 10+ 0%.
+    250: 265 nations; chiefdom 2%, kingdom 7%, republic 91%, democracy 0%; 17.9 cities; 3.11 citizens a city; largest 5.0; 8+ 2%, 10+ 0%.
+    300: 189 nations; chiefdom 1%, kingdom 2%, republic 93%, democracy 4%; 19.9 cities; 3.87 citizens a city; largest 6.5; 8+ 6%, 10+ 2%.
+    350: 145 nations; chiefdom 1%, kingdom 1%, republic 68%, democracy 30%; 21.3 cities; 4.46 citizens a city; largest 7.6; 8+ 14%, 10+ 5%.
+    400: 100 nations; chiefdom 3%, kingdom 1%, republic 36%, democracy 60%; 22.8 cities; 5.10 citizens a city; largest 8.8; 8+ 23%, 10+ 9%.
+    450:  74 nations; chiefdom 3%, kingdom 0%, republic 24%, democracy 73%; 23.7 cities; 5.63 citizens a city; largest 9.1; 8+ 31%, 10+ 15%.
+    500:  49 nations; chiefdom 2%, kingdom 0%, republic 22%, democracy 76%; 24.0 cities; 6.03 citizens a city; largest 9.8; 8+ 36%, 10+ 20%.
+    550:  39 nations; chiefdom 3%, kingdom 0%, republic 18%, democracy 79%; 25.3 cities; 6.78 citizens a city; largest 11.0; 8+ 46%, 10+ 28%.
+  Around the turn a nation becomes a republic (the first mark after it is 0): citizens a city, cities, the largest city, and how many nations are counted.
+    -100 turns: 1.95 citizens a city; 4.0 cities; largest 2.5; 10 or more 0%; 326 nations.
+    -50 turns: 2.02 citizens a city; 7.9 cities; largest 3.0; 10 or more 0%; 331 nations.
+    -25 turns: 2.06 citizens a city; 10.2 cities; largest 3.1; 10 or more 0%; 331 nations.
+    0 turns: 2.26 citizens a city; 12.1 cities; largest 3.3; 10 or more 0%; 317 nations.
+    +25 turns: 2.45 citizens a city; 14.6 cities; largest 3.7; 10 or more 0%; 291 nations.
+    +50 turns: 2.67 citizens a city; 17.1 cities; largest 4.3; 10 or more 0%; 267 nations.
+    +75 turns: 2.94 citizens a city; 18.4 cities; largest 4.8; 10 or more 0%; 249 nations.
+    +100 turns: 3.26 citizens a city; 19.7 cities; largest 5.5; 10 or more 1%; 220 nations.
+    +150 turns: 3.99 citizens a city; 21.0 cities; largest 7.0; 10 or more 2%; 171 nations.
+    +200 turns: 4.67 citizens a city; 22.2 cities; largest 8.3; 10 or more 5%; 126 nations.
+    +250 turns: 5.24 citizens a city; 25.1 cities; largest 9.3; 10 or more 12%; 96 nations.
+Tue Dec  8 09:54:41 EST 2026

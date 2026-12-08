@@ -1,0 +1,3 @@
+ROUND 1 FINALS: pikes line (first) against rush line (second), 400 games, small, 4 nations
+  day-6/round-1-pikes/final.json won 246 (62%), day-6/round-1-rush/final.json won 123 (31%), and 31 had no winner by turn 600.
+  Score of day-6/round-1-pikes/final.json, counting a game with no winner by its share of the score: 0.671 (0.500 is even).

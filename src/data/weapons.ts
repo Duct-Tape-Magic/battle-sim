@@ -106,7 +106,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     discovery: 'bronze-working',
     age: 0,
     attack: 1,
-    defense: 3,
+    defense: 2,
     movement: 2,
     travel: 'foot',
     supply: { kind: 'none' },

@@ -1,0 +1,3 @@
+  Score of day-2/pikes/pike-first.json, counting a game with no winner by the share of cities held: 0.405 (0.500 is even).
+  Score of day-2/pikes/pike-second.json, counting a game with no winner by the share of cities held: 0.418 (0.500 is even).
+  Score of day-2/pikes/pike-third.json, counting a game with no winner by the share of cities held: 0.402 (0.500 is even).

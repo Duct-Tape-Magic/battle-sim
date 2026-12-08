@@ -13,13 +13,21 @@
  * - every candidate plays the same 40 games: 20 small worlds of four
  *   nations, two seats the candidate's and two an opponent's, and each
  *   world twice with the seats changed over. The opponent is the champion
- *   in half the worlds, the starting table in a quarter, and an earlier
- *   champion in a quarter. A game is called off after 300 turns;
- * - a game scores 1 for the side a winner belongs to, and in a game called
- *   off each side scores the share of the cities it holds;
+ *   in half the worlds and in the other half another player of the
+ *   tournament: one of the last 24 candidates that held their own against
+ *   a champion. The players meet each other, not a table from outside. A
+ *   game is played to the end, turn 600;
+ * - a game scores 1 for the side a winner belongs to, and in a game that
+ *   reaches turn 600 each side scores its share of the game's score;
  * - the two candidates that scored best then play the champion itself on
- *   150 new worlds, 300 games each. One that scores 0.530 or more takes the
- *   champion's place; if both do, the changes of both are taken.
+ *   150 new worlds, 300 games each. One that scores 0.530 or more plays it
+ *   on 150 worlds more, and if it has 0.530 or more over all 600 games it
+ *   takes the champion's place; if both do, the changes of both are taken.
+ *   (Until the second round of 7 December 2026 the first 300 games were
+ *   enough. A candidate no better than the champion passes those by luck
+ *   about once in nine, and in a round with nothing to find the champion
+ *   walked off downhill that way: nine changes, and 0.455 against the
+ *   table it started from.)
  *
  * (The first round of the night changed every number of every candidate and
  * made the new champion the average of the best six. Its candidates were far
@@ -40,6 +48,8 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { isMainThread, parentPort, Worker } from 'node:worker_threads'
 import { Personality } from '../src/data/nations.ts'
+import { COURTHOUSE_AT } from '../src/engine/ai/economy.ts'
+import { RIVAL_STACK } from '../src/engine/ai/guard.ts'
 import type { Mind, Playbook } from '../src/engine/ai/playbook.ts'
 import { playMatch, sideScore } from './match.ts'
 import type { MatchJob, MatchResult } from './match.ts'
@@ -79,15 +89,15 @@ interface Param {
 }
 
 /** The numbers of the light tactics: Defenders in the field, guards by what a city sees, stacks, and Settlers near a fight. */
-type Fresh = 'fieldGuards' | 'guardNear' | 'guardQuiet' | 'stackShy' | 'settlersShy'
+type Fresh = 'taxRate' | 'luxuryRate' | 'fieldGuards' | 'guardNear' | 'guardQuiet' | 'stackShy' | 'stackMost' | 'settlersShy' | 'boldAtStack' | 'unitsOver' | 'farmingAfter' | 'miningAfter' | 'kingdomAfter' | 'republicAfter' | 'democracyAfter' | 'courthouseAt'
 /** The numbers the Marshal was trained on. */
 type Plain = Exclude<
   keyof Playbook,
-  | 'minds' | 'mixed' | 'byValue' | 'unitAim' | 'rangersEvery' | 'rush' | 'rushSoldier' | 'goals' | 'stages'
+  | 'minds' | 'mixed' | 'byValue' | 'unitAim' | 'rangersEvery' | 'rush' | 'rushSoldier' | 'goals' | 'stages' | 'learnAfter'
   | 'boldAtStack' | 'boldAtCity' | 'memoryTurns' | 'objectiveTurns' | 'massRatio' | 'massWait' | 'assaultBold' | 'reactRatio' | 'alarmTurns'
   | Fresh
 >
-type Draft = { -readonly [K in Plain]: Playbook[K] } & { -readonly [K in Fresh]?: number } & { minds: { -readonly [K in keyof Mind]: Mind[K] }[] }
+type Draft = { -readonly [K in Plain]: Playbook[K] } & { -readonly [K in Fresh]?: number } & { learnAfter?: Record<string, number> } & { minds: { -readonly [K in keyof Mind]: Mind[K] }[] }
 
 const plain = (name: Plain, min: number, max: number): Param => ({
   name,
@@ -113,6 +123,38 @@ const fresh = (name: Fresh, min: number, max: number, step = 1): Param => ({
   },
 })
 
+/** So many military units beyond what its government holds in peace that the limit never binds. */
+const UNITS_FREE = 40
+/** After this many weapon goals a discovery is as good as never made for: all the table's goals, of which the last is the tank. */
+const LAWS_LAST = START.goals?.length ?? 4
+
+/**
+ * The discoveries a table may make for besides its weapons, by `learnAfter`: those that bring a building, Caravans
+ * or the railroad. (Farming, Mining and the three governments have numbers of their own.)
+ */
+const TECHS: readonly string[] = [
+  'rites', 'writing', 'laws', 'coinage', 'masonry', 'philosophy', 'engineering', 'guilds', 'trade',
+  'scholarship', 'banking', 'compass', 'standing-army', 'factory-system', 'railroad',
+]
+const learn = (key: string): Param => ({
+  name: `learn.${key}`,
+  min: 0,
+  max: LAWS_LAST,
+  step: 1,
+  fresh: true,
+  get: (book) => book.learnAfter?.[key] ?? LAWS_LAST,
+  set: (book, value) => {
+    // At the last number it is left out: the table learns it when a weapon leads there, or after them all.
+    const rest = { ...(book.learnAfter ?? {}) }
+    delete rest[key]
+    book.learnAfter = value >= LAWS_LAST ? rest : { ...rest, [key]: value }
+  },
+})
+/** With `NIGHT_ONLY=tech` the tournament tunes only when discoveries are made for, and the few numbers that go with what they bring. */
+const TECH_ONLY = process.env.NIGHT_ONLY === 'tech'
+const WITH_TECH = new Set(['taxRate', 'luxuryRate', 'courthouseAt', 'inHand', 'savingsPerUpkeep', 'mostCaravans', 'citiesPerCaravan', 'settlersEvery'])
+const TECH_NAMES = new Set(['farmingAfter', 'miningAfter', 'kingdomAfter', 'republicAfter', 'democracyAfter'])
+
 const PERSONALITY_NAMES = Object.keys(Personality)
 const mind = (id: number, name: keyof Mind, min: number, max: number, step = 1, scale = 1): Param => ({
   name: `${PERSONALITY_NAMES[id]}.${name}`,
@@ -126,13 +168,44 @@ const mind = (id: number, name: keyof Mind, min: number, max: number, step = 1, 
   },
 })
 
-const PARAMS: readonly Param[] = [
+/** A rate in tens of percent: 3 is 30% of Trade. Left out of a table it is 0. */
+const rate = (name: 'taxRate' | 'luxuryRate', max: number): Param => ({
+  name,
+  min: 0,
+  max,
+  step: 1,
+  fresh: true,
+  get: (book) => (book[name] ?? 0) / 10,
+  set: (book, value) => {
+    book[name] = value * 10
+  },
+})
+
+const ALL_PARAMS: readonly Param[] = [
+  // The share of its Trade it puts into tax and into Luxury, in tens of points; science gets the rest.
+  rate('taxRate', 7),
+  rate('luxuryRate', 5),
   // The light tactics. Any of them can fall to nothing, which switches it off.
   fresh('fieldGuards', 0, 25),
-  fresh('guardNear', 0, 2),
+  fresh('guardNear', 0, 5),
   fresh('guardQuiet', 0, 1),
-  fresh('stackShy', 0, 2, 0),
+  fresh('stackShy', 0, 4, 0),
+  // The most units of a kind it puts on one hex, and so the most Defenders a city of its can want. The game sets no limit.
+  { ...fresh('stackMost', 2, 8), get: (book) => book.stackMost ?? RIVAL_STACK },
   fresh('settlersShy', 0, 4),
+  // The military units it has beyond those its government holds in peace before it raises no more. `UNITS_FREE` is as good as no limit.
+  { ...fresh('unitsOver', 0, UNITS_FREE), get: (book) => book.unitsOver ?? UNITS_FREE },
+  // How many of its weapon goals it reaches before it makes for Farming and Mining, and for Kingship, the republic and Parliament.
+  // `LAWS_LAST` is as good as never.
+  { ...fresh('farmingAfter', 0, LAWS_LAST), get: (book) => book.farmingAfter ?? LAWS_LAST },
+  { ...fresh('miningAfter', 0, LAWS_LAST), get: (book) => book.miningAfter ?? LAWS_LAST },
+  { ...fresh('kingdomAfter', 0, LAWS_LAST), get: (book) => book.kingdomAfter ?? LAWS_LAST },
+  { ...fresh('republicAfter', 0, LAWS_LAST), get: (book) => book.republicAfter ?? LAWS_LAST },
+  { ...fresh('democracyAfter', 0, LAWS_LAST), get: (book) => book.democracyAfter ?? LAWS_LAST },
+  // What corruption takes from a city in a turn, Production and Trade together, before the city orders a Courthouse.
+  { ...fresh('courthouseAt', 1, 20), get: (book) => book.courthouseAt ?? COURTHOUSE_AT },
+  // How much readier its units are to attack a stack, in percent for each unit more that would fall.
+  fresh('boldAtStack', 0, 50),
   // The numbers the Marshal was trained on, within the same bounds as then.
   plain('fieldPerCity', 0, 3),
   plain('fieldBesides', 0, 6),
@@ -163,6 +236,10 @@ const PARAMS: readonly Param[] = [
   ]),
 ]
 
+const PARAMS: readonly Param[] = TECH_ONLY
+  ? [...ALL_PARAMS.filter((param) => TECH_NAMES.has(param.name) || WITH_TECH.has(param.name)), ...TECHS.map(learn)]
+  : [...ALL_PARAMS, ...TECHS.map(learn)]
+
 const toVector = (book: Playbook): number[] => PARAMS.map((param) => param.get(book))
 
 /** The playbook a vector stands for: every number brought inside its bounds and onto its step. */
@@ -183,7 +260,7 @@ function toBook(vector: readonly number[]): Playbook {
 const TRIAL = process.env.NIGHT_TRIAL === '1'
 const CANDIDATES = TRIAL ? 4 : 24
 const WORLDS = TRIAL ? 2 : 20
-const MAX_TURNS = TRIAL ? 60 : 300
+const MAX_TURNS = TRIAL ? 60 : 600
 const SEATS = 4
 /** The most numbers a candidate has changed. */
 const CHANGES = 3
@@ -195,6 +272,9 @@ const OLD_SHARE = 0.6
 const CONFIRMED = 2
 const CONFIRM_WORLDS = TRIAL ? 2 : 150
 const ACCEPT = Number(process.env.NIGHT_ACCEPT ?? 0.53)
+/** A candidate that scores this against the champion joins the players the candidates meet, and how many of them are kept. */
+const PEER = 0.5
+const HALL = 24
 const BENCH_EVERY = TRIAL ? 1 : 4
 const BENCH_WORLDS = TRIAL ? 2 : 100
 const FINAL_WORLDS = TRIAL ? 2 : 200
@@ -420,10 +500,10 @@ async function main(): Promise<void> {
     const random = chance(7000 + generation)
     const champion = toBook(state.champion)
     const candidates = Array.from({ length: CANDIDATES }, () => varied(state.champion, random))
-    // The opponent of each world: the champion in half, the starting table in a quarter, an earlier champion in a quarter.
+    // The opponent of each world: the champion in half, and in the other half one of the other players of the
+    // tournament, an earlier champion or a candidate that held its own against one. No table from outside it.
     const opponents = Array.from({ length: WORLDS }, (_, w) => {
-      if (w % 4 === 0) return START
-      if (w % 4 === 1 && state.hall.length > 0) return toBook(state.hall[Math.floor(random() * state.hall.length)])
+      if (w % 2 === 0 && state.hall.length > 0) return toBook(state.hall[Math.floor(random() * state.hall.length)])
       return champion
     })
     const jobs: MatchJob[] = []
@@ -469,6 +549,30 @@ async function main(): Promise<void> {
       }
       return { candidate: one.candidate, mark: count > 0 ? sum / count : 0 }
     })
+    // One that passes plays the champion again, on as many worlds more: its mark is of both, and both must pass.
+    // (A candidate no better than the champion passes the first 300 games about once in nine by luck alone.)
+    const again = marks.filter((one) => one.mark >= ACCEPT)
+    if (again.length > 0) {
+      const second: MatchJob[] = []
+      for (const one of again) {
+        const book = toBook(one.candidate)
+        for (let w = 0; w < CONFIRM_WORLDS; w++) second.push(...pairOf(`${FOLDER}-again-${generation}-${w}`, generation + w, book, champion))
+      }
+      const replayed = await workers.run(second)
+      state.failed += replayed.filter((one) => one === null).length
+      state.games += second.length
+      again.forEach((one, t) => {
+        let sum = 0
+        let count = 0
+        for (let w = 0; w < CONFIRM_WORLDS; w++) {
+          const score = pairScore(replayed, (t * CONFIRM_WORLDS + w) * 2)
+          if (score === null) continue
+          sum += score
+          count++
+        }
+        one.mark = count > 0 ? (one.mark + sum / count) / 2 : 0
+      })
+    }
     const passed = marks.filter((one) => one.mark >= ACCEPT).sort((a, b) => b.mark - a.mark)
     let stepped = ''
     if (passed.length > 0) {
@@ -481,9 +585,12 @@ async function main(): Promise<void> {
       stepped = changesOf(state.champion, next)
       state.steps.push({ generation: generation + 1, changes: stepped, score: passed[0].mark })
       state.champion = next
-      state.hall.push(next)
       state.changed = true
     }
+    // The players the next candidates meet: every candidate that held its own against the champion, and the
+    // champion that was. The last of them only, so that they stay about as strong as the champion.
+    for (const one of marks) if (one.mark >= PEER) state.hall.push(one.candidate)
+    if (state.hall.length > HALL) state.hall.splice(0, state.hall.length - HALL)
     state.generation = generation + 1
 
     // After a change, at most every fourth generation: the champion against the starting table, on worlds kept for that.
@@ -544,14 +651,14 @@ async function finish(workers: Pool, state: State, say: (line: string) => void, 
   out.push(`The starting table is ${START_FILE}.`)
   out.push(`The run took ${took} minutes: ${state.generation} generations and ${state.games} games.` + (state.failed > 0 ? ` ${state.failed} games broke down and were left out.` : ''))
   out.push(`The champion changed ${state.steps.length} times.`)
-  out.push('A score of 0.500 means level. 1.000 would mean winning every game. Games are called off at turn 300.')
+  out.push('A score of 0.500 means level. 1.000 would mean winning every game. Games are played to the end, turn 600.')
   out.push('')
   out.push('ON WORLDS NEVER USED IN THE TOURNAMENT, AGAINST THE STARTING TABLE')
   out.push(line('The last champion', ofChampion))
   if (ofBest && state.best) out.push(line(`The champion of generation ${state.best.generation}`, ofBest))
   out.push(`  The final table is ${which}: ${againstStart.score.toFixed(3)}.`)
   out.push('')
-  out.push(`THE CHANGES OF CHAMPION (what the candidate scored against the champion before it, ${CONFIRM_WORLDS * 2} games)`)
+  out.push(`THE CHANGES OF CHAMPION (what the candidate scored against the champion before it, ${CONFIRM_WORLDS * 4} games)`)
   for (const one of state.steps) out.push(`  Generation ${String(one.generation).padStart(3)}    ${one.score.toFixed(3)}    ${one.changes}`)
   out.push('')
   out.push(`THE CHAMPION AGAINST THE STARTING TABLE AS THE RUN WENT (${BENCH_WORLDS * 2} games each time)`)
@@ -566,7 +673,7 @@ async function finish(workers: Pool, state: State, say: (line: string) => void, 
     out.push(`  ${param.name.padEnd(34)}${cells.join(' ')}${edge}`)
   })
   out.push('')
-  out.push('(The first five are the numbers of the light tactics. Science is in tens of points: 4 means 40% of Trade to science.)')
+  out.push('(The first six are the numbers of the light tactics and of attacking stacks. Science is in tens of points: 4 means 40% of Trade to science.)')
   writeFileSync(new URL('report.txt', DIR), `${out.join('\n')}\n`)
   writeFileSync(STATE_FILE, JSON.stringify(state))
   say(`${clock()}  Done. The report is in ${FOLDER}/report.txt and the final table in ${FOLDER}/final.json.`)

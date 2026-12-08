@@ -1,0 +1,18 @@
+03:20  Started: 120 minutes, 7 games at a time, 50 numbers to tune. To be over by 05:20.
+03:25  Generation 1: best candidate 0.566, all 0.493; against the champion 0.467 and 0.481. 1560 games so far, 345 s.
+03:33  Generation 2: best candidate 0.622, all 0.516; against the champion 0.422 and 0.526. 3420 games so far, 456 s.
+03:39  Generation 3: best candidate 0.560, all 0.508; against the champion 0.502 and 0.486. 4980 games so far, 348 s.
+03:49  Generation 4: best candidate 0.665, all 0.486; against the champion 0.566 and 0.486: NEW CHAMPION (kingdomAfter 2 to 1); champion against the starting table 0.532. 7040 games so far, 582 s.
+03:57  Generation 5: best candidate 0.625, all 0.495; against the champion 0.512 and 0.509. 8900 games so far, 489 s.
+04:04  Generation 6: best candidate 0.590, all 0.466; against the champion 0.498 and 0.459. 10460 games so far, 420 s.
+04:13  Generation 7: best candidate 0.616, all 0.482; against the champion 0.495 and 0.511. 12320 games so far, 543 s.
+04:20  Generation 8: best candidate 0.668, all 0.525; against the champion 0.506 and 0.477. 13880 games so far, 448 s.
+04:29  Generation 9: best candidate 0.702, all 0.517; against the champion 0.521 and 0.505. 15440 games so far, 508 s.
+04:38  Generation 10: best candidate 0.535, all 0.467; against the champion 0.469 and 0.489. 17000 games so far, 537 s.
+04:46  Generation 11: best candidate 0.641, all 0.520; against the champion 0.507 and 0.456. 18560 games so far, 476 s.
+04:54  Generation 12: best candidate 0.569, all 0.472; against the champion 0.520 and 0.479. 20120 games so far, 504 s.
+05:03  Generation 13: best candidate 0.583, all 0.488; against the champion 0.506 and 0.511. 21680 games so far, 513 s.
+05:11  Generation 14: best candidate 0.579, all 0.494; against the champion 0.503 and 0.500. 23240 games so far, 520 s.
+05:11  Time to finish: 14 generations done, 1 changes of champion. Trying the tables on new worlds.
+05:13  The last champion against the starting table: 0.579 (give or take 0.022) over 400 games.
+05:13  Done. The report is in day-6/round-1-pikes/report.txt and the final table in day-6/round-1-pikes/final.json.

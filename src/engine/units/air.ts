@@ -19,12 +19,12 @@
  */
 
 import { nextUint32 } from '../core/rng.ts'
-import { atWar, groundAfter, holderOf, roomToLand, townAt, unitById } from '../game/game.ts'
+import { atWar, razeCity, roomToLand, townAt, unitById } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
 import { afterWin, defenseOf, inRange } from './battle.ts'
 import type { Odds } from './battle.ts'
 import { SPENT } from './movement.ts'
-import { isAircraft, isLandUnit } from './unit.ts'
+import { isAircraft } from './unit.ts'
 import type { Unit } from './unit.ts'
 
 /** Has this aircraft still its flight for the turn? */
@@ -87,33 +87,7 @@ export interface Bombing {
   readonly report: BombReport
 }
 
-/**
- * The city on a hex is gone from the map. Its nation holds it no more, the
- * trade routes that ran to it end, and the ships and aircraft that stood in
- * it are lost. A nation that loses its last city this way is finished.
- */
-export function razeCity(ground: Ground, game: GameState, hex: number): { game: GameState; ground: Ground; lost: Unit[] } {
-  const loser = holderOf(game, hex)
-  const cities = game.cities.map((held) => held.filter((other) => other !== hex))
-  const finished = loser >= 0 && cities[loser].length === 0
-  const lost = game.units.filter((unit) => (unit.hex === hex && !isLandUnit(unit)) || (finished && unit.owner === loser))
-  const gone = new Set(lost.map((unit) => unit.id))
-  const change = { kind: 'raze', hex } as const
-  return {
-    game: {
-      ...game,
-      cities,
-      towns: game.towns
-        .filter((town) => town.hex !== hex)
-        .map((town) => (town.routes.includes(hex) ? { ...town, routes: town.routes.filter((other) => other !== hex) } : town)),
-      units: game.units.filter((unit) => !gone.has(unit.id)),
-      talks: finished ? game.talks.filter((talk) => talk.from !== loser) : game.talks,
-      changes: [...game.changes, change],
-    },
-    ground: groundAfter(ground, change),
-    lost,
-  }
-}
+export { razeCity }
 
 /** Bomb a city. Null, and nothing changes, if the aircraft cannot. */
 export function bombCity(ground: Ground, game: GameState, unitId: number, hex: number): Bombing | null {

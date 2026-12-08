@@ -1,0 +1,163 @@
+=== THE REPORT
+THE NIGHT TRAINER
+
+The starting table is players/day-start.json.
+The run took 115 minutes: 148 generations and 233680 games.
+The champion changed 9 times.
+A score of 0.500 means level. 1.000 would mean winning every game. Games are played to the end, turn 600.
+
+ON WORLDS NEVER USED IN THE TOURNAMENT, AGAINST THE STARTING TABLE
+  The last champion                              0.455  (give or take 0.023, 400 games)
+  The champion of generation 52                  0.511  (give or take 0.019, 400 games)
+  The final table is the champion of generation 52: 0.511.
+
+THE CHANGES OF CHAMPION (what the candidate scored against the champion before it, 300 games)
+  Generation  16    0.532    boldAtStack 15 to 19, mostCaravans 1 to 2, warChance 4 to 6
+  Generation  20    0.535    settlersEvery 3 to 4
+  Generation  26    0.534    settlersEvery 4 to 3, tributeAt 141 to 139
+  Generation  49    0.536    Aggressor.warAt 117 to 97, Fortress.warAt 82 to 70, Fortress.fairChance 0.662 to 0.617
+  Generation  60    0.530    reserve 73 to 61, warChance 6 to 2, Technologist.science 5 to 4
+  Generation  75    0.532    settlersFrom 2 to 3
+  Generation  83    0.536    Fortress.warAt 70 to 88, Trader.fairChance 0.402 to 0.327, Technologist.fairChance 0.562 to 0.632
+  Generation  92    0.533    stackShy 0.224 to 0.19, settlersEvery 3 to 4, settlersFrom 3 to 2
+  Generation 146    0.535    guardQuiet 1 to 0, fieldBesides 1 to 0, mostBought 4 to 5
+
+THE CHAMPION AGAINST THE STARTING TABLE AS THE RUN WENT (200 games each time)
+  Generation   4    0.500
+  Generation  16    0.469
+  Generation  20    0.454
+  Generation  28    0.469
+  Generation  52    0.508
+  Generation  60    0.476
+  Generation  76    0.452
+  Generation  84    0.407
+  Generation  92    0.434
+  Generation 148    0.410
+
+THE NUMBERS                             starting table    final table
+  fieldGuards                                    4              4
+  guardNear                                      0              0   at the edge of its range
+  guardQuiet                                     1              1   at the edge of its range
+  stackShy                                    0.22           0.22
+  settlersShy                                    1              1
+  boldAtStack                                   15             19
+  fieldPerCity                                   0              0   at the edge of its range
+  fieldBesides                                   1              1
+  fieldAtWar                                     1              1
+  siteReach                                     11             11
+  siteWorth                                      6              6
+  settlersEvery                                  3              3
+  settlersFrom                                   2              2   at the edge of its range
+  reserve                                       73             73
+  savingsPerUnit                                10             10   at the edge of its range
+  savingsPerUpkeep                              16             16
+  inHand                                         0              0   at the edge of its range
+  mostBought                                     4              4
+  homeGuards                                     1              1   at the edge of its range
+  mostCaravans                                   1              2
+  citiesPerCaravan                               3              3
+  revolutionGain                                13             13
+  tributeAt                                    141            139
+  talkTurns                                     14             14
+  peaceTurns                                    20             20
+  warChance                                      4              6
+  Aggressor.warAt                              117             97
+  Aggressor.garrison                             1              1   at the edge of its range
+  Aggressor.fairChance                        0.51           0.51
+  Aggressor.science                              4              4
+  Fortress.warAt                                82             70   at the edge of its range
+  Fortress.garrison                              1              1   at the edge of its range
+  Fortress.fairChance                         0.66           0.62
+  Fortress.science                               8              8   at the edge of its range
+  Trader.warAt                                 108            108
+  Trader.garrison                                1              1   at the edge of its range
+  Trader.fairChance                            0.4            0.4
+  Trader.science                                 6              6
+  Technologist.warAt                           185            185
+  Technologist.garrison                          1              1   at the edge of its range
+  Technologist.fairChance                     0.56           0.56
+  Technologist.science                           5              5
+
+(The first six are the numbers of the light tactics and of attacking stacks. Science is in tens of points: 4 means 40% of Trade to science.)
+
+=== THE FINAL TABLE AGAINST THE TABLE IT STARTED FROM, 400 games, four nations
+day-1/final.json won 191 (48%), players/day-start.json won 193 (48%), and 16 had no winner by turn 600.
+Score of day-1/final.json, counting a game with no winner by the share of cities held: 0.496 (0.500 is even).
+=== AGAINST THE RUN'S FIRST TABLE, 120 games, six nations on standard worlds
+day-1/final.json won 58 (48%), players/day-start.json won 51 (43%), and 11 had no winner by turn 600.
+Score of day-1/final.json, counting a game with no winner by the share of cities held: 0.535 (0.500 is even).
+=== AGAINST THE MARSHAL, 400 games, four nations
+day-1/final.json won 368 (92%), marshal won 23 (6%), and 9 had no winner by turn 600.
+Score of day-1/final.json, counting a game with no winner by the share of cities held: 0.934 (0.500 is even).
+=== AGAINST THE MARSHAL, 120 games, six nations on standard worlds
+day-1/final.json won 104 (87%), marshal won 3 (3%), and 13 had no winner by turn 600.
+Score of day-1/final.json, counting a game with no winner by the share of cities held: 0.951 (0.500 is even).
+
+=== THE FINAL TABLE AGAINST ITSELF WITH ONE LIGHT TACTIC OFF, 400 games each (above 0.500: the tactic helps)
+--- without fieldGuards
+day-1/final.json won 192 (48%), day-1/without.json won 191 (48%), and 17 had no winner by turn 600.
+Score of day-1/final.json, counting a game with no winner by the share of cities held: 0.501 (0.500 is even).
+--- without guardNear+guardQuiet
+day-1/final.json won 192 (48%), day-1/without.json won 192 (48%), and 16 had no winner by turn 600.
+Score of day-1/final.json, counting a game with no winner by the share of cities held: 0.500 (0.500 is even).
+--- without stackShy
+day-1/final.json won 197 (49%), day-1/without.json won 190 (48%), and 13 had no winner by turn 600.
+Score of day-1/final.json, counting a game with no winner by the share of cities held: 0.509 (0.500 is even).
+--- without settlersShy
+day-1/final.json won 194 (49%), day-1/without.json won 191 (48%), and 15 had no winner by turn 600.
+Score of day-1/final.json, counting a game with no winner by the share of cities held: 0.503 (0.500 is even).
+--- without boldAtStack
+day-1/final.json won 196 (49%), day-1/without.json won 188 (47%), and 16 had no winner by turn 600.
+Score of day-1/final.json, counting a game with no winner by the share of cities held: 0.510 (0.500 is even).
+--- without all
+day-1/final.json won 200 (50%), day-1/without.json won 187 (47%), and 13 had no winner by turn 600.
+Score of day-1/final.json, counting a game with no winner by the share of cities held: 0.517 (0.500 is even).
+
+=== WHERE ITS UNITS STAND
+Who stands where: 24 games of 4 nations on small worlds, all playing day-1/final.json, counted every 20 turns from turn 40.
+
+=== NATIONS AT WAR: of their armed land units, 72% stand in a city of their nation and 28% in the field.
+
+IN ITS CITIES   share   fortified   weapons
+  Defenders      84%     100%       Spear 91%, Club 8%, Rifle 1%, Musket 0%
+  Attackers      15%     100%       Lance 71%, Horse and javelin 23%, Rifle 6%, Club 0%
+  Rangers         0%     100%       Lance 100%
+  Operators       0%       -       
+  All           100%     100%
+
+IN THE FIELD   share   fortified   weapons
+  Defenders       3%       5%       Spear 66%, Club 23%, Rifle 11%
+  Attackers      95%       0%       Lance 73%, Rifle 16%, Horse and javelin 10%, Club 1%
+  Rangers         2%       0%       Lance 90%, Rifle 10%
+  Operators       0%       -       
+  All           100%       0%
+
+WHERE EACH TYPE IS    in cities   in the field   of all units
+  Defenders             99%           1%           62%
+  Attackers             30%          70%           37%
+  Rangers               29%          71%            1%
+  Operators              -           -            0%
+
+=== NATIONS AT PEACE: of their armed land units, 98% stand in a city of their nation and 2% in the field.
+
+IN ITS CITIES   share   fortified   weapons
+  Defenders      69%     100%       Spear 91%, Club 8%, Musket 0%, Rifle 0%
+  Attackers      31%     100%       Lance 67%, Horse and javelin 26%, Rifle 5%, Club 2%
+  Rangers         0%     100%       Lance 100%
+  Operators       0%       -       
+  All           100%     100%
+
+IN THE FIELD   share   fortified   weapons
+  Defenders      18%       0%       Spear 75%, Rifle 13%, Club 13%
+  Attackers      82%       0%       Lance 39%, Horse and javelin 31%, Club 28%, Rifle 3%
+  Rangers         0%       -       
+  Operators       0%       -       
+  All           100%       0%
+
+WHERE EACH TYPE IS    in cities   in the field   of all units
+  Defenders             99%           1%           68%
+  Attackers             94%           6%           32%
+  Rangers              100%           0%            0%
+  Operators              -           -            0%
+
+CITIES: of 4920 counted, 5% had nobody in them and 6% were held with no Defenders among them.

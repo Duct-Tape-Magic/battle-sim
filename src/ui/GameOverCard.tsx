@@ -1,6 +1,6 @@
 import { END_TURN } from '../data/economy.ts'
 /**
- * How a game ended: one nation held four cities in five, turn 600 ended
+ * How a game ended: one nation's cities held 95 in 100 of the world's citizens, turn 600 ended
  * and the scores were counted, the last city of a nation fell, or its last
  * unit was destroyed.
  */
@@ -33,8 +33,8 @@ export function GameOverCard({ won, how, winner, turns, scores, onPlayAgain, onN
   const count = turns === 1 ? '1 turn' : `${turns} turns`
   const lines: Record<Ending, readonly [string, string]> = {
     superpower: [
-      'You hold four cities in five: you are the Dominant Superpower.',
-      `${winner === '' ? 'A rival' : winner} holds four cities in five: it is the Dominant Superpower.`,
+      'Your cities hold 95 in every 100 citizens in the world: you are the Dominant Superpower.',
+      `${winner === '' ? 'A rival' : winner} holds 95 in every 100 citizens in the world: it is the Dominant Superpower.`,
     ],
     score: [
       `Turn ${END_TURN} has ended, and your nation has the highest score.`,

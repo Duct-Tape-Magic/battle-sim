@@ -1,0 +1,25 @@
+players/day-2-start.json: 28 games.
+  Turns 0-49: a nation has 1.3 cities and 1.6 military units, money 24. A city: 1.60 citizens, 1.21 units, 0.06 unhappy for its units, 0.00 entertainers; 0% of cities in disorder.
+      It knows 2.1 discoveries; a turn it makes 1.5 science and 0.7 tax, and pays 0.0 for units and 0.0 for buildings. Corruption 0.00%: a city makes 2.56 Production and 1.69 Trade after losing 0.00 and 0.00.
+  Turns 50-99: a nation has 4.1 cities and 4.8 military units, money 18. A city: 1.80 citizens, 1.19 units, 0.16 unhappy for its units, 0.06 entertainers; 0% of cities in disorder.
+      It knows 5.0 discoveries; a turn it makes 3.3 science and 2.8 tax, and pays 1.6 for units and 0.0 for buildings. Corruption 3.83%: a city makes 2.70 Production and 1.50 Trade after losing 0.01 and 0.00.
+  Turns 100-149: a nation has 9.0 cities and 7.9 military units, money 11. A city: 1.66 citizens, 0.88 units, 0.07 unhappy for its units, 0.26 entertainers; 0% of cities in disorder.
+      It knows 7.0 discoveries; a turn it makes 4.1 science and 7.9 tax, and pays 6.9 for units and 0.7 for buildings. Corruption 14.06%: a city makes 2.26 Production and 1.33 Trade after losing 0.18 and 0.06.
+  Turns 150-199: a nation has 13.8 cities and 8.9 military units, money 4. A city: 1.62 citizens, 0.65 units, 0.02 unhappy for its units, 0.36 entertainers; 0% of cities in disorder.
+      It knows 8.4 discoveries; a turn it makes 4.9 science and 11.6 tax, and pays 8.9 for units and 3.9 for buildings. Corruption 23.37%: a city makes 1.94 Production and 1.19 Trade after losing 0.42 and 0.20.
+  Turns 200-249: a nation has 16.9 cities and 9.4 military units, money 2. A city: 1.69 citizens, 0.56 units, 0.00 unhappy for its units, 0.40 entertainers; 0% of cities in disorder.
+      It knows 9.7 discoveries; a turn it makes 6.3 science and 14.1 tax, and pays 10.2 for units and 6.3 for buildings. Corruption 29.76%: a city makes 1.80 Production and 1.20 Trade after losing 0.60 and 0.38.
+  Turns 250-299: a nation has 17.9 cities and 10.0 military units, money 2. A city: 1.72 citizens, 0.56 units, 0.01 unhappy for its units, 0.39 entertainers; 0% of cities in disorder.
+      It knows 11.0 discoveries; a turn it makes 9.7 science and 17.6 tax, and pays 12.1 for units and 8.4 for buildings. Corruption 32.36%: a city makes 1.77 Production and 1.50 Trade after losing 0.70 and 0.62.
+  Turns 300-349: a nation has 18.5 cities and 10.2 military units, money 2. A city: 1.79 citizens, 0.55 units, 0.00 unhappy for its units, 0.38 entertainers; 0% of cities in disorder.
+      It knows 12.5 discoveries; a turn it makes 12.0 science and 20.2 tax, and pays 12.6 for units and 10.3 for buildings. Corruption 33.88%: a city makes 1.81 Production and 1.70 Trade after losing 0.81 and 0.80.
+  Turns 350-399: a nation has 18.9 cities and 10.5 military units, money 1. A city: 1.88 citizens, 0.56 units, 0.00 unhappy for its units, 0.37 entertainers; 0% of cities in disorder.
+      It knows 13.9 discoveries; a turn it makes 13.3 science and 22.7 tax, and pays 13.7 for units and 12.2 for buildings. Corruption 35.12%: a city makes 1.89 Production and 1.82 Trade after losing 0.86 and 0.89.
+  Turns 400-449: a nation has 19.1 cities and 10.8 military units, money 2. A city: 1.97 citizens, 0.57 units, 0.00 unhappy for its units, 0.36 entertainers; 0% of cities in disorder.
+      It knows 15.0 discoveries; a turn it makes 13.7 science and 25.7 tax, and pays 14.5 for units and 14.3 for buildings. Corruption 36.10%: a city makes 1.89 Production and 1.85 Trade after losing 0.99 and 1.01.
+  Turns 450-499: a nation has 19.3 cities and 12.3 military units, money 3. A city: 2.11 citizens, 0.63 units, 0.00 unhappy for its units, 0.34 entertainers; 0% of cities in disorder.
+      It knows 16.1 discoveries; a turn it makes 15.8 science and 34.0 tax, and pays 19.0 for units and 17.9 for buildings. Corruption 37.30%: a city makes 1.97 Production and 2.04 Trade after losing 1.07 and 1.23.
+  Turns 500-549: a nation has 19.6 cities and 14.0 military units, money 6. A city: 2.23 citizens, 0.71 units, 0.01 unhappy for its units, 0.31 entertainers; 0% of cities in disorder.
+      It knows 17.4 discoveries; a turn it makes 19.7 science and 44.2 tax, and pays 24.3 for units and 22.3 for buildings. Corruption 39.84%: a city makes 1.97 Production and 2.36 Trade after losing 1.23 and 1.66.
+  Turns 550-599: a nation has 20.5 cities and 17.7 military units, money 11. A city: 2.42 citizens, 0.86 units, 0.00 unhappy for its units, 0.25 entertainers; 0% of cities in disorder.
+      It knows 18.7 discoveries; a turn it makes 25.7 science and 62.8 tax, and pays 35.9 for units and 27.7 for buildings. Corruption 43.63%: a city makes 1.92 Production and 2.68 Trade after losing 1.57 and 2.60.

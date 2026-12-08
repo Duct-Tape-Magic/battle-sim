@@ -72,6 +72,8 @@ export function battleText(report: BattleReport, player: number, shelter: string
     }
   }
 
+  if (report.citizen) outcome += ' A citizen of the city was killed.'
+
   if (report.promoted) {
     const whose = mine(report.promoted) ? 'Your' : rival(report.promoted) ? `The ${rival(report.promoted)}` : 'The enemy'
     outcome += ` ${whose} unit is promoted to ${trainingDef(report.promoted.training).name}.`

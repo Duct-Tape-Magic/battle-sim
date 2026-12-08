@@ -26,10 +26,10 @@ export function unitNumbers(
 ): UnitNumbers {
   if (!weapon) return UNARMED
   const soldier = soldierDef(soldierId)
-  const level = trainingDef(training).percent
+  const level = trainingDef(training)
   return {
-    attack: (weapon.attack * (100 + soldier.attackPercent) * level) / 10000,
-    defense: (weapon.defense * (100 + soldier.defensePercent) * level) / 10000,
-    movement: weapon.movement + soldier.movement,
+    attack: (weapon.attack * (100 + soldier.attackPercent) * level.percent) / 10000,
+    defense: (weapon.defense * (100 + soldier.defensePercent) * level.percent) / 10000,
+    movement: weapon.movement + soldier.movement + level.movement,
   }
 }

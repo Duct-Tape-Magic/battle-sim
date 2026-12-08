@@ -2,8 +2,9 @@
  * Governments: how a nation is ruled (PLAN.md, section 0.3).
  *
  * Every nation starts as a chiefdom. Each other government comes with a
- * discovery. A government says how many units each city keeps for nothing,
- * what the land's Trade is worth, how a war sits with the people, how far
+ * discovery. A government says how many military units the nation keeps for
+ * nothing and how many it holds in peace, how well the land is worked and what its Trade is worth,
+ * how many cities it rules well and how corrupt it is past that, how a war sits with the people, how far
  * one rate can be pushed, and how well soldiers in a city keep order.
  *
  * Changing government takes a revolution: for a few turns the nation is
@@ -18,7 +19,6 @@ export const Government = {
   Kingdom: 1,
   Republic: 2,
   Democracy: 3,
-  PartyState: 4,
 } as const
 
 export interface GovernmentDef {
@@ -27,20 +27,28 @@ export interface GovernmentDef {
   readonly name: string
   /** The key of the discovery it comes with, or null for the one every nation starts under. */
   readonly discovery: string | null
-  /** The units each city keeps for nothing. */
+  /** The military units the whole nation keeps for nothing. */
   readonly freeUnits: number
   /** Trade added to every worked hex that already gives Trade. */
   readonly tradeBonus: number
+  /** Trade added again to a worked hex that gives `RICH_TRADE_FROM` or more Trade with that. */
+  readonly richTrade: number
   /** The land is worked poorly: a hex that gives 3 or more of Food, of Production or of Trade gives 1 less of it. */
   readonly poorLand: boolean
   /**
-   * The cities it rules in peace. With more, 1 more citizen is born unhappy
-   * in every city, and 1 more again for every `RESTLESS_STEP` cities beyond.
+   * The military units the whole nation holds in peace outside its cities.
+   * With more, citizens are born unhappy in every one of its cities: 1 for
+   * every `UNREST_STEP` units beyond, or part of that many. A unit standing
+   * in a city of its nation is at peace and is not counted.
    */
-  readonly calmCities: number
+  readonly peaceUnits: number
+  /** The cities it rules without corruption. */
+  readonly ruledCities: number
+  /** For each city beyond those, what every city of the nation loses of its Production and of its Trade, in percent. */
+  readonly corruption: number
   /** Citizens more who are unhappy in every city while the nation is at war. */
   readonly warUnhappy: number
-  /** The most any one of tax, science and Luxury can be set to, in percent. */
+  /** The most tax, and the most Luxury, can be set to, in percent. Science has no limit under any government. */
   readonly mostRate: number
   /** The unhappy citizens each unit in a city makes content. */
   readonly calmPerUnit: number
@@ -56,45 +64,54 @@ export const GOVERNMENTS: readonly GovernmentDef[] = [
     key: 'chiefdom',
     name: 'Chiefdom',
     discovery: null,
-    freeUnits: 2,
+    freeUnits: 6,
     tradeBonus: 0,
+    richTrade: 0,
     poorLand: true,
-    calmCities: 4,
+    peaceUnits: 6,
+    ruledCities: 4,
+    corruption: 3,
     warUnhappy: 0,
     mostRate: 60,
     calmPerUnit: 1,
     steady: false,
-    text: 'Each city keeps 2 units for nothing. A hex that gives 3 or more of anything gives 1 less of it. Rules 4 cities in peace. No rate above 60%.',
+    text: 'Holds 6 military units outside its cities in peace, and keeps 6 for nothing. A hex that gives 3 or more of anything gives 1 less of it. Rules 4 cities without corruption; each city more costs every city 3%. Tax and Luxury no higher than 60% each; science as high as you like.',
   },
   {
     id: Government.Kingdom,
     key: 'kingdom',
     name: 'Kingdom',
     discovery: 'kingship',
-    freeUnits: 3,
+    freeUnits: 10,
     tradeBonus: 0,
-    poorLand: false,
-    calmCities: 6,
+    richTrade: 0,
+    poorLand: true,
+    peaceUnits: 8,
+    ruledCities: 6,
+    corruption: 2,
     warUnhappy: 0,
     mostRate: 70,
     calmPerUnit: 1,
     steady: false,
-    text: 'Each city keeps 3 units for nothing. Rules 6 cities in peace. No rate above 70%.',
+    text: 'Holds 8 military units outside its cities in peace, and keeps 10 for nothing. A hex that gives 3 or more of anything gives 1 less of it, as in a chiefdom. Rules 6 cities without corruption; each city more costs every city 2%. Tax and Luxury no higher than 70% each.',
   },
   {
     id: Government.Republic,
     key: 'republic',
     name: 'Republic',
     discovery: 'republic',
-    freeUnits: 1,
+    freeUnits: 5,
     tradeBonus: 1,
+    richTrade: 0,
     poorLand: false,
-    calmCities: 8,
+    peaceUnits: 5,
+    ruledCities: 8,
+    corruption: 1,
     warUnhappy: 1,
     mostRate: 80,
     calmPerUnit: 0,
     steady: false,
-    text: '+1 Trade from every worked hex that gives Trade. Each city keeps 1 unit for nothing. At war, 1 more citizen is unhappy in every city, and units in a city calm nobody. Rules 8 cities in peace. No rate above 80%.',
+    text: 'The land gives all it has: no hex gives less for being rich. +1 Trade from every worked hex that gives Trade. Holds 5 military units outside its cities in peace, and keeps 5 for nothing. At war, 1 more citizen is unhappy in every city, and units in a city calm nobody. Rules 8 cities without corruption; each city more costs every city 1%. Tax and Luxury no higher than 80% each.',
   },
   {
     id: Government.Democracy,
@@ -103,28 +120,16 @@ export const GOVERNMENTS: readonly GovernmentDef[] = [
     discovery: 'parliament',
     freeUnits: 0,
     tradeBonus: 1,
+    richTrade: 1,
     poorLand: false,
-    calmCities: 10,
+    peaceUnits: 0,
+    ruledCities: 20,
+    corruption: 1,
     warUnhappy: 2,
     mostRate: 100,
     calmPerUnit: 0,
     steady: true,
-    text: '+1 Trade from every worked hex that gives Trade. Every unit is paid for. At war, 2 more citizens are unhappy in every city, and units in a city calm nobody. Envoys cannot stir up its cities. Rules 10 cities in peace. Any rate up to 100%.',
-  },
-  {
-    id: Government.PartyState,
-    key: 'party-state',
-    name: 'Party state',
-    discovery: 'party-state',
-    freeUnits: 3,
-    tradeBonus: 0,
-    poorLand: false,
-    calmCities: 8,
-    warUnhappy: 0,
-    mostRate: 80,
-    calmPerUnit: 2,
-    steady: false,
-    text: 'Each city keeps 3 units for nothing, and each unit in a city calms 2 unhappy citizens. Rules 8 cities in peace. No rate above 80%.',
+    text: 'The land gives all it has: no hex gives less for being rich. +1 Trade from every worked hex that gives Trade, and 1 more again from a hex that gives 3 or more with that. Holds no military units outside its cities in peace: every one that leaves a city brings unrest, and every one is paid for. At war, 2 more citizens are unhappy in every city, and units in a city calm nobody. Envoys cannot stir up its cities. Rules 20 cities without corruption; each city more costs every city 1%. Any rate up to 100%.',
   },
 ]
 
@@ -134,12 +139,25 @@ export function governmentDef(id: number): GovernmentDef {
   return def
 }
 
-/** Past the cities a government rules in peace, every this many more make 1 more citizen unhappy in every city. */
-export const RESTLESS_STEP = 4
+/** Past the military units a government holds in peace outside its cities, every this many more (or part of that many) make 1 more citizen unhappy in every city of the nation. */
+export const UNREST_STEP = 4
 
-/** How many more citizens are born unhappy in every city of a nation with this many cities. */
-export function restlessOf(rule: GovernmentDef, cities: number): number {
-  return cities > rule.calmCities ? 1 + Math.floor((cities - rule.calmCities - 1) / RESTLESS_STEP) : 0
+/** How many citizens are born unhappy in every city of a nation with this many military units outside its cities. */
+export function unrestOf(rule: GovernmentDef, units: number): number {
+  return units > rule.peaceUnits ? Math.ceil((units - rule.peaceUnits) / UNREST_STEP) : 0
+}
+
+/** Corruption never takes more than this, in percent. */
+export const CORRUPTION_MOST = 75
+
+/**
+ * How much of its Production and of its Trade every city of a nation with
+ * this many cities loses, in percent: so much for each city beyond those its
+ * government rules well. A city with a Courthouse loses half of it
+ * (`COURTHOUSE_PERCENT` in the buildings).
+ */
+export function corruptionOf(rule: GovernmentDef, cities: number): number {
+  return Math.min(CORRUPTION_MOST, Math.max(0, cities - rule.ruledCities) * rule.corruption)
 }
 
 /** A revolution lasts this many turns before the new government begins. */

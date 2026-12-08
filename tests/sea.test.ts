@@ -99,12 +99,10 @@ describe('a ship', () => {
     expect(moveUnit(ground, alone, 1, MIDDLE)).toBeNull()
   })
 
-  it('shares a hex with two more ships, counted apart from the land units there', () => {
+  it('shares a hex with any number of ships, and a city with any number of soldiers', () => {
     const fourth = ship(3, 0, OFFSHORE)
     const fleet = [ship(0, 0, FURTHER), ship(1, 0, FURTHER), ship(2, 0, FURTHER)]
-    expect(reachOf(shore(), game(...fleet, fourth), fourth).canStop[FURTHER]).toBe(0)
-    expect(reachOf(shore(), game(fleet[0], fleet[1], fourth), fourth).canStop[FURTHER]).toBe(1)
-    // A city full of soldiers still has room for a ship.
+    expect(reachOf(shore(), game(...fleet, fourth), fourth).canStop[FURTHER]).toBe(1)
     const { ground, state } = withPort(shore(), fourth, unit(4, 0, MIDDLE), unit(5, 0, MIDDLE), unit(6, 0, MIDDLE))
     expect(reachOf(ground, state, fourth).canStop[MIDDLE]).toBe(1)
   })
@@ -186,14 +184,13 @@ describe('boarding', () => {
     expect(adrift(ground, sailed?.game.units ?? [], new Set())).toEqual([])
   })
 
-  it('lets a loaded ship put in at its city only if the city has room for those aboard', () => {
+  it('lets a loaded ship put in at its city however many stand there', () => {
     const galley = ship(0, 0, OFFSHORE)
     const aboard = [unit(1, 0, OFFSHORE), unit(2, 0, OFFSHORE)]
     const crowded = withPort(shore(), galley, ...aboard, unit(3, 0, MIDDLE), unit(4, 0, MIDDLE))
-    expect(reachOf(crowded.ground, crowded.state, galley).canStop[MIDDLE]).toBe(0)
-    const roomy = withPort(shore(), galley, ...aboard, unit(3, 0, MIDDLE))
-    const docked = moveUnit(roomy.ground, roomy.state, 0, MIDDLE)
-    expect(docked?.game.units.map((one) => one.hex)).toEqual([MIDDLE, MIDDLE, MIDDLE, MIDDLE])
+    expect(reachOf(crowded.ground, crowded.state, galley).canStop[MIDDLE]).toBe(1)
+    const docked = moveUnit(crowded.ground, crowded.state, 0, MIDDLE)
+    expect(docked?.game.units.map((one) => one.hex)).toEqual([MIDDLE, MIDDLE, MIDDLE, MIDDLE, MIDDLE])
   })
 
   it('does not let the units aboard fight', () => {

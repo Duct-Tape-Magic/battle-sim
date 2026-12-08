@@ -21,7 +21,7 @@ export const RATE_STEP = 10
 export const START_RATES: Rates = { tax: 50, science: 50, luxury: 0 }
 
 /** What a unit costs its nation each turn, beyond the ones its cities keep for nothing (how many, its government says). */
-export const UNIT_UPKEEP = 2
+export const UNIT_UPKEEP = 3
 
 /** A trade route gives each of its two cities this much Trade, and this much between cities of two nations. */
 export const ROUTE_TRADE = 2
@@ -48,7 +48,7 @@ export const WATERWORKS_LIMIT = 10
 export const FOUNDING_CITIZENS = 1
 
 /** The first citizens of a city are content. Every one after them is born unhappy. */
-export const CONTENT_CITIZENS = 4
+export const CONTENT_CITIZENS = 3
 /** This much Luxury makes one content citizen happy, or one unhappy citizen content. */
 export const LUXURY_PER_STEP = 2
 /** Each unit stationed in a city makes one unhappy citizen content, up to this many units. */
@@ -73,8 +73,8 @@ export const SETTLERS_MIN_CITIZENS = 2
 /** A unit is promoted one training level each time it has won this many fights. */
 export const WINS_PER_PROMOTION = 2
 
-/** A nation that holds this share of all the cities in the world has won. */
-export const SUPERPOWER_SHARE = 0.8
+/** A nation whose cities hold this share of all the citizens in the world has won. */
+export const SUPERPOWER_SHARE = 0.95
 
 /**
  * The game is 600 turns long, numbered 1 to 600: there are no years or
@@ -84,12 +84,10 @@ export const SUPERPOWER_SHARE = 0.8
 export const END_TURN = 600
 /** The player is warned this many turns before the end. */
 export const END_WARNINGS: readonly number[] = [50, 10]
-/** The score: this much for each city held. */
-export const SCORE_PER_CITY = 10
-/** And this much for each wonder that stands in a city it holds. */
+/** The score: this much for each wonder that stands in a city the nation holds. A city itself scores nothing. */
 export const SCORE_PER_WONDER = 20
 /** This much for each discovery made. */
-export const SCORE_PER_DISCOVERY = 5
+export const SCORE_PER_DISCOVERY = 10
 /** And this much for each citizen in those cities, and each armed unit. */
 export const SCORE_PER_CITIZEN = 1
 export const SCORE_PER_UNIT = 1
@@ -98,3 +96,6 @@ export const SCORE_PER_UNIT = 1
 export function turnName(turn: number): string {
   return `Turn ${turn + 1}`
 }
+
+/** The power a nation holds for each citizen of its cities, on the power graph. Its units count for what they cost. */
+export const POWER_PER_CITIZEN = 60

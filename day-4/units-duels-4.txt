@@ -1,0 +1,12 @@
+units-0.json against players/day-2-start.json: 120 games, 500 turns each on average.
+  units-0.json won 10 (8%), players/day-2-start.json won 19 (16%), and 91 had no winner by turn 600.
+  Score of units-0.json, counting a game with no winner by its share of the score: 0.517 (0.500 is even).
+units-4.json against players/day-2-start.json: 120 games, 479 turns each on average.
+  units-4.json won 18 (15%), players/day-2-start.json won 20 (17%), and 82 had no winner by turn 600.
+  Score of units-4.json, counting a game with no winner by its share of the score: 0.512 (0.500 is even).
+units-8.json against players/day-2-start.json: 120 games, 500 turns each on average.
+  units-8.json won 12 (10%), players/day-2-start.json won 19 (16%), and 89 had no winner by turn 600.
+  Score of units-8.json, counting a game with no winner by its share of the score: 0.468 (0.500 is even).
+units-16.json against players/day-2-start.json: 120 games, 498 turns each on average.
+  units-16.json won 13 (11%), players/day-2-start.json won 20 (17%), and 87 had no winner by turn 600.
+  Score of units-16.json, counting a game with no winner by its share of the score: 0.481 (0.500 is even).

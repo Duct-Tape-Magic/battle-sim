@@ -198,11 +198,32 @@ export interface DifficultyDef {
 }
 
 export const DIFFICULTIES: readonly DifficultyDef[] = [
-  { name: 'Recruit', text: 'The rivals play a plain game: slow to settle new land, with money lying idle.' },
-  { name: 'Sergeant', text: 'The rivals play somewhat better than a Recruit: they have begun to learn from training.' },
-  { name: 'Captain', text: 'The rivals play well: more than half the way from a Recruit to a Marshal.' },
-  { name: 'Colonel', text: 'The rivals play very well: they settle fast and keep little money idle.' },
-  { name: 'Marshal', text: 'The best rivals that training found: they settle fast, keep little money idle and raise larger armies.' },
+  { name: 'Recruit', text: 'Every rival plays a plain game: slow to settle new land, with money lying idle.' },
+  { name: 'Sergeant', text: "Two rivals in three play a Recruit's plain game. The third plays as well as a Captain's." },
+  { name: 'Captain', text: 'Every rival plays well: it has been through half the training.' },
+  { name: 'Colonel', text: "Two rivals in three play as well as a Captain's. The third is one of a Marshal's." },
+  { name: 'Marshal', text: 'Every rival is the best that training found: it settles fast, keeps little money idle and knows which weapons to make for.' },
+]
+
+/**
+ * The three players a rival can be: the one that plays the plain game of
+ * version 1.0, one from the middle of the training, and the best that
+ * training found.
+ */
+export const Grade = { Easy: 0, Medium: 1, Hard: 2 } as const
+
+/**
+ * Who the rivals of each level are: most of them one player, and on the
+ * second and fourth levels the odd one in three another. With three rivals
+ * that is all easy; two easy and a medium; all medium; two medium and a
+ * hard; all hard.
+ */
+export const LEVEL_RIVALS: readonly { readonly most: number; readonly odd: number }[] = [
+  { most: Grade.Easy, odd: Grade.Easy },
+  { most: Grade.Easy, odd: Grade.Medium },
+  { most: Grade.Medium, odd: Grade.Medium },
+  { most: Grade.Medium, odd: Grade.Hard },
+  { most: Grade.Hard, odd: Grade.Hard },
 ]
 
 /** The level whose rivals play as they did in version 1.0. */

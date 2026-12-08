@@ -1,0 +1,26 @@
+players/day-6-final.json in every seat: 40 games, 160 nations. When a nation learns a discovery (of the nations that do):
+  drill             97% of nations; a quarter by turn 4, half by 7, three quarters by 7.
+  riding            82% of nations; a quarter by turn 71, half by 80, three quarters by 93.
+  farming           18% of nations; a quarter by turn 296, half by 351, three quarters by 385.
+  mining            69% of nations; a quarter by turn 111, half by 128, three quarters by 155.
+  kingship          91% of nations; a quarter by turn 41, half by 53, three quarters by 63.
+  rites             96% of nations; a quarter by turn 10, half by 19, three quarters by 19.
+  writing           96% of nations; a quarter by turn 18, half by 29, three quarters by 35.
+  laws              96% of nations; a quarter by turn 29, half by 40, three quarters by 51.
+  stirrup           64% of nations; a quarter by turn 145, half by 168, three quarters by 186.
+  republic          71% of nations; a quarter by turn 96, half by 112, three quarters by 129.
+  coinage           50% of nations; a quarter by turn 200, half by 218, three quarters by 247.
+  masonry           63% of nations; a quarter by turn 160, half by 187, three quarters by 204.
+  trade             35% of nations; a quarter by turn 246, half by 263, three quarters by 294.
+  philosophy        75% of nations; a quarter by turn 85, half by 97, three quarters by 111.
+  parliament        23% of nations; a quarter by turn 279, half by 314, three quarters by 356.
+  engineering       41% of nations; a quarter by turn 232, half by 252, three quarters by 287.
+  guilds            28% of nations; a quarter by turn 259, half by 287, three quarters by 314.
+  rifling           18% of nations; a quarter by turn 287, half by 336, three quarters by 356.
+  scholarship       31% of nations; a quarter by turn 252, half by 277, three quarters by 310.
+  banking           14% of nations; a quarter by turn 314, half by 344, three quarters by 380.
+  compass            4% of nations; a quarter by turn 384, half by 470, three quarters by 535.
+  standing-army      2% of nations; a quarter by turn 407, half by 409, three quarters by 495.
+  factory-system     3% of nations; a quarter by turn 435, half by 518, three quarters by 558.
+  railroad           3% of nations; a quarter by turn 444, half by 526, three quarters by 573.
+  tracked-vehicles   5% of nations; a quarter by turn 348, half by 406, three quarters by 456.

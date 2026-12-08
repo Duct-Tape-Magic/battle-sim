@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { Soldier } from '../src/data/soldiers.ts'
-import { holderOf, ownsCity, takeCity, unitById, winnerOf } from '../src/engine/game/game.ts'
+import { seedFromString } from '../src/engine/core/rng.ts'
+import { holderOf, ownsCity, takeCity, townAt, unitById, winnerOf } from '../src/engine/game/game.ts'
 import type { GameState } from '../src/engine/game/game.ts'
 import type { Unit } from '../src/engine/units/unit.ts'
+import { attackHex } from '../src/engine/units/battle.ts'
 import { canCapture, destinations, moveUnit, reachOf } from '../src/engine/units/movement.ts'
-import { at, field, game, MIDDLE, settle, toward, unit } from './field.ts'
+import { at, field, game, MIDDLE, settle, toward, town, unit } from './field.ts'
 
 const MINE = at(1, 4)
 const THEIRS = at(7, 4)
@@ -89,6 +91,50 @@ describe('walking into a city', () => {
     expect(move.game.cities[0]).toEqual([MINE, FREE])
   })
 
+  it('kills one citizen of the city it takes, and destroys a city of one citizen', () => {
+    const walker = unit(0, 0, toward(ground, THEIRS, 3))
+    const sized = (theirs: number, free: number): GameState => ({
+      ...war(walker, unit(1, 1, at(8, 8))),
+      towns: [town(MINE), { ...town(THEIRS, theirs), worked: [MIDDLE, at(8, 4), at(8, 5)].slice(0, theirs) }, town(FREE, free)],
+    })
+    // Three citizens: one is killed, and nobody works a hex with no citizen to work it.
+    const move = moveUnit(ground, sized(3, 2), 0, THEIRS)!
+    expect(move.captured).toEqual([THEIRS])
+    expect(move.razed).toEqual([])
+    expect(townAt(move.game, THEIRS)).toMatchObject({ citizens: 2, worked: [MIDDLE, at(8, 4)] })
+    expect(move.game.cities[0]).toEqual([MINE, THEIRS])
+    expect(move.ground).toBe(ground)
+    expect(townAt(move.game, MINE)!.citizens).toBe(3)
+    // Two citizens: the city is taken with its last.
+    expect(townAt(moveUnit(ground, sized(2, 2), 0, THEIRS)!.game, THEIRS)!.citizens).toBe(1)
+
+    // One citizen: the city is gone from the map, and nobody holds it. It was the nation's last, so the nation is finished.
+    const gone = moveUnit(ground, sized(1, 2), 0, THEIRS)!
+    expect(gone.captured).toEqual([])
+    expect(gone.razed).toEqual([THEIRS])
+    expect(townAt(gone.game, THEIRS)).toBeNull()
+    expect(gone.game.cities).toEqual([[MINE], []])
+    expect(gone.game.changes).toEqual([{ kind: 'raze', hex: THEIRS }])
+    expect(gone.ground.development.cityAt[THEIRS]).toBe(-1)
+    expect(ground.development.cityAt[THEIRS]).toBeGreaterThanOrEqual(0)
+    expect(unitById(gone.game, 0)!.hex).toBe(THEIRS)
+    expect(gone.game.units.map((one) => one.id)).toEqual([0])
+    expect(winnerOf(gone.game)).toBe(0)
+
+    // A free city is no different, and a unit that passes through one of one citizen goes on its way.
+    const cavalry = unit(0, 0, toward(ground, FREE, 3), Soldier.Attacker, 'sabre-and-pistol')
+    const beyond = toward(ground, FREE, 0)
+    const ride = (free: number) =>
+      moveUnit(ground, { ...war(cavalry, unit(1, 1, at(8, 8))), towns: [town(MINE), town(THEIRS), town(FREE, free)] }, 0, beyond)!
+    expect(townAt(ride(4).game, FREE)!.citizens).toBe(3)
+    const through = ride(1)
+    expect(through.path).toEqual([cavalry.hex, FREE, beyond])
+    expect(through.razed).toEqual([FREE])
+    expect(through.game.cities).toEqual([[MINE], [THEIRS]])
+    expect(through.ground.development.cityAt[FREE]).toBe(-1)
+    expect(unitById(through.game, 0)!.hex).toBe(beyond)
+  })
+
   it('takes nothing when the city is its own, and takes an empty city even with Settlers', () => {
     const state = war(unit(0, 0, toward(ground, MINE, 0)), unit(1, 1, at(8, 8)))
     const home = moveUnit(ground, state, 0, MINE)!
@@ -128,5 +174,53 @@ describe('zones of control and a city of your own', () => {
     const held = { ...game(mine, enemy), cities: [[MIDDLE], []] }
     expect(destinations(reachOf(ground, held, mine))).toContain(MIDDLE)
     expect(moveUnit(ground, held, 0, MIDDLE)!.path).toEqual([west, MIDDLE])
+  })
+})
+
+describe('attacking a city', () => {
+  const ground = settle(field(), MINE, THEIRS, FREE)
+  const beside = toward(ground, THEIRS, 3)
+
+  it('kills one of its citizens each time the attack is won, but never the last', () => {
+    const fight = (citizens: number, seed: number) => {
+      const state: GameState = {
+        ...war(unit(0, 0, beside), unit(1, 1, THEIRS, Soldier.Defender), unit(2, 1, THEIRS, Soldier.Defender)),
+        towns: [town(MINE), town(THEIRS, citizens)],
+        rng: seedFromString(`attack ${seed}`),
+      }
+      return attackHex(ground, state, 0, THEIRS)!
+    }
+    let won = 0
+    let lost = 0
+    for (let seed = 0; seed < 24; seed++) {
+      const battle = fight(3, seed)
+      if (battle.report.won) won++
+      else lost++
+      // Won, a citizen is dead; lost, nobody is. The city is not taken: its other defender still stands in it.
+      expect(battle.report.citizen).toBe(battle.report.won)
+      expect(townAt(battle.game, THEIRS)!.citizens).toBe(battle.report.won ? 2 : 3)
+      expect(townAt(battle.game, MINE)!.citizens).toBe(3)
+      expect(holderOf(battle.game, THEIRS)).toBe(1)
+      // The last citizen is never killed by an attack.
+      const small = fight(1, seed)
+      expect(small.report.citizen).toBe(false)
+      expect(townAt(small.game, THEIRS)!.citizens).toBe(1)
+    }
+    expect(won).toBeGreaterThan(0)
+    expect(lost).toBeGreaterThan(0)
+  })
+
+  it('kills nobody when the fight is in the open', () => {
+    const open = toward(ground, beside, 3)
+    for (let seed = 0; seed < 8; seed++) {
+      const state: GameState = {
+        ...war(unit(0, 0, open), unit(1, 1, beside)),
+        towns: [town(MINE), town(THEIRS)],
+        rng: seedFromString(`open ${seed}`),
+      }
+      const battle = attackHex(ground, state, 0, beside)!
+      expect(battle.report.citizen).toBe(false)
+      expect(battle.game.towns).toEqual(state.towns)
+    }
   })
 })
