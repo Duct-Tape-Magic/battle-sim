@@ -35,8 +35,10 @@ import { autoSettle, landLeft, nextAutoCity, workOn } from '../units/settlers.ts
 import { FRESH, isMilitary, isSettlers, numbersOf } from '../units/unit.ts'
 import type { Build, Unit } from '../units/unit.ts'
 import { canSendSettlers, orderCost, trainingAt } from './build.ts'
-import { canGrow, growthNeed, has, inDisorder, outputOf, townsOf, upkeepOf } from './city.ts'
+import { canGrow, complete, growthNeed, has, inDisorder, outputOf, partsBuilt, townsOf, upkeepOf } from './city.ts'
 import { runRevolution } from './government.ts'
+import { newAsks } from './asks.ts'
+import type { Need } from './asks.ts'
 import { wonderCity, wonderSum } from './wonders.ts'
 
 /** Something that happened at the start of a turn, for the screen to tell the player. */
@@ -56,6 +58,8 @@ export type TurnEvent =
   | { readonly kind: 'government'; readonly government: number }
   /** A city has nothing to build and waits for an order. */
   | { readonly kind: 'waiting'; readonly hex: number }
+  /** A city asks for a building it needs, for the first time. */
+  | { readonly kind: 'asks'; readonly hex: number; readonly building: number; readonly why: Need }
   | { readonly kind: 'built'; readonly unit: Unit; readonly build: Build }
   /** Settlers on auto have improved all they can at their city, and wait for orders. */
   | { readonly kind: 'idle'; readonly unit: Unit; readonly hex: number }
@@ -159,8 +163,9 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
       const cost = orderCost(game, nation, order)
       if (town.shields >= cost) {
         if (order.kind === 'building') {
-          if (!has(town, order.building)) {
-            const buildings = town.buildings.map((had, id) => (id === order.building ? 1 : had))
+          if (!complete(town, order.building)) {
+            // One more part of it: the only part, but for a Fortress.
+            const buildings = town.buildings.map((had, id) => (id === order.building ? partsBuilt(town, id) + 1 : had))
             town = { ...town, buildings, shields: 0 }
             events.push({ kind: 'completed', hex, order, unit: null })
           }
@@ -221,7 +226,8 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
         game = {
           ...game,
           towns: game.towns.map((town) =>
-            town.hex === ruin.hex ? { ...town, buildings: town.buildings.map((had, id) => (id === ruin.building ? 0 : had)) } : town,
+            // A Fortress falls a part at a time.
+            town.hex === ruin.hex ? { ...town, buildings: town.buildings.map((had, id) => (id === ruin.building ? Math.max(0, had - 1) : had)) } : town,
           ),
         }
         events.push({ kind: 'ruined', hex: ruin.hex, building: ruin.building })
@@ -276,6 +282,12 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
   for (const town of townsOf(game, nation)) {
     const on = inDisorder(ground, game, town)
     if (troubled.has(town.hex) && troubled.get(town.hex) !== on) events.push({ kind: 'disorder', hex: town.hex, on })
+  }
+  // 7. The player's cities ask for what they need.
+  if (nation === game.player) {
+    const asking = newAsks(ground, game, nation)
+    game = asking.game
+    for (const { hex, ask } of asking.asks) events.push({ kind: 'asks', hex, building: ask.building, why: ask.why })
   }
   return { game, ground, events, income, upkeep, science }
 }

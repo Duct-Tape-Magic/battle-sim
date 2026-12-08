@@ -31,6 +31,7 @@ import {
   WORKSHOP_PERCENT,
   HARBOR_FOOD,
   COURTHOUSE_PERCENT,
+  partsOf,
 } from '../../data/buildings.ts'
 import { CITY_WORK_RADIUS } from '../../data/cities.ts'
 import {
@@ -78,9 +79,19 @@ import { wondersFor } from './wonders.ts'
 
 export type { Yield } from '../../data/land.ts'
 
-/** Does a city have a building? */
+/** Does a city have a building? Of a Fortress, any part of it. */
 export function has(town: Town, building: number): boolean {
   return (town.buildings[building] ?? 0) > 0
+}
+
+/** How many parts of a building a city has: 0 or 1, but for a Fortress, which has up to four. */
+export function partsBuilt(town: Town, building: number): number {
+  return Math.min(partsOf(building), Math.max(0, town.buildings[building] ?? 0))
+}
+
+/** Has a city all there is of a building, so that no more of it can be built? */
+export function complete(town: Town, building: number): boolean {
+  return partsBuilt(town, building) >= partsOf(building)
 }
 
 /** The hexes a city's citizens may work: its land and water, nearest first, without its own hex. */
@@ -356,7 +367,8 @@ function tally(
   let upkeep = 0
   for (const building of BUILDINGS) {
     if (!has(town, building.id)) continue
-    upkeep += building.upkeep
+    // Every part of a Fortress is paid for.
+    upkeep += building.upkeep * partsBuilt(town, building.id)
     if (building.content > 0) calm(building.name, building.content)
   }
   for (const one of wonders) if (one.effect === 'content') calm(one.name, one.amount)

@@ -419,7 +419,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     cost: 34,
     carries: 0,
     deepWater: false,
-    special: '',
+    special: 'A Fortress is no help against it',
   },
   {
     id: 19,
@@ -437,7 +437,7 @@ export const WEAPONS: readonly WeaponDef[] = [
     cost: 40,
     carries: 0,
     deepWater: false,
-    special: '',
+    special: 'A Fortress is no help against it',
   },
   {
     id: 20,

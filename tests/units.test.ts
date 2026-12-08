@@ -227,8 +227,8 @@ describe('unit pictures', () => {
     const musket = weaponByKey('musket')
     const red = paintUnit(Soldier.Attacker, musket, 0xc0392b)
     const blue = paintUnit(Soldier.Attacker, musket, 0x2e6fd6)
-    // In the top left corner of the counter, inside its lit edge and clear of the figure.
-    const point = (COUNTER.top + 1) * UNIT_W + COUNTER.left + 1
+    // On the counter's straight side, inside its lit edge and clear of the figure.
+    const point = (COUNTER.top + 6) * UNIT_W + COUNTER.left + 1
     expect(red.pixels[point]).toBe(rgb(0xc0392b))
     expect(blue.pixels[point]).toBe(rgb(0x2e6fd6))
     // The figure in the middle is the same on both.

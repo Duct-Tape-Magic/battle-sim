@@ -30,7 +30,7 @@ import { holderOf, ownsCity, townAt, unitById, withTown } from '../game/game.ts'
 import type { BuildOrder, GameState, Ground, Town } from '../game/game.ts'
 import { hasWeapon, knows } from '../science/science.ts'
 import { isAircraft, isShip, isUnarmed } from '../units/unit.ts'
-import { has, landOf, outputOf } from './city.ts'
+import { complete, has, landOf, outputOf } from './city.ts'
 import { governmentOf } from './government.ts'
 import { wonderCity, wonderSum } from './wonders.ts'
 
@@ -71,7 +71,7 @@ export function orderBar(game: GameState, nation: number, hex: number, order: Bu
   if (!town || !ownsCity(game, nation, hex)) return 'not your city'
   if (order.kind === 'building') {
     const def = buildingDef(order.building)
-    if (has(town, def.id)) return 'already built'
+    if (complete(town, def.id)) return 'already built'
     if (!knows(game, nation, def.discovery)) return 'not yet discovered'
     if (def.needs !== null && !has(town, def.needs)) return `needs a ${buildingDef(def.needs).name}`
     if (def.id === Building.Harbor && !town.port) return 'needs a city on the coast'

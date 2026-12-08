@@ -194,6 +194,32 @@ dd {
   transform: none;
 }
 
+/* A city with nothing to build: the buttons that would give it an order flash, all in step. */
+.button.is-flashing:not(:disabled) {
+  animation: flash-button 1s steps(1, end) infinite;
+}
+
+@keyframes flash-button {
+  0% {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-ink);
+  }
+  50% {
+    background: var(--panel-raised);
+    border-color: var(--line);
+    color: var(--text);
+  }
+}
+
+/* For those who have asked for no movement on the screen: lit, and still. */
+@media (prefers-reduced-motion: reduce) {
+  .button.is-flashing:not(:disabled) {
+    animation: none;
+    border-color: var(--accent);
+  }
+}
+
 .world-button {
   flex: 0 1 auto;
   min-width: 0;
@@ -1163,6 +1189,17 @@ select {
 
 .building-list li.is-built .building-name {
   color: #8df7a6;
+}
+
+/* A building the city asks for. */
+.building-list li.is-asked {
+  padding-left: 6px;
+  border-left: 3px solid var(--accent);
+}
+
+.building-asked {
+  color: var(--accent);
+  font-weight: 400;
 }
 
 .building-effect {

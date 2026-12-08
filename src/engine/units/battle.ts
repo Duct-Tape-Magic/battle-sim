@@ -31,7 +31,7 @@
  *   A fighter's Attack and Defense are doubled against another aircraft.
  */
 
-import { Building, FORTRESS_PERCENT } from '../../data/buildings.ts'
+import { Building, FORTRESS_PARTS, FORTRESS_PERCENT } from '../../data/buildings.ts'
 import { WINS_PER_PROMOTION } from '../../data/economy.ts'
 import { Improvement, improvementDef } from '../../data/improvements.ts'
 import { RANGER_HILLS_PERCENT, RANGER_MOUNTAIN_PERCENT, Soldier, Training } from '../../data/soldiers.ts'
@@ -115,6 +115,14 @@ function attackBonusesFor(ground: Ground, attacker: Unit, defender: Unit, game?:
   return bonuses
 }
 
+/** The weapons a Fortress does not stop: the siege guns. (A howitzer takes no notice of a fort or a wonder either.) */
+const WALL_BREAKERS: readonly string[] = ['trebuchet', 'cannon', 'howitzer']
+
+/** Does this unit's weapon make a Fortress count for nothing? */
+export function breaksWalls(unit: Unit): boolean {
+  return WALL_BREAKERS.includes(unitWeapon(unit)?.key ?? '')
+}
+
 /** What raises the Defense of a unit attacked from a neighboring hex. */
 function bonusesFor(ground: Ground, attacker: Unit, defender: Unit, game?: GameState): Bonus[] {
   const { map, development } = ground
@@ -134,8 +142,10 @@ function bonusesFor(ground: Ground, attacker: Unit, defender: Unit, game?: GameS
   const walls = unitWeapon(attacker)?.key !== 'howitzer'
   const built = improvementDef(development.improvements[hex])
   if (walls && built.defensePercent !== 0) bonuses.push({ label: built.name, percent: built.defensePercent })
-  const fortress = (game && development.cityAt[hex] >= 0 ? townAt(game, hex)?.buildings[Building.Fortress] : 0) ?? 0
-  if (walls && fortress > 0) bonuses.push({ label: 'Fortress', percent: FORTRESS_PERCENT })
+  // Each part of a Fortress counts. A trebuchet and a cannon break it down: against them, as against a howitzer, it is no help.
+  const town = game && development.cityAt[hex] >= 0 ? townAt(game, hex) : null
+  const fortress = town ? Math.min(FORTRESS_PARTS, town.buildings[Building.Fortress] ?? 0) : 0
+  if (walls && fortress > 0 && !breaksWalls(attacker)) bonuses.push({ label: 'Fortress', percent: FORTRESS_PERCENT * fortress })
   // A wonder of its nation that strengthens every city it holds.
   if (walls && game && development.cityAt[hex] >= 0 && ownsCity(game, defender.owner, hex)) {
     for (const wonder of wondersFor(game, defender.owner, hex)) {

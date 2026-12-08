@@ -29,17 +29,21 @@ export const UNIT_W = HEX_W
 export const UNIT_H = HEX_H
 
 /**
- * The unit itself is a counter in the middle of that hex: a block of its
- * nation's colour with its corners cut, one pixel larger all round than the
- * drawing grid. The edge of the hex stays clear, so the land under a unit
- * still shows round it.
+ * The unit itself is a counter in the middle of that hex: a smaller hexagon
+ * of its nation's colour, pointed like the hex, just large enough to hold
+ * the drawing grid. The edge of the hex stays clear all round, so the land
+ * under a unit still shows, and a unit never looks like a city, which fills
+ * its hex. These are the counter's outermost pixels.
  */
-export const COUNTER = { left: 3, top: 6, right: 24, bottom: 25 } as const
+export const COUNTER = { left: 3, top: 3, right: 24, bottom: 28 } as const
+/** Half the counter's width where it is widest. Its points narrow by 2 pixels a side each row, as the hex's do. */
+const COUNTER_HALF = 11
 
 /** Is pixel (x, y) of the picture part of the counter? */
 export function inCounter(x: number, y: number): boolean {
-  if (x < COUNTER.left || x > COUNTER.right || y < COUNTER.top || y > COUNTER.bottom) return false
-  return !((x === COUNTER.left || x === COUNTER.right) && (y === COUNTER.top || y === COUNTER.bottom))
+  if (y < COUNTER.top || y > COUNTER.bottom) return false
+  const half = Math.min(COUNTER_HALF, 2 * (y - COUNTER.top + 1), 2 * (COUNTER.bottom - y + 1))
+  return x >= UNIT_W / 2 - half && x < UNIT_W / 2 + half
 }
 
 /** The drawing grid: 20 x 18, in the middle of the hex where it is at its full width. */

@@ -22,7 +22,7 @@ import type { WeaponDef, WeaponKind } from '../../data/weapons.ts'
 import { unitNumbers } from '../units/numbers.ts'
 import { setDrill } from '../units/training.ts'
 import { autoBuild, autoSettle, foundBar, foundCity } from '../units/settlers.ts'
-import { afieldOf, budgetOf, freeUnitsOf, landOf, militaryOf, outputOf, ratesOf, townsOf } from '../city/city.ts'
+import { afieldOf, budgetOf, freeUnitsOf, has, landOf, militaryOf, outputOf, ratesOf, townsOf } from '../city/city.ts'
 import { buy, buyPrice, disband, orderBar, rearm, rearmBar, rearmPrice, sameOrder, setBuild, setRates } from '../city/build.ts'
 import { groundSince, hasMet, inPlay, ownsCity, Relation, relationOf, unitById } from '../game/game.ts'
 import { alarmsOf, shortfallAt } from './picture.ts'
@@ -574,7 +574,8 @@ function orderFor(
     spare >= buildingDef(Building.Courthouse).upkeep
   const building = court
     ? Building.Courthouse
-    : personality.builds.find((one) => can({ kind: 'building', building: one }) && spare >= buildingDef(one).upkeep)
+    : // Of a Fortress these rivals build the first part and no more.
+      personality.builds.find((one) => !has(town, one) && can({ kind: 'building', building: one }) && spare >= buildingDef(one).upkeep)
   // One in every so many is Rangers: faster than the rest, and far stronger attacking from high ground.
   const rangers = book.rangersEvery ?? RANGERS_EVERY
   const listed = personality.shopping[armed % personality.shopping.length]

@@ -108,6 +108,8 @@ export interface Town {
   readonly routes: readonly number[]
   /** Turns of disorder still to come that an envoy stirred up, or 0. */
   readonly stirred: number
+  /** The buildings the city has asked its nation for and still lacks, so that it asks for each once (the player's cities only). */
+  readonly asked?: readonly number[]
 }
 
 /** A nation's revolution: the government it is changing to, and the turns until that begins. */

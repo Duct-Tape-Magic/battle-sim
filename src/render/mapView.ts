@@ -55,8 +55,6 @@ export interface MapLabel {
   readonly text: string
   /** Larger, and in gold: a capital. */
   readonly major: boolean
-  /** 0xRRGGBB: a small flag in this color flies beside the name, for a city a nation holds. */
-  readonly flag?: number
 }
 
 /** A unit, or the top of a stack, to draw on a hex. */
@@ -111,6 +109,8 @@ const SPIN_OUTER = shades(0x25e04f, 0xf4fff6, SPIN_LEVELS)
 const SPIN_INNER = shades(0x0f8a36, 0xb8ffc8, SPIN_LEVELS)
 /** How long a marching unit takes over each hex, in milliseconds. */
 const MARCH_PER_HEX = 95
+/** How long the view takes to slide to a place, in milliseconds. */
+const SLIDE_TIME = 320
 
 /** The red ring round an enemy the selected unit may attack: one beat of its glow, in milliseconds. */
 const TARGET_PERIOD = 900
@@ -184,6 +184,8 @@ export class MapView {
     /** It has played out and `done` has been called; both hexes wait for the next setUnits. */
     over: boolean
   } | null = null
+  /** The view sliding to a place, in art pixels: from where it was by `dx` and `dy`. */
+  private slide: { fromX: number; fromY: number; dx: number; dy: number; start: number; done: () => void } | null = null
   /** Something other than the turning ring changed since the last redraw. */
   private changed = true
   private hover = -1
@@ -480,6 +482,7 @@ export class MapView {
 
   /** Slide the view by a number of hexes. */
   panBy(hexesRight: number, hexesDown: number): void {
+    this.endSlide()
     this.camX += hexesRight * HEX_W
     this.camY += hexesDown * ROW_STEP
     this.clampCamera()
@@ -488,6 +491,7 @@ export class MapView {
 
   /** Put an art pixel of the world at the centre of the screen. */
   centerOn(artX: number, artY: number): void {
+    this.endSlide()
     this.camX = artX
     this.camY = artY
     this.clampCamera()
@@ -586,9 +590,64 @@ export class MapView {
    * `always`.
    */
   focus(index: number, always = false): void {
+    this.endSlide()
+    const shift = this.shiftTo(index, always)
+    if (!shift) return
+    this.camX += shift.dx
+    this.camY += shift.dy
+    this.clampCamera()
+    this.invalidate()
+  }
+
+  /**
+   * Go to a hex as `focus` does, but sliding there, and call `done` on
+   * arriving: at once if the hex is well in view already. A slide still
+   * under way is finished first.
+   */
+  panTo(index: number, done: () => void): void {
+    this.endSlide()
+    const shift = this.shiftTo(index, false)
+    if (!shift) {
+      done()
+      return
+    }
+    this.slide = { fromX: this.camX, fromY: this.camY, dx: shift.dx, dy: shift.dy, start: performance.now(), done }
+    this.invalidate()
+  }
+
+  /** Finish a slide at once. */
+  private endSlide(): void {
+    const slide = this.slide
+    if (!slide) return
+    this.slide = null
+    this.camX = slide.fromX + slide.dx
+    this.camY = slide.fromY + slide.dy
+    this.clampCamera()
+    this.invalidate()
+    slide.done()
+  }
+
+  /** Move the view along its slide. Says whether the slide has just arrived. */
+  private stepSlide(): (() => void) | null {
+    const slide = this.slide
+    if (!slide) return null
+    const part = Math.min(1, (performance.now() - slide.start) / SLIDE_TIME)
+    // Quick away, gentle on arriving.
+    const eased = part * (2 - part)
+    this.camX = slide.fromX + slide.dx * eased
+    this.camY = slide.fromY + slide.dy * eased
+    this.clampCamera()
+    this.changed = true
+    if (part < 1) return null
+    this.slide = null
+    return slide.done
+  }
+
+  /** How far the view must move, in art pixels, to go to a hex as `focus` does; null if it need not move. */
+  private shiftTo(index: number, always: boolean): { dx: number; dy: number } | null {
     const map = this.map
     const image = this.image
-    if (!map || !image || !this.sized || index < 0 || index >= map.width * map.height) return
+    if (!map || !image || !this.sized || index < 0 || index >= map.width * map.height) return null
     const s = this.scale
     const cw = this.canvas.width
     const ch = this.canvas.height
@@ -617,11 +676,19 @@ export class MapView {
     const marginX = (free.right - free.left) * FOCUS_MARGIN
     const marginY = (free.bottom - free.top) * FOCUS_MARGIN
     const inside = x >= free.left + marginX && x <= free.right - marginX && y >= free.top + marginY && y <= free.bottom - marginY
-    if (inside && !always) return
+    if (inside && !always) return null
+    const fromX = this.camX
+    const fromY = this.camY
     this.camX += (x - (free.left + free.right) / 2) / s
     this.camY += (y - (free.top + free.bottom) / 2) / s
     this.clampCamera()
-    this.invalidate()
+    // As far as the edges of the world let it go. On a world that wraps, the short way round.
+    let moveX = this.camX - fromX
+    if (image.wraps) moveX = mod(moveX + image.width / 2, image.width) - image.width / 2
+    const moveY = this.camY - fromY
+    this.camX = fromX
+    this.camY = fromY
+    return moveX === 0 && moveY === 0 ? null : { dx: moveX, dy: moveY }
   }
 
   /** The part of the world now on screen, or null before the first layout. */
@@ -729,12 +796,14 @@ export class MapView {
     return (
       (this.march !== null && !this.march.arrived) ||
       (this.clash !== null && !this.clash.over) ||
+      this.slide !== null ||
       this.targets.length > 0 ||
       (this.selected >= 0 && this.selectedStyle === 'unit')
     )
   }
 
   private draw(): void {
+    const arrived = this.stepSlide()
     const { ctx, canvas } = this
     const cw = canvas.width
     const ch = canvas.height
@@ -823,6 +892,8 @@ export class MapView {
       this.changed = false
       for (const listener of this.listeners) listener()
     }
+    // The slide is over: what waited for it may begin, on the view as it now stands.
+    if (arrived) arrived()
     if (this.animating()) this.requestFrame()
   }
 
@@ -1008,26 +1079,12 @@ export class MapView {
       if (y < -large * 2 || y > canvas.height) continue
       ctx.font = `${label.major ? 700 : 600} ${label.major ? large : small}px ${LABEL_FONT}`
       ctx.fillStyle = label.major ? '#ffd76a' : '#ffffff'
-      const size = label.major ? large : small
-      // The flag sits left of the name, and the two are centered together.
-      const flagW = label.flag === undefined ? 0 : Math.round(size * 0.8)
-      const flagH = Math.round(size * 0.6)
-      const gap = label.flag === undefined ? 0 : Math.round(size * 0.3)
-      const textColor = ctx.fillStyle
+      // The name alone: the city above it is in its holder's colour.
       for (const start of starts) {
-        const x = start + (hexOriginX(col, row) + HEX_W / 2) * s + (flagW + gap) / 2
+        const x = start + (hexOriginX(col, row) + HEX_W / 2) * s
         if (x < -canvas.width * 0.25 || x > canvas.width * 1.25) continue
         ctx.strokeText(label.text, x, y)
         ctx.fillText(label.text, x, y)
-        if (label.flag === undefined) continue
-        const edge = Math.max(1, Math.round(this.dpr))
-        const left = Math.round(x - ctx.measureText(label.text).width / 2 - gap - flagW)
-        const top = Math.round(y + (size - flagH) / 2 - edge)
-        ctx.fillStyle = LABEL_EDGE
-        ctx.fillRect(left - edge, top - edge, flagW + edge * 2, flagH + edge * 2)
-        ctx.fillStyle = `#${label.flag.toString(16).padStart(6, '0')}`
-        ctx.fillRect(left, top, flagW, flagH)
-        ctx.fillStyle = textColor
       }
     }
     ctx.restore()
@@ -1149,6 +1206,7 @@ export class MapView {
     }
     const held = this.pointers.get(e.pointerId)
     if (!held) return
+    this.endSlide()
     const s = this.scale
     if (this.pointers.size === 1) {
       if (!this.dragMoved) {
@@ -1245,6 +1303,7 @@ export class MapView {
       dx = dy
       dy = 0
     }
+    this.endSlide()
     // Scrolling is measured in CSS pixels; the camera in art pixels.
     const artPerCss = this.dpr / this.scale
     this.camX += dx * artPerCss

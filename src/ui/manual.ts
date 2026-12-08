@@ -6,6 +6,7 @@
  * Numbers that the rules keep in one place are read from there.
  */
 
+import { FORTRESS_PARTS, FORTRESS_PERCENT } from '../data/buildings.ts'
 import { costOfDiscovery, DISCOVERIES } from '../data/discoveries.ts'
 import { DIFFICULTIES } from '../data/nations.ts'
 import { CONTENT_CITIZENS, END_TURN, SETTLERS_FOOD, START_TREASURY, UNIT_UPKEEP, WINS_PER_PROMOTION } from '../data/economy.ts'
@@ -207,16 +208,16 @@ export const MANUAL: readonly Chapter[] = [
     key: 'fights',
     title: 'Fights',
     blocks: [
-      text('A fight is one roll. The attacker wins with a chance of its Attack divided by its Attack plus the defender\'s Defense, and the loser is destroyed. Nobody is worn down and nobody retreats. The report shows the numbers and what went into them.'),
+      text('A fight is one roll. The attacker wins with a chance of its Attack divided by its Attack plus the defender\'s Defense, and the loser is destroyed. Nobody is worn down and nobody retreats. A fight is played out on the map, and nothing is written of it.'),
       points(
         'The defender is the unit on the hex with the best Defense.',
-        `The land helps the defender: forest, hills and mountains most. So does a fort, a Fortress in a city, and being fortified. A river makes no difference.`,
+        `The land helps the defender: forest, hills and mountains most. So does a fort, a Fortress in a city (+${FORTRESS_PERCENT}% for each of its ${FORTRESS_PARTS} parts, which show as wall round the city), and being fortified. A river makes no difference.`,
         `Fortify is an order (F). The unit stays where it is until you give it another order, and the game no longer comes to it for orders. Once it has stood a whole turn without moving or attacking it defends at +${DUG_IN_PERCENT}%. A unit that only stands still, without the order, gets nothing. A ship, an aircraft or an unarmed unit given the same order stands on sentry: it waits, and gets nothing for it.`,
         'If the defender is destroyed, every unit on its hex is destroyed with it, unless the hex is a city or a fort: there only the defender is lost.',
         'A unit may not step from one hex beside an enemy unit straight to another hex beside one.',
         'Each attack won against a unit in a city kills one of the city\'s citizens, but never its last.',
         'Walk into a city with nobody in it and it is yours. Any land unit takes it, Settlers, Caravans and Envoys too. Taking it kills one of its citizens, and a city with only 1 citizen is destroyed: it is gone from the map.',
-        'A howitzer takes no notice of forts and Fortresses.',
+        'A trebuchet and a cannon take no notice of a Fortress. A howitzer takes no notice of forts either.',
       ),
     ],
   },

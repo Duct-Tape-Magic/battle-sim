@@ -10,7 +10,7 @@ import { Terrain } from '../src/data/terrain.ts'
 import { inHex } from '../src/render/pixelHex.ts'
 import { rgb } from '../src/render/palette.ts'
 import { COUNTER, inCounter, paintUnit, UNIT_H, UNIT_W } from '../src/render/unitArt.ts'
-import { cityPixels, fadedPixels, FREE_CITY, garrisonPixels, stackPixels } from '../src/render/unitSprites.ts'
+import { cityInk, cityPixels, cityShades, fadedPixels, FREE_CITY, garrisonPixels, inWall, stackPixels } from '../src/render/unitSprites.ts'
 import { actionOf, KEY_ACTIONS, keyHint, keyLabel, keyName, readBindings, rebind, usualBindings, withKey } from '../src/ui/keys.ts'
 import { drawnStacks, shipTaken, tapOrder } from '../src/ui/stacks.ts'
 import { awaitsOrders, nextWaiting, waitingUnits } from '../src/ui/waiting.ts'
@@ -125,21 +125,32 @@ describe('what the map draws on a hex', () => {
     expect(drawnStacks(ground, state.units, 1)[0]).toMatchObject({ top: { id: 1 }, count: 2, faded: true })
   })
 
-  it('is a counter that leaves the edge of the hex clear', () => {
+  it('is a counter in the shape of a smaller hexagon that leaves the edge of the hex clear', () => {
     let covered = 0
     let hex = 0
+    const widths: number[] = []
     for (let y = 0; y < UNIT_H; y++) {
+      let width = 0
       for (let x = 0; x < UNIT_W; x++) {
         if (inHex(x, y)) hex++
         if (!inCounter(x, y)) continue
         covered++
+        width++
         // Every pixel of the counter is inside the hex, and so is the pixel beyond it on each side.
         expect(inHex(x - 1, y) && inHex(x + 1, y) && inHex(x, y - 1) && inHex(x, y + 1), `${x},${y}`).toBe(true)
+        // The same on both sides of the middle, and within its outermost pixels.
+        expect(inCounter(UNIT_W - 1 - x, y)).toBe(true)
+        expect(x >= COUNTER.left && x <= COUNTER.right && y >= COUNTER.top && y <= COUNTER.bottom).toBe(true)
       }
+      if (width > 0) widths.push(width)
     }
-    expect(covered).toBe((COUNTER.right - COUNTER.left + 1) * (COUNTER.bottom - COUNTER.top + 1) - 4)
-    // More than a third of the hex shows round it.
-    expect(covered / hex).toBeLessThan(0.66)
+    // Pointed at the top and the bottom like the hex: 4 pixels more each row, then a straight side, then back to a point.
+    expect(widths.slice(0, 6)).toEqual([4, 8, 12, 16, 20, 22])
+    expect([...widths].reverse()).toEqual(widths)
+    expect(Math.max(...widths)).toBe(COUNTER.right - COUNTER.left + 1)
+    expect(widths).toHaveLength(COUNTER.bottom - COUNTER.top + 1)
+    // Three tenths of the hex shows round it.
+    expect(covered / hex).toBeLessThan(0.71)
   })
 
   it('greys a fortified unit without hiding whose it is, and leaves its pips white', () => {
@@ -150,7 +161,8 @@ describe('what the map draws on a hex', () => {
       const parts = [pixel & 0xff, (pixel >>> 8) & 0xff, (pixel >>> 16) & 0xff]
       return Math.max(...parts) - Math.min(...parts)
     }
-    const face = (COUNTER.top + 1) * UNIT_W + COUNTER.left + 1
+    // On the counter's straight side, inside its lit edge and clear of the figure.
+    const face = (COUNTER.top + 6) * UNIT_W + COUNTER.left + 1
     // The same shape: clear where it was clear, solid where it was solid.
     for (let i = 0; i < plain.length; i++) expect(faded[i] >>> 24).toBe(plain[i] >>> 24)
     // Duller, but still more blue than anything else.
@@ -170,41 +182,77 @@ describe('what the map draws on a hex', () => {
     expect(garrisonPixels(0).every((pixel) => pixel === 0)).toBe(true)
   })
 
-  it('draws a city as a box of its holder’s colour with the number of its citizens, the size of a unit’s counter', () => {
-    const WHITE = 0xffffffff
-    const DARK = rgb(0x15161c)
-    const count = (pixels: Uint32Array, color: number): number => pixels.filter((pixel) => pixel === color).length
-    const digits = (pixels: Uint32Array, ink: number): number => {
-      // The dark line round the box is not ink: count only what lies inside it.
-      let found = 0
-      for (let y = COUNTER.top + 2; y <= COUNTER.bottom - 2; y++) {
-        for (let x = COUNTER.left + 2; x <= COUNTER.right - 2; x++) if (pixels[y * UNIT_W + x] === ink) found++
-      }
-      return found
-    }
-    const one = cityPixels(1, 0x2e6fd6)
-    // The box is the counter, pixel for pixel: a unit drawn on the hex covers it, and the pips above are clear of it.
+  it('draws a city over its whole hex in patches of shades of its holder’s colour, with its citizens in a dark shade of it', () => {
+    const BLUE = 0x2e6fd6
+    const count = (pixels: Uint32Array, color: number): number => pixels.filter((pixel) => pixel === rgb(color)).length
+    const one = cityPixels(1, BLUE)
+    // The city is the hex, pixel for pixel.
     for (let y = 0; y < UNIT_H; y++) {
-      for (let x = 0; x < UNIT_W; x++) expect(one[y * UNIT_W + x] !== 0).toBe(inCounter(x, y))
+      for (let x = 0; x < UNIT_W; x++) expect(one[y * UNIT_W + x] !== 0, `${x},${y}`).toBe(inHex(x, y))
     }
-    // Its holder's colour, with white digits on a dark colour.
-    expect(count(one, rgb(0x2e6fd6))).toBeGreaterThan(200)
-    expect(digits(one, WHITE)).toBe(27)
-    expect(digits(one, DARK)).toBe(0)
-    // Every number is its own picture, and two digits fit in the box.
+    // Several shades of the colour, the colour itself among them, and each a fair share of the hex.
+    const shades = cityShades(BLUE)
+    expect(shades).toContain(BLUE)
+    expect(shades.length).toBeGreaterThanOrEqual(4)
+    for (const shade of shades) expect(count(one, shade)).toBeGreaterThan(40)
+    // The digits are a dark shade of the same colour: navy on blue, and never white or black.
+    const ink = cityInk(BLUE)
+    const [r, g, b] = [(ink >> 16) & 0xff, (ink >> 8) & 0xff, ink & 0xff]
+    expect(b).toBeGreaterThan(r)
+    expect(b).toBeGreaterThan(g)
+    expect(b).toBeLessThan(100)
+    expect(count(one, ink)).toBe(27)
+    expect(count(one, 0xffffff)).toBe(0)
+    // Every number is its own picture, the same shape, and two digits fit.
     const seen = new Set<string>()
     for (let citizens = 0; citizens <= 30; citizens++) {
-      const pixels = cityPixels(citizens, 0x2e6fd6)
+      const pixels = cityPixels(citizens, BLUE)
       seen.add(Array.from(pixels).join())
       for (let i = 0; i < pixels.length; i++) expect(pixels[i] !== 0).toBe(one[i] !== 0)
     }
     expect(seen.size).toBe(31)
-    expect(digits(cityPixels(11, 0x2e6fd6), WHITE)).toBe(54)
-    // Dark digits on a light colour, and grey for a city nobody holds.
-    const pale = cityPixels(1, 0xf0e050)
-    expect(digits(pale, DARK)).toBe(27)
-    expect(digits(pale, WHITE)).toBe(0)
-    expect(count(cityPixels(1, null), rgb(FREE_CITY))).toBe(count(one, rgb(0x2e6fd6)))
+    expect(count(cityPixels(11, BLUE), ink)).toBe(54)
+    // Other colours get their own dark shade: a dark pink on pink, and grey for a city nobody holds.
+    const pink = cityInk(0xd6478f)
+    expect((pink >> 16) & 0xff).toBeGreaterThan(pink & 0xff)
+    expect(pink & 0xff).toBeGreaterThan((pink >> 8) & 0xff)
+    expect(count(cityPixels(1, 0xd6478f), pink)).toBe(27)
+    expect(cityShades(null)).toContain(FREE_CITY)
+    // A colour too dark to carry a darker number is lightened first.
+    expect(cityShades(0x101830)).not.toContain(0x101830)
+  })
+
+  it('draws a Fortress as wall round the city: bits at the corners, then further down the sides, then all round', () => {
+    const edge: number[] = []
+    for (let y = 0; y < UNIT_H; y++) {
+      for (let x = 0; x < UNIT_W; x++) {
+        if (inHex(x, y) && (!inHex(x - 1, y) || !inHex(x + 1, y) || !inHex(x, y - 1) || !inHex(x, y + 1))) edge.push(y * UNIT_W + x)
+      }
+    }
+    /** How many pixels of the hex's edge are wall. */
+    const walled = (parts: number): number => edge.filter((index) => inWall(index % UNIT_W, Math.floor(index / UNIT_W), parts)).length
+    expect(walled(0)).toBe(0)
+    // Each part encloses more of the city, and the fourth closes the wall.
+    expect(walled(1)).toBeGreaterThan(0)
+    expect(walled(1)).toBeLessThan(edge.length / 3)
+    expect(walled(2)).toBeGreaterThan(walled(1))
+    expect(walled(3)).toBeGreaterThan(walled(2))
+    expect(walled(3)).toBeLessThan(edge.length)
+    expect(walled(4)).toBe(edge.length)
+    // With one part every corner has its bit of wall and the middle of every side has none.
+    for (const [x, y] of [[13, 1], [27, 7], [27, 24], [13, 30], [0, 24], [0, 7]]) expect(inWall(x, y, 1), `${x},${y}`).toBe(true)
+    for (const [x, y] of [[27, 15], [0, 16], [6, 4], [21, 4], [6, 27], [21, 27]]) {
+      expect(inHex(x, y)).toBe(true)
+      expect(inWall(x, y, 1), `${x},${y}`).toBe(false)
+      expect(inWall(x, y, 3), `${x},${y}`).toBe(false)
+      expect(inWall(x, y, 4), `${x},${y}`).toBe(true)
+    }
+    // The wall is drawn on the city, and nothing else of the city changes shape.
+    const bare = cityPixels(5, 0x2e6fd6)
+    const full = cityPixels(5, 0x2e6fd6, 4)
+    for (let i = 0; i < bare.length; i++) expect(full[i] !== 0).toBe(bare[i] !== 0)
+    for (const index of edge) expect(full[index]).not.toBe(bare[index])
+    expect(cityPixels(5, 0x2e6fd6, 0)).toEqual(bare)
   })
 })
 

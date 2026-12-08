@@ -17,7 +17,7 @@ import { weaponDef } from '../data/weapons.ts'
 import { pixelsToCanvas } from './mapImage.ts'
 import { rgb } from './palette.ts'
 import { inHex } from './pixelHex.ts'
-import { COUNTER, inCounter, paintUnit, UNIT_H, UNIT_W } from './unitArt.ts'
+import { paintUnit, UNIT_H, UNIT_W } from './unitArt.ts'
 
 const PIP = rgb(0xffffff)
 const PIP_EDGE = rgb(0x15161c)
@@ -108,9 +108,6 @@ const DIGIT_W = 7
 const DIGIT_H = 10
 /** The colour of a city nobody holds. */
 export const FREE_CITY = 0x8a8f98
-const CITY_EDGE = rgb(0x15161c)
-const CITY_INK_LIGHT = rgb(0xffffff)
-const CITY_INK_DARK = rgb(0x15161c)
 
 /** A colour (0xRRGGBB) drawn part of the way toward white (`amount` above 0) or black (below). */
 function tint(color: number, amount: number): number {
@@ -120,35 +117,132 @@ function tint(color: number, amount: number): number {
   return (mix((color >> 16) & 0xff) << 16) | (mix((color >> 8) & 0xff) << 8) | mix(color & 0xff)
 }
 
-/**
- * A city, as in Civilization: a box of its holder's colour (0xRRGGBB, or
- * null for a free city, which is grey) with the number of its citizens on
- * it. The box is a unit's counter in size and shape, with a dark line round
- * it, lit from the upper left. The digits are white on a dark colour and
- * dark on a light one.
- */
-export function cityPixels(citizens: number, color: number | null): Uint32Array {
-  const pixels = new Uint32Array(UNIT_W * UNIT_H)
+/** How bright a colour looks, 0 to 255. */
+function brightness(color: number): number {
+  return 0.3 * ((color >> 16) & 0xff) + 0.59 * ((color >> 8) & 0xff) + 0.11 * (color & 0xff)
+}
+
+/** A whole number for a place, the same every time: what scatters the patches of a city. */
+function scatter(x: number, y: number): number {
+  let h = Math.imul(x, 374761393) + Math.imul(y, 668265263)
+  h = Math.imul(h ^ (h >>> 13), 1274126177)
+  return (h ^ (h >>> 16)) >>> 0
+}
+
+/** The shades of a city's patches, as tints of its colour: the colour itself most often. */
+const CAMO_TINTS: readonly number[] = [0, 0.2, 0, 0.36, -0.16]
+/** A colour darker than this is lightened first, so that a dark number shows on it. */
+const CAMO_DARK = 90
+/** The number on a city, and the line round the city, as tints of its colour: navy on blue, a dark muddy orange on orange. */
+const CITY_INK_TINT = -0.62
+const CITY_EDGE_TINT = -0.45
+
+/** The colour a city's patches are shades of: its holder's, lightened if that is very dark. */
+function cityFace(color: number | null): number {
   const face = color ?? FREE_CITY
-  const lit = rgb(tint(face, 0.4))
-  const shaded = rgb(tint(face, -0.35))
-  for (let y = COUNTER.top; y <= COUNTER.bottom; y++) {
-    for (let x = COUNTER.left; x <= COUNTER.right; x++) {
-      if (!inCounter(x, y)) continue
-      const edge = !inCounter(x - 1, y) || !inCounter(x + 1, y) || !inCounter(x, y - 1) || !inCounter(x, y + 1)
-      let pixel = rgb(face)
-      if (edge) pixel = CITY_EDGE
-      else if (y === COUNTER.bottom - 1 || x === COUNTER.right - 1) pixel = shaded
-      else if (y === COUNTER.top + 1 || x === COUNTER.left + 1) pixel = lit
+  return brightness(face) < CAMO_DARK ? tint(face, 0.3) : face
+}
+
+/** The colour of the number on a city of this colour (0xRRGGBB): a dark shade of the colour itself. */
+export function cityInk(color: number | null): number {
+  return tint(cityFace(color), CITY_INK_TINT)
+}
+
+/** The shades a city of this colour is made of (0xRRGGBB). */
+export function cityShades(color: number | null): number[] {
+  const face = cityFace(color)
+  return [...new Set(CAMO_TINTS)].map((amount) => tint(face, amount))
+}
+
+/** The corners of the hex, in pixels of its box, from the top point round by the right. */
+const HEX_CORNERS: readonly (readonly [number, number])[] = [
+  [13.5, 1],
+  [27, 7],
+  [27, 24],
+  [13.5, 30],
+  [0, 24],
+  [0, 7],
+]
+/** How far along the edge from each corner the wall of a Fortress reaches, by the parts built: bits at the corners, a little down the sides, a good way down, all round. */
+const WALL_REACH: readonly number[] = [0, 2.2, 4.2, 6.2, Infinity]
+/** The wall is this many pixels thick: battlements, the wall itself, and its shadow on the city. */
+const WALL_THICK = 3
+const WALL_STONE = rgb(0xe4dece)
+const WALL_BODY = rgb(0xb9b2a0)
+const WALL_GAP = rgb(0x5d584d)
+const WALL_SHADOW = rgb(0x3a362f)
+
+/** How deep in the hex each pixel of its box lies: 1 on its edge, 2 next to that, 3 next again, and 0 further in or outside it. */
+const HEX_DEPTH: Uint8Array = (() => {
+  const depth = new Uint8Array(UNIT_W * UNIT_H)
+  const at = (x: number, y: number): number => (x < 0 || y < 0 || x >= UNIT_W || y >= UNIT_H ? 0 : depth[y * UNIT_W + x])
+  for (let ring = 1; ring <= WALL_THICK; ring++) {
+    const found: number[] = []
+    for (let y = 0; y < UNIT_H; y++) {
+      for (let x = 0; x < UNIT_W; x++) {
+        if (!inHex(x, y) || depth[y * UNIT_W + x] !== 0) continue
+        const beside = [at(x - 1, y), at(x + 1, y), at(x, y - 1), at(x, y + 1)]
+        const outside = !inHex(x - 1, y) || !inHex(x + 1, y) || !inHex(x, y - 1) || !inHex(x, y + 1)
+        if (ring === 1 ? outside : beside.includes(ring - 1)) found.push(y * UNIT_W + x)
+      }
+    }
+    for (const index of found) depth[index] = ring
+  }
+  return depth
+})()
+
+function depthInHex(x: number, y: number): number {
+  return x < 0 || y < 0 || x >= UNIT_W || y >= UNIT_H ? 0 : HEX_DEPTH[y * UNIT_W + x]
+}
+
+/** Is this pixel part of the wall of a Fortress with so many parts built? */
+export function inWall(x: number, y: number, parts: number): boolean {
+  const reach = WALL_REACH[Math.max(0, Math.min(WALL_REACH.length - 1, Math.floor(parts)))]
+  if (reach <= 0 || depthInHex(x, y) === 0) return false
+  return HEX_CORNERS.some(([cx, cy]) => Math.hypot(x - cx, y - cy) <= reach)
+}
+
+/**
+ * A city: the whole hex in its holder's colour (0xRRGGBB, or null for a
+ * free city, which is grey), broken into square patches of lighter and
+ * darker shades of that colour, like digital camouflage, with the number of
+ * its citizens in a dark shade of the same colour. A thin dark line of the
+ * colour runs round the hex.
+ *
+ * `walls` is how many parts of a Fortress the city has, 0 to 4: a stone
+ * wall with battlements along the edge of the hex. One part is a bit of
+ * wall at each corner, two reach a little down the sides, three a good way
+ * down, and four close the wall right round the city.
+ */
+export function cityPixels(citizens: number, color: number | null, walls = 0): Uint32Array {
+  const pixels = new Uint32Array(UNIT_W * UNIT_H)
+  const face = cityFace(color)
+  const shades = CAMO_TINTS.map((amount) => rgb(tint(face, amount)))
+  const line = rgb(tint(face, CITY_EDGE_TINT))
+  for (let y = 0; y < UNIT_H; y++) {
+    for (let x = 0; x < UNIT_W; x++) {
+      if (!inHex(x, y)) continue
+      const depth = depthInHex(x, y)
+      let pixel: number
+      if (inWall(x, y, walls)) {
+        // Battlements on the outside, two pixels to a stone; the wall itself; and its shadow on the city.
+        pixel = depth === 1 ? (((x + y) >> 1) % 2 === 0 ? WALL_STONE : WALL_GAP) : depth === 2 ? WALL_BODY : WALL_SHADOW
+      } else if (depth === 1) {
+        pixel = line
+      } else {
+        // Patches four pixels square, with smaller ones of two scattered over them.
+        const large = scatter(x >> 2, y >> 2) % shades.length
+        const small = scatter((x >> 1) + 91, (y >> 1) + 17) % 10
+        pixel = shades[small < 3 ? (large + 1 + small) % shades.length : large]
+      }
       pixels[y * UNIT_W + x] = pixel
     }
   }
   const digits = String(Math.max(0, Math.floor(citizens)))
-  const light = 0.3 * ((face >> 16) & 0xff) + 0.59 * ((face >> 8) & 0xff) + 0.11 * (face & 0xff) > 150
-  const ink = light ? CITY_INK_DARK : CITY_INK_LIGHT
+  const ink = rgb(cityInk(color))
   const width = digits.length * DIGIT_W + (digits.length - 1)
   const left = Math.floor((UNIT_W - width) / 2)
-  const top = COUNTER.top + Math.floor((COUNTER.bottom - COUNTER.top + 1 - DIGIT_H) / 2)
+  const top = Math.floor((UNIT_H - DIGIT_H) / 2)
   for (let k = 0; k < digits.length; k++) {
     const rows = DIGITS[digits.charCodeAt(k) - 48]
     for (let y = 0; y < DIGIT_H; y++) {
@@ -186,12 +280,12 @@ export function garrisonSprite(count: number): HTMLCanvasElement {
   return sprite
 }
 
-/** A city's box, in its holder's colour (null for a free city) with the number of its citizens, as something a canvas can draw. */
-export function citySprite(citizens: number, color: number | null): HTMLCanvasElement {
-  const key = `city/${citizens}/${color ?? '-'}`
+/** A city, in its holder's colour (null for a free city) with the number of its citizens and so many parts of a Fortress wall, as something a canvas can draw. */
+export function citySprite(citizens: number, color: number | null, walls = 0): HTMLCanvasElement {
+  const key = `city/${citizens}/${color ?? '-'}/${walls}`
   let sprite = cache.get(key)
   if (!sprite) {
-    sprite = pixelsToCanvas(cityPixels(citizens, color), UNIT_W, UNIT_H)
+    sprite = pixelsToCanvas(cityPixels(citizens, color, walls), UNIT_W, UNIT_H)
     cache.set(key, sprite)
   }
   return sprite

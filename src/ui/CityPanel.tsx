@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Building, BUILDINGS, buildingDef } from '../data/buildings.ts'
+import { Building, BUILDINGS, buildingDef, partsOf } from '../data/buildings.ts'
 import { CITY_SIZES, CitySize } from '../data/cities.ts'
 import { SETTLERS_FOOD, UNIT_UPKEEP, WATERWORKS_LIMIT } from '../data/economy.ts'
 import { UNREST_STEP, unrestOf } from '../data/governments.ts'
@@ -20,16 +20,20 @@ import {
   trainingAt,
   turnsLeft,
 } from '../engine/city/build.ts'
+import { asksOf } from '../engine/city/asks.ts'
+import type { Ask, Need } from '../engine/city/asks.ts'
 import type { Trade } from '../engine/city/build.ts'
 import {
+  afieldOf,
   canGrow,
   centerYield,
+  complete,
   growthNeed,
   has,
   landOf,
-  afieldOf,
   militaryOf,
   outputOf,
+  partsBuilt,
   richGrass,
   routeTrade,
   ruledYield,
@@ -559,7 +563,11 @@ export function BuildNow({ ground, game, town, locked, onBuy, choosing, onChoose
         </p>
       )}
       <div className="buy-row">
-        <button type="button" className={choosing ? 'button is-on' : 'button'} onClick={() => onChoose(!choosing)}>
+        <button
+          type="button"
+          className={choosing ? 'button is-on' : !order && !locked ? 'button is-flashing' : 'button'}
+          onClick={() => onChoose(!choosing)}
+        >
           {choosing ? 'Show the buildings' : order ? 'Change' : 'Choose what to build'}
         </button>
         {order && (
@@ -583,6 +591,13 @@ export function BuildNow({ ground, game, town, locked, onBuy, choosing, onChoose
       </div>
     </>
   )
+}
+
+/** What the build list says beside a building the city asks for. */
+const ASKED: Readonly<Record<Need, string>> = {
+  grow: 'The city asks for this: it cannot grow without one.',
+  unrest: 'The city asks for this: its citizens are restless.',
+  corruption: 'The city asks for this: corruption is taking its Production and Trade.',
 }
 
 /** Everything the city could build instead: a unit of any soldiers and weapon the nation knows, or a building. */
@@ -609,7 +624,14 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
   }
 
   const order = town.build
-  const toBuild = buildingsOf(game, nation).filter((building) => !has(town, building.id))
+  // A city with no order: the buttons that would give it one flash.
+  const flash = order === null && !locked ? ' is-flashing' : ''
+  // What the city asks for is marked, and comes first.
+  const asked = asksOf(ground, game, town)
+  const askedFor = (building: number): Ask | undefined => asked.find((ask) => ask.building === building)
+  const toBuild = buildingsOf(game, nation)
+    .filter((building) => !complete(town, building.id))
+    .sort((a, b) => Number(askedFor(b.id) !== undefined) - Number(askedFor(a.id) !== undefined))
   const free = governmentOf(game, nation).freeUnits
   const military = militaryOf(game, nation)
   const wonders = WONDERS.filter((wonder) => knows(game, nation, wonder.discovery) && wonderCity(game, wonder.id) < 0)
@@ -652,7 +674,7 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
       <div className="buy-row">
         <button
           type="button"
-          className="button"
+          className={`button${unitBar === '' ? flash : ''}`}
           disabled={locked || unitBar !== '' || sameOrder(order, unitOrder)}
           onClick={() => onSetBuild(unitOrder)}
         >
@@ -677,10 +699,13 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
           const one: BuildOrder = { kind: 'building', building: building.id }
           const bar = orderBar(game, nation, town.hex, one)
           const current = sameOrder(order, one)
+          const ask = askedFor(building.id)
           return (
-            <li key={building.id} className={current ? 'is-current' : undefined}>
+            <li key={building.id} className={current ? 'is-current' : ask ? 'is-asked' : undefined}>
               <span className="building-name">
                 {building.name}
+                {partsOf(building.id) > 1 && `, part ${partsBuilt(town, building.id) + 1} of ${partsOf(building.id)}`}
+                {ask && <span className="building-asked"> {ASKED[ask.why]}</span>}
                 <span className="muted">
                   {' '}
                   {orderCost(game, nation, one)} Production · {timeFor(one)} · upkeep {building.upkeep}
@@ -690,7 +715,7 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
                 {building.effect}
                 {bar !== '' && `. Cannot: ${bar}`}
               </span>
-              <button type="button" className="button" disabled={locked || bar !== '' || current} onClick={() => onSetBuild(one)}>
+              <button type="button" className={`button${bar === '' ? flash : ''}`} disabled={locked || bar !== '' || current} onClick={() => onSetBuild(one)}>
                 {current ? 'In work' : 'Build'}
               </button>
             </li>
@@ -762,7 +787,8 @@ export function Buildings({ game, town }: Props) {
             <li key={building.id} className="is-built">
               <span className="building-name">
                 {buildingDef(building.id).name}
-                <span className="muted"> upkeep {building.upkeep}</span>
+                {partsOf(building.id) > 1 && `, ${partsBuilt(town, building.id)} of ${partsOf(building.id)} parts`}
+                <span className="muted"> upkeep {building.upkeep * partsBuilt(town, building.id)}</span>
               </span>
               <span className="muted building-effect">{building.effect}</span>
             </li>

@@ -29,7 +29,7 @@ import { MOST_ROUTES, ROUTE_DISTANCE, ROUTE_TRADE, WATERWORKS_LIMIT } from '../.
 import { Soldier } from '../../data/soldiers.ts'
 import { WONDERS } from '../../data/wonders.ts'
 import { buy, buyPrice, canSendSettlers, disband, orderBar, orderCost } from '../city/build.ts'
-import { townsOf } from '../city/city.ts'
+import { complete, townsOf } from '../city/city.ts'
 import type { Output } from '../city/city.ts'
 import { groundSince, ownsCity, unitById } from '../game/game.ts'
 import type { BuildOrder, GameState, Ground, Town } from '../game/game.ts'
@@ -213,7 +213,7 @@ export function civicOrder(ground: Ground, game: GameState, nation: number, town
     }
   }
   for (const building of BUILDINGS) {
-    if (town.buildings[building.id] === 1 || building.upkeep > needs.spare) continue
+    if (complete(town, building.id) || building.upkeep > needs.spare) continue
     weigh({ kind: 'building', building: building.id }, buildingGain(ground, town, building.id, table, needs) - building.upkeep * numbers.money)
   }
   if (needs.settlers && canSendSettlers(town)) {

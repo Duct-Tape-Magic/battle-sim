@@ -52,8 +52,10 @@ export const LIBRARY_PERCENT = 50
 /** What a Workshop and a Factory add to a city's Production, in percent. */
 export const WORKSHOP_PERCENT = 25
 export const FACTORY_PERCENT = 50
-/** Defense a unit in a city with a Fortress gains, in percent. */
-export const FORTRESS_PERCENT = 100
+/** A Fortress is built a part at a time, each at the building's cost and each with its upkeep. */
+export const FORTRESS_PARTS = 4
+/** Defense a unit in a city gains for each part of its Fortress, in percent. */
+export const FORTRESS_PERCENT = 50
 /** What a Courthouse takes off the corruption in its city, in percent. */
 export const COURTHOUSE_PERCENT = 50
 /** The share of its Food a city with a Granary keeps when it grows, in percent. */
@@ -83,12 +85,17 @@ export const BUILDINGS: readonly BuildingDef[] = [
   b(Building.Exchange, 'exchange', 'Exchange', 120, 2, 'banking', 'Another +50% tax and Luxury', Building.MarketHall),
   b(Building.Library, 'library', 'Library', 90, 1, 'writing', '+50% science'),
   b(Building.University, 'university', 'University', 160, 3, 'scholarship', 'Another +50% science', Building.Library),
-  b(Building.Fortress, 'fortress', 'Fortress', 60, 1, 'masonry', '+100% Defense for units in the city'),
+  b(Building.Fortress, 'fortress', 'Fortress', 60, 2, 'masonry', 'Built in 4 parts. Each part: +50% Defense for units in the city, and its own upkeep. No help against a trebuchet, cannon or howitzer'),
   b(Building.Workshop, 'workshop', 'Workshop', 80, 1, 'guilds', '+25% Production'),
   b(Building.Factory, 'factory', 'Factory', 140, 3, 'factory-system', 'Another +50% Production', Building.Workshop),
   b(Building.Harbor, 'harbor', 'Harbor', 60, 1, 'compass', '+1 Food from every water hex the city works. Only in a city on the coast'),
   b(Building.Courthouse, 'courthouse', 'Courthouse', 40, 1, 'laws', 'Halves the corruption in the city'),
 ]
+
+/** How many times a building can be built in one city: its parts. */
+export function partsOf(id: number): number {
+  return id === Building.Fortress ? FORTRESS_PARTS : 1
+}
 
 export function buildingDef(id: number): BuildingDef {
   const def = BUILDINGS[id]

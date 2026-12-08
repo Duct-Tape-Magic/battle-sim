@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Building, BUILDINGS, buildingDef } from '../src/data/buildings.ts'
+import { Building, BUILDINGS, buildingDef, FORTRESS_PARTS, FORTRESS_PERCENT, partsOf } from '../src/data/buildings.ts'
 import { costOfDiscovery, DISCOVERIES, DISCOVERY_COST, discoveryDef, startingDiscoveries } from '../src/data/discoveries.ts'
 import { CONTENT_CITIZENS, END_TURN, START_RATES, SUPERPOWER_SHARE, turnName, UNIT_UPKEEP, WATERWORKS_LIMIT } from '../src/data/economy.ts'
 import { CORRUPTION_MOST, corruptionOf, Government, GOVERNMENTS, governmentDef, UNREST_STEP, unrestOf } from '../src/data/governments.ts'
@@ -33,6 +33,8 @@ import {
   budgetOf,
   canGrow,
   centerYield,
+  complete,
+  partsBuilt,
   growthNeed,
   has,
   inDisorder,
@@ -47,6 +49,7 @@ import {
   workedOf,
   yieldOf,
 } from '../src/engine/city/city.ts'
+import { asksOf, COURTHOUSE_ASK } from '../src/engine/city/asks.ts'
 import { startSide } from '../src/engine/city/turn.ts'
 import {
   groundAfter,
@@ -79,7 +82,7 @@ import {
   startScience,
   weaponsOf,
 } from '../src/engine/science/science.ts'
-import { afterWin, attackHex, oddsBetween } from '../src/engine/units/battle.ts'
+import { afterWin, attackHex, breaksWalls, oddsBetween } from '../src/engine/units/battle.ts'
 import { isMilitary, numbersOf, unitName } from '../src/engine/units/unit.ts'
 import type { Unit } from '../src/engine/units/unit.ts'
 import { at, field, game, MIDDLE, settlers, toward, town, unit } from './field.ts'
@@ -1316,19 +1319,68 @@ describe('science', () => {
 })
 
 describe('a Fortress', () => {
-  it('doubles the Defense of a unit in its city', () => {
-    const ground = country()
+  const ground = country()
+  /** A city with so many parts of a Fortress. */
+  const walls = (parts: number, home = town(HOME)): Town => ({
+    ...home,
+    buildings: home.buildings.map((had, id) => (id === Building.Fortress ? parts : had)),
+  })
+
+  it('adds half again to the Defense of a unit in its city for each of its four parts', () => {
+    expect(FORTRESS_PARTS).toBe(4)
+    expect(FORTRESS_PERCENT).toBe(50)
+    expect(buildingDef(Building.Fortress)).toMatchObject({ cost: 60, upkeep: 2, discovery: 'masonry' })
     const attacker = unit(0, 1, toward(ground, HOME, 0))
     const defender = unit(1, 0, HOME)
-    const plain = realm(town(HOME), attacker, defender)
-    const walled = realm(built(town(HOME), Building.Fortress), attacker, defender)
-    const without = oddsBetween(ground, attacker, defender, plain)
-    const within = oddsBetween(ground, attacker, defender, walled)
-    expect(within.bonuses).toContainEqual({ label: 'Fortress', percent: 100 })
-    expect(within.defense).toBeCloseTo(without.defense * 2)
-    // A howitzer's shells come down over the walls.
-    const howitzer = unit(0, 1, toward(ground, HOME, 0), Soldier.Attacker, 'howitzer')
-    expect(oddsBetween(ground, howitzer, defender, walled).bonuses.map((bonus) => bonus.label)).not.toContain('Fortress')
+    const without = oddsBetween(ground, attacker, defender, realm(town(HOME), attacker, defender))
+    for (let parts = 1; parts <= FORTRESS_PARTS; parts++) {
+      const within = oddsBetween(ground, attacker, defender, realm(walls(parts), attacker, defender))
+      expect(within.bonuses).toContainEqual({ label: 'Fortress', percent: 50 * parts })
+      expect(within.defense).toBeCloseTo(without.defense * (1 + parts / 2))
+    }
+    // More than four parts there cannot be.
+    expect(oddsBetween(ground, attacker, defender, realm(walls(9), attacker, defender)).bonuses).toContainEqual({ label: 'Fortress', percent: 200 })
+  })
+
+  it('is no help against a trebuchet, a cannon or a howitzer', () => {
+    const defender = unit(1, 0, HOME)
+    const full = realm(walls(4), defender)
+    for (const key of ['trebuchet', 'cannon', 'howitzer']) {
+      const gun = unit(0, 1, toward(ground, HOME, 0), Soldier.Operator, key)
+      expect(breaksWalls(gun), key).toBe(true)
+      expect(oddsBetween(ground, gun, defender, full).bonuses.map((bonus) => bonus.label), key).not.toContain('Fortress')
+    }
+    const musket = unit(0, 1, toward(ground, HOME, 0), Soldier.Attacker, 'musket')
+    expect(breaksWalls(musket)).toBe(false)
+    expect(oddsBetween(ground, musket, defender, full).bonuses.map((bonus) => bonus.label)).toContain('Fortress')
+  })
+
+  it('is built a part at a time, each at the full cost, and each part is paid for every turn', () => {
+    const order = building(Building.Fortress)
+    // Each part costs 2 a turn to keep.
+    for (let parts = 0; parts <= 4; parts++) expect(outputOf(ground, realm(walls(parts)), walls(parts)).upkeep).toBe(2 * parts)
+    expect(partsBuilt(walls(3), Building.Fortress)).toBe(3)
+    expect(complete(walls(3), Building.Fortress)).toBe(false)
+    expect(complete(walls(4), Building.Fortress)).toBe(true)
+    // A city with three parts may build the fourth, and with four no more.
+    expect(orderBar(realm(walls(3)), 0, HOME, order)).toBe('')
+    expect(orderBar(realm(walls(4)), 0, HOME, order)).toBe('already built')
+    // Finishing the order adds one part and leaves the city waiting for its next order.
+    const ready = { ...walls(1), build: order, shields: 60 }
+    const turn = startSide(ground, realm(ready), 0)
+    expect(townAt(turn.game, HOME)).toMatchObject({ build: null, shields: 0 })
+    expect(partsBuilt(townAt(turn.game, HOME)!, Building.Fortress)).toBe(2)
+    expect(orderCost(realm(ready), 0, order)).toBe(60)
+    // Every other building still has one part.
+    expect(partsOf(Building.Temple)).toBe(1)
+    expect(complete(built(town(HOME), Building.Temple), Building.Temple)).toBe(true)
+  })
+
+  it('falls a part at a time when the nation cannot pay', () => {
+    const broke = { ...realm(walls(3)), treasury: [0, 0], rates: [{ tax: 0, science: 100, luxury: 0 }, START_RATES] }
+    const turn = startSide(ground, broke, 0)
+    expect(turn.events).toContainEqual({ kind: 'ruined', hex: HOME, building: Building.Fortress })
+    expect(partsBuilt(townAt(turn.game, HOME)!, Building.Fortress)).toBe(2)
   })
 })
 
@@ -1486,5 +1538,85 @@ describe('winning', () => {
     const alone = { ...world([five[0]], [], unit(0, 0, five[0])), turn: END_TURN }
     expect(winnerOf(alone)).toBe(0)
     expect(wonOnScore(alone)).toBe(false)
+  })
+})
+
+describe('what a city asks for', () => {
+  const ground = country()
+  /** The same game with the first nation knowing these discoveries and no others. */
+  const knowing = (state: GameState, ...keys: string[]): GameState => ({
+    ...state,
+    science: [{ ...scienceOf(state, 0), known: keys }, startScience()],
+  })
+  const calm = [Building.Temple, Building.Theater, Building.Stadium]
+
+  it('is a Waterworks at ten citizens, once its nation knows how to build one', () => {
+    const ten = built(town(HOME, WATERWORKS_LIMIT), ...calm)
+    // Not before Engineering: a city asks only for what can be built.
+    expect(asksOf(ground, knowing(realm(ten)), ten)).toEqual([])
+    expect(asksOf(ground, knowing(realm(ten), 'engineering'), ten)).toEqual([{ building: Building.Waterworks, why: 'grow' }])
+    const nine = built(town(HOME, WATERWORKS_LIMIT - 1), ...calm)
+    expect(asksOf(ground, knowing(realm(nine), 'engineering'), nine)).toEqual([])
+    const watered = built(ten, Building.Waterworks)
+    expect(asksOf(ground, knowing(realm(watered), 'engineering'), watered)).toEqual([])
+  })
+
+  it('is the cheapest calming building it lacks and can build, when citizens are unhappy or kept off the land', () => {
+    const all = (home: Town): GameState => knowing(realm(home), 'rites', 'philosophy', 'engineering')
+    // Three citizens are content: nothing to ask.
+    expect(asksOf(ground, all(town(HOME, 3)), town(HOME, 3))).toEqual([])
+    // Six on auto: two are kept off the land as entertainers.
+    const six = town(HOME, 6)
+    expect(asksOf(ground, all(six), six)).toEqual([{ building: Building.Temple, why: 'unrest' }])
+    // In disorder, with its citizens placed by hand.
+    const five = manual(ground, town(HOME, 5), 5)
+    expect(inDisorder(ground, all(five), five)).toBe(true)
+    expect(asksOf(ground, all(five), five)).toEqual([{ building: Building.Temple, why: 'unrest' }])
+    // With a Temple it is still short: the Theater is next, if the nation knows of it.
+    const nine = manual(ground, built(town(HOME, 9), Building.Temple), 9)
+    expect(asksOf(ground, all(nine), nine)).toEqual([{ building: Building.Theater, why: 'unrest' }])
+    expect(asksOf(ground, knowing(realm(nine), 'rites'), nine)).toEqual([])
+    // With all three there is no more to ask for, however it feels.
+    const twelve = manual(ground, built(town(HOME, 14), ...calm, Building.Waterworks), 14)
+    expect(outputOf(ground, all(twelve), twelve).mood.unhappy).toBeGreaterThan(0)
+    expect(asksOf(ground, all(twelve), twelve)).toEqual([])
+  })
+
+  it('is a Courthouse when corruption takes 2 or more of its Production and Trade', () => {
+    expect(COURTHOUSE_ASK).toBe(2)
+    const rich = country((map) => {
+      map.terrain.fill(Terrain.Forest)
+      map.rivers.fill(1)
+    })
+    const four = manual(rich, built(town(HOME, 4), Building.Temple), 4)
+    const republic = (cities: number, home = four): GameState => knowing(holding(ruledBy(realm(home), Government.Republic), cities), 'laws')
+    // Eight cities: no corruption, and nothing asked.
+    expect(asksOf(rich, republic(8), four)).toEqual([])
+    const lost = outputOf(rich, republic(16), four).corruption
+    expect(lost.production + lost.trade).toBeGreaterThanOrEqual(2)
+    expect(asksOf(rich, republic(16), four)).toEqual([{ building: Building.Courthouse, why: 'corruption' }])
+    // Not before Laws, and not with one built.
+    expect(asksOf(rich, knowing(republic(16)), four)).toEqual([])
+    const court = built(four, Building.Courthouse)
+    expect(asksOf(rich, republic(16, court), court)).toEqual([])
+  })
+
+  it("is told once as the player's turn begins, and remembered on the city until it is built", () => {
+    const six = town(HOME, 6)
+    const state = knowing(realm(six), 'rites')
+    const turn = startSide(ground, state, 0)
+    const asks = turn.events.filter((event) => event.kind === 'asks')
+    expect(asks).toEqual([{ kind: 'asks', hex: HOME, building: Building.Temple, why: 'unrest' }])
+    expect(townAt(turn.game, HOME)!.asked).toEqual([Building.Temple])
+    // The next turn it still wants one, and says nothing more.
+    const next = startSide(ground, turn.game, 0)
+    expect(next.events.filter((event) => event.kind === 'asks')).toEqual([])
+    expect(townAt(next.game, HOME)!.asked).toEqual([Building.Temple])
+    // Once it stands, it is forgotten; a rival's city asks nobody.
+    const temple = withTown(next.game, built(townAt(next.game, HOME)!, Building.Temple))
+    expect(townAt(startSide(ground, temple, 0).game, HOME)!.asked).toEqual([])
+    const theirs = { ...state, player: 1 }
+    expect(startSide(ground, theirs, 0).events.filter((event) => event.kind === 'asks')).toEqual([])
+    expect(townAt(startSide(ground, theirs, 0).game, HOME)!.asked).toBeUndefined()
   })
 })
