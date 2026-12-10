@@ -37,7 +37,7 @@ import { isSettlers } from '../units/unit.ts'
 import { civicBuys, civicOrder, isCivic, landToImprove, runCaravans, runSettlers } from './cities.ts'
 import { runBotDiplomacy } from './diplomacy.ts'
 import { flatOutNet, forLand, runRates, runRule, runScience } from './government.ts'
-import { countOrder, foesSeen, isMilitaryOrder, militaryDrill, militaryOrder, militarySpends, moveArmy, shortOfGuards, staffOf } from './military.ts'
+import { countOrder, foesSeen, holdsCities, isMilitaryOrder, militaryDrill, militaryOrder, militarySpends, moveArmy, shortOfGuards, staffOf } from './military.ts'
 import type { Staff } from './military.ts'
 import { shareNow } from './share.ts'
 import { owedOf, withOwed } from './table.ts'
@@ -95,7 +95,7 @@ export function runOrders(ground: Ground, start: GameState, nation: number, tabl
     if (isMilitaryOrder(wanted)) {
       countOrder(staff, wanted, town.hex)
       // A Defender in work counts as there already: the city does not order a second for the same place.
-      if (wanted.kind === 'unit' && wanted.soldier === Soldier.Defender && wanted.weapon !== null && forLand(weaponDef(wanted.weapon))) staff.defenders.set(town.hex, (staff.defenders.get(town.hex) ?? 0) + 1)
+      if (wanted.kind === 'unit' && holdsCities(wanted.soldier) && wanted.weapon !== null && forLand(weaponDef(wanted.weapon))) staff.defenders.set(town.hex, (staff.defenders.get(town.hex) ?? 0) + 1)
     } else {
       if (wanted.kind === 'building') money -= buildingDef(wanted.building).upkeep
       if (wanted.kind === 'unit' && wanted.soldier === Soldier.Settlers) settlers++

@@ -61,6 +61,7 @@ export const PARAMS: readonly Param[] = [
   p('military', 'guardsNear', 0, 2, 1),
   p('military', 'alarm', 1, 6, 1),
   p('military', 'homeGuards', 0, 1, 1),
+  p('military', 'militia', 0, 1, 1),
   p('military', 'rangers', 0, 50, 5),
   p('military', 'guns', 0, 50, 5),
   p('military', 'speed', 0, 2),

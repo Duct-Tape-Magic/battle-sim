@@ -106,6 +106,8 @@ export interface MilitaryNumbers {
   readonly alarm: number
   /** The units that hold its first city, the one whose loss can end it, if that is more than a city's guards. */
   readonly homeGuards: number
+  /** 0 or 1: at 1 the units it raises to hold a city are Militia, which cost less and defend less, and at 0 Defenders (PLAN.md, decision 190). */
+  readonly militia: number
   /** Of its field units, the share that are Rangers and the share that are guns, in percent. */
   readonly rangers: number
   readonly guns: number
@@ -211,6 +213,7 @@ export const FIRST_BOTS: BotTable = {
     guardsNear: 1,
     alarm: 3,
     homeGuards: 1,
+    militia: 0,
     rangers: 10,
     guns: 0,
     speed: 0.5,

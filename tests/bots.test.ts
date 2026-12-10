@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FIRST_DIFFICULTY, NATIONS, RIVALS_ARE_BOTS } from '../src/data/nations.ts'
+import { Soldier } from '../src/data/soldiers.ts'
 import { endPlayerTurn, playSide } from '../src/engine/ai/skirmishAi.ts'
 import { isCivic } from '../src/engine/bots/cities.ts'
 import { runScience } from '../src/engine/bots/government.ts'
@@ -122,6 +123,23 @@ describe('the three bots', () => {
     expect(FIRST_BOTS.military.homeGuards).toBe(1)
     expect(held(1)).toEqual([true, true, true, true])
     expect(held(0)).toContain(false)
+  })
+
+  it('raise Militia to hold their cities when their table says so, and Defenders when it does not', () => {
+    // Two guards a city: the Defender a nation begins with, and one more that its first city has to build.
+    const table = (militia: number): BotTable => ({ ...FIRST_BOTS, military: { ...FIRST_BOTS.military, guards: 2, guardsNear: 0, militia } })
+    const after = (militia: number): GameState => play(botGame('bots-militia', [table(militia), table(militia), table(militia), table(militia)]), 30).game
+    expect(FIRST_BOTS.military.militia).toBe(0)
+    for (const one of TRAINED_BOTS) expect(one.military.militia).toBe(0)
+    const plain = after(0)
+    expect(plain.units.some((unit) => unit.soldier === Soldier.Militia)).toBe(false)
+    expect(plain.units.filter((unit) => unit.soldier === Soldier.Defender).length).toBeGreaterThan(4)
+    const cheap = after(1)
+    const militia = cheap.units.filter((unit) => unit.soldier === Soldier.Militia)
+    expect(militia.length).toBeGreaterThan(0)
+    // They are guards: every one stands in a city of its nation, and no more Defenders were built than the four the nations began with.
+    for (const unit of militia) expect(cheap.cities[unit.owner]).toContain(unit.hex)
+    expect(cheap.units.filter((unit) => unit.soldier === Soldier.Defender).length).toBeLessThanOrEqual(4)
   })
 
   it('make for the weapon that defends best when that is all a discovery is worth to them', () => {

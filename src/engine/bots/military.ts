@@ -153,19 +153,24 @@ export function staffOf(ground: Ground, game: GameState, nation: number, table: 
   let rangers = 0
   let guns = 0
   const count = (soldier: number, weapon: WeaponDef | null): void => {
-    if (!weapon || !forLand(weapon) || soldier === Soldier.Defender) return
+    if (!weapon || !forLand(weapon) || holdsCities(soldier)) return
     field++
     if (soldier === Soldier.Ranger) rangers++
     if (weapon.kind === 'artillery') guns++
   }
   for (const unit of game.units) {
     if (unit.owner !== nation || !soldiers(unit)) continue
-    if (unit.soldier === Soldier.Defender && !isFlak(unit) && defenders.has(unit.hex)) defenders.set(unit.hex, (defenders.get(unit.hex) ?? 0) + 1)
+    if (holdsCities(unit.soldier) && !isFlak(unit) && defenders.has(unit.hex)) defenders.set(unit.hex, (defenders.get(unit.hex) ?? 0) + 1)
     count(unit.soldier, unitWeapon(unit))
   }
   const war = game.nations.some((_, other) => other !== nation && inPlay(game, other) && relationOf(game, nation, other) === Relation.War)
   const siege = table.military.campaign >= 0.5 && wallsAt(game, campaignOf(game, nation))
   return { foes, wanted, defenders, field, rangers, guns, atWar: war, siege, craft: craftOf(ground, game, nation, table) }
+}
+
+/** Are these the soldiers that hold cities: Defenders, and Militia, which a table may raise in their place? */
+export function holdsCities(soldier: number): boolean {
+  return soldier === Soldier.Defender || soldier === Soldier.Militia
 }
 
 /** Is the city short of Defenders? */
@@ -178,14 +183,17 @@ export function isMilitaryOrder(order: BuildOrder | null): boolean {
   return order !== null && order.kind === 'unit' && order.weapon !== null
 }
 
-/** Defenders with the weapon that defends best of those the nation can make, the cheaper between equals; or null. */
-function defenderOrder(game: GameState, nation: number, hex: number): BuildOrder | null {
+/**
+ * The units that hold a city, with the weapon that defends best of those the nation can make, the cheaper between
+ * equals; or null. They are Defenders, or Militia for a table that says so (`militia`).
+ */
+function defenderOrder(game: GameState, nation: number, hex: number, table: BotTable): BuildOrder | null {
   let best: WeaponDef | null = null
   for (const weapon of weaponsOf(game, nation)) {
     if (weapon.kind !== 'hand') continue
     if (!best || weapon.defense > best.defense || (weapon.defense === best.defense && weapon.cost < best.cost)) best = weapon
   }
-  const order: BuildOrder | null = best ? { kind: 'unit', soldier: Soldier.Defender, weapon: best.id } : null
+  const order: BuildOrder | null = best ? { kind: 'unit', soldier: table.military.militia >= 0.5 ? Soldier.Militia : Soldier.Defender, weapon: best.id } : null
   return order && orderBar(game, nation, hex, order) === '' ? order : null
 }
 
@@ -232,7 +240,7 @@ function fieldOrder(game: GameState, nation: number, hex: number, table: BotTabl
  */
 export function militaryOrder(ground: Ground, game: GameState, nation: number, town: Town, table: BotTable, staff: Staff, mayKeep: boolean): BuildOrder | null {
   if (shortOfGuards(staff, town.hex)) {
-    const defender = defenderOrder(game, nation, town.hex)
+    const defender = defenderOrder(game, nation, town.hex, table)
     if (defender) return defender
   }
   if (!mayKeep) return null
@@ -244,7 +252,7 @@ export function militaryOrder(ground: Ground, game: GameState, nation: number, t
 export function countOrder(staff: Staff, order: BuildOrder, city: number): void {
   if (order.kind !== 'unit' || order.weapon === null) return
   if (!forLand(weaponDef(order.weapon))) return countCraftOrder(staff.craft, order, city)
-  if (order.soldier === Soldier.Defender) return
+  if (holdsCities(order.soldier)) return
   staff.field++
   if (order.soldier === Soldier.Ranger) staff.rangers++
   if (weaponDef(order.weapon).kind === 'artillery') staff.guns++
@@ -255,10 +263,10 @@ function betterWeapon(game: GameState, nation: number, unit: Unit, table: BotTab
   const now = unitWeapon(unit)
   if (!now || !forLand(now)) return null
   let best: WeaponDef | null = null
-  let most = unit.soldier === Soldier.Defender ? now.defense : fieldWorth(unit.soldier, now, table.military.speed)
+  let most = holdsCities(unit.soldier) ? now.defense : fieldWorth(unit.soldier, now, table.military.speed)
   for (const weapon of weaponsOf(game, nation)) {
     if (weapon.kind !== now.kind || !forLand(weapon)) continue
-    const worth = unit.soldier === Soldier.Defender ? weapon.defense : fieldWorth(unit.soldier, weapon, table.military.speed)
+    const worth = holdsCities(unit.soldier) ? weapon.defense : fieldWorth(unit.soldier, weapon, table.military.speed)
     if (worth > most) {
       most = worth
       best = weapon
@@ -276,7 +284,7 @@ export function militarySpends(start: GameState, nation: number, table: BotTable
   let game = start
   const needed = townsOf(game, nation)
     .filter((town) => isMilitaryOrder(town.build))
-    .map((town) => ({ hex: town.hex, price: buyPrice(game, nation, town), short: shortOfGuards(staff, town.hex) && town.build?.kind === 'unit' && town.build.soldier === Soldier.Defender }))
+    .map((town) => ({ hex: town.hex, price: buyPrice(game, nation, town), short: shortOfGuards(staff, town.hex) && town.build?.kind === 'unit' && holdsCities(town.build.soldier) }))
     .filter((one): one is { hex: number; price: number; short: boolean } => one.price !== null && (one.short || staff.atWar))
     .sort((a, b) => Number(b.short) - Number(a.short) || a.price - b.price || a.hex - b.hex)
   for (const one of needed) {
@@ -285,7 +293,7 @@ export function militarySpends(start: GameState, nation: number, table: BotTable
   }
   const inCities = game.units
     .filter((unit) => unit.owner === nation && soldiers(unit) && ownsCity(game, nation, unit.hex))
-    .sort((a, b) => Number(b.soldier === Soldier.Defender) - Number(a.soldier === Soldier.Defender) || a.id - b.id)
+    .sort((a, b) => Number(holdsCities(b.soldier)) - Number(holdsCities(a.soldier)) || a.id - b.id)
   for (const unit of inCities) {
     const better = betterWeapon(game, nation, unit, table)
     if (better && rearmBar(game, unit.id, better.id) === '') game = rearm(game, unit.id, better.id) ?? game
@@ -640,14 +648,14 @@ export function moveArmy(land: Ground, start: GameState, nation: number, table: 
     const wanted = guardsFor(ground, city, table, foesNow, game.home[nation] ?? -1)
     const here = game.units
       .filter((unit) => unit.owner === nation && unit.hex === city && soldiers(unit) && !isFlak(unit))
-      .sort((a, b) => numbersOf(b).defense - numbersOf(a).defense || Number(b.soldier === Soldier.Defender) - Number(a.soldier === Soldier.Defender) || a.id - b.id)
+      .sort((a, b) => numbersOf(b).defense - numbersOf(a).defense || Number(holdsCities(b.soldier)) - Number(holdsCities(a.soldier)) || a.id - b.id)
     for (const unit of here.slice(0, wanted)) guards.add(unit.id)
-    for (const unit of here.slice(wanted)) if (unit.soldier === Soldier.Defender && !isFlak(unit)) spare.push(unit)
+    for (const unit of here.slice(wanted)) if (holdsCities(unit.soldier) && !isFlak(unit)) spare.push(unit)
     if (here.length < wanted) short.set(city, wanted - here.length)
   }
   // Defenders outside any city of the nation are spare too.
   for (const unit of game.units) {
-    if (unit.owner === nation && soldiers(unit) && unit.soldier === Soldier.Defender && !ownsCity(game, nation, unit.hex) && !isWater(ground, unit.hex)) spare.push(unit)
+    if (unit.owner === nation && soldiers(unit) && holdsCities(unit.soldier) && !ownsCity(game, nation, unit.hex) && !isWater(ground, unit.hex)) spare.push(unit)
   }
   /** Where each spare Defender is sent: the nearest city short of them that it can get to. */
   const posted = new Map<number, number>()
@@ -851,7 +859,7 @@ export function moveArmy(land: Ground, start: GameState, nation: number, table: 
   }
 
   /** Is a unit one that goes over the sea to fight: armed, for the field, and no guard? */
-  const sails = (unit: Unit): boolean => unit.owner === nation && soldiers(unit) && unit.soldier !== Soldier.Defender && !isFlak(unit) && !guards.has(unit.id)
+  const sails = (unit: Unit): boolean => unit.owner === nation && soldiers(unit) && !holdsCities(unit.soldier) && !isFlak(unit) && !guards.has(unit.id)
 
   /** The place over the sea its Settlers go for, or -1; and whether a unit is Settlers bound there. */
   const colony = colonySite(ground, game, nation, table)
