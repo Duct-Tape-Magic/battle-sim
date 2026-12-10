@@ -56,6 +56,7 @@ import {
 import { TUNING } from '../../data/tuning.ts'
 import type { Rates } from '../../data/economy.ts'
 import {
+  CITY_FOOD,
   CITY_PRODUCTION,
   FARM_FOOD,
   improvementAdds,
@@ -171,8 +172,8 @@ export function yieldFor(ground: Ground, town: Town, hex: number): Yield {
 
 /**
  * What a city's own hex gives. It is worked for nothing, as farmland and
- * with a road where the land would take them, and never gives less than 1
- * Production.
+ * with a road where the land would take them, gives 1 Food more than the
+ * land would (`CITY_FOOD`), and never gives less than 1 Production.
  */
 export function centerYield(ground: Ground, hex: number): Yield {
   const { map } = ground
@@ -180,7 +181,7 @@ export function centerYield(ground: Ground, hex: number): Yield {
   const bare = bareYield(map, hex)
   const road = ROAD_TRADE_LAND.includes(terrain) ? ROAD_TRADE : 0
   return {
-    food: bare.food + (FARM_FOOD[improvedAs(map, hex)] ?? 0),
+    food: bare.food + (FARM_FOOD[improvedAs(map, hex)] ?? 0) + CITY_FOOD,
     production: Math.max(CITY_PRODUCTION, bare.production),
     trade: bare.trade + road,
   }

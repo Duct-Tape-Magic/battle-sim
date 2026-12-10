@@ -60,10 +60,11 @@ describe('the soldier and weapon tables', () => {
       const weapon = weaponByKey(key)
       expect(unitNumbers(Soldier.Militia, weapon)).toEqual({ attack: weapon.attack, defense: weapon.defense, movement: weapon.movement })
     }
-    // Men and weapon: 13 with a club and 19 with a spear, where Defenders cost 30 and 36.
-    expect(unitCost(Soldier.Militia, weaponByKey('club').id)).toBe(13)
+    // Men and weapon: 8 with a club (which costs 5: decision 191) and 19 with a spear, where Defenders cost 25 and 36.
+    expect(weaponByKey('club').cost).toBe(5)
+    expect(unitCost(Soldier.Militia, weaponByKey('club').id)).toBe(8)
     expect(unitCost(Soldier.Militia, weaponByKey('spear').id)).toBe(19)
-    expect(unitCost(Soldier.Defender, weaponByKey('club').id)).toBe(30)
+    expect(unitCost(Soldier.Defender, weaponByKey('club').id)).toBe(25)
     expect(unitCost(Soldier.Defender, weaponByKey('spear').id)).toBe(36)
     // Militia with a spear defend as Defenders with a club do, and less well than Defenders with a spear.
     expect(unitNumbers(Soldier.Militia, weaponByKey('spear')).defense).toBe(unitNumbers(Soldier.Defender, weaponByKey('club')).defense)

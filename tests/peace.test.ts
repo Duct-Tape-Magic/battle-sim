@@ -117,10 +117,10 @@ describe('governments', () => {
     expect(outputOf(river, kingdom, townAt(kingdom, HOME)!)).toMatchObject({ trade: 2, science: 1 })
     expect(outputOf(river, risen, townAt(risen, HOME)!)).toMatchObject({ trade: 2, science: 0 })
     expect(outputOf(ground, risen, townAt(risen, HOME)!).science).toBe(0)
-    // A kingdom works its land as a chiefdom does: the city's own hex of rich grassland gives 3 Food of its 4 under both,
-    // 9 with three hexes worked. (A republic would get 10.)
-    expect(outputOf(ground, kingdom, townAt(kingdom, HOME)!).food).toBe(9)
-    expect(outputOf(ground, risen, townAt(risen, HOME)!).food).toBe(9)
+    // A kingdom works its land as a chiefdom does: the city's own hex of rich grassland gives 4 Food of its 5 under both,
+    // 10 with three hexes worked. (A republic would get 11.)
+    expect(outputOf(ground, kingdom, townAt(kingdom, HOME)!).food).toBe(10)
+    expect(outputOf(ground, risen, townAt(risen, HOME)!).food).toBe(10)
     expect(revolutionBar(risen, 0, Government.Kingdom)).toBe('a revolution is under way')
 
     const first = startSide(ground, risen, 0)

@@ -294,12 +294,12 @@ describe('clearing and planting', () => {
     // Forest gives 1 Food and 2 Production, plains 1 and 1.
     expect(yieldOf(woods, BESIDE)).toEqual({ food: 1, production: 2, trade: 0 })
     expect(yieldOf(last.ground, BESIDE)).toEqual({ food: 1, production: 1, trade: 0 })
-    // A city of one citizen who works the hex, under a chiefdom: its own hex of rich grassland gives 3 Food,
-    // 1 Production and 1 Trade. With the forest that made 4 Food and 3 Production; with the plains, 4 and 2.
+    // A city of one citizen who works the hex, under a chiefdom: its own hex of rich grassland gives 4 Food,
+    // 1 Production and 1 Trade. With the forest that made 5 Food and 3 Production; with the plains, 5 and 2.
     const worked = { ...town(HOME, 1), auto: false, worked: [BESIDE] }
     const held = { ...realm(), towns: [worked] }
-    expect(outputOf(woods, held, worked)).toMatchObject({ worked: [BESIDE], food: 4, production: 3, trade: 1 })
-    expect(outputOf(last.ground, held, worked)).toMatchObject({ worked: [BESIDE], food: 4, production: 2, trade: 1 })
+    expect(outputOf(woods, held, worked)).toMatchObject({ worked: [BESIDE], food: 5, production: 3, trade: 1 })
+    expect(outputOf(last.ground, held, worked)).toMatchObject({ worked: [BESIDE], food: 5, production: 2, trade: 1 })
     // Plains take the plough: farmland can be laid now, with the city for water.
     expect(builds(last.ground, one)).toEqual(['road', Improvement.Farmland, Improvement.Fort, 'plant'])
   })

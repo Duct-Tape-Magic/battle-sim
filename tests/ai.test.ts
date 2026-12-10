@@ -760,8 +760,8 @@ describe('ending the turn', () => {
     expect(end).toMatchObject({ income: 1, upkeep: 0 })
     // The computer has no city, and its one unit outside any city is one of the 3 a chiefdom keeps for nothing.
     expect(end.game.treasury).toEqual([101, 100])
-    // 9 Food come in (3 from the city's own hex under a chiefdom, 2 from each of three hexes) and 6 are eaten.
-    expect(townAt(end.game, MIDDLE)!.food).toBe(3)
+    // 10 Food come in (4 from the city's own hex under a chiefdom, 2 from each of three hexes) and 6 are eaten.
+    expect(townAt(end.game, MIDDLE)!.food).toBe(4)
   })
 
 

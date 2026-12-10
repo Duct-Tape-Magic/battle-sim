@@ -142,6 +142,8 @@ export const RAIL_PERCENT = 50
 export const ROAD_TRADE_LAND: readonly number[] = [Terrain.Grassland, Terrain.Plains, Terrain.Desert]
 /** A city's own hex is worked for nothing, as farmland and with a road where the land would take them, and gives at least this much Production. */
 export const CITY_PRODUCTION = 1
+/** A city's own hex gives this much more Food than the land would, whatever the land (PLAN.md, decision 192). */
+export const CITY_FOOD = 1
 /**
  * Under a government that works its land poorly, a hex that gives 3 or
  * more of Food, of Production or of Trade gives 1 less of it.

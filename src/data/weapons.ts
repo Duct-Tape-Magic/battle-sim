@@ -95,7 +95,7 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     movement: 2,
     travel: 'foot',
     supply: { kind: 'none' },
-    cost: 10,
+    cost: 5,
     carries: 0,
     deepWater: false,
     special: '',

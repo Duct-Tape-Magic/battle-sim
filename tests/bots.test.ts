@@ -85,8 +85,11 @@ describe('the three bots', () => {
     const none = armedWith(0)
     const half = armedWith(50)
     const all = armedWith(100)
-    expect(half).toBeGreaterThan(none)
+    // Since a city's own hex gives 1 more Food (decision 192) the city bot of this table often wants nothing in these
+    // first turns, and the military has the city then whatever its share: none and half can come to the same.
+    expect(half).toBeGreaterThanOrEqual(none)
     expect(all).toBeGreaterThanOrEqual(half)
+    expect(all).toBeGreaterThan(none)
   })
 
   it('share the cities between the two bots with a share between', () => {
