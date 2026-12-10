@@ -2,15 +2,16 @@ import { useMemo, useState } from 'react'
 import { Improvement } from '../data/improvements.ts'
 import { trainingDef } from '../data/soldiers.ts'
 import { DUG_IN_PERCENT } from '../data/terrain.ts'
-import { rearmBar, rearmPrice } from '../engine/city/build.ts'
-import { ownsCity, runsOut, turnsFromLoss } from '../engine/game/game.ts'
+import { airTurnsOf, attacksOf } from '../data/weapons.ts'
+import { rearmBar, rearmPrice, rehomeBar } from '../engine/city/build.ts'
+import { ownsCity, refuelPrice, runsOut, turnsFromLoss } from '../engine/game/game.ts'
 import type { GameState } from '../engine/game/game.ts'
 import { weaponsOf } from '../engine/science/science.ts'
 import { workPhrase } from '../engine/units/settlers.ts'
 import { drillLeft, drillOf } from '../engine/units/training.ts'
 import type { Work } from '../engine/units/settlers.ts'
 import type { Errand } from '../engine/units/errands.ts'
-import { carriesOf, hangarOf, isAircraft, isCaravan, isEnvoy, isLandUnit, isShip, isUnarmed, numbersOf, unitName, unitWeapon } from '../engine/units/unit.ts'
+import { attacksLeft, carriesOf, hangarOf, isAircraft, isAloft, isCaravan, isLandUnit, isShip, isUnarmed, numbersOf, unitName, unitWeapon } from '../engine/units/unit.ts'
 import type { Build, Unit } from '../engine/units/unit.ts'
 import { paintUnit } from '../render/unitArt.ts'
 import { trim } from './battleText.ts'
@@ -36,9 +37,13 @@ interface Props {
   autoCity: string
   onAuto: (auto: boolean) => void
   onDisband: () => void
+  /** The name of the city that built the selected unit and pays for it, or '' for a unit no city built. */
+  homeName: string
+  /** Make the city the selected unit stands in its home. */
+  onRehome: () => void
   /** Give the selected unit, which stands in a city of yours, another weapon you know how to make. */
   onRearm: (weapon: number) => void
-  /** What the selected caravan or envoy could do where it stands, each with the words for its button. */
+  /** What the selected caravan could do where it stands, each with the words for its button. */
   errands: readonly ErrandLine[]
   onErrand: (errand: Errand, city: number) => void
   /** The cities the selected aircraft could bomb now, each with its name. */
@@ -68,7 +73,7 @@ function workAction(build: Build): string {
   return build === Improvement.Fort ? 'fort' : ''
 }
 
-/** Something a caravan or an envoy could do, with the words for its button. */
+/** Something a caravan could do, with the words for its button. */
 export interface ErrandLine {
   readonly errand: Errand
   readonly city: number
@@ -92,6 +97,8 @@ export function UnitCards({
   autoCity,
   onAuto,
   onDisband,
+  homeName,
+  onRehome,
   onRearm,
   errands,
   onErrand,
@@ -196,7 +203,7 @@ export function UnitCards({
           </label>
         </div>
       )}
-      {chosen && (isCaravan(chosen) || isEnvoy(chosen)) && (
+      {chosen && isCaravan(chosen) && (
         <div className="unit-order">
           <div className="order-buttons">
             {errands.map((one, place) => (
@@ -215,9 +222,7 @@ export function UnitCards({
           </div>
           <span className="muted">
             {errands.length === 0
-              ? isCaravan(chosen)
-                ? 'A caravan acts on a city it stands in or beside: it helps build a wonder there, or opens a trade route to it from the city that built it.'
-                : 'An envoy acts on a city of another nation it stands beside: it opens an embassy, steals a discovery, or stirs the city up.'
+              ? 'A caravan acts on a city it stands in or beside: it helps build a wonder there, or opens a trade route to it from the city that built it.'
               : `Each of these uses the unit up.${errands.some((one) => one.bar !== '') ? ` ${errands.filter((one) => one.bar !== '').map((one) => `${one.label}: ${one.bar}`).join('. ')}.` : ''}`}
           </span>
         </div>
@@ -235,10 +240,12 @@ export function UnitCards({
             </div>
           )}
           <span className="muted">
-            An aircraft flies once a turn, as far as {numbersOf(chosen).movement} hexes from its base. Click an enemy ringed in red to
-            attack it: win or lose, the aircraft is back at its base, unless it is shot down.{' '}
-            <span className="mouse-only">Right-click</span>
-            <span className="touch-only">Press and hold</span> a city or carrier of yours ringed in green to land there instead.
+            An aircraft flies over land and sea, a hex for each point of Movement. Its base is a city or an aircraft carrier of
+            yours, ringed in green: right-click one where your own units stand to land there. It may be in the air {airTurnsOf(unitWeapon(chosen)) === 1 ? '1 turn: it must land in the turn it takes off' : `${airTurnsOf(unitWeapon(chosen))} turns`}, and
+            is lost if it ends the last of them away from a base: the hexes marked are those it can still get home from. Click an
+            enemy beside it, ringed in red, to attack: each attack takes a point of Movement. If a ground unit or a ship beats
+            it, nothing happens: only another aircraft or an anti-aircraft gun shoots it down. It makes{' '}
+            {attacksOf(unitWeapon(chosen))} attacks, and is then refuelled at a base for {refuelPrice(chosen)} money, as soon as you have it.
             {bombs.length > 0 ? ' Bombing a city is the same fight against its best defender: a win takes one citizen from the city, and a city with one citizen is gone from the map.' : ''}
           </span>
         </div>
@@ -254,6 +261,20 @@ export function UnitCards({
       )}
       {chosen && !isUnarmed(chosen) && ownsCity(game, chosen.owner, chosen.hex) && (
         <Rearm key={chosen.id} game={game} unit={chosen} locked={locked} onRearm={onRearm} />
+      )}
+      {chosen && (
+        <div className="unit-order">
+          {rehomeBar(game, chosen.id) === '' && (
+            <button type="button" className="button" disabled={locked} onClick={onRehome}>
+              Make this city its home{keyOf('rehome')}
+            </button>
+          )}
+          <span className="muted">
+            {homeName !== ''
+              ? `Home: ${homeName}, which pays 1 Production a turn for it. If ${homeName} is lost, so is the unit.`
+              : 'No city built it: it costs nothing to keep.'}
+          </span>
+        </div>
       )}
       {chosen && (
         <div className="unit-order">
@@ -292,7 +313,7 @@ export function UnitCards({
  */
 function seaLine(game: GameState, unit: Unit, here: readonly Unit[]): string {
   const atSea = !ownsCity(game, unit.owner, unit.hex) && here.some(isShip)
-  if (isAircraft(unit)) return atSea ? 'On an aircraft carrier: goes where it goes' : ''
+  if (isAircraft(unit)) return atSea && !isAloft(unit) ? 'On an aircraft carrier: goes where it goes' : ''
   if (!isShip(unit)) return atSea ? 'Aboard a ship: steps off onto land beside it' : ''
   if (hangarOf(unit) > 0) {
     const based = here.filter(isAircraft).length
@@ -329,6 +350,12 @@ function trainingLine(game: GameState, unit: Unit): string {
 
 /** What a vehicle's card says about getting home, or null for a unit that needs no supply. */
 function supplyLine(game: GameState, unit: Unit): { text: string; urgent: boolean } | null {
+  // An aircraft in the air must be back at a base in the turns it has.
+  if (isAloft(unit)) {
+    if (runsOut(game, unit)) return { text: 'In the air: must land at a base this turn or it is lost', urgent: true }
+    const left = turnsFromLoss(unit) ?? 1
+    return { text: `In the air: must land at a base within ${left} turns`, urgent: left <= 2 }
+  }
   const turns = turnsFromLoss(unit)
   if (turns === null) return null
   if (ownsCity(game, unit.owner, unit.hex)) return { text: 'In your city: supplied', urgent: false }
@@ -415,14 +442,17 @@ function UnitCard({
           Attack {trim(numbers.attack)} · Defense {trim(numbers.defense)}
         </span>
         <span className={unit.movesLeft > 0 ? 'unit-card-line' : 'unit-card-line muted'}>
-          {isAircraft(unit)
-            ? unit.movesLeft > 0
-              ? `Flies ${numbers.movement} hexes from here: not flown this turn`
-              : 'Has flown this turn'
-            : unit.movesLeft > 0
-              ? `Movement ${trim(unit.movesLeft)} of ${numbers.movement} left`
-              : 'No Movement left'}
+          {unit.movesLeft > 0 ? `Movement ${trim(unit.movesLeft)} of ${numbers.movement} left` : 'No Movement left'}
         </span>
+        {isAircraft(unit) && (
+          <span className={attacksLeft(unit) > 0 ? 'unit-card-line' : 'unit-card-line muted'}>
+            {attacksLeft(unit) > 0
+              ? `Attacks left: ${attacksLeft(unit)} of ${attacksOf(unitWeapon(unit))}`
+              : isAloft(unit)
+                ? `No attacks left: refuelled at a base for ${refuelPrice(unit)} money`
+                : `No attacks left: needs ${refuelPrice(unit)} money to refuel`}
+          </span>
+        )}
         {training !== '' && <span className="unit-card-line training">{training}</span>}
         {sea !== '' && <span className="unit-card-line dug-in">{sea}</span>}
         {unit.fortified && <span className="unit-card-line dug-in">{fortifiedLine(unit, numbers.movement)}</span>}

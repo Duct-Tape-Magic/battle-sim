@@ -118,8 +118,11 @@ describe("the military bot's ships", () => {
     const frigate = unitById(now, 0)
     expect(frigate && isWater(ground, frigate.hex)).toBe(true)
     expect(frigate && ground.neighbors.slice(frigate.hex * 6, frigate.hex * 6 + 6).includes(THEIRS)).toBe(true)
-    const peace: GameState = { ...state, relations: [[Relation.Peace, Relation.Peace], [Relation.Peace, Relation.Peace]] }
-    expect(unitById(playSide(ground, peace, 0).game, 0)?.hex).toBe(HOME)
+    // At peace it stays in port. (The port makes 1 Production, enough for the frigate alone: here the city's guard is
+    // left out, or the frigate, the one unit there it may move, would step out of a city that cannot pay for both.)
+    const inPort = world(ship(0, 0, HOME, 'frigate'), guards[1])
+    const peace: GameState = { ...inPort.state, relations: [[Relation.Peace, Relation.Peace], [Relation.Peace, Relation.Peace]] }
+    expect(unitById(playSide(inPort.ground, peace, 0).game, 0)?.hex).toBe(HOME)
   })
 
   it('give it a quarrel with a nation its ferries can land beside', () => {
@@ -169,12 +172,18 @@ describe("the military bot's aircraft", () => {
     const victim = settlers(0, 1, at(3, 4))
     const { ground, state } = twoCities(victim, unit(1, 0, at(2, 4)), plane(2, 0, WEST), unit(3, 0, WEST, Soldier.Defender, 'pike'))
     const turn = playSide(ground, state, 0)
+    // It flies up beside them first, and attacks from there.
     const first = turn.steps[0]
-    expect(first.kind).toBe('fight')
-    if (first.kind === 'fight') {
-      expect(first.report.attacker.id).toBe(2)
-      expect(first.report.hex).toBe(at(3, 4))
+    expect(first.kind).toBe('move')
+    if (first.kind === 'move') expect(first.unit.id).toBe(2)
+    const second = turn.steps[1]
+    expect(second.kind).toBe('fight')
+    if (second.kind === 'fight') {
+      expect(second.report.attacker.id).toBe(2)
+      expect(second.report.hex).toBe(at(3, 4))
     }
+    // It is not left in the air when the turn is out.
+    expect(unitById(turn.game, 2)?.aloft).toBeUndefined()
     // With nothing in sight and nothing to bomb, it flies to its city nearest the enemy.
     const FRONT = at(4, 4)
     const quiet: GameState = {

@@ -112,11 +112,20 @@ export const SITE_NEAR: readonly number[] = [0.2, 0.35, 1, 0.5, 0.25, 0.5, 0.2, 
 export const SITE_SPECIAL = 0.6
 export const SITE_RIVER = 0.3
 
+/**
+ * The computer's nations found no city nearer than this many hexes to another
+ * city, their own or anybody's: 4 leaves three hexes between two cities. No
+ * rule of the game, and nothing binds the player (PLAN.md, decisions 177 and
+ * 178). The three bots have it as a number of their tables (`cityGap`), which
+ * starts here; the older rivals use it as it stands.
+ */
+export const RIVAL_CITY_GAP = 4
+
 /** Every knob of the settlement planner in one place. */
 export const SETTLEMENT = {
   /** One city for about this many hexes of land that people can live on. */
   hexesPerCity: 40,
-  /** Cities stand at least this many hexes apart. */
+  /** The planner sets its cities at least this many hexes apart. No rule of the game: a nation may found a city beside another (PLAN.md, decision 177). */
   minGap: 4,
   /** A city thins out the sites around it this far away. */
   crowdReach: 8,

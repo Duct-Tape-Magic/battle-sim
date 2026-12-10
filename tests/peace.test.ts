@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Building } from '../src/data/buildings.ts'
-import { ROUTE_TRADE, ROUTE_TRADE_ABROAD, START_RATES, STIR_TURNS } from '../src/data/economy.ts'
+import { ROUTE_TRADE, ROUTE_TRADE_ABROAD, START_RATES } from '../src/data/economy.ts'
 import { Government, GOVERNMENTS, REVOLUTION_TURNS } from '../src/data/governments.ts'
 import { Personality } from '../src/data/nations.ts'
 import { Soldier, Training } from '../src/data/soldiers.ts'
@@ -10,10 +10,9 @@ import { runEconomy } from '../src/engine/ai/economy.ts'
 import { governmentFor, worthUnder } from '../src/engine/ai/peace.ts'
 import { playSide } from '../src/engine/ai/skirmishAi.ts'
 import { buyPrice, orderBar, orderCost, orderName, setBuild, setRates, trainingAt } from '../src/engine/city/build.ts'
-import { freeUnitsOf, landOf, outputOf, upkeepOf } from '../src/engine/city/city.ts'
+import { landOf, outputOf } from '../src/engine/city/city.ts'
 import {
   chosenGovernment,
-  fitRates,
   governmentOf,
   governmentsOf,
   revolutionBar,
@@ -21,13 +20,12 @@ import {
 } from '../src/engine/city/government.ts'
 import { startSide } from '../src/engine/city/turn.ts'
 import { wonderHolder, wondersOf } from '../src/engine/city/wonders.ts'
-import { seedFromString } from '../src/engine/core/rng.ts'
 import { groundAfter, Relation, restSide, scoreOf, scorePartsOf, takeCity, townAt } from '../src/engine/game/game.ts'
 import type { BuildOrder, GameState, Ground, Town } from '../src/engine/game/game.ts'
-import { scienceOf } from '../src/engine/science/science.ts'
+import { bringsOf, soldiersOf } from '../src/engine/science/science.ts'
 import { oddsBetween } from '../src/engine/units/battle.ts'
-import { caravanWorth, errandsOf, hasEmbassy, runErrand, stealable } from '../src/engine/units/errands.ts'
-import { FRESH, isCaravan, isEnvoy } from '../src/engine/units/unit.ts'
+import { caravanWorth, errandsOf, runErrand } from '../src/engine/units/errands.ts'
+import { FRESH, isCaravan } from '../src/engine/units/unit.ts'
 import type { Unit } from '../src/engine/units/unit.ts'
 import { at, field, game, toward, town, unit } from './field.ts'
 
@@ -109,8 +107,8 @@ describe('governments', () => {
     expect(risen.revolution[0]).toEqual({ to: Government.Republic, left: REVOLUTION_TURNS })
     expect(governmentOf(risen, 0).id).toBe(Government.Chiefdom)
     expect(chosenGovernment(risen, 0).id).toBe(Government.Kingdom)
-    // A chiefdom takes no rate above 60 percent: what is over goes to the next.
-    expect(risen.rates[0]).toEqual({ tax: 60, science: 40, luxury: 0 })
+    // The rates are kept: no government limits them.
+    expect(risen.rates[0]).toEqual({ tax: 70, science: 30, luxury: 0 })
     // A city on a river: 2 Trade from its own hex (1 as a road would bring, 1 for the river).
     // The kingdom's three tenths of it round to 1 science; in the revolution four tenths would, and it makes none.
     const river = land((map) => {
@@ -119,10 +117,10 @@ describe('governments', () => {
     expect(outputOf(river, kingdom, townAt(kingdom, HOME)!)).toMatchObject({ trade: 2, science: 1 })
     expect(outputOf(river, risen, townAt(risen, HOME)!)).toMatchObject({ trade: 2, science: 0 })
     expect(outputOf(ground, risen, townAt(risen, HOME)!).science).toBe(0)
-    // A kingdom works its land as a chiefdom does: the city's own hex of rich grassland gives 2 Food of its 3 under both,
-    // 8 with three hexes worked. (A republic would get 9.)
-    expect(outputOf(ground, kingdom, townAt(kingdom, HOME)!).food).toBe(8)
-    expect(outputOf(ground, risen, townAt(risen, HOME)!).food).toBe(8)
+    // A kingdom works its land as a chiefdom does: the city's own hex of rich grassland gives 3 Food of its 4 under both,
+    // 9 with three hexes worked. (A republic would get 10.)
+    expect(outputOf(ground, kingdom, townAt(kingdom, HOME)!).food).toBe(9)
+    expect(outputOf(ground, risen, townAt(risen, HOME)!).food).toBe(9)
     expect(revolutionBar(risen, 0, Government.Kingdom)).toBe('a revolution is under way')
 
     const first = startSide(ground, risen, 0)
@@ -134,27 +132,58 @@ describe('governments', () => {
     expect(second.events).toContainEqual({ kind: 'government', government: Government.Republic })
   })
 
-  it('cap tax and Luxury, 60 percent for a chiefdom and up to 100 for a democracy, and never science', () => {
+  it('put no limit on any rate: every government may put anything from 0 to 100% into tax, science and Luxury', () => {
     const state = world()
-    expect(setRates(state, 0, { tax: 70, science: 30, luxury: 0 })).toBe(state)
-    expect(setRates(state, 0, { tax: 0, science: 30, luxury: 70 })).toBe(state)
-    expect(setRates(ruledBy(state, Government.Kingdom), 0, { tax: 70, science: 30, luxury: 0 }).rates[0].tax).toBe(70)
-    // Science has no limit under any government.
     for (const government of [Government.Chiefdom, Government.Kingdom, Government.Republic, Government.Democracy]) {
-      expect(setRates(ruledBy(state, government), 0, { tax: 0, science: 100, luxury: 0 }).rates[0].science).toBe(100)
+      const ruled = ruledBy(state, government)
+      for (const rates of [
+        { tax: 100, science: 0, luxury: 0 },
+        { tax: 0, science: 100, luxury: 0 },
+        { tax: 0, science: 0, luxury: 100 },
+      ]) {
+        expect(setRates(ruled, 0, rates).rates[0]).toEqual(rates)
+      }
     }
-    expect(fitRates({ tax: 100, science: 0, luxury: 0 }, 60)).toEqual({ tax: 60, science: 40, luxury: 0 })
-    expect(fitRates({ tax: 0, science: 100, luxury: 0 }, 80)).toEqual({ tax: 0, science: 100, luxury: 0 })
-    expect(fitRates({ tax: 20, science: 0, luxury: 80 }, 60)).toEqual({ tax: 20, science: 20, luxury: 60 })
   })
 
-  it('say how many military units the nation keeps for nothing', () => {
-    const units = [0, 1, 2, 3, 4, 5, 6].map((id) => unit(id, 0, at(id, 8)))
-    const state = world(...units)
+  it("let a republic's and a democracy's cities celebrate We Love the President's Day, and grow a citizen a turn with Food to spare", () => {
+    // Home works three hexes of sea with all its Trade in Luxury: under a republic 2 Trade from its own hex and 3 from each
+    // hex of sea make 11 Luxury, enough to make all three citizens happy.
+    const coast = land((map) => {
+      for (const d of [0, 1, 5]) map.terrain[toward(field(), HOME, d)] = Terrain.Ocean
+    })
+    const sea = [0, 1, 5].map((d) => toward(coast, HOME, d))
+    const merry = (government: number, citizens = 3, luxury = 100): GameState => {
+      const working: Town = { ...town(HOME, citizens), auto: false, worked: sea.slice(0, citizens), food: 0 }
+      // At peace: at war a republic has an unhappy citizen more in every city.
+      const state = ruledBy({ ...world(), relations: PEACE, towns: [working, town(FAR), town(THEIRS)] }, government)
+      return setRates(state, 0, { tax: 100 - luxury, science: 0, luxury })
+    }
+    const moodOf = (state: GameState) => outputOf(coast, state, townAt(state, HOME)!).mood
+    expect(GOVERNMENTS.map((one) => one.celebrates)).toEqual([false, false, true, true])
+    for (const government of [Government.Republic, Government.Democracy]) {
+      expect(moodOf(merry(government))).toMatchObject({ happy: 3, content: 0, unhappy: 0, celebrating: true })
+      // Not with fewer than 3 citizens, and not without the Luxury to make them happy.
+      expect(moodOf(merry(government, 2)).celebrating).toBe(false)
+      expect(moodOf(merry(government, 3, 0))).toMatchObject({ happy: 0, content: 3, celebrating: false })
+    }
+    // A kingdom's happy city does not celebrate.
+    expect(moodOf(merry(Government.Kingdom))).toMatchObject({ happy: 3, unhappy: 0, celebrating: false })
+    // A celebrating city with Food to spare grows by a citizen with an empty store, and keeps what it stores.
+    const party = merry(Government.Republic)
+    const surplus = outputOf(coast, party, townAt(party, HOME)!).surplus
+    expect(surplus).toBeGreaterThan(0)
+    const after = startSide(coast, party, 0)
+    expect(townAt(after.game, HOME)).toMatchObject({ citizens: 4, food: surplus })
+    expect(after.events).toContainEqual({ kind: 'celebrated', hex: HOME, citizens: 4 })
+    // The same city in a kingdom only stores the Food.
+    const quiet = startSide(coast, merry(Government.Kingdom), 0)
+    expect(townAt(quiet.game, HOME)!.citizens).toBe(3)
+  })
+
+  it('say how big a standing army the nation holds in peace', () => {
     expect(GOVERNMENTS.map((one) => one.name)).toEqual(['Chiefdom', 'Kingdom', 'Republic', 'Democracy'])
-    expect(GOVERNMENTS.map((one) => freeUnitsOf(ruledBy(state, one.id), 0))).toEqual([6, 10, 5, 0])
-    // 3 money a turn for each of its seven beyond those.
-    expect(GOVERNMENTS.map((one) => upkeepOf(ruledBy(state, one.id), 0))).toEqual([3, 0, 6, 21])
+    expect(GOVERNMENTS.map((one) => one.peaceUnits)).toEqual([6, 8, 6, 0])
   })
 
   it('give a republic and a democracy 1 Trade more from every hex that gives any', () => {
@@ -288,25 +317,25 @@ describe('wonders', () => {
 describe('caravans', () => {
   const ground = land()
 
-  it('are built without a weapon, and remember the city that built them', () => {
+  it('are out of the game for now: no city can be set to build one', () => {
     const state = knowing(world(), 0, 'trade')
-    expect(orderBar(state, 0, HOME, CARAVAN)).toBe('')
-    expect(orderBar(state, 0, HOME, { ...CARAVAN, weapon: 0 } as BuildOrder)).toBe('carries no weapon')
-    const ready = withTowns(setBuild(state, 0, HOME, CARAVAN)!, (one) => (one.hex === HOME ? { ...one, shields: 50 } : one))
-    const made = startSide(ground, ready, 0).game.units[0]
-    expect(isCaravan(made)).toBe(true)
-    expect(made).toMatchObject({ hex: HOME, home: HOME, weapon: null })
+    expect(orderBar(state, 0, HOME, CARAVAN)).toBe('not in the game for now')
+    expect(setBuild(state, 0, HOME, CARAVAN)).toBeNull()
+    expect(soldiersOf(state, 0).map((one) => one.id)).not.toContain(Soldier.Caravan)
+    expect(bringsOf('trade')).not.toContain('Caravan')
+    // A caravan there already is one still.
+    expect(isCaravan(carrier(0, 0, HOME, HOME))).toBe(true)
   })
 
   it('add what they cost to a wonder in a city they stand in or beside', () => {
     const building = setBuild(world(carrier(0, 0, HOME, FAR), carrier(1, 0, toward(ground, HOME, 0), FAR)), 0, HOME, order('standing-stones'))!
-    expect(caravanWorth(building, 0)).toBe(50)
+    expect(caravanWorth(building, 0)).toBe(100)
     const inside = runErrand(ground, building, 0, 'help', HOME)!
-    expect(townAt(inside.game, HOME)!.shields).toBe(50)
-    expect(inside.game.units.map((one) => one.id)).toEqual([1])
-    const beside = runErrand(ground, inside.game, 1, 'help', HOME)!
-    expect(townAt(beside.game, HOME)!.shields).toBe(100)
-    expect(beside.game.units).toHaveLength(0)
+    expect(townAt(inside, HOME)!.shields).toBe(100)
+    expect(inside.units.map((one) => one.id)).toEqual([1])
+    const beside = runErrand(ground, inside, 1, 'help', HOME)!
+    expect(townAt(beside, HOME)!.shields).toBe(200)
+    expect(beside.units).toHaveLength(0)
     // With no wonder in work there is nothing to help.
     const idle = world(carrier(0, 0, HOME, FAR))
     expect(errandsOf(ground, idle, idle.units[0]).find((one) => one.errand === 'help')?.bar).toBe('the city is building no wonder')
@@ -320,7 +349,7 @@ describe('caravans', () => {
     expect(bar(state, 0, FAR)).toBe('')
     expect(bar(state, 1, HOME)).toBe('this is the city that built it')
     const plain = outputOf(ground, state, townAt(state, HOME)!).trade
-    const joined = runErrand(ground, state, 0, 'route', FAR)!.game
+    const joined = runErrand(ground, state, 0, 'route', FAR)!
     expect(townAt(joined, HOME)!.routes).toEqual([FAR])
     expect(townAt(joined, FAR)!.routes).toEqual([HOME])
     expect(joined.units.map((one) => one.id)).toEqual([1])
@@ -339,7 +368,7 @@ describe('caravans', () => {
     const peace = { ...state, relations: PEACE }
     expect(bar(peace)).toBe('')
     const plain = outputOf(ground, peace, townAt(peace, HOME)!).trade
-    const joined = runErrand(ground, peace, 0, 'route', THEIRS)!.game
+    const joined = runErrand(ground, peace, 0, 'route', THEIRS)!
     expect(outputOf(ground, joined, townAt(joined, HOME)!).trade).toBe(plain + ROUTE_TRADE_ABROAD)
     expect(outputOf(ground, joined, townAt(joined, THEIRS)!).trade).toBe(plain + ROUTE_TRADE_ABROAD)
     // War stops the trade; the route waits for peace.
@@ -349,78 +378,6 @@ describe('caravans', () => {
     const near = groundAfter(ground, { kind: 'city', hex: at(3, 4), name: 'Near' })
     const close: GameState = { ...world(carrier(0, 0, at(3, 4), HOME)), cities: [[HOME, FAR, at(3, 4)], [THEIRS]], towns: [...world().towns, town(at(3, 4))] }
     expect(errandsOf(near, close, close.units[0]).find((one) => one.errand === 'route')?.bar).toContain('too near')
-  })
-})
-
-describe('envoys', () => {
-  const ground = land()
-  const beside = toward(ground, THEIRS, 5)
-  const envoy = (id = 0): Unit => carrier(id, 0, beside, HOME, Soldier.Envoy)
-  const bar = (now: GameState, errand: string) => errandsOf(ground, now, now.units[0]).find((one) => one.errand === errand)?.bar
-
-  it('act on a city of another nation they stand beside', () => {
-    const state = world(envoy())
-    expect(isEnvoy(state.units[0])).toBe(true)
-    expect(errandsOf(ground, state, state.units[0]).map((one) => `${one.errand} ${one.city}`)).toEqual([
-      `embassy ${THEIRS}`,
-      `steal ${THEIRS}`,
-      `stir ${THEIRS}`,
-    ])
-    // Away from any city there is nothing to do.
-    const away = world(carrier(0, 0, at(4, 4), HOME, Soldier.Envoy))
-    expect(errandsOf(ground, away, away.units[0])).toEqual([])
-  })
-
-  it('open an embassy, once', () => {
-    const state = world(envoy())
-    expect(hasEmbassy(state, 0, 1)).toBe(false)
-    const opened = runErrand(ground, state, 0, 'embassy', THEIRS)!.game
-    expect(hasEmbassy(opened, 0, 1)).toBe(true)
-    expect(hasEmbassy(opened, 1, 0)).toBe(false)
-    expect(opened.units).toHaveLength(0)
-    expect(bar({ ...opened, units: [envoy(1)] }, 'embassy')).toBe('you have an embassy with them already')
-  })
-
-  it('steal a discovery six times in ten, and are lost either way', () => {
-    const state = knowing(world(envoy()), 1, 'steel', 'rifling')
-    expect(stealable(state, 0, 1)).toEqual(['steel', 'rifling'])
-    expect(bar(world(envoy()), 'steal')).toBe('they know nothing you do not')
-    let stolen = 0
-    let caught = 0
-    for (let k = 0; k < 40; k++) {
-      const done = runErrand(ground, { ...state, rng: seedFromString(`luck ${k}`) }, 0, 'steal', THEIRS)!
-      expect(done.game.units).toHaveLength(0)
-      if (done.stolen === null) {
-        caught++
-        expect(scienceOf(done.game, 0).known).toEqual(scienceOf(state, 0).known)
-      } else {
-        stolen++
-        expect(['steel', 'rifling']).toContain(done.stolen)
-        expect(scienceOf(done.game, 0).known).toContain(done.stolen)
-      }
-    }
-    expect(stolen).toBeGreaterThan(caught)
-    expect(caught).toBeGreaterThan(5)
-  })
-
-  it('stir a city up for money: three turns of disorder', () => {
-    // Theirs is the other nation's capital: Far, held by the second nation here, is not.
-    const state: GameState = { ...world(carrier(0, 0, toward(ground, FAR, 3), HOME, Soldier.Envoy)), cities: [[HOME], [THEIRS, FAR]] }
-    const stir = (now: GameState) => errandsOf(ground, now, now.units[0]).find((one) => one.errand === 'stir')!
-    expect(stir(state)).toMatchObject({ city: FAR, bar: '', price: 45 })
-    expect(stir({ ...state, treasury: [44, 0] }).bar).toBe('not enough money')
-    expect(stir(ruledBy(state, Government.Democracy, 1)).bar).toBe('the people of a democracy cannot be stirred up')
-    expect(bar(world(envoy()), 'stir')).toBe('a capital cannot be stirred up')
-
-    let now = runErrand(ground, state, 0, 'stir', FAR)!.game
-    expect(now.treasury[0]).toBe(155)
-    expect(townAt(now, FAR)!.stirred).toBe(STIR_TURNS)
-    expect(outputOf(ground, now, townAt(now, FAR)!)).toMatchObject({ production: 0, trade: 0, mood: { disorder: true } })
-    // The city still feeds itself: its citizens stay on the land.
-    expect(outputOf(ground, now, townAt(now, FAR)!).worked).toHaveLength(3)
-    for (let turn = 0; turn < STIR_TURNS; turn++) now = startSide(ground, now, 1).game
-    expect(townAt(now, FAR)!.stirred).toBe(0)
-    expect(outputOf(ground, now, townAt(now, FAR)!).mood.disorder).toBe(false)
   })
 })
 
@@ -436,11 +393,12 @@ describe("the computer's peaceful side", () => {
     // KNOWN has kingship and the republic. With no units to keep, a republic's Trade is all gain.
     expect(worthUnder(ground, peace, 0, Government.Republic)).toBeGreaterThan(worthUnder(ground, peace, 0, Government.Chiefdom))
     expect(governmentFor(ground, peace, 0)).toBe(Government.Republic)
-    // With ten units a republic would pay for five of them, and a kingdom keeps them all for nothing: a kingdom stays one.
-    const armed = { ...peace, units: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((id) => unit(id, 0, id % 2 === 0 ? HOME : FAR)) }
-    expect(governmentFor(ground, ruledBy(armed, Government.Kingdom), 0)).toBe(-1)
-    // A chiefdom with that army becomes a kingdom, not a republic.
-    expect(governmentFor(ground, armed, 0)).toBe(Government.Kingdom)
+    // Units cost no money: eight outside its cities change what each government brings in only by the unrest they bring,
+    // and here that tips no city into disorder. A kingdom too goes on to a republic.
+    const armed = { ...peace, units: [0, 1, 2, 3, 4, 5, 6, 7].map((id) => unit(id, 0, at(id, 8))) }
+    expect(GOVERNMENTS.map((one) => worthUnder(ground, armed, 0, one.id))).toEqual(GOVERNMENTS.map((one) => worthUnder(ground, peace, 0, one.id)))
+    expect(governmentFor(ground, ruledBy(armed, Government.Kingdom), 0)).toBe(Government.Republic)
+    expect(governmentFor(ground, armed, 0)).toBe(Government.Republic)
     // A democracy brings in as much, and is the newer of the two.
     expect(governmentFor(ground, knowing(peace, 0, 'parliament'), 0)).toBe(Government.Democracy)
     expect(governmentFor(ground, ruledBy(peace, Government.Republic), 0)).toBe(-1)
@@ -452,7 +410,7 @@ describe("the computer's peaceful side", () => {
     expect(ran.revolution[0]).toEqual({ to: Government.Republic, left: REVOLUTION_TURNS })
   })
 
-  it('builds a wonder where it makes most when a city has nothing else to build, and caravans to help it', () => {
+  it('builds a wonder where it makes most when a city has nothing else to build, and no caravan', () => {
     // A kingdom that knows no building to put up, with all the units it wants: nothing is left but the peaceful side.
     const guards = [0, 1, 2, 3, 4, 5].map((id) => unit(id, 0, id % 2 === 0 ? HOME : FAR, Soldier.Defender))
     const peace = ruledBy(as(Personality.Aggressor, { ...world(...guards), relations: PEACE }), Government.Kingdom)
@@ -463,10 +421,10 @@ describe("the computer's peaceful side", () => {
     const ran = runEconomy(ground, state, 0)
     const builds = [townAt(ran, HOME)!.build, townAt(ran, FAR)!.build]
     expect(builds.filter((one) => one?.kind === 'wonder')).toHaveLength(1)
-    expect(builds).toContainEqual(CARAVAN)
+    expect(builds).not.toContainEqual(CARAVAN)
   })
 
-  it('sends a caravan to the wonder, and an envoy to steal from a nation that knows more', () => {
+  it('sends a caravan it has to the wonder', () => {
     let state = setBuild({ ...world(carrier(0, 0, FAR, FAR), unit(1, 0, HOME), unit(2, 0, FAR)), relations: PEACE }, 0, HOME, order('standing-stones'))!
     state = { ...state, treasury: [0, 0] }
     for (let turn = 0; turn < 8 && state.units.some(isCaravan); turn++) {
@@ -475,23 +433,5 @@ describe("the computer's peaceful side", () => {
     expect(state.units.some(isCaravan)).toBe(false)
     const home = townAt(state, HOME)!
     expect(home.build?.kind === 'wonder' ? home.shields : 50).toBeGreaterThanOrEqual(50)
-
-    let spying = knowing({ ...world(carrier(0, 0, HOME, HOME, Soldier.Envoy), unit(1, 0, HOME), unit(2, 0, FAR)), relations: PEACE }, 1, 'steel')
-    const before = scienceOf(spying, 0).known.length
-    let gone = false
-    const thefts = []
-    for (let turn = 0; turn < 10 && !gone; turn++) {
-      const side = playSide(ground, { ...spying, turn: spying.turn + 1 }, 0)
-      thefts.push(...side.steps.filter((step) => step.kind === 'theft'))
-      spying = restSide(side.game, 0)
-      gone = !spying.units.some(isEnvoy)
-    }
-    expect(gone).toBe(true)
-    // Stolen or caught: it knows at most what the other knew.
-    const gained = scienceOf(spying, 0).known.length - before
-    expect(gained).toBeLessThanOrEqual(1)
-    // The turn says so, so that the nation stolen from can be told.
-    expect(thefts).toHaveLength(1)
-    expect(thefts[0]).toMatchObject({ kind: 'theft', city: THEIRS, stolen: gained === 1 ? 'steel' : null })
   })
 })

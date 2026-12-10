@@ -6,7 +6,10 @@
 
 import { trainingDef } from '../data/soldiers.ts'
 import type { BattleReport, Bonus } from '../engine/units/battle.ts'
-import { unitName } from '../engine/units/unit.ts'
+import { refuelPrice, unitById } from '../engine/game/game.ts'
+import type { GameState, Ground } from '../engine/game/game.ts'
+import { getsHome } from '../engine/units/air.ts'
+import { attacksLeft, isAircraft, isAloft, unitName } from '../engine/units/unit.ts'
 import type { Unit } from '../engine/units/unit.ts'
 
 export interface BattleText {
@@ -35,6 +38,39 @@ function bonusText(bonus: Bonus): string {
 }
 
 /**
+ * What to say of an aircraft's fuel after an attack, as a sentence with a
+ * space before it: nothing while it has attacks left; for one that attacked
+ * from its base, that it was refuelled and for how much, or that it waits
+ * for the money; for one in the air, that it must land. `unit` is the
+ * aircraft as it was before the attack, and `paid` what its nation paid.
+ */
+export function fuelWords(unit: Unit, paid: number): string {
+  if (!isAircraft(unit) || attacksLeft(unit) > 1) return ''
+  if (paid > 0) return ` It had no attacks left and was refuelled for ${paid} money.`
+  if (isAloft(unit)) return ` It has no attacks left: it must land at a base, where it is refuelled for ${refuelPrice(unit)} money.`
+  return ` It has no attacks left: it waits at its base until you have ${refuelPrice(unit)} money to refuel it.`
+}
+
+/**
+ * What to tell of an aircraft that has just flown: that it landed and was
+ * refuelled, that it landed and waits for the money, or that from where it
+ * is now it can no longer be back at a base in the turns it has. Nothing
+ * otherwise. `before` is the aircraft as it was, and `paid` what its nation
+ * paid on its landing.
+ */
+export function flightNews(ground: Ground, game: GameState, before: Unit, paid: number): { text: string; good: boolean }[] {
+  const now = unitById(game, before.id)
+  if (!now || !isAircraft(now)) return []
+  if (paid > 0) return [{ text: `Your ${unitName(now)} landed and was refuelled for ${paid} money.`, good: true }]
+  if (!isAloft(now)) {
+    if (attacksLeft(now) > 0) return []
+    return [{ text: `Your ${unitName(now)} landed with no attacks left: it waits until you have ${refuelPrice(now)} money to refuel it.`, good: false }]
+  }
+  if (getsHome(ground, game, now, now.hex, now.movesLeft)) return []
+  return [{ text: `Your ${unitName(now)} can no longer reach a base in the turns it may be in the air: it will be lost.`, good: false }]
+}
+
+/**
  * `shelter` is what the defender's hex is, if it kept the rest of a stack
  * alive: "city" or "fort". `nations` are the names of the nations, by their
  * numbers: with them a rival's unit goes by its nation's name, and without
@@ -56,9 +92,13 @@ export function battleText(report: BattleReport, player: number, shelter: string
       ? `${trim(report.attack)} (${[trim(report.baseAttack), ...report.attackBonuses.map(bonusText)].join(', ')})`
       : trim(report.attack)
 
+  const attackerFell = report.destroyed.some((unit) => unit.id === attacker.id)
   let outcome: string
   if (!won) {
-    outcome = `${named(attacker, true)} was destroyed.`
+    // An aircraft that a ground unit or a ship beats flies away unharmed.
+    outcome = attackerFell
+      ? `${named(attacker, true)} was ${isAircraft(attacker) ? 'shot down' : 'destroyed'}.`
+      : `${named(attacker, true)} was driven off. Nothing was lost on either side.`
   } else if (report.intercepted) {
     outcome = `${named(defender, true)} was shot down. Nothing on the ground was touched.`
   } else {
@@ -73,6 +113,7 @@ export function battleText(report: BattleReport, player: number, shelter: string
   }
 
   if (report.citizen) outcome += ' A citizen of the city was killed.'
+  if (mine(attacker) && !attackerFell) outcome += fuelWords(attacker, report.refuel)
 
   if (report.promoted) {
     const whose = mine(report.promoted) ? 'Your' : rival(report.promoted) ? `The ${rival(report.promoted)}` : 'The enemy'

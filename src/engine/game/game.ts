@@ -9,6 +9,7 @@
 import { WONDERS } from '../../data/wonders.ts'
 import {
   END_TURN,
+  REFUEL_MONEY,
   SCORE_PER_CITIZEN,
   SCORE_PER_DISCOVERY,
   SCORE_PER_UNIT,
@@ -21,9 +22,10 @@ import { buildNeighborTable } from '../hex/grid.ts'
 import { changeLand, mapAfter } from '../map/development.ts'
 import type { Development, LandChange } from '../map/development.ts'
 import type { GameMap } from '../map/types.ts'
-import { carriesOf, hangarOf, homeLimit, isAircraft, isLandUnit, isShip, numbersOf } from '../units/unit.ts'
+import { airTurns, attacksLeft, carriesOf, hangarOf, homeLimit, isAircraft, isAloft, isLandUnit, isShip, landed, numbersOf, unitWeapon } from '../units/unit.ts'
 import type { Unit } from '../units/unit.ts'
 import type { Playbook } from '../ai/playbook.ts'
+import type { Campaign } from '../bots/campaign.ts'
 import type { BotTable } from '../bots/table.ts'
 import type { Alarm, Objective, Picture } from '../ai/picture.ts'
 
@@ -37,13 +39,12 @@ export interface Nation {
   readonly personality: number
 }
 
-/** The peaceful side of a new game: every nation a chiefdom, no wonder built, no embassy anywhere. */
-export function freshRule(count: number): Pick<GameState, 'government' | 'revolution' | 'wonders' | 'embassies'> {
+/** The peaceful side of a new game: every nation a chiefdom, no wonder built. */
+export function freshRule(count: number): Pick<GameState, 'government' | 'revolution' | 'wonders'> {
   return {
     government: Array.from({ length: count }, () => 0),
     revolution: Array.from({ length: count }, () => null),
     wonders: WONDERS.map(() => -1),
-    embassies: Array.from({ length: count }, () => Array.from({ length: count }, () => 0)),
   }
 }
 
@@ -70,7 +71,7 @@ export interface Talk {
 
 /**
  * What a city is building: a unit, by its soldiers and their weapon (null
- * for Settlers, a caravan or an envoy), a building, or a wonder.
+ * for Settlers or a caravan), a building, or a wonder.
  */
 export type BuildOrder =
   | { readonly kind: 'unit'; readonly soldier: number; readonly weapon: number | null }
@@ -106,8 +107,6 @@ export interface Town {
   readonly port: boolean
   /** The hexes of the cities it has a trade route with. */
   readonly routes: readonly number[]
-  /** Turns of disorder still to come that an envoy stirred up, or 0. */
-  readonly stirred: number
   /** The buildings the city has asked its nation for and still lacks, so that it asks for each once (the player's cities only). */
   readonly asked?: readonly number[]
 }
@@ -172,6 +171,13 @@ export interface GameState {
   readonly relations: readonly (readonly number[])[]
   /** The turn each pair of nations last made war or peace, or talked of it. */
   readonly spoke: readonly (readonly number[])[]
+  /**
+   * The turn each pair of nations made the peace they have, or paid for it
+   * again: `peaceFrom[a][b]`, the same both ways. Each side's government
+   * says how many turns from then it must keep it (see `peaceHold`). A pair
+   * with no turn noted, as in a game saved before this rule, is free.
+   */
+  readonly peaceFrom?: readonly (readonly number[])[]
   /** What rivals have said to the player, not yet answered. */
   readonly talks: readonly Talk[]
   /** The difficulty level (see DIFFICULTIES in src/data/nations.ts). */
@@ -186,6 +192,10 @@ export interface GameState {
   readonly playbooks?: readonly (Playbook | null)[]
   /** For each nation its three bots play, the table they play by (see src/engine/bots/table.ts); null for a nation the old rivals play. */
   readonly bots?: readonly (BotTable | null)[]
+  /** For each nation, the turns on which it lost a city of late, taken or destroyed (see `lossesOf`). */
+  readonly losses?: readonly (readonly number[])[]
+  /** For each such nation, the city its field army is going for together, or null (see src/engine/bots/campaign.ts). */
+  readonly campaigns?: readonly (Campaign | null)[]
   /** For each such nation, the Production its military is still owed of its share. */
   readonly owed?: readonly number[]
   /** For each nation the computer plays with a memory, what it knows of the others' units (see src/engine/ai/picture.ts). */
@@ -200,8 +210,6 @@ export interface GameState {
   readonly revolution: readonly (Revolution | null)[]
   /** For each wonder, the hex of the city it stands in, or -1 while nobody has built it. */
   readonly wonders: readonly number[]
-  /** `embassies[a][b]` is 1 when nation a has an embassy with nation b. */
-  readonly embassies: readonly (readonly number[])[]
 }
 
 /** Every pair of this many nations standing the same way with one another. */
@@ -271,13 +279,90 @@ export function withTown(game: GameState, town: Town): GameState {
 }
 
 export function unitById(game: GameState, id: number): Unit | null {
-  return game.units.find((unit) => unit.id === id) ?? null
+  const units = game.units
+  let index = BY_ID.get(units)
+  if (!index) {
+    // Asked once of a list of units, it looks through them; asked again of the same list, it makes a table of them.
+    if (lastAsked !== units) {
+      lastAsked = units
+      return units.find((unit) => unit.id === id) ?? null
+    }
+    index = new Map()
+    for (const unit of units) if (!index.has(unit.id)) index.set(unit.id, unit)
+    BY_ID.set(units, index)
+  }
+  return index.get(id) ?? null
+}
+const BY_ID = new WeakMap<readonly Unit[], Map<number, Unit>>()
+let lastAsked: readonly Unit[] | null = null
+
+/** The units that stand on a hex, in the order they arrived. Not the aircraft in the air over it (see `aloftAt`). */
+export function unitsAt(game: GameState, hex: number): Unit[] {
+  const here = unitsByHex(game.units).get(hex)
+  return here ? [...here] : []
 }
 
-/** The units on a hex, in the order they arrived. */
-export function unitsAt(game: GameState, hex: number): Unit[] {
-  return game.units.filter((unit) => unit.hex === hex)
+/** Everything at a hex: the units that stand on it, then the aircraft in the air over it. */
+export function allAt(game: GameState, hex: number): Unit[] {
+  return [...unitsAt(game, hex), ...aloftAt(game, hex)]
 }
+
+/** The aircraft in the air over a hex, of every nation, in the order they arrived. */
+export function aloftAt(game: GameState, hex: number): Unit[] {
+  const here = aloftByHex(game.units).get(hex)
+  return here ? [...here] : []
+}
+
+/**
+ * The units of a list by the hex they stand on, each hex's in the order of
+ * the list, worked out once for each list: a game is never changed, only
+ * replaced, so a list of units stands for the same units while it lives.
+ * Nobody may change what it gives. An aircraft in the air stands on no hex
+ * (PLAN.md, decision 176): those are in `aloftByHex`.
+ */
+export function unitsByHex(units: readonly Unit[]): ReadonlyMap<number, readonly Unit[]> {
+  return placesOf(units).standing
+}
+
+/** The aircraft of a list that are in the air, by the hex they are over. Nobody may change what it gives. */
+export function aloftByHex(units: readonly Unit[]): ReadonlyMap<number, readonly Unit[]> {
+  return placesOf(units).aloft
+}
+
+interface Places {
+  readonly standing: ReadonlyMap<number, readonly Unit[]>
+  readonly aloft: ReadonlyMap<number, readonly Unit[]>
+}
+
+function placesOf(units: readonly Unit[]): Places {
+  let places = BY_HEX.get(units)
+  if (!places) {
+    const standing = new Map<number, Unit[]>()
+    const aloft = new Map<number, Unit[]>()
+    for (const unit of units) {
+      const made = isAloft(unit) ? aloft : standing
+      const here = made.get(unit.hex)
+      if (here) here.push(unit)
+      else made.set(unit.hex, [unit])
+    }
+    places = { standing, aloft }
+    BY_HEX.set(units, places)
+  }
+  return places
+}
+const BY_HEX = new WeakMap<readonly Unit[], Places>()
+
+/** A bit for the owner of every unit in a list, worked out once for each list. */
+function ownersOf(units: readonly Unit[]): number {
+  let owners = OWNERS.get(units)
+  if (owners === undefined) {
+    owners = 0
+    for (const unit of units) owners |= 1 << unit.owner
+    OWNERS.set(units, owners)
+  }
+  return owners
+}
+const OWNERS = new WeakMap<readonly Unit[], number>()
 
 /**
  * How many more land units a nation's ships on a hex can take aboard: what
@@ -297,13 +382,14 @@ export function roomAboard(game: GameState, nation: number, hex: number): number
 /**
  * How many more aircraft a nation can base on a hex: any number in a city
  * it holds, three for each of its aircraft carriers on water, less the
- * aircraft already aboard them. None anywhere else.
+ * aircraft already aboard them. None anywhere else. An aircraft in the air
+ * over the hex takes up no place.
  */
 export function roomToLand(game: GameState, nation: number, hex: number): number {
   if (ownsCity(game, nation, hex)) return Infinity
   let room = 0
-  for (const unit of game.units) {
-    if (unit.hex !== hex || unit.owner !== nation) continue
+  for (const unit of unitsByHex(game.units).get(hex) ?? []) {
+    if (unit.owner !== nation) continue
     room += isAircraft(unit) ? -1 : hangarOf(unit)
   }
   return room
@@ -334,6 +420,25 @@ const HOLDERS = new WeakMap<GameState['cities'], Map<number, number>>()
  * A nation takes the city on a hex, from another nation or from nobody.
  * A nation that loses its last city is finished: its units disband.
  */
+/** A city lost is remembered this many turns. */
+export const LOSS_MEMORY = 20
+
+/** How many cities a nation has lost in the last `LOSS_MEMORY` turns: taken from it, or destroyed. */
+export function lossesOf(game: GameState, nation: number): number {
+  return (game.losses?.[nation] ?? []).filter((turn) => game.turn - turn < LOSS_MEMORY).length
+}
+
+/** The record of cities lost with one more for a nation, this turn; what is too old to count is dropped. */
+function lossesWith(game: GameState, loser: number): Pick<GameState, 'losses'> {
+  if (loser < 0) return { losses: game.losses }
+  return {
+    losses: game.nations.map((_, nation) => {
+      const kept = (game.losses?.[nation] ?? []).filter((turn) => game.turn - turn < LOSS_MEMORY)
+      return nation === loser ? [...kept, game.turn] : kept
+    }),
+  }
+}
+
 export function takeCity(game: GameState, nation: number, hex: number): GameState {
   const loser = holderOf(game, hex)
   if (loser === nation) return game
@@ -343,6 +448,7 @@ export function takeCity(game: GameState, nation: number, hex: number): GameStat
   const finished = loser >= 0 && cities[loser].length === 0
   return {
     ...game,
+    ...(loser >= 0 ? lossesWith(game, loser) : {}),
     cities,
     // What it was building is lost: its new holder gives it a new order.
     towns: game.towns.map((town) => (town.hex === hex ? { ...town, shields: 0, build: null } : town)),
@@ -374,6 +480,7 @@ export function razeCity(ground: Ground, game: GameState, hex: number): { game: 
   return {
     game: {
       ...game,
+      ...(loser >= 0 ? lossesWith(game, loser) : {}),
       cities,
       towns: game.towns
         .filter((town) => town.hex !== hex)
@@ -393,12 +500,19 @@ export function razeCity(ground: Ground, game: GameState, hex: number): { game: 
  * ends.
  */
 export function turnsFromLoss(unit: Unit): number | null {
+  // An aircraft in the air counts the turns it may still end there.
+  if (unit.aloft !== undefined) return Math.max(1, airTurns(unit) - unit.aloft)
   const limit = homeLimit(unit)
   return limit === null ? null : Math.max(1, limit - unit.away)
 }
 
-/** Will the unit be lost for want of supply if its side's turn ends now? */
+/**
+ * Will the unit be lost if its side's turn ends now? A vehicle for want of
+ * supply, and an aircraft that ends the last of its turns in the air away
+ * from a base (PLAN.md, decision 176).
+ */
 export function runsOut(game: GameState, unit: Unit): boolean {
+  if (unit.aloft !== undefined) return unit.aloft + 1 >= airTurns(unit) && roomToLand(game, unit.owner, unit.hex) <= 0
   const limit = homeLimit(unit)
   return limit !== null && !ownsCity(game, unit.owner, unit.hex) && unit.away + 1 >= limit
 }
@@ -416,8 +530,19 @@ export function strandedOf(game: GameState, nation: number): Unit[] {
  * This is also when a vehicle's turns away from home are counted. Standing
  * in a city of its own, it starts again from nothing; anywhere else it has
  * been away one turn more, and when that reaches its limit it is destroyed.
+ *
+ * And an aircraft's turns in the air: one that ends its turn in the air has
+ * been there a turn more, and one that ends the last of its turns there is
+ * lost. One in the air over a base with room for it, a city founded or a
+ * carrier come under it, lands there.
  */
-export function restSide(game: GameState, nation: number): GameState {
+export function restSide(before: GameState, nation: number): GameState {
+  let game = before
+  // The aircraft over a base land first, one by one: each takes a place.
+  for (const unit of before.units) {
+    if (unit.owner !== nation || unit.aloft === undefined || roomToLand(game, nation, unit.hex) <= 0) continue
+    game = { ...game, units: game.units.map((other) => (other.id === unit.id ? landed(other) : other)) }
+  }
   const units: Unit[] = []
   for (const unit of game.units) {
     if (unit.owner !== nation) {
@@ -427,9 +552,59 @@ export function restSide(game: GameState, nation: number): GameState {
     if (runsOut(game, unit)) continue
     const movement = numbersOf(unit).movement
     const away = homeLimit(unit) === null || ownsCity(game, nation, unit.hex) ? 0 : unit.away + 1
-    units.push({ ...unit, movesLeft: movement, dugIn: unit.fortified && unit.movesLeft >= movement && isLandUnit(unit), away })
+    const rested = { ...unit, movesLeft: movement, dugIn: unit.fortified && unit.movesLeft >= movement && isLandUnit(unit), away }
+    units.push(unit.aloft === undefined ? rested : { ...rested, aloft: unit.aloft + 1 })
   }
   return { ...game, units }
+}
+
+/**
+ * What it costs to refuel an aircraft: its weapon's price, in money (PLAN.md,
+ * decision 175). 0 for a unit that is no aircraft.
+ */
+export function refuelPrice(unit: Unit): number {
+  return isAircraft(unit) ? (unitWeapon(unit)?.cost ?? 0) * REFUEL_MONEY : 0
+}
+
+/**
+ * An aircraft is at its base with no attacks left: if its nation has the
+ * money it is refuelled there and then, and can attack again; if not, it
+ * waits (see `refuelSide`). `paid` is what it cost: 0 if nothing was done.
+ * Nothing is done for an aircraft in the air.
+ */
+export function refuelled(game: GameState, unitId: number): { game: GameState; paid: number } {
+  const unit = game.units.find((other) => other.id === unitId)
+  if (!unit || !isAircraft(unit) || isAloft(unit) || attacksLeft(unit) > 0) return { game, paid: 0 }
+  const price = refuelPrice(unit)
+  if ((game.treasury[unit.owner] ?? 0) < price) return { game, paid: 0 }
+  return {
+    game: {
+      ...game,
+      treasury: game.treasury.map((money, owner) => (owner === unit.owner ? money - price : money)),
+      units: game.units.map((other) => (other.id === unitId ? { ...other, fired: 0 } : other)),
+    },
+    paid: price,
+  }
+}
+
+/**
+ * At the start of a nation's turn its aircraft that wait at a base with no
+ * attacks left are refuelled, the oldest first, each as its nation's money
+ * allows.
+ */
+export function refuelSide(before: GameState, nation: number): { game: GameState; paid: number; units: number } {
+  let game = before
+  let paid = 0
+  let units = 0
+  for (const unit of before.units) {
+    if (unit.owner !== nation || !isAircraft(unit) || isAloft(unit) || attacksLeft(unit) > 0) continue
+    const done = refuelled(game, unit.id)
+    if (done.paid <= 0 && refuelPrice(unit) > 0) continue
+    game = done.game
+    paid += done.paid
+    units += 1
+  }
+  return { game, paid, units }
 }
 
 /** End the turn for everyone at once: every side rests, and the count of turns goes up by one. */
@@ -441,7 +616,7 @@ export function endTurn(game: GameState): GameState {
 
 /** Is a nation still in the game? It is while it holds a city or has a unit: Settlers who have yet to found one count. */
 export function inPlay(game: GameState, nation: number): boolean {
-  return (game.cities[nation]?.length ?? 0) > 0 || game.units.some((unit) => unit.owner === nation)
+  return (game.cities[nation]?.length ?? 0) > 0 || (nation >= 0 && nation < 31 ? (ownersOf(game.units) & (1 << nation)) !== 0 : game.units.some((unit) => unit.owner === nation))
 }
 
 /** How many citizens live in the cities a nation holds, and how many in all the cities of the world. */
@@ -516,6 +691,15 @@ export function scoreOf(game: GameState, nation: number): number {
  * (A game with nobody in it has no winner.)
  */
 export function winnerOf(game: GameState): number | null {
+  // Asked again and again of the same game as units weigh their moves: the answer is kept for it.
+  if (WINNERS.has(game)) return WINNERS.get(game) as number | null
+  const winner = winnerNow(game)
+  WINNERS.set(game, winner)
+  return winner
+}
+const WINNERS = new WeakMap<GameState, number | null>()
+
+function winnerNow(game: GameState): number | null {
   let last = -1
   let several = false
   let best = -1

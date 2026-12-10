@@ -20,15 +20,30 @@
  * table.
  */
 
+import { RIVAL_CITY_GAP } from '../../data/cities.ts'
 import type { GameState } from '../game/game.ts'
 
 /** What the government bot decides by. */
 export interface GovernmentNumbers {
-  /** The share of the nation's Production that goes to military units, in percent: the same all game. */
+  /**
+   * The share of the nation's Production that goes to military units, in
+   * percent, for each of the six ages of the tree of discoveries: `share`
+   * in the first, `share2` in the second and so on. A nation is in the age
+   * of the newest discovery it has (see share.ts).
+   */
   readonly share: number
+  readonly share2: number
+  readonly share3: number
+  readonly share4: number
+  readonly share5: number
+  readonly share6: number
+  /** Points added to that share for each city the nation has lost in the last twenty turns. */
+  readonly shareLost: number
   /** The tax and the Luxury it sets, in percent; the rest is science. Tax goes up by itself while the nation cannot pay its way. */
   readonly tax: number
   readonly luxury: number
+  /** The Luxury it sets in place of `luxury` under a government whose cities celebrate We Love the President's Day (PLAN.md, decision 171). */
+  readonly celebrate: number
   /** The highest government it will change to: 0 a chiefdom, 1 a kingdom, 2 a republic, 3 a democracy. */
   readonly rule: number
   /** It makes war on a nation it can march to once it is this strong beside it, in percent of the other's strength. */
@@ -63,11 +78,24 @@ export interface CityNumbers {
   /** What founding a city is worth, for each point of the site's worth; and what Settlers to improve the land are worth. */
   readonly settle: number
   readonly improve: number
+  /**
+   * What a city founded over the sea is worth beside one on its own land:
+   * 0 and it founds none, 1 the same. And how far over the sea it looks
+   * for a place, in hexes from a port of its own (colonies.ts).
+   */
+  readonly colonies: number
+  readonly colonyReach: number
   /** It keeps one unit of Settlers for every this many cities, and one besides. */
   readonly settlersEvery: number
   /** Settlers look for a place to found a city no further off than this, and a site must be at least this good. */
   readonly siteReach: number
   readonly siteWorth: number
+  /**
+   * It founds no city nearer than this many hexes to another city, its own
+   * or anybody's: 4 leaves three hexes between two cities, 1 lets them
+   * touch. The game has no such rule (PLAN.md, decisions 177 and 178).
+   */
+  readonly cityGap: number
 }
 
 /** What the military bot decides by. */
@@ -76,6 +104,8 @@ export interface MilitaryNumbers {
   readonly guards: number
   readonly guardsNear: number
   readonly alarm: number
+  /** The units that hold its first city, the one whose loss can end it, if that is more than a city's guards. */
+  readonly homeGuards: number
   /** Of its field units, the share that are Rangers and the share that are guns, in percent. */
   readonly rangers: number
   readonly guns: number
@@ -100,6 +130,16 @@ export interface MilitaryNumbers {
   readonly cities: number
   /** The money put by that the city bot may not touch: it is for the units the military bot needs. */
   readonly warChest: number
+  /**
+   * 1 if its field army goes for one city at a time, gathering first what
+   * it reckons the city takes (campaign.ts); 0 if every unit chooses for
+   * itself. `force` is the part of what it reckons that it sets out with,
+   * in percent. `siege` is the share of its field units that are guns while
+   * the city it goes for has a Fortress, in percent.
+   */
+  readonly campaign: number
+  readonly force: number
+  readonly siege: number
   /** 1 if its units wreck the enemy's land while they wait on it, 0 if they leave it. */
   readonly raids: number
   /** Of its field units and aircraft together, the share that are aircraft; and of its aircraft, the share that are bombers. In percent. */
@@ -128,8 +168,15 @@ export const FIRST_BOTS: BotTable = {
   kind: 'bots',
   government: {
     share: 50,
+    share2: 50,
+    share3: 50,
+    share4: 50,
+    share5: 50,
+    share6: 50,
+    shareLost: 0,
     tax: 30,
     luxury: 0,
+    celebrate: 0,
     rule: 1,
     warAt: 100,
     wars: 1,
@@ -152,14 +199,18 @@ export const FIRST_BOTS: BotTable = {
     routes: 1,
     settle: 1,
     improve: 1,
+    colonies: 1,
+    colonyReach: 20,
     settlersEvery: 3,
     siteReach: 10,
     siteWorth: 6,
+    cityGap: RIVAL_CITY_GAP,
   },
   military: {
     guards: 1,
     guardsNear: 1,
     alarm: 3,
+    homeGuards: 1,
     rangers: 10,
     guns: 0,
     speed: 0.5,
@@ -174,6 +225,9 @@ export const FIRST_BOTS: BotTable = {
     hunt: 1,
     cities: 1,
     warChest: 60,
+    campaign: 0,
+    force: 100,
+    siege: 30,
     raids: 1,
     aircraft: 10,
     bombers: 50,
@@ -184,11 +238,22 @@ export const FIRST_BOTS: BotTable = {
   },
 }
 
-/** A table read from a file, with the first table's number for any it does not name: a table from before a number was added. */
+/**
+ * A table read from a file, with the first table's number for any it does
+ * not name: a table from before a number was added. A table from before
+ * the share went by the age has its one share in every age.
+ */
+/** How far from every other city a table founds its own: a table of a game saved before the number was (decision 178) has none, and is read as the first. */
+export function cityGapOf(table: BotTable): number {
+  return table.cities.cityGap ?? RIVAL_CITY_GAP
+}
+
 export function wholeTable(table: BotTable): BotTable {
+  const one = table.government?.share ?? FIRST_BOTS.government.share
+  const ages = { share2: one, share3: one, share4: one, share5: one, share6: one }
   return {
     kind: 'bots',
-    government: { ...FIRST_BOTS.government, ...table.government },
+    government: { ...FIRST_BOTS.government, ...ages, ...table.government },
     cities: { ...FIRST_BOTS.cities, ...table.cities },
     military: { ...FIRST_BOTS.military, ...table.military },
   }

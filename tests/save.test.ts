@@ -71,6 +71,24 @@ describe('a saved game', () => {
     expect(loaded?.science[1].researching).toBeNull()
   })
 
+  it('drops the four discoveries that are gone from a save that knows them or works toward one', () => {
+    const state = played()
+    const gone = ['herding', 'navigation', 'physics', 'computers']
+    const old = {
+      ...state,
+      science: [
+        { ...state.science[0], known: [...state.science[0].known, ...gone] },
+        { ...state.science[1], researching: 'herding', beakers: 5 },
+      ],
+    }
+    const loaded = loadGame(JSON.parse(JSON.stringify(saveGame(old, 'free-4', 'small'))))
+    // Nobody knows them or works on them; what was stored stays stored, and the rest of the science is as it was.
+    expect(loaded?.science[0]).toEqual(state.science[0])
+    expect(loaded?.science[1]).toEqual({ ...state.science[1], researching: null, beakers: 5 })
+    // A save without them comes back as it went.
+    expect(loadGame(JSON.parse(JSON.stringify(saveGame(state, 'free-4', 'small'))))?.science).toEqual(state.science)
+  })
+
   it('gives the cities of a save from before the Courthouse a place for one', () => {
     const state = played()
     expect(state.towns.length).toBeGreaterThan(0)
@@ -78,6 +96,24 @@ describe('a saved game', () => {
     const loaded = loadGame(JSON.parse(JSON.stringify(saveGame(old, 'free-4', 'small'))))
     expect(loaded?.towns.map((town) => town.buildings.length)).toEqual(state.towns.map(() => BUILDINGS.length))
     expect(loaded?.towns).toEqual(state.towns)
+  })
+
+  it('drops the envoys and caravans of a save from when there were some, and the orders for them', () => {
+    const state = played()
+    expect(state.units.length).toBeGreaterThan(0)
+    expect(state.towns.length).toBeGreaterThan(0)
+    const first = state.units[0]
+    const old = {
+      ...state,
+      units: [...state.units, { ...first, id: 9001, soldier: 5, weapon: null }, { ...first, id: 9002, soldier: 6, weapon: null }],
+      towns: state.towns.map((town, place) => ({ ...town, stirred: 0, build: { kind: 'unit', soldier: place === 0 ? 6 : 5, weapon: null } })),
+      embassies: state.nations.map(() => state.nations.map(() => 1)),
+    }
+    const loaded = loadGame(JSON.parse(JSON.stringify(saveGame(old as unknown as typeof state, 'free-4', 'small'))))
+    expect(loaded?.units).toEqual(state.units)
+    expect(loaded?.towns.map((town) => town.build)).toEqual(state.towns.map(() => null))
+    // The peace it holds was made before the rule: nobody is held to it.
+    expect(loaded?.peaceFrom).toBeUndefined()
   })
 
   it('is turned away when it is not a save this version can read', () => {

@@ -1061,6 +1061,13 @@ select {
   color: #ff8f7a;
 }
 
+.city-celebrating {
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  border: 1px solid #8fd18a;
+  color: #8fd18a;
+}
+
 .building-list li.is-current .building-name,
 .discovery-list li.is-current .official-name {
   color: var(--accent);
@@ -1692,7 +1699,7 @@ select {
   color: var(--accent);
 }
 
-.nation-embassy {
+.nation-held {
   font-size: 12px;
 }
 

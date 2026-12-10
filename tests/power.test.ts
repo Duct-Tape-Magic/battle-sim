@@ -21,16 +21,16 @@ describe('the power a nation holds', () => {
   it('is 60 for each citizen and the cost of each unit', () => {
     const state = two()
     expect(POWER_PER_CITIZEN).toBe(60)
-    expect(unitCost(Soldier.Ranger, state.units[0]!.weapon)).toBe(35)
-    // A city of one, a city of two and Rangers with clubs: 180 and 35.
-    expect(powerHeld(state, 0)).toBe(215)
+    expect(unitCost(Soldier.Ranger, state.units[0]!.weapon)).toBe(70)
+    // A city of one, a city of two and Rangers with clubs: 180 and 70.
+    expect(powerHeld(state, 0)).toBe(250)
     // No city: only what its unit cost.
     expect(powerHeld(state, 1)).toBe(unitCost(Soldier.Attacker, state.units[1]!.weapon))
   })
 
   it('does not count a city nobody holds', () => {
     const state = { ...two(), cities: [[MIDDLE], []] }
-    expect(powerHeld(state, 0)).toBe(60 + 35)
+    expect(powerHeld(state, 0)).toBe(60 + 70)
   })
 })
 
@@ -38,14 +38,14 @@ describe('the record of power', () => {
   it('begins with the first turn written down and grows by one figure a turn', () => {
     const first = recordPower(two(), 7)
     expect(first.powerFrom).toBe(7)
-    expect(first.power).toEqual([[215], [powerHeld(first, 1)]])
+    expect(first.power).toEqual([[250], [powerHeld(first, 1)]])
     const second = recordPower({ ...first, units: first.units.filter((one) => one.owner !== 0) }, 8)
     expect(second.powerFrom).toBe(7)
-    expect(second.power?.[0]).toEqual([215, 180])
+    expect(second.power?.[0]).toEqual([250, 180])
     expect(powerLines(second)).toEqual({
       from: 7,
       lines: [
-        { nation: 0, values: [215, 180] },
+        { nation: 0, values: [250, 180] },
         { nation: 1, values: [powerHeld(first, 1), powerHeld(first, 1)] },
       ],
     })

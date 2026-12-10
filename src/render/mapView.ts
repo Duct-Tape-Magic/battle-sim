@@ -62,7 +62,12 @@ export interface MapUnit {
   readonly hex: number
   /** Its picture, the size of a hex in art pixels. */
   readonly picture: HTMLCanvasElement
+  /** An aircraft in the air: drawn a little above the hex, over whatever stands on it. */
+  readonly raised?: boolean
 }
+
+/** How far above its hex an aircraft in the air is drawn, in art pixels. */
+const AIR_LIFT = 7
 
 /** How the selected hex is shown: a plain white ring, or the turning green ring of a selected unit. */
 export type SelectionStyle = 'hex' | 'unit'
@@ -151,8 +156,8 @@ export class MapView {
   private units: readonly MapUnit[] = []
   /** Hexes marked as places the selected unit may go. */
   private marks: readonly number[] = []
-  /** The marks are drawn over the units: they are bases an aircraft may land at, where units stand already. */
-  private marksOver = false
+  /** The bases the selected aircraft may land at: ringed over the units that stand there already. */
+  private bases: readonly number[] = []
   /** A unit sliding along its path. */
   private march: {
     picture: HTMLCanvasElement
@@ -179,6 +184,8 @@ export class MapView {
     from: number
     to: number
     won: boolean
+    /** The attacker lost and came to no harm: an aircraft that a ground unit or a ship drove off. Nobody falls. */
+    spared: boolean
     start: number
     done: () => void
     /** It has played out and `done` has been called; both hexes wait for the next setUnits. */
@@ -403,13 +410,13 @@ export class MapView {
 
   /**
    * Mark the hexes the selected unit may move to. An empty list marks none.
-   * With `over`, the marks are drawn on top of the units there: an aircraft
-   * lands where units of its side already stand.
+   * `bases` are ringed on top of the units there: where the selected
+   * aircraft may land, units of its side stand already.
    */
-  setMarks(hexes: readonly number[], over = false): void {
-    if (this.marks.length === 0 && hexes.length === 0) return
+  setMarks(hexes: readonly number[], bases: readonly number[] = []): void {
+    if (this.marks.length === 0 && hexes.length === 0 && this.bases.length === 0 && bases.length === 0) return
     this.marks = hexes
-    this.marksOver = over
+    this.bases = bases
     this.invalidate()
   }
 
@@ -439,6 +446,7 @@ export class MapView {
     to: number,
     won: boolean,
     done: () => void,
+    spared = false,
   ): void {
     this.endMarch()
     this.endClash()
@@ -446,7 +454,7 @@ export class MapView {
       done()
       return
     }
-    this.clash = { attacker, defender, after, from, to, won, start: performance.now(), done, over: false }
+    this.clash = { attacker, defender, after, from, to, won, spared: !won && spared, start: performance.now(), done, over: false }
     this.invalidate()
   }
 
@@ -860,13 +868,15 @@ export class MapView {
 
       if (this.fog) for (const x of copies) ctx.drawImage(this.fog, x, oy, mapW, mapH)
 
-      if (!this.marksOver) for (const hex of this.marks) this.drawOnHex(this.markSprite, hex, copies, oy, s)
+      for (const hex of this.marks) this.drawOnHex(this.markSprite, hex, copies, oy, s)
       // While a fight plays, the hex attacked is drawn by the fight.
       const fought = this.clash ? this.clash.to : -1
       for (const unit of this.units) {
-        if (unit.hex !== fought) this.drawOnHex(unit.picture, unit.hex, copies, oy, s)
+        if (unit.hex === fought) continue
+        if (unit.raised) this.drawRaised(unit.picture, unit.hex, copies, oy, s)
+        else this.drawOnHex(unit.picture, unit.hex, copies, oy, s)
       }
-      if (this.marksOver) for (const hex of this.marks) this.drawOnHex(this.baseRing, hex, copies, oy, s)
+      for (const hex of this.bases) this.drawOnHex(this.baseRing, hex, copies, oy, s)
       if (this.march) this.drawMarch(copies, oy, s, mapW)
       if (this.clash) this.drawClash(copies, oy, s, mapW)
       if (this.targets.length > 0) {
@@ -929,6 +939,20 @@ export class MapView {
     this.placesOf(index, copies, oy, s, (x, y) => this.ctx.drawImage(sprite, x, y, HEX_W * s, HEX_H * s))
   }
 
+  /** An aircraft in the air: its picture a little above the hex, and its shadow on the ground under it. */
+  private drawRaised(sprite: HTMLCanvasElement, index: number, copies: readonly number[], oy: number, s: number): void {
+    const ctx = this.ctx
+    this.placesOf(index, copies, oy, s, (x, y) => {
+      ctx.save()
+      ctx.fillStyle = 'rgba(11, 18, 32, 0.35)'
+      ctx.beginPath()
+      ctx.ellipse(x + (HEX_W * s) / 2, y + HEX_H * s * 0.8, HEX_W * s * 0.26, HEX_H * s * 0.08, 0, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.restore()
+      ctx.drawImage(sprite, x, y - AIR_LIFT * s, HEX_W * s, HEX_H * s)
+    })
+  }
+
   /**
    * The ring round a selected unit: green along the edge of the hex, with a
    * bright part that runs round it and fades out behind.
@@ -982,9 +1006,11 @@ export class MapView {
   private drawClash(copies: readonly number[], oy: number, s: number, mapW: number): void {
     const clash = this.clash
     if (!clash) return
-    const { attacker, defender, after, from, to, won } = clash
+    const { attacker, defender, after, from, to, won, spared } = clash
     /** The hex attacked once the fight is decided. */
     const settled = won ? after : defender
+    /** The attacker goes back to its own hex: it won, or it lost and came to no harm. */
+    const returns = won || spared
     const t = performance.now() - clash.start
     if (t < CLASH_LUNGE) {
       const part = t / CLASH_LUNGE
@@ -1001,6 +1027,10 @@ export class MapView {
         else if (after) this.drawOnHex(after, to, copies, oy, s)
         this.drawBetween(attacker, from, to, CLASH_REACH, copies, oy, s, mapW)
         this.drawOnHex(burst, to, copies, oy, s)
+      } else if (spared) {
+        // Driven off: nothing bursts, and it hangs there a moment before it turns back.
+        this.drawOnHex(defender, to, copies, oy, s)
+        this.drawBetween(attacker, from, to, CLASH_REACH, copies, oy, s, mapW)
       } else {
         this.drawOnHex(defender, to, copies, oy, s)
         if (early) this.drawBetween(attacker, from, to, CLASH_REACH, copies, oy, s, mapW)
@@ -1010,12 +1040,12 @@ export class MapView {
     }
     if (settled) this.drawOnHex(settled, to, copies, oy, s)
     const back = (t - CLASH_LUNGE - CLASH_BURST) / CLASH_RETURN
-    if (won && back < 1) {
+    if (returns && back < 1) {
       this.drawBetween(attacker, from, to, CLASH_REACH * (1 - back), copies, oy, s, mapW)
       return
     }
-    // Played out: a winner stands on its own hex again until it is drawn there with the rest.
-    if (won) this.drawOnHex(attacker, from, copies, oy, s)
+    // Played out: an attacker that came through stands on its own hex again until it is drawn there with the rest.
+    if (returns) this.drawOnHex(attacker, from, copies, oy, s)
     if (!clash.over) {
       clash.over = true
       clash.done()

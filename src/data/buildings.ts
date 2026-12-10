@@ -45,10 +45,12 @@ export interface BuildingDef {
   readonly effect: string
 }
 
-/** What a Market hall and an Exchange each add to a city's tax and Luxury, in percent. */
+/** What a Market hall adds to a city's tax and Luxury, in percent, and what an Exchange adds again (PLAN.md, decision 171). */
 export const MARKET_PERCENT = 50
-/** What a Library and a University each add to a city's science, in percent. */
+export const EXCHANGE_PERCENT = 100
+/** What a Library adds to a city's science, in percent, and what a University adds again (PLAN.md, decision 171). */
 export const LIBRARY_PERCENT = 50
+export const UNIVERSITY_PERCENT = 100
 /** What a Workshop and a Factory add to a city's Production, in percent. */
 export const WORKSHOP_PERCENT = 25
 export const FACTORY_PERCENT = 50
@@ -74,18 +76,18 @@ const b = (
 ): BuildingDef => ({ id, key, name, cost, upkeep, discovery, needs, content, effect })
 
 export const BUILDINGS: readonly BuildingDef[] = [
-  b(Building.Barracks, 'barracks', 'Barracks', 40, 1, 'drill', 'Units built here are Regulars, not Conscripts'),
+  b(Building.Barracks, 'barracks', 'Barracks', 40, 1, 'feudal-levy', 'Units built here are Regulars, not Conscripts'),
   b(Building.Academy, 'academy', 'Academy', 100, 2, 'standing-army', 'Units built here are Veterans', Building.Barracks),
   b(Building.Granary, 'granary', 'Granary', 60, 1, 'farming', 'The city keeps half its Food when it grows'),
   b(Building.Waterworks, 'waterworks', 'Waterworks', 100, 2, 'engineering', 'Lets the city grow past 10 citizens'),
   b(Building.Temple, 'temple', 'Temple', 40, 1, 'rites', 'Makes 2 unhappy citizens content', null, 2),
-  b(Building.Theater, 'theater', 'Theater', 80, 2, 'philosophy', 'Makes 3 unhappy citizens content', null, 3),
-  b(Building.Stadium, 'stadium', 'Stadium', 120, 3, 'engineering', 'Makes 4 unhappy citizens content', null, 4),
+  b(Building.Theater, 'theater', 'Theater', 60, 1, 'philosophy', 'Makes 3 unhappy citizens content', null, 3),
+  b(Building.Stadium, 'stadium', 'Stadium', 100, 2, 'engineering', 'Makes 4 unhappy citizens content', null, 4),
   b(Building.MarketHall, 'market-hall', 'Market hall', 80, 1, 'coinage', '+50% tax and Luxury'),
-  b(Building.Exchange, 'exchange', 'Exchange', 120, 2, 'banking', 'Another +50% tax and Luxury', Building.MarketHall),
+  b(Building.Exchange, 'exchange', 'Exchange', 120, 2, 'banking', 'Another +100% tax and Luxury', Building.MarketHall),
   b(Building.Library, 'library', 'Library', 90, 1, 'writing', '+50% science'),
-  b(Building.University, 'university', 'University', 160, 3, 'scholarship', 'Another +50% science', Building.Library),
-  b(Building.Fortress, 'fortress', 'Fortress', 60, 2, 'masonry', 'Built in 4 parts. Each part: +50% Defense for units in the city, and its own upkeep. No help against a trebuchet, cannon or howitzer'),
+  b(Building.University, 'university', 'University', 120, 2, 'scholarship', 'Another +100% science', Building.Library),
+  b(Building.Fortress, 'fortress', 'Fortress', 60, 2, 'masonry', 'Built in 4 parts. Each part: +50% Defense for units in the city, and its own upkeep. No help against a trebuchet, cannon, howitzer or aircraft'),
   b(Building.Workshop, 'workshop', 'Workshop', 80, 1, 'guilds', '+25% Production'),
   b(Building.Factory, 'factory', 'Factory', 140, 3, 'factory-system', 'Another +50% Production', Building.Workshop),
   b(Building.Harbor, 'harbor', 'Harbor', 60, 1, 'compass', '+1 Food from every water hex the city works. Only in a city on the coast'),

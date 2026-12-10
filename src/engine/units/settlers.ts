@@ -28,7 +28,7 @@ import type { GameState, Ground, Town } from '../game/game.ts'
 import { gridDistance } from '../hex/grid.ts'
 import { canTakeRail, canTakeRoad, cityBar, possibleImprovements } from '../map/development.ts'
 import { SPECIAL_RESOURCE } from '../map/types.ts'
-import { canImprove, canLayRail, knows } from '../science/science.ts'
+import { canImprove, canLayRail, knows, scienceOf } from '../science/science.ts'
 import type { LandChange } from '../map/development.ts'
 import { inventName } from '../map/placeNames.ts'
 import { landOf, yieldOf } from '../city/city.ts'
@@ -265,7 +265,6 @@ export function newTown(ground: Ground, hex: number): Town {
     scientists: 0,
     port: besideWater(ground, hex),
     routes: [],
-    stirred: 0,
   }
 }
 
@@ -306,10 +305,25 @@ export function foundCity(ground: Ground, game: GameState, unitId: number): { ga
  * desert farmland where there is water, or else a mine); then a road where
  * a road brings Trade; then jungle and wetland cleared to grassland, unless
  * the hex holds a special resource, which clearing would lose; and last a
- * railroad where it brings Production. They leave forest alone. Null for
- * nothing.
+ * railroad where it brings more of something: half again, rounded down, is
+ * more only of what the hex gives 2 or more of. They leave forest alone.
+ * Null for nothing.
  */
 export function autoBuild(ground: Ground, game: GameState, nation: number, hex: number): Build | null {
+  // The answer comes of the land and of what the nation knows, and every Settlers of a nation asks about the same hexes in a turn: it is kept for both as they are.
+  const known = scienceOf(game, nation).known
+  if (!builds || builds.development !== ground.development || builds.map !== ground.map || builds.neighbors !== ground.neighbors || builds.known !== known) {
+    builds = { development: ground.development, map: ground.map, neighbors: ground.neighbors, known, of: new Map() }
+  }
+  const kept = builds.of.get(hex)
+  if (kept !== undefined) return kept
+  const build = autoBuildNow(ground, game, nation, hex)
+  builds.of.set(hex, build)
+  return build
+}
+let builds: { readonly development: Ground['development']; readonly map: Ground['map']; readonly neighbors: Int32Array; readonly known: readonly string[]; readonly of: Map<number, Build | null> } | null = null
+
+function autoBuildNow(ground: Ground, game: GameState, nation: number, hex: number): Build | null {
   const { map, development, neighbors } = ground
   const terrain = map.terrain[hex]
   if (development.cityAt[hex] >= 0) return null
@@ -323,8 +337,9 @@ export function autoBuild(ground: Ground, game: GameState, nation: number, hex: 
   if (ROAD_TRADE_LAND.includes(terrain) && canTakeRoad(map, development, neighbors, hex)) return 'road'
   // Land that gives next to nothing as it is. Gems and oil are worth more than the grassland they would become.
   if ((terrain === Terrain.Jungle || terrain === Terrain.Wetland) && (map.specials[hex] & SPECIAL_RESOURCE) === 0 && canClear(game, nation)) return 'clear'
-  // A railroad where it brings Production, and first the road it runs on.
-  if (canLayRail(game, nation) && yieldOf(ground, hex).production > 1) {
+  // A railroad where it brings more Food, Production or Trade, and first the road it runs on.
+  const gives = yieldOf(ground, hex)
+  if (canLayRail(game, nation) && (gives.food > 1 || gives.production > 1 || gives.trade > 1)) {
     if (canTakeRail(development, neighbors, hex)) return 'rail'
     const railNextDoor = [0, 1, 2, 3, 4, 5].some((d) => {
       const other = neighbors[hex * 6 + d]
@@ -356,8 +371,21 @@ export function autoSettle(
   if (wanted(unit.hex)) {
     return orderWork(ground, game, unitId, autoBuild(ground, game, unit.owner, unit.hex) as Build) ?? game
   }
-  const taken = new Set(game.units.filter((other) => other.id !== unitId && isSettlers(other)).map((other) => other.hex))
-  const closed = new Set(game.units.filter((other) => other.owner !== unit.owner).map((other) => other.hex))
+  // With no hex left to improve there is nowhere to go, whoever stands where.
+  let left = false
+  for (const hex of mine) {
+    if (wanted(hex)) {
+      left = true
+      break
+    }
+  }
+  if (!left) return game
+  const taken = new Set<number>()
+  const closed = new Set<number>()
+  for (const other of game.units) {
+    if (other.id !== unitId && isSettlers(other)) taken.add(other.hex)
+    if (other.owner !== unit.owner) closed.add(other.hex)
+  }
   // Only the land of its cities is asked about, so the search need go no further than that (see `Spread`).
   const from = routeTo(ground, 'foot', unit.hex)
   let target = -1

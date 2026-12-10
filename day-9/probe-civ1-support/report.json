@@ -1,0 +1,33 @@
+{
+  "lines": [
+    "day-9/probe-civ1-support/start-1.json",
+    "day-9/probe-civ1-support/start-2.json",
+    "day-9/probe-civ1-support/start-3.json"
+  ],
+  "yardstick": "players/day-8-round-3.json",
+  "minutes": 45,
+  "games": 23148,
+  "worlds": 16,
+  "push": 0.1,
+  "rate": 0.03,
+  "final": [
+    {
+      "line": "start-1",
+      "overStart": 0.7158063153411568,
+      "overYardstick": 0.8928723404255319,
+      "inLeague": 0.5008710108666647
+    },
+    {
+      "line": "start-2",
+      "overStart": 0.5238192857062426,
+      "overYardstick": 0.8686169608161659,
+      "inLeague": 0.4437220275782522
+    },
+    {
+      "line": "start-3",
+      "overStart": 0.624738233357865,
+      "overYardstick": 0.8946720214190094,
+      "inLeague": 0.555406961555083
+    }
+  ]
+}

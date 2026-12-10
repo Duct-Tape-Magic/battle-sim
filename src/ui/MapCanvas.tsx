@@ -20,8 +20,8 @@ interface Props {
   units: readonly MapUnit[]
   /** Hexes the selected unit may go to. */
   marks: readonly number[]
-  /** Draw the marks over the units: they are bases an aircraft may land at. */
-  marksOver: boolean
+  /** The bases the selected aircraft may land at: ringed over the units there. */
+  bases: readonly number[]
   /** Hexes the selected unit may attack. */
   targets: readonly number[]
   /** 1 on every hex the player has seen: the rest of the world is hidden. */
@@ -49,7 +49,7 @@ export function MapCanvas({
   selectionStyle,
   units,
   marks,
-  marksOver,
+  bases,
   targets,
   explored,
   focus,
@@ -121,8 +121,8 @@ export function MapCanvas({
   }, [units])
 
   useEffect(() => {
-    viewRef.current?.setMarks(marks, marksOver)
-  }, [marks, marksOver])
+    viewRef.current?.setMarks(marks, bases)
+  }, [marks, bases])
 
   useEffect(() => {
     viewRef.current?.setTargets(targets)

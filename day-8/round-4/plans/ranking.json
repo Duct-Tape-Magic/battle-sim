@@ -1,0 +1,141 @@
+{
+  "worlds": 6,
+  "games": 432,
+  "ranking": [
+    {
+      "name": "day-8-round-3",
+      "file": "players/day-8-round-3.json",
+      "score": 0.8135151275664277,
+      "against": {
+        "airmen": 0.6743920688465893,
+        "horde": 0.7337071444396003,
+        "besiegers": 0.6967983791970876,
+        "late-strikers": 0.7658816515456374,
+        "raiders": 0.9149803233281685,
+        "builders": 0.8376668165987544,
+        "mariners": 0.9087580770474756,
+        "settlers": 0.9759365595281088
+      }
+    },
+    {
+      "name": "airmen",
+      "file": "day-8/plans/airmen.json",
+      "score": 0.724318182178021,
+      "against": {
+        "day-8-round-3": 0.32560793115341063,
+        "horde": 0.3481911434764701,
+        "besiegers": 0.6675755724325029,
+        "late-strikers": 0.8358018847608507,
+        "raiders": 0.8569174948730084,
+        "builders": 0.8247801606290531,
+        "mariners": 0.9614180478821363,
+        "settlers": 0.9742532222167372
+      }
+    },
+    {
+      "name": "horde",
+      "file": "day-8/plans/horde.json",
+      "score": 0.7189670277252569,
+      "against": {
+        "day-8-round-3": 0.2662928555603997,
+        "airmen": 0.6518088565235299,
+        "besiegers": 0.7370135177409912,
+        "late-strikers": 0.7025283135837731,
+        "raiders": 0.9410255814064407,
+        "builders": 0.8550284007100674,
+        "mariners": 0.6846532471136381,
+        "settlers": 0.9133854491632154
+      }
+    },
+    {
+      "name": "besiegers",
+      "file": "day-8/plans/besiegers.json",
+      "score": 0.6330345122682176,
+      "against": {
+        "day-8-round-3": 0.3032016208029123,
+        "airmen": 0.3324244275674972,
+        "horde": 0.2629864822590088,
+        "late-strikers": 0.6726483729819508,
+        "raiders": 0.8730168605446672,
+        "builders": 0.804673231745087,
+        "mariners": 0.9191134333306827,
+        "settlers": 0.8962116689139356
+      }
+    },
+    {
+      "name": "late-strikers",
+      "file": "day-8/plans/late-strikers.json",
+      "score": 0.4379642297510333,
+      "against": {
+        "day-8-round-3": 0.2341183484543626,
+        "airmen": 0.16419811523914932,
+        "horde": 0.29747168641622695,
+        "besiegers": 0.3273516270180492,
+        "raiders": 0.4193007166026292,
+        "builders": 0.6251812171619743,
+        "mariners": 0.588294019674203,
+        "settlers": 0.8477981074416716
+      }
+    },
+    {
+      "name": "raiders",
+      "file": "day-8/plans/raiders.json",
+      "score": 0.41166541311669724,
+      "against": {
+        "day-8-round-3": 0.08501967667183151,
+        "airmen": 0.14308250512699164,
+        "horde": 0.05897441859355931,
+        "besiegers": 0.12698313945533282,
+        "late-strikers": 0.5806992833973709,
+        "builders": 0.8660682687424895,
+        "mariners": 0.705343736274273,
+        "settlers": 0.727152276671729
+      }
+    },
+    {
+      "name": "builders",
+      "file": "day-8/plans/builders.json",
+      "score": 0.32035786328878973,
+      "against": {
+        "day-8-round-3": 0.1623331834012456,
+        "airmen": 0.1752198393709469,
+        "horde": 0.14497159928993256,
+        "besiegers": 0.195326768254913,
+        "late-strikers": 0.3748187828380258,
+        "raiders": 0.13393173125751043,
+        "mariners": 0.5741442894871531,
+        "settlers": 0.8021167124105909
+      }
+    },
+    {
+      "name": "mariners",
+      "file": "day-8/plans/mariners.json",
+      "score": 0.3023941366438211,
+      "against": {
+        "day-8-round-3": 0.09124192295252441,
+        "airmen": 0.038581952117863715,
+        "horde": 0.3153467528863619,
+        "besiegers": 0.08088656666931726,
+        "late-strikers": 0.41170598032579697,
+        "raiders": 0.29465626372572706,
+        "builders": 0.4258557105128469,
+        "settlers": 0.7608779439601308
+      }
+    },
+    {
+      "name": "settlers",
+      "file": "day-8/plans/settlers.json",
+      "score": 0.1377835074617351,
+      "against": {
+        "day-8-round-3": 0.024063440471891174,
+        "airmen": 0.025746777783262804,
+        "horde": 0.0866145508367846,
+        "besiegers": 0.1037883310860644,
+        "late-strikers": 0.1522018925583284,
+        "raiders": 0.27284772332827095,
+        "builders": 0.19788328758940907,
+        "mariners": 0.23912205603986925
+      }
+    }
+  ]
+}

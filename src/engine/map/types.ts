@@ -1,3 +1,6 @@
+import { GOLD, SPECIALS } from '../../data/land.ts'
+import type { SpecialDef } from '../../data/land.ts'
+import { Terrain } from '../../data/terrain.ts'
 import type { GridSpec } from '../hex/grid.ts'
 
 /**
@@ -48,3 +51,20 @@ export function riverRunsTo(map: GameMap, index: number, direction: number): boo
 
 export const SPECIAL_RESOURCE = 1
 export const SPECIAL_SHIELD = 2
+/** With SPECIAL_RESOURCE: the hex holds gold, whatever its land. Hills are so marked (PLAN.md, decision 170). */
+export const SPECIAL_GOLD = 4
+
+/** The special resource a hex of some land holds, by its marks: its land's own, or gold. Null for none. */
+export function specialOf(terrain: number, marks: number): SpecialDef | null {
+  if ((marks & SPECIAL_RESOURCE) === 0) return null
+  return (marks & SPECIAL_GOLD) !== 0 ? GOLD : (SPECIALS[terrain] ?? null)
+}
+
+/**
+ * The land a hex is farmed and mined as: its own, or mountains where it holds
+ * gold, so that gold in hills takes a mine that adds 1 Production and no
+ * farmland, as gold in mountains does. A fort goes by the land itself.
+ */
+export function improvedAs(map: GameMap, hex: number): number {
+  return (map.specials[hex] & SPECIAL_GOLD) !== 0 ? Terrain.Mountain : map.terrain[hex]
+}

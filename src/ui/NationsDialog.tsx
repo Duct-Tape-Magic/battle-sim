@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'react'
 import { DIFFICULTIES, personalityDef } from '../data/nations.ts'
 import { peaceBar } from '../engine/ai/diplomacyAi.ts'
-import { powerOf, warBar } from '../engine/diplomacy/diplomacy.ts'
-import { chosenGovernment, revolutionOf } from '../engine/city/government.ts'
-import { wondersOf } from '../engine/city/wonders.ts'
+import { GOVERNMENTS } from '../data/governments.ts'
+import { peaceWait, powerOf, warBar } from '../engine/diplomacy/diplomacy.ts'
+import { governmentOf } from '../engine/city/government.ts'
 import { hasMet, inPlay, Relation, relationOf, scoreOf } from '../engine/game/game.ts'
-import { scienceOf } from '../engine/science/science.ts'
-import { hasEmbassy } from '../engine/units/errands.ts'
 import type { GameState } from '../engine/game/game.ts'
 import { relationName } from './diplomacyText.ts'
 
@@ -45,19 +43,13 @@ export function NationsDialog({ game, locked, onDeclareWar, onAskPeace, onClose 
     />
   )
 
-  /** What the player's embassy with a nation reports, or that there is none. */
-  const embassy = (nation: number): string => {
-    if (!hasEmbassy(game, player, nation)) return 'No embassy'
-    const rule = revolutionOf(game, nation) ? 'In revolution' : chosenGovernment(game, nation).name
-    const wonders = wondersOf(game, nation).length
-    const wars = game.nations
-      .map((other, id) => ({ name: other.name, id }))
-      .filter((other) => other.id !== nation && other.id !== player && inPlay(game, other.id) && hasMet(game, nation, other.id))
-      .filter((other) => relationOf(game, nation, other.id) === Relation.War)
-      .map((other) => other.name)
-    return `Embassy: ${rule} · money ${game.treasury[nation] ?? 0} · ${scienceOf(game, nation).known.length} discoveries · ${
-      wonders === 1 ? '1 wonder' : `${wonders} wonders`
-    }${wars.length > 0 ? ` · at war with ${wars.join(', ')}` : ''}`
+  /** How long each government keeps a peace: "a chiefdom can break it at once, a kingdom after 3 turns". */
+  const holds = GOVERNMENTS.map((one) => `a ${one.name.toLowerCase()} ${one.peaceHold === 0 ? 'can break it at once' : `after ${one.peaceHold} turns`}`).join(', ')
+  /** How long the player's own government still holds it to its peace with a nation, in words, or ''. */
+  const held = (nation: number): string => {
+    const wait = peaceWait(game, player, nation)
+    if (wait <= 0) return ''
+    return `Your ${governmentOf(game, player).name.toLowerCase()} keeps this peace ${wait === 1 ? '1 more turn' : `${wait} more turns`}`
   }
 
   return (
@@ -74,14 +66,14 @@ export function NationsDialog({ game, locked, onDeclareWar, onAskPeace, onClose 
         <h2 className="panel-title">Nations</h2>
         <p className="muted">
           You are at war with a nation until you meet it and make peace. At peace neither of you may attack the other,
-          walk into the other's cities or wreck the other's land; either may declare war again. Strength is the Attack
-          and Defense of every unit, and 5 for each city.{level ? ` Difficulty: ${level.name}.` : ''}
+          walk into the other's cities or wreck the other's land. A peace made or paid for holds each side by its own
+          government: {holds}. War one side declares is war for both. Strength is the Attack and Defense of every
+          unit, and 5 for each city.{level ? ` Difficulty: ${level.name}.` : ''}
         </p>
         <p className="muted">
           A nation whose cities hold 95 in every 100 citizens in the world wins at once. Otherwise the game
           ends when turn 600 ends, and the highest score wins: 20 for each wonder,
-          10 for each discovery, and 1 for each citizen and armed unit. An envoy sent to a nation's city can open
-          an embassy: this screen then shows how that nation is ruled, its money, what it knows and whom it fights.
+          10 for each discovery, and 1 for each citizen and armed unit.
         </p>
 
         <ul className="nation-list">
@@ -117,7 +109,7 @@ export function NationsDialog({ game, locked, onDeclareWar, onAskPeace, onClose 
                       {scoreOf(game, nation)}
                     </span>
                     <span className={atPeace ? 'nation-relation' : 'nation-relation is-war'}>{relationName(game, nation)}</span>
-                    <span className="muted nation-embassy">{embassy(nation)}</span>
+                    {atPeace && held(nation) !== '' && <span className="muted nation-held">{held(nation)}</span>}
                     <span className="nation-action">
                       {atPeace ? (
                         warOn === nation ? (

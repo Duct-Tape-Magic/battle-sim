@@ -32,7 +32,7 @@ import { developmentAt, planDevelopment, populationAt } from '../src/engine/map/
 import { generateMap, mapSettings } from '../src/engine/map/generator.ts'
 import { inventName, NameBook } from '../src/engine/map/placeNames.ts'
 import { riverCourses } from '../src/engine/map/riverNetwork.ts'
-import { riverRunsTo } from '../src/engine/map/types.ts'
+import { riverRunsTo, SPECIAL_GOLD } from '../src/engine/map/types.ts'
 import type { GameMap } from '../src/engine/map/types.ts'
 
 const YEARS = [1800, 1825, 1850, 1875, 1900, 1925, 1950, 1975, 2000]
@@ -891,6 +891,7 @@ describe('rules for improving land', () => {
     let checked = 0
     let wetHills = 0
     let dryHills = 0
+    let goldHills = 0
     for (let i = 0; i < n; i++) {
       const terrain = map.terrain[i]
       if (settled.cityAt[i] >= 0) continue
@@ -904,8 +905,13 @@ describe('rules for improving land', () => {
         expect(possibleImprovements(map, bare, neighbors, i)).toEqual([Improvement.Fort])
         checked++
       } else if (terrain === Terrain.Hills) {
-        // Hills take a mine and a fort anywhere, and farmland where there is water.
-        if (hasWaterNextDoor(map, bare, neighbors, i)) {
+        // Hills take a mine and a fort anywhere, and farmland where there is water. Gold in hills is worked as in
+        // mountains: it takes a mine and a fort, and never farmland.
+        if ((map.specials[i] & SPECIAL_GOLD) !== 0) {
+          expect(improvementBar(map, bare, neighbors, i, Improvement.Farmland)).toBe('wrong kind of land')
+          expect(possibleImprovements(map, bare, neighbors, i)).toEqual([Improvement.Mine, Improvement.Fort])
+          goldHills++
+        } else if (hasWaterNextDoor(map, bare, neighbors, i)) {
           expect(possibleImprovements(map, bare, neighbors, i)).toEqual([
             Improvement.Farmland,
             Improvement.Mine,
@@ -927,6 +933,7 @@ describe('rules for improving land', () => {
     expect(checked).toBeGreaterThan(10)
     expect(wetHills).toBeGreaterThan(0)
     expect(dryHills).toBeGreaterThan(0)
+    expect(goldHills).toBeGreaterThan(0)
   })
 
   it('lets farmland spread from water one hex at a time', () => {

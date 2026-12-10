@@ -30,6 +30,7 @@ import { inRange } from '../units/battle.ts'
 import { regionsOf } from '../units/movement.ts'
 import { isAircraft, isFighter, isShip, unitWeapon } from '../units/unit.ts'
 import type { Unit } from '../units/unit.ts'
+import { colonistsWaiting } from './cities.ts'
 import type { BotTable } from './table.ts'
 
 /** The gun that is only for aircraft. */
@@ -64,6 +65,8 @@ export interface Craft {
   readonly ports: readonly number[]
   /** Does every city it could take lie over the sea, where its ferries could land soldiers near one? */
   readonly overseas: boolean
+  /** Do Settlers of the nation wait at a port for a ship to a place over the sea? */
+  readonly colonists: boolean
 }
 
 /** Count one unit, or one order, among the nation's ships and aircraft. */
@@ -98,7 +101,7 @@ export function liesOverseas(ground: Ground, game: GameState, nation: number): b
   return reach !== null && prizes.some((hex) => canLandNear(ground, reach, hex))
 }
 
-export function craftOf(ground: Ground, game: GameState, nation: number): Craft {
+export function craftOf(ground: Ground, game: GameState, nation: number, table?: BotTable): Craft {
   const craft: Craft = {
     aircraft: 0,
     bombers: 0,
@@ -107,6 +110,7 @@ export function craftOf(ground: Ground, game: GameState, nation: number): Craft 
     flak: new Map(),
     ports: seaPorts(ground, game, nation),
     overseas: liesOverseas(ground, game, nation),
+    colonists: table !== undefined && colonistsWaiting(ground, game, nation, table) > 0,
   }
   for (const unit of game.units) {
     const weapon = unitWeapon(unit)
@@ -161,7 +165,8 @@ export function craftOrder(ground: Ground, game: GameState, nation: number, town
     if (flak) return flak
   }
   if (townAt(game, town.hex)?.port && onOpenSea(ground, town.hex)) {
-    if (craft.overseas && craft.ferries < Math.round(numbers.ferries)) {
+    // One ship that carries for the Settlers that wait for it; `ferries` of them to carry the army over.
+    if ((craft.colonists && craft.ferries < 1) || (craft.overseas && craft.ferries < Math.round(numbers.ferries))) {
       const ferry = order(ferryFor(game, nation))
       if (ferry) return ferry
     }

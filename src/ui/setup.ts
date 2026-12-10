@@ -4,7 +4,7 @@
  * next game starts the same way unless the player changes it.
  */
 
-import { DIFFICULTIES, USUAL_DIFFICULTY, MOST_NATIONS, NATIONS, Personality } from '../data/nations.ts'
+import { DIFFICULTIES, USUAL_DIFFICULTY, MOST_NATIONS, NATIONS, Personality, RIVALS_ARE_BOTS } from '../data/nations.ts'
 import { Rng } from '../engine/core/rng.ts'
 import type { Ground, Nation } from '../engine/game/game.ts'
 import { mostNations } from '../engine/game/start.ts'
@@ -86,5 +86,6 @@ export function setupFor(choice: SetupChoice, ground: Ground): GameSetup {
     ],
     player: 0,
     difficulty: choice.difficulty,
+    bots: RIVALS_ARE_BOTS,
   }
 }

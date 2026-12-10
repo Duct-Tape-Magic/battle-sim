@@ -38,27 +38,32 @@ import { Terrain, terrainDef } from '../../data/terrain.ts'
 import { weaponDef } from '../../data/weapons.ts'
 import type { WeaponDef } from '../../data/weapons.ts'
 import { settleMeetings } from '../ai/diplomacyAi.ts'
-import { LANDING_REACH, seaPorts } from '../ai/navy.ts'
+import { landsOf, LANDING_REACH, seaPorts } from '../ai/navy.ts'
 import type { TurnStep } from '../ai/skirmishAi.ts'
-import { buy, buyPrice, disband, orderBar, rearm, rearmBar, unitCost } from '../city/build.ts'
+import { strikesFor, wayHome } from '../ai/sortie.ts'
+import type { Strike } from '../ai/sortie.ts'
+import { buy, buyPrice, orderBar, rearm, rearmBar, unitCost } from '../city/build.ts'
 import { townsOf } from '../city/city.ts'
 import { talkFrom } from '../diplomacy/diplomacy.ts'
-import { atWar, groundAfter, holderOf, inPlay, ownsCity, peacefulCities, Relation, relationOf, roomAboard, turnsFromLoss, unitById, winnerOf } from '../game/game.ts'
+import { atWar, groundAfter, holderOf, inPlay, ownsCity, peacefulCities, Relation, relationOf, roomAboard, turnsFromLoss, unitById, unitsByHex, winnerOf } from '../game/game.ts'
 import type { BuildOrder, GameState, Ground, Town } from '../game/game.ts'
 import { seesHex, seesUnit, sightOf } from '../game/sight.ts'
 import { gridDistance } from '../hex/grid.ts'
 import { forEachWithin } from '../hex/regions.ts'
 import type { Spread } from '../hex/path.ts'
 import { weaponsOf } from '../science/science.ts'
-import { basesFor, bombCity, bombTargets, canFly, flyTo } from '../units/air.ts'
+import { basesFor, bombCity, canFly } from '../units/air.ts'
 import { attackHex, ATTACK_COST, defenseOf, oddsAgainst, targetsOf } from '../units/battle.ts'
 import type { Odds } from '../units/battle.ts'
-import { isWater, knowledgeOf, moveUnit, reachBriefly, routeTo, SPENT } from '../units/movement.ts'
+import { closedKey, isWater, knowledgeOf, moveUnit, reachBriefly, routeTo, SPENT } from '../units/movement.ts'
 import { unitNumbers } from '../units/numbers.ts'
 import { setDrill } from '../units/training.ts'
-import { carriesOf, isAircraft, isFighter, isLandUnit, isShip, isUnarmed, mobilityOf, numbersOf, unitWeapon } from '../units/unit.ts'
+import { carriesOf, isAircraft, isAloft, isLandUnit, isSettlers, isShip, isUnarmed, mobilityOf, numbersOf, unitWeapon } from '../units/unit.ts'
 import type { Mobility, Unit } from '../units/unit.ts'
 import { wreck } from '../units/wreck.ts'
+import { campaignOf, planCampaign, wallsAt, withCampaign } from './campaign.ts'
+import { colonyFor, landToImprove } from './cities.ts'
+import { colonySite, SHORE_REACH } from './colonies.ts'
 import { betterCraft, countCraftOrder, craftOf, craftOrder, isFlak, liesOverseas } from './fleet.ts'
 import type { Craft } from './fleet.ts'
 import { crewOf, fieldWorth, forLand } from './government.ts'
@@ -82,6 +87,8 @@ const FERRY_PATIENCE = 6
 const BOARDING_REACH = 2
 /** The chance a bomber takes itself to have at a city it cannot see into. */
 const BLIND_ODDS = 0.5
+/** An aircraft is asked no more often than this in one turn what it would strike next: more than it has attacks. */
+const AIR_GOES = 8
 /** What a waiting unit wrecks: the land a city lives on. */
 const RAIDED: readonly number[] = [Improvement.Farmland, Improvement.Mine, Improvement.LumberCamp]
 
@@ -120,15 +127,18 @@ export interface Staff {
   guns: number
   /** Is it at war with a nation it has met? */
   readonly atWar: boolean
+  /** Has the city its campaign goes for a Fortress? It wants more guns while it has. */
+  readonly siege: boolean
   /** Its ships, aircraft and anti-aircraft guns (fleet.ts). */
   readonly craft: Craft
 }
 
-/** How many Defenders a city wants now: more while an enemy unit is seen near it. */
-function guardsFor(ground: Ground, city: number, table: BotTable, foes: readonly Unit[]): number {
+/** How many Defenders a city wants now: more while an enemy unit is seen near it, and its first city what its table says for that one if that is more. */
+function guardsFor(ground: Ground, city: number, table: BotTable, foes: readonly Unit[], home: number): number {
   const numbers = table.military
   const near = foes.some((foe) => gridDistance(ground.map, city, foe.hex) <= numbers.alarm)
-  return Math.max(0, Math.round(numbers.guards + (near ? numbers.guardsNear : 0)))
+  const usual = Math.max(0, Math.round(numbers.guards + (near ? numbers.guardsNear : 0)))
+  return city === home ? Math.max(usual, Math.round(numbers.homeGuards)) : usual
 }
 
 export function staffOf(ground: Ground, game: GameState, nation: number, table: BotTable): Staff {
@@ -136,7 +146,7 @@ export function staffOf(ground: Ground, game: GameState, nation: number, table: 
   const wanted = new Map<number, number>()
   const defenders = new Map<number, number>()
   for (const city of game.cities[nation] ?? []) {
-    wanted.set(city, guardsFor(ground, city, table, foes))
+    wanted.set(city, guardsFor(ground, city, table, foes, game.home[nation] ?? -1))
     defenders.set(city, 0)
   }
   let field = 0
@@ -154,7 +164,8 @@ export function staffOf(ground: Ground, game: GameState, nation: number, table: 
     count(unit.soldier, unitWeapon(unit))
   }
   const war = game.nations.some((_, other) => other !== nation && inPlay(game, other) && relationOf(game, nation, other) === Relation.War)
-  return { foes, wanted, defenders, field, rangers, guns, atWar: war, craft: craftOf(ground, game, nation) }
+  const siege = table.military.campaign >= 0.5 && wallsAt(game, campaignOf(game, nation))
+  return { foes, wanted, defenders, field, rangers, guns, atWar: war, siege, craft: craftOf(ground, game, nation, table) }
 }
 
 /** Is the city short of Defenders? */
@@ -206,7 +217,8 @@ function fieldOrder(game: GameState, nation: number, hex: number, table: BotTabl
     const rangers = best(() => Soldier.Ranger, (weapon) => weapon.kind === 'hand' || weapon.kind === 'horse', byScore)
     if (rangers) return rangers
   }
-  if (staff.guns < Math.floor((numbers.guns * (staff.field + 1)) / 100)) {
+  const gunShare = staff.siege ? Math.max(numbers.guns, numbers.siege) : numbers.guns
+  if (staff.guns < Math.floor((gunShare * (staff.field + 1)) / 100)) {
     const guns = best(() => Soldier.Attacker, (weapon) => weapon.kind === 'artillery', (soldier, weapon) => unitNumbers(soldier, weapon).attack)
     if (guns) return guns
   }
@@ -286,23 +298,6 @@ export function militarySpends(start: GameState, nation: number, table: BotTable
   return game
 }
 
-/** A nation that cannot pay for its units even with its tax as high as it goes lets one go: the field unit worth least. */
-export function militaryThrift(game: GameState, nation: number, table: BotTable, shortfall: number): GameState {
-  if (shortfall <= 0) return game
-  let least: Unit | null = null
-  let worth = Infinity
-  for (const unit of game.units) {
-    const weapon = unitWeapon(unit)
-    if (unit.owner !== nation || !soldiers(unit) || !weapon || unit.soldier === Soldier.Defender) continue
-    const here = fieldWorth(unit.soldier, weapon, table.military.speed)
-    if (here < worth) {
-      worth = here
-      least = unit
-    }
-  }
-  return least ? disband(game, nation, least.id) : game
-}
-
 /** The soldiers the nation trains: the type it has most units of. */
 export function militaryDrill(game: GameState, nation: number): GameState {
   const counts = new Map<number, number>()
@@ -331,13 +326,21 @@ export function moveArmy(land: Ground, start: GameState, nation: number, table: 
   // A ship enters no city but its own nation's.
   const shutToShips = shutAt.slice()
   for (const city of ground.development.cities) if (!ownsCity(game, nation, city.hex)) shutToShips[city.hex] = 1
-  const costs = new Map<string, Spread>()
+  // Neither table changes from here on: each is written out once for `routeTo`.
+  const shutKey = closedKey(shutAt)
+  const shutToShipsKey = closedKey(shutToShips)
+  const costs = new Map<Mobility, Map<number, Spread>>()
   const costTo = (target: number, mobility: Mobility): Spread => {
-    const key = `${mobility} ${target}`
-    let cost = costs.get(key)
+    let byTarget = costs.get(mobility)
+    if (!byTarget) {
+      byTarget = new Map()
+      costs.set(mobility, byTarget)
+    }
+    let cost = byTarget.get(target)
     if (!cost) {
-      cost = routeTo(ground, mobility, target, mobility === 'sea' || mobility === 'coast' ? shutToShips : shutAt)
-      costs.set(key, cost)
+      const ships = mobility === 'sea' || mobility === 'coast'
+      cost = routeTo(ground, mobility, target, ships ? shutToShips : shutAt, ships ? shutToShipsKey : shutKey)
+      byTarget.set(target, cost)
     }
     return cost
   }
@@ -364,15 +367,20 @@ export function moveArmy(land: Ground, start: GameState, nation: number, table: 
   }
 
   /** Does an enemy hold this hex, with a city or with units? */
-  const hostileAt = (hex: number): boolean => foe(holderOf(game, hex)) || game.units.some((other) => other.hex === hex && foe(other.owner))
+  const hostileAt = (hex: number): boolean => foe(holderOf(game, hex)) || (unitsByHex(game.units).get(hex) ?? []).some((other) => foe(other.owner))
 
   /** How many of its field units stand within reach of a city: enough, and it has massed for it. */
   const guards = new Set<number>()
+  /** The campaign it is on, if its table fights by one (worked out below, once the guards are told off). */
+  let campaign: ReturnType<typeof campaignOf> = null
+  let fieldUnits = 0
   const massed = (city: number): boolean => {
     let near = 0
     for (const unit of game.units) {
       if (unit.owner === nation && soldiers(unit) && !guards.has(unit.id) && gridDistance(ground.map, unit.hex, city) <= MASS_REACH) near++
     }
+    // On a campaign: as many as it reckoned the city takes, or all it has left.
+    if (campaign && campaign.city === city) return near >= Math.min(campaign.need, fieldUnits)
     return near >= numbers.mass
   }
 
@@ -380,7 +388,7 @@ export function moveArmy(land: Ground, start: GameState, nation: number, table: 
   const defended = (city: number): boolean => {
     if (!foe(holderOf(game, city))) return false
     const sight = sightOf(ground, game, nation)
-    return !(seesHex(ground, sight, city) && !game.units.some((other) => other.hex === city))
+    return !(seesHex(ground, sight, city) && !unitsByHex(game.units).has(city))
   }
 
   /** The chance at which it attacks a hex. */
@@ -472,14 +480,44 @@ export function moveArmy(land: Ground, start: GameState, nation: number, table: 
     return true
   }
 
+  /**
+   * The high ground beside a unit of a nation it is at war with, 1 on each
+   * such hex, or null with none: the only places a fight could be had from.
+   * Worked out once for the game as it stands.
+   */
+  let perchesOf: GameState | null = null
+  let perchesMap: Ground['map'] | null = null
+  let perchesKept: Uint8Array | null = null
+  const perchesNow = (): Uint8Array | null => {
+    if (perchesOf === game && perchesMap === ground.map) return perchesKept
+    perchesOf = game
+    perchesMap = ground.map
+    perchesKept = null
+    let marks: Uint8Array | null = null
+    for (const other of game.units) {
+      if (other.owner === nation || !atWar(game, nation, other.owner)) continue
+      for (let d = 0; d < 6; d++) {
+        const beside = ground.neighbors[other.hex * 6 + d]
+        if (beside < 0 || !high(beside)) continue
+        if (!marks) marks = new Uint8Array(ground.map.width * ground.map.height)
+        marks[beside] = 1
+      }
+    }
+    perchesKept = marks
+    return marks
+  }
+
   /** Rangers go up to high ground they can reach with Movement left to attack from, if a fight from there is likelier won. Says whether they moved. */
   const climbs = (unit: Unit, now: Odds | null): boolean => {
     if (unit.soldier !== Soldier.Ranger || unit.movesLeft < SPENT) return false
+    // Only from beside a unit of a nation it is at war with is there anything to attack: with no high ground so placed, no reach is worked out.
+    const perches = perchesNow()
+    if (perches === null) return false
     const reach = reachBriefly(ground, game, unit, knowledgeOf(ground, game, nation))
     let perch = -1
     let chance = (now ? now.chance : 0) + CLIMB_GAIN
     for (const hex of reach.stops) {
-      if (hex === unit.hex || !high(hex) || reach.left[hex] < ATTACK_COST) continue
+      if (perches[hex] !== 1 || hex === unit.hex || reach.left[hex] < ATTACK_COST) continue
       const there = fightFor({ ...unit, hex, movesLeft: reach.left[hex] })
       if (there && there.over >= 0 && there.odds.chance > chance) {
         perch = hex
@@ -520,6 +558,35 @@ export function moveArmy(land: Ground, start: GameState, nation: number, table: 
     return best
   }
 
+  /** The enemy units it sees, and the cities it could take (free, or an enemy's): worked out once for the game as it stands. Nobody may change the lists. */
+  let seenOf: GameState | null = null
+  let seenGround: Ground | null = null
+  let seenKept: readonly Unit[] = []
+  const seenNow = (): readonly Unit[] => {
+    if (seenOf !== game || seenGround !== ground) {
+      seenKept = foesSeen(ground, game, nation)
+      seenOf = game
+      seenGround = ground
+    }
+    return seenKept
+  }
+  let prizesOf: GameState | null = null
+  let prizesCities: Ground['development']['cities'] | null = null
+  let prizesKept: readonly number[] = []
+  const prizesNow = (): readonly number[] => {
+    if (prizesOf !== game || prizesCities !== ground.development.cities) {
+      const prizes: number[] = []
+      for (const city of ground.development.cities) {
+        const holder = holderOf(game, city.hex)
+        if (holder < 0 || foe(holder)) prizes.push(city.hex)
+      }
+      prizesKept = prizes
+      prizesOf = game
+      prizesCities = ground.development.cities
+    }
+    return prizesKept
+  }
+
   /** What a unit makes for: the hex, and whether it is a city held against it. Null with nothing. */
   const goalFor = (unit: Unit, foes: readonly Unit[]): { hex: number; city: boolean } | null => {
     const mobility = mobilityOf(unit)
@@ -547,12 +614,18 @@ export function moveArmy(land: Ground, start: GameState, nation: number, table: 
       const threat = mine.some((city) => gridDistance(ground.map, city, other.hex) <= numbers.alarm)
       weigh(other.hex, threat ? numbers.defend : numbers.hunt, false)
     }
-    const prizes: number[] = []
-    for (const city of ground.development.cities) {
-      const holder = holderOf(game, city.hex)
-      if (holder < 0 || foe(holder)) prizes.push(city.hex)
+    const prizes = prizesNow()
+    const byCampaign = numbers.campaign >= 0.5
+    for (const hex of nearest(prizes, (one) => one, CITIES_WEIGHED)) {
+      const held = defended(hex)
+      // A table that fights by campaign leaves a city held against it to the campaign.
+      if (!(byCampaign && held)) weigh(hex, numbers.cities, held)
     }
-    for (const hex of nearest(prizes, (one) => one, CITIES_WEIGHED)) weigh(hex, numbers.cities, defended(hex))
+    if (campaign) {
+      // Set out: the city. Still gathering: its own city nearest it.
+      if (campaign.marching) weigh(campaign.city, numbers.cities, true)
+      else if (gridDistance(ground.map, unit.hex, campaign.muster) > 0) weigh(campaign.muster, numbers.cities, false)
+    }
     return best
   }
 
@@ -564,7 +637,7 @@ export function moveArmy(land: Ground, start: GameState, nation: number, table: 
   /** The Defenders over what their city wants. */
   const spare: Unit[] = []
   for (const city of game.cities[nation] ?? []) {
-    const wanted = guardsFor(ground, city, table, foesNow)
+    const wanted = guardsFor(ground, city, table, foesNow, game.home[nation] ?? -1)
     const here = game.units
       .filter((unit) => unit.owner === nation && unit.hex === city && soldiers(unit) && !isFlak(unit))
       .sort((a, b) => numbersOf(b).defense - numbersOf(a).defense || Number(b.soldier === Soldier.Defender) - Number(a.soldier === Soldier.Defender) || a.id - b.id)
@@ -595,9 +668,21 @@ export function moveArmy(land: Ground, start: GameState, nation: number, table: 
   // -- The air -------------------------------------------------------------------
 
   /** How far a hex is from the nearest city of an enemy, or Infinity with none. */
+  let frontOf: GameState | null = null
+  let frontCities: Ground['development']['cities'] | null = null
+  const fronts = new Map<number, number>()
   const frontFrom = (hex: number): number => {
+    // Worked out once for each hex, for the game as it stands.
+    if (frontOf !== game || frontCities !== ground.development.cities) {
+      fronts.clear()
+      frontOf = game
+      frontCities = ground.development.cities
+    }
+    const kept = fronts.get(hex)
+    if (kept !== undefined) return kept
     let nearest = Infinity
     for (const city of ground.development.cities) if (foe(holderOf(game, city.hex))) nearest = Math.min(nearest, gridDistance(ground.map, hex, city.hex))
+    fronts.set(hex, nearest)
     return nearest
   }
 
@@ -607,58 +692,63 @@ export function moveArmy(land: Ground, start: GameState, nation: number, table: 
     .sort((a, b) => numbersOf(b).attack - numbersOf(a).attack || a.id - b.id)
     .map((unit) => unit.id)
   for (const id of wing) {
+    // It strikes while it has an attack and the Movement for it, and something is over the chance it asks: of the
+    // enemies it can come beside this turn and the cities a bomber could bomb, each time the one furthest over.
+    let struck = false
+    for (let goes = 0; goes < AIR_GOES; goes++) {
+      const unit = unitById(game, id)
+      if (!unit || !canFly(unit) || winnerOf(game) !== null) break
+      const sight = sightOf(ground, game, nation)
+      let pick: Strike | null = null
+      let over = -Infinity
+      for (const strike of strikesFor(ground, game, unit, sight, BLIND_ODDS)) {
+        if (!foe(strike.owner)) continue
+        const here = strike.chance - (strike.bombs ? numbers.bombAt : numbers.attackAt) / 100
+        if (here > over) {
+          pick = strike
+          over = here
+        }
+      }
+      if (!pick || over < 0) break
+      if (pick.from !== unit.hex) {
+        const move = moveUnit(ground, game, id, pick.from)
+        if (!move || move.path.length < 2) break
+        game = move.game
+        steps.push({ kind: 'move', unit, path: move.path, captured: move.captured, razed: move.razed, game })
+        // Stopped short by something it had not seen: it looks again from where it is.
+        if (move.path[move.path.length - 1] !== pick.from) continue
+      }
+      if (pick.bombs) {
+        const bombing = bombCity(ground, game, id, pick.target)
+        if (!bombing) break
+        steps.push({ kind: 'bomb', report: bombing.report, game: bombing.game })
+        game = bombing.game
+        ground = bombing.ground
+      } else {
+        const battle = attackHex(ground, game, id, pick.target)
+        if (!battle) break
+        steps.push({ kind: 'fight', report: battle.report, game: battle.game })
+        game = battle.game
+      }
+      struck = true
+    }
     const unit = unitById(game, id)
     if (!unit || !canFly(unit) || winnerOf(game) !== null) continue
-    const sight = sightOf(ground, game, nation)
-    // Of the enemies in its range and the cities a bomber could bomb, the one furthest over the chance it asks.
-    let at = -1
-    let over = -Infinity
-    let bombs = false
-    for (const hex of targetsOf(ground, game, unit)) {
-      const odds = oddsAgainst(ground, game, unit, hex, sight)
-      if (!odds || !foe(odds.defender.owner)) continue
-      const here = odds.chance - numbers.attackAt / 100
-      if (here > over) {
-        at = hex
-        over = here
-        bombs = false
+    // In the air it makes for a base: the one it reaches now, or as near one as it gets.
+    if (isAloft(unit)) {
+      const to = wayHome(ground, game, unit, sightOf(ground, game, nation))
+      const move = to >= 0 ? moveUnit(ground, game, id, to) : null
+      if (move && move.path.length >= 2) {
+        game = move.game
+        steps.push({ kind: 'move', unit, path: move.path, captured: move.captured, razed: move.razed, game })
       }
+      continue
     }
-    if (!isFighter(unit)) {
-      for (const hex of bombTargets(ground, game, unit)) {
-        if (!foe(holderOf(game, hex))) continue
-        // Of a city it cannot see into it does not know the odds: it takes them for even.
-        const chance = seesHex(ground, sight, hex) ? (defenseOf(ground, game, unit, hex)?.chance ?? 1) : BLIND_ODDS
-        const here = chance - numbers.bombAt / 100
-        if (here > over) {
-          at = hex
-          over = here
-          bombs = true
-        }
-      }
-    }
-    if (at >= 0 && over >= 0) {
-      if (bombs) {
-        const bombing = bombCity(ground, game, id, at)
-        if (bombing) {
-          steps.push({ kind: 'bomb', report: bombing.report, game: bombing.game })
-          game = bombing.game
-          ground = bombing.ground
-          continue
-        }
-      } else {
-        const battle = attackHex(ground, game, id, at)
-        if (battle) {
-          steps.push({ kind: 'fight', report: battle.report, game: battle.game })
-          game = battle.game
-          continue
-        }
-      }
-    }
-    // Nothing to attack: to the city of its nation in its range that is nearest an enemy city, if that is nearer than where it is.
+    if (struck) continue
+    // Nothing to attack: to the city of its nation it can reach that is nearest an enemy city, if that is nearer than where it is.
     let base = -1
     let least = frontFrom(unit.hex)
-    for (const hex of basesFor(ground, game, unit)) {
+    for (const hex of basesFor(ground, game, unit, knowledgeOf(ground, game, nation))) {
       if (!ownsCity(game, nation, hex)) continue
       const far = frontFrom(hex)
       if (far < least) {
@@ -666,7 +756,11 @@ export function moveArmy(land: Ground, start: GameState, nation: number, table: 
         base = hex
       }
     }
-    if (base >= 0) game = flyTo(ground, game, id, base) ?? game
+    const move = base >= 0 ? moveUnit(ground, game, id, base) : null
+    if (move && move.path.length >= 2) {
+      game = move.game
+      steps.push({ kind: 'move', unit, path: move.path, captured: move.captured, razed: move.razed, game })
+    }
   }
 
   // -- The sea -------------------------------------------------------------------
@@ -759,14 +853,41 @@ export function moveArmy(land: Ground, start: GameState, nation: number, table: 
   /** Is a unit one that goes over the sea to fight: armed, for the field, and no guard? */
   const sails = (unit: Unit): boolean => unit.owner === nation && soldiers(unit) && unit.soldier !== Soldier.Defender && !isFlak(unit) && !guards.has(unit.id)
 
-  /** The field units that wait near a hex for a ship: those on land within two hexes. */
+  /** The place over the sea its Settlers go for, or -1; and whether a unit is Settlers bound there. */
+  const colony = colonySite(ground, game, nation, table)
+  const improveLeft = colony >= 0 && landToImprove(ground, game, nation)
+  const colonist = (unit: Unit): boolean =>
+    colony >= 0 && unit.owner === nation && isSettlers(unit) && !unit.job && colonyFor(ground, game, nation, table, unit.hex, improveLeft) >= 0
+
+  /** The units that wait near a hex for a ship, on land within two hexes: field units while every city to take lies over the sea, and Settlers bound over it. */
   const waitingNear = (hex: number): number => {
     let count = 0
     forEachWithin(ground.neighbors, hex, BOARDING_REACH, (near) => {
       if (isWater(ground, near)) return
-      for (const unit of game.units) if (unit.hex === near && sails(unit)) count++
+      for (const unit of game.units) if (unit.hex === near && ((sails(unit) && overseas()) || colonist(unit))) count++
     })
     return count
+  }
+
+  /** Where a ship lands the Settlers it carries: the water beside the shore from which the place is nearest on foot, or -1. */
+  const colonyLanding = (sea: Spread): number => {
+    if (colony < 0) return -1
+    const land = landsOf(ground).label
+    const walk = costTo(colony, 'foot')
+    const held = new Set(game.units.filter((other) => other.owner !== nation).map((other) => other.hex))
+    let best = -1
+    let least = Infinity
+    forEachWithin(ground.neighbors, colony, SHORE_REACH, (hex) => {
+      if (land[hex] !== land[colony] || ground.development.cityAt[hex] >= 0 || held.has(hex) || walk.at(hex) === Infinity) return
+      const berth = berthBeside(hex, sea)
+      if (berth < 0) return
+      const cost = sea.at(berth) + 3 * walk.at(hex)
+      if (cost < least) {
+        least = cost
+        best = berth
+      }
+    })
+    return best
   }
 
   /** Where a ferry lands the soldiers it carries: the water beside the shore nearest a city they can take, or -1. */
@@ -810,7 +931,9 @@ export function moveArmy(land: Ground, start: GameState, nation: number, table: 
     const ports = seaPorts(ground, game, nation)
     const aboard = isWater(ground, unit.hex) ? game.units.filter((other) => other.owner === nation && other.hex === unit.hex && isLandUnit(other)).length : 0
     if (aboard > 0) {
-      const landing = landingFor(unit, sea)
+      // Settlers aboard: for the place over the sea. Soldiers only: for the shore nearest a city they can take.
+      const settlers = game.units.some((other) => other.owner === nation && other.hex === unit.hex && isSettlers(other))
+      const landing = settlers ? colonyLanding(sea) : landingFor(unit, sea)
       // Nowhere to land them: back to port, where they step off.
       if (landing < 0) return makePort(unit, sea)
       // There already: they land this turn.
@@ -820,7 +943,7 @@ export function moveArmy(land: Ground, start: GameState, nation: number, table: 
       if (!waits) sail(unit, landing)
       return
     }
-    if (overseas()) {
+    if (colony >= 0 || overseas()) {
       let muster = -1
       let most = 0
       for (const hex of ports) {
@@ -876,6 +999,12 @@ export function moveArmy(land: Ground, start: GameState, nation: number, table: 
     .sort((a, b) => numbersOf(b).attack - numbersOf(a).attack || a.id - b.id)
     .map((unit) => unit.id)
 
+  // The campaign: chosen, kept or given up, by what the field army is now.
+  const fieldArmy = army.map((id) => unitById(game, id)).filter((unit): unit is Unit => !!unit && !isFlak(unit) && !posted.has(unit.id))
+  fieldUnits = fieldArmy.length
+  campaign = planCampaign(ground, game, nation, table, fieldArmy, foe, shutAt)
+  game = withCampaign(game, nation, campaign)
+
   for (const id of army) {
     const post = posted.get(id)
     for (let order = 0; order < MOST_ORDERS; order++) {
@@ -910,7 +1039,7 @@ export function moveArmy(land: Ground, start: GameState, nation: number, table: 
           break
         }
       }
-      const goal = goalFor(unit, foesSeen(ground, game, nation))
+      const goal = goalFor(unit, seenNow())
       if (!goal) {
         if (afloat) break
         // Everything it could take lies over the sea: it waits at a port for a ship, and boards it.

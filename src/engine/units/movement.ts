@@ -32,9 +32,17 @@
  *   as it carries. It may put in at a city only if the city has room for
  *   them.
  * - Ships hold no zone of control, and mind none.
- * - An aircraft does not move over the map: it flies from base to base (see
- *   air.ts). Three aircraft share a base, counted apart from the land units
- *   and the ships. A carrier that sails from water takes its aircraft along.
+ *
+ * Aircraft (PLAN.md, decision 176; see air.ts):
+ * - An aircraft flies over land and water alike, a hex for each point of
+ *   Movement, and over any unit and any city: nothing bars its way and no
+ *   zone of control holds it. It may not end its move over a unit or a city
+ *   of another nation.
+ * - Ending its move in a city of its nation, or on water where a carrier of
+ *   its nation has room for it, it lands: that is its base. Anywhere else it
+ *   is in the air, and stands on no hex: other units move and fight under it
+ *   as if it were not there.
+ * - A carrier that sails from water takes the aircraft based on it along.
  *
  * And fog of war shapes it too (see sight.ts). A unit is sent only over
  * land its side has seen, and the way is planned round the enemy units its
@@ -51,12 +59,12 @@ import { Route, routeDef } from '../../data/routes.ts'
 import { Terrain, terrainDef } from '../../data/terrain.ts'
 import { MinHeap } from '../core/heap.ts'
 import { Spread } from '../hex/path.ts'
-import { atWar, holderOf, loseCitizen, ownsCity, peacefulCities, razeCity, takeCity, townAt, unitById } from '../game/game.ts'
+import { atWar, holderOf, loseCitizen, ownsCity, peacefulCities, razeCity, refuelled, roomToLand, takeCity, townAt, unitById } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
 import { routeAt } from '../map/development.ts'
 import { explore, seesHex, seesUnit, sightOf } from '../game/sight.ts'
 import type { Sight } from '../game/sight.ts'
-import { carriesOf, hangarOf, isAircraft, isLandUnit, isShip, mobilityOf, numbersOf, standsAs } from './unit.ts'
+import { carriesOf, hangarOf, isAircraft, isAloft, isLandUnit, isShip, landed, mobilityOf, numbersOf, standsAs } from './unit.ts'
 import type { Mobility, Unit } from './unit.ts'
 
 /** Movement smaller than this counts as none: road costs do not add up to round numbers. */
@@ -238,6 +246,17 @@ export function regionsOf(ground: Ground, mobility: Mobility): Int32Array {
   return regions
 }
 
+/**
+ * The closed hexes written out, as `routeTo` tells one search from another.
+ * Whoever asks for many routes with the same hexes closed may write them
+ * out once and pass that along, as long as the hexes stay as they are.
+ */
+export function closedKey(closed: Uint8Array): string {
+  let key = ''
+  for (let hex = 0; hex < closed.length; hex++) if (closed[hex] === 1) key += ` ${hex}`
+  return key
+}
+
 /** How many searches `routeTo` keeps for one kind of unit before it starts afresh. */
 const ROUTES_KEPT = 600
 
@@ -249,7 +268,7 @@ const ROUTES_KEPT = 600
  * for as long as no road, railroad or city changes: the same marches are
  * weighed turn after turn, and most of the work is in finding the way.
  */
-export function routeTo(ground: Ground, mobility: Mobility, target: number, closed?: Uint8Array): Spread {
+export function routeTo(ground: Ground, mobility: Mobility, target: number, closed?: Uint8Array, written?: string): Spread {
   const stepping = steppingOf(ground)
   let routes = stepping.routes.get(mobility)
   if (!routes) {
@@ -257,7 +276,7 @@ export function routeTo(ground: Ground, mobility: Mobility, target: number, clos
     stepping.routes.set(mobility, routes)
   }
   let key = String(target)
-  if (closed) for (let hex = 0; hex < closed.length; hex++) if (closed[hex] === 1) key += ` ${hex}`
+  if (closed) key += written ?? closedKey(closed)
   let route = routes.get(key)
   if (!route) {
     if (routes.size >= ROUTES_KEPT) routes.clear()
@@ -366,6 +385,8 @@ function standingFor(ground: Ground, game: GameState, unit: Unit, known?: Knowle
   const ship = isShip(unit)
   const kind = standsAs(unit)
   for (const other of game.units) {
+    // An aircraft in the air stands on no hex: it is in nobody's way.
+    if (isAloft(other)) continue
     if (only && only[other.hex] !== 1) continue
     dirty.push(other.hex)
     if (other.owner === unit.owner) {
@@ -511,6 +532,11 @@ function reachNow(ground: Ground, game: GameState, unit: Unit, known: Knowledge 
     canStop = new Uint8Array(n)
   }
   const stops: number[] = []
+  if (isAircraft(unit)) {
+    const reached = flightOf(ground, game, unit, known, left, from, canStop, stops)
+    if (brief && briefly) briefly.written = reached
+    return { unit, left, from, canStop, stops }
+  }
   const mobility = mobilityOf(unit)
   if (mobility === null || unit.movesLeft < SPENT) return { unit, left, from, canStop, stops }
   const ship = isShip(unit)
@@ -577,6 +603,89 @@ function reachNow(ground: Ground, game: GameState, unit: Unit, known: Knowledge 
   return { unit, left, from, canStop, stops }
 }
 
+/** May an aircraft end its move over this hex? Not over a unit or a city of another nation: only over open country, water, and what is its own. */
+function mayHover(ground: Ground, game: GameState, standing: Standing, unit: Unit, hex: number): boolean {
+  if (standing.closed[hex] === 1 || standing.guests[hex] === 1) return false
+  return ground.development.cityAt[hex] < 0 || ownsCity(game, unit.owner, hex)
+}
+
+/**
+ * Everywhere an aircraft can fly to this turn, written into the arrays of a
+ * reach: every hex within its Movement, over land its side has seen if
+ * `known` is given. Returns the hexes it wrote, lowest first.
+ */
+function flightOf(
+  ground: Ground,
+  game: GameState,
+  unit: Unit,
+  known: Knowledge | undefined,
+  left: Float32Array,
+  from: Int32Array,
+  canStop: Uint8Array,
+  stops: number[],
+): Int32Array {
+  if (unit.movesLeft < SPENT) return new Int32Array(0)
+  const { neighbors } = ground
+  const standing = standingFor(ground, game, unit, known)
+  // Every hex costs the same, so the hexes are reached nearest first.
+  const reached: number[] = [unit.hex]
+  left[unit.hex] = unit.movesLeft
+  for (let k = 0; k < reached.length; k++) {
+    const here = reached[k]
+    const have = left[here]
+    if (have < SPENT) continue
+    const remaining = Math.max(0, have - 1)
+    for (let d = 0; d < 6; d++) {
+      const next = neighbors[here * 6 + d]
+      if (next < 0 || left[next] >= 0) continue
+      if (known && known.explored[next] !== 1) continue
+      left[next] = remaining
+      from[next] = here
+      reached.push(next)
+    }
+  }
+  const ordered = Int32Array.from(reached).sort()
+  for (let k = 0; k < ordered.length; k++) {
+    const hex = ordered[k]
+    if (hex === unit.hex || !mayHover(ground, game, standing, unit, hex)) continue
+    canStop[hex] = 1
+    stops.push(hex)
+  }
+  return ordered
+}
+
+/**
+ * One go at an aircraft's flight: the way planned by what its side sees,
+ * flown against what is really there. Nothing bars its way, but it may not
+ * end over a unit its side had not seen: it stops on the last hex before.
+ * Ending at a base it lands, and is refuelled there if it has no attacks
+ * left and its nation can pay.
+ */
+function flyOnce(ground: Ground, game: GameState, unit: Unit, hex: number): Move | null {
+  const known = knowledgeOf(ground, game, unit.owner)
+  const plan = reachBriefly(ground, game, unit, known)
+  if (plan.canStop[hex] !== 1) return null
+  const planned = pathTo(plan, hex)
+  const standing = standingFor(ground, game, unit)
+  let reached = planned.length - 1
+  while (reached > 0 && !mayHover(ground, game, standing, unit, planned[reached])) reached--
+  const path = planned.slice(0, reached + 1)
+  const stoppedShort = reached < planned.length - 1
+  if (reached === 0) return { game, path, stoppedShort, captured: [], razed: [], ground, refuel: 0 }
+  const at = planned[reached]
+  const remaining = plan.left[at]
+  const flown: Unit = { ...unit, hex: at, movesLeft: remaining < SPENT ? 0 : remaining, fortified: false, dugIn: false, job: null }
+  const moved: Unit = roomToLand(game, unit.owner, at) > 0 ? landed(flown) : { ...flown, aloft: unit.aloft ?? 0 }
+  const seen = explore(ground, game.explored[unit.owner], path)
+  const after: GameState = {
+    ...game,
+    units: game.units.map((other) => (other.id === unit.id ? moved : other)),
+    explored: seen === game.explored[unit.owner] ? game.explored : game.explored.map((was, nation) => (nation === unit.owner ? seen : was)),
+  }
+  const landing = refuelled(after, unit.id)
+  return { game: landing.game, path, stoppedShort, captured: [], razed: [], ground, refuel: landing.paid }
+}
+
 /** Which hexes a search for a unit's reach has settled: all clear between searches. */
 let settled = new Uint8Array(0)
 
@@ -608,11 +717,13 @@ export interface Move {
   readonly razed: readonly number[]
   /** The land as it is after: changed only when a city is gone. */
   readonly ground: Ground
+  /** The money its nation paid to refuel it where it landed: an aircraft that came down at a base with no attacks left. 0 otherwise. */
+  readonly refuel: number
 }
 
 /**
  * Can this unit take a city by walking into it? Any land unit can, Settlers,
- * Caravans and Envoys included: no enemy unit can be inside, so nobody is
+ * Caravans included: no enemy unit can be inside, so nobody is
  * there to stop them. A ship or an aircraft must be able to fight.
  */
 export function canCapture(unit: Unit): boolean {
@@ -636,6 +747,7 @@ export function moveUnit(ground: Ground, game: GameState, unitId: number, hex: n
       captured: [...move.captured, ...next.captured],
       razed: [...move.razed, ...next.razed],
       ground: next.ground,
+      refuel: move.refuel + next.refuel,
     }
   }
   return move
@@ -660,6 +772,7 @@ function moveOnce(ground: Ground, game: GameState, unitId: number, hex: number):
   const unit = unitById(game, unitId)
   const n = ground.map.width * ground.map.height
   if (!unit || hex < 0 || hex >= n) return null
+  if (isAircraft(unit)) return flyOnce(ground, game, unit, hex)
   const known = knowledgeOf(ground, game, unit.owner)
   let plan = reachBriefly(ground, game, unit, known)
   if (plan.canStop[hex] !== 1) return null
@@ -712,7 +825,7 @@ function moveOnce(ground: Ground, game: GameState, unitId: number, hex: number):
   while (reached > 0 && !mayStop(ground, standing, unit, planned[reached])) reached--
   const path = planned.slice(0, reached + 1)
   const stoppedShort = reached < planned.length - 1
-  if (reached === 0) return { game, path, stoppedShort, captured: [], razed: [], ground }
+  if (reached === 0) return { game, path, stoppedShort, captured: [], razed: [], ground, refuel: 0 }
 
   // Walking into a city that is not its own takes it, as in Civilization. No enemy unit can be
   // inside, since a hex with one is closed to it. Taking it kills one of its citizens, and a
@@ -758,7 +871,8 @@ function moveOnce(ground: Ground, game: GameState, unitId: number, hex: number):
     let soldiers = carriesOf(unit)
     let planes = hangarOf(unit)
     for (const other of game.units) {
-      if (other.owner !== unit.owner || other.hex !== unit.hex || isShip(other)) continue
+      // The aircraft in the air over it stay where they are.
+      if (other.owner !== unit.owner || other.hex !== unit.hex || isShip(other) || isAloft(other)) continue
       if (isAircraft(other) ? planes-- > 0 : soldiers-- > 0) aboard.add(other.id)
     }
   }
@@ -779,6 +893,7 @@ function moveOnce(ground: Ground, game: GameState, unitId: number, hex: number):
     captured,
     razed,
     ground: land,
+    refuel: 0,
   }
 }
 

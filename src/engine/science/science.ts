@@ -13,11 +13,11 @@ import { WONDERS } from '../../data/wonders.ts'
 import { BUILDINGS } from '../../data/buildings.ts'
 import type { BuildingDef } from '../../data/buildings.ts'
 import { IMPROVEMENTS, improvementDef } from '../../data/improvements.ts'
-import { costOfDiscovery, DISCOVERIES, discoveryDef, startingDiscoveries } from '../../data/discoveries.ts'
+import { CATCH_UP_PERCENT, costOfDiscovery, DISCOVERIES, discoveryDef, startingDiscoveries } from '../../data/discoveries.ts'
 import type { DiscoveryDef } from '../../data/discoveries.ts'
 import { CLEAR_DISCOVERY, PLANT_DISCOVERY } from '../../data/land.ts'
 import { RAILROAD_DISCOVERY } from '../../data/routes.ts'
-import { SOLDIERS } from '../../data/soldiers.ts'
+import { SOLDIERS_NOW } from '../../data/soldiers.ts'
 import type { SoldierDef } from '../../data/soldiers.ts'
 import { WEAPONS } from '../../data/weapons.ts'
 import type { WeaponDef } from '../../data/weapons.ts'
@@ -50,13 +50,25 @@ export function openDiscoveries(game: GameState, nation: number): DiscoveryDef[]
 }
 
 /**
- * The science a nation's next discovery costs: 1 for the first it makes in
- * play, 5 for the second, 12 for the third, and so on by the square. It is
- * the same for every nation.
+ * The science a discovery costs a nation (by default the one it works
+ * toward): 1 for the first it makes in play, 5 for the second, 12 for the
+ * third, and so on by the square; less for one that the nations it has met
+ * already know (`CATCH_UP_PERCENT`).
  */
-export function discoveryCost(game: GameState, nation: number): number {
+export function discoveryCost(game: GameState, nation: number, key: string | null = scienceOf(game, nation).researching): number {
   const made = Math.max(0, scienceOf(game, nation).known.length - startingDiscoveries().length)
-  return costOfDiscovery(made)
+  const full = costOfDiscovery(made)
+  if (key === null) return full
+  let met = 0
+  let knowing = 0
+  for (let other = 0; other < game.nations.length; other++) {
+    // 0 is Relation.Unmet.
+    if (other === nation || (game.relations?.[nation]?.[other] ?? 0) === 0) continue
+    met++
+    if (scienceOf(game, other).known.includes(key)) knowing++
+  }
+  if (knowing === 0) return full
+  return Math.max(1, Math.round(full * (1 - (CATCH_UP_PERCENT * knowing) / (100 * met))))
 }
 
 /** Set what a nation works toward. Nothing changes if it cannot. What is stored carries over. */
@@ -95,9 +107,17 @@ export function runScience(game: GameState, nation: number, made: number): { gam
 
 /** The weapons a nation can arm a unit with. */
 export function weaponsOf(game: GameState, nation: number): WeaponDef[] {
-  const known = new Set(scienceOf(game, nation).known)
-  return WEAPONS.filter((weapon) => weapon.discovery === null || known.has(weapon.discovery))
+  // The list of what a nation knows is replaced when it learns something, never changed: the weapons are worked out once for each.
+  const list = scienceOf(game, nation).known
+  let kept = WEAPONS_KNOWN.get(list)
+  if (!kept) {
+    const known = new Set(list)
+    kept = WEAPONS.filter((weapon) => weapon.discovery === null || known.has(weapon.discovery))
+    WEAPONS_KNOWN.set(list, kept)
+  }
+  return [...kept]
 }
+const WEAPONS_KNOWN = new WeakMap<readonly string[], WeaponDef[]>()
 
 /** Does a nation know how to make a weapon? */
 export function hasWeapon(game: GameState, nation: number, weapon: number): boolean {
@@ -107,7 +127,7 @@ export function hasWeapon(game: GameState, nation: number, weapon: number): bool
 
 /** The soldier types a nation's science lets it raise. */
 export function soldiersOf(game: GameState, nation: number): SoldierDef[] {
-  return SOLDIERS.filter((soldier) => knows(game, nation, soldier.discovery))
+  return SOLDIERS_NOW.filter((soldier) => knows(game, nation, soldier.discovery))
 }
 
 /** The buildings a nation's science lets it build. */
@@ -123,7 +143,7 @@ export function canImprove(game: GameState, nation: number, improvement: number)
 /** What a discovery brings, in words: "Rifle", "Library", "Infantry", "Settlers build farmland". */
 export function bringsOf(key: string): string[] {
   const brings: string[] = []
-  for (const soldier of SOLDIERS) {
+  for (const soldier of SOLDIERS_NOW) {
     if (soldier.discovery === key) brings.push(soldier.name)
   }
   for (const weapon of WEAPONS) if (weapon.discovery === key) brings.push(weapon.name)

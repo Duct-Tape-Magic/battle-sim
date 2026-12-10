@@ -3,7 +3,7 @@ import { TERRAIN, Terrain } from '../src/data/terrain.ts'
 import { buildNeighborTable } from '../src/engine/hex/grid.ts'
 import { forEachWithin } from '../src/engine/hex/regions.ts'
 import { generateMap, mapSettings, WORLD_SIZES } from '../src/engine/map/generator.ts'
-import { SPECIAL_RESOURCE, SPECIAL_SHIELD } from '../src/engine/map/types.ts'
+import { SPECIAL_GOLD, SPECIAL_RESOURCE, SPECIAL_SHIELD } from '../src/engine/map/types.ts'
 import type { GameMap } from '../src/engine/map/types.ts'
 
 const SEEDS = ['battle-sim', 'alpha', 'bravo', 'charlie', 'delta', 'echo']
@@ -65,8 +65,9 @@ describe('world generator', () => {
     // another, means world generation has stopped being repeatable.
     // Retaken when rivers moved off the hex sides into the hexes, and Plains and
     // special resources came; what the land holds (`specials`) is part of the print now.
-    expect(fingerprint(maps[0])).toBe('8cda2774')
-    expect(fingerprint(generateMap(mapSettings('battle-sim', 'small')))).toBe('dbad08da')
+    // Retaken when gold came to the hills (PLAN.md, decision 170).
+    expect(fingerprint(maps[0])).toBe('2177d511')
+    expect(fingerprint(generateMap(mapSettings('battle-sim', 'small')))).toBe('18e36824')
   })
 
   it('gives different worlds for different seeds', () => {
@@ -212,9 +213,15 @@ describe('world generator', () => {
       let onLand = 0
       let atSea = 0
       let crowded = 0
+      let gold = 0
       for (let i = 0; i < n; i++) {
-        // Nothing but the two known marks is ever set.
-        expect(map.specials[i] & ~(SPECIAL_RESOURCE | SPECIAL_SHIELD)).toBe(0)
+        // Nothing but the three known marks is ever set, and gold only in hills, as their special resource.
+        expect(map.specials[i] & ~(SPECIAL_RESOURCE | SPECIAL_SHIELD | SPECIAL_GOLD)).toBe(0)
+        if ((map.specials[i] & SPECIAL_GOLD) !== 0) {
+          expect(map.terrain[i]).toBe(Terrain.Hills)
+          expect(map.specials[i] & SPECIAL_RESOURCE).toBe(SPECIAL_RESOURCE)
+          gold++
+        }
         if ((map.specials[i] & SPECIAL_RESOURCE) === 0) continue
         if (isWater(map, i)) atSea++
         else onLand++
@@ -223,9 +230,12 @@ describe('world generator', () => {
         })
       }
       expect(crowded).toBe(0)
+      // Gold in hills: measured, 6 to 12 on each of these worlds.
+      expect(gold).toBeGreaterThanOrEqual(3)
+      expect(gold).toBeLessThan(20)
       const resources = onLand + atSea
       // At most one to every block of four hexes by four, so never more than one hex in 16;
-      // those too near another are dropped. Measured on these six worlds: one hex in 20.2 to 21.0.
+      // those too near another are dropped. Measured on these six worlds: one hex in 19.3 to 20.1, gold in hills included.
       expect(n / resources).toBeGreaterThanOrEqual(16)
       expect(n / resources).toBeLessThan(23)
       // They fall without regard to the land, so land gets about its share of them (some 43%

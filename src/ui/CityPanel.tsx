@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Building, BUILDINGS, buildingDef, partsOf } from '../data/buildings.ts'
 import { CITY_SIZES, CitySize } from '../data/cities.ts'
-import { SETTLERS_FOOD, UNIT_UPKEEP, WATERWORKS_LIMIT } from '../data/economy.ts'
+import { SCIENTIST_YIELD, SETTLERS_FOOD, SPECIALIST_YIELD, UNIT_SUPPORT, WATERWORKS_LIMIT } from '../data/economy.ts'
 import { UNREST_STEP, unrestOf } from '../data/governments.ts'
 import { Improvement, improvementDef } from '../data/improvements.ts'
 import { POOR_RULE_FROM } from '../data/land.ts'
 import { terrainDef } from '../data/terrain.ts'
 import { carriesNoWeapon, Soldier, soldierDef, trainingDef } from '../data/soldiers.ts'
 import { WONDERS } from '../data/wonders.ts'
+import { airTurnsOf } from '../data/weapons.ts'
 import type { WeaponDef } from '../data/weapons.ts'
 import {
   buyBar,
@@ -31,7 +32,6 @@ import {
   growthNeed,
   has,
   landOf,
-  militaryOf,
   outputOf,
   partsBuilt,
   richGrass,
@@ -137,7 +137,9 @@ export function CityPanel({
         {output && (
           <>
             <dt>Order</dt>
-            <dd className={output.mood.disorder ? 'is-bad' : undefined}>{output.mood.disorder ? 'In disorder' : 'In order'}</dd>
+            <dd className={output.mood.disorder ? 'is-bad' : undefined}>
+              {output.mood.disorder ? 'In disorder' : output.mood.celebrating ? "In order: We Love the President's Day" : 'In order'}
+            </dd>
             <dt>Makes</dt>
             <dd>
               Food {output.surplus >= 0 ? '+' : '−'}
@@ -240,6 +242,14 @@ export function Resources({ ground, game, town }: Props) {
             .join(' · ')}
         </p>
       )}
+      {output.units > 0 && (
+        <p className={output.unpaid > 0 ? 'is-warning' : 'muted'}>
+          {output.units === UNIT_SUPPORT ? 'The unit it built costs it' : `The ${output.units / UNIT_SUPPORT} units it built cost it`} {output.units} Production a turn, wherever they are
+          {output.unpaid > 0
+            ? `, and it can pay only ${output.units - output.unpaid}: next turn it disbands one of them, the newest. Give some a new home (a unit in another of your cities can make it its home), disband some, or raise its Production.`
+            : ', taken off before it builds.'}
+        </p>
+      )}
       {output.corruption.percent > 0 && (
         <p className="is-warning">
           Corruption takes {output.corruption.percent}% of its Production and Trade ({output.corruption.production} Production and{' '}
@@ -266,16 +276,16 @@ export function People({ ground, game, town }: Props) {
   return (
     <>
       <h3 className="section-title">The people</h3>
-      {mood.disorder && town.stirred > 0 && (
-        <p className="city-disorder">
-          In disorder: an envoy has stirred the city up. It makes no Production and no Trade for{' '}
-          {town.stirred === 1 ? '1 more turn' : `${town.stirred} more turns`}.
-        </p>
-      )}
-      {mood.disorder && town.stirred <= 0 && (
+      {mood.disorder && (
         <p className="city-disorder">
           In disorder: more citizens are unhappy than happy. The city makes no Production and no Trade until order is
-          back. Raise the Luxury rate, take citizens off the land to entertain, station units here, or build a Temple.
+          back. Raise the Luxury rate, take citizens off the land to entertain,{rule.calmPerUnit > 0 ? ' station units here,' : ''} or build a Temple.
+        </p>
+      )}
+      {mood.celebrating && (
+        <p className="city-celebrating">
+          We Love the President&rsquo;s Day: no citizen is unhappy and at least as many are happy as content. The city
+          grows by a citizen every turn it has Food to spare.
         </p>
       )}
       <p>
@@ -364,9 +374,9 @@ export function Citizens({ ground, game, town, locked, onChangeTrade }: Props) {
   add(mood.happy, 'happy', 'A happy citizen, at work on the land')
   add(mood.content, 'content', 'A content citizen, at work on the land')
   add(mood.unhappy, 'unhappy', 'An unhappy citizen, at work on the land')
-  add(mood.entertainers, 'entertainer', 'An entertainer: 2 Luxury', 'entertainer')
-  add(mood.taxmen, 'taxman', 'A tax collector: 2 tax', 'taxman')
-  add(mood.scientists, 'scientist', 'A scientist: 2 science', 'scientist')
+  add(mood.entertainers, 'entertainer', `An entertainer: ${SPECIALIST_YIELD} Luxury`, 'entertainer')
+  add(mood.taxmen, 'taxman', `A tax collector: ${SPECIALIST_YIELD} tax`, 'taxman')
+  add(mood.scientists, 'scientist', `A scientist: ${SCIENTIST_YIELD} science`, 'scientist')
   return (
     <div
       className="citizen-row"
@@ -632,8 +642,6 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
   const toBuild = buildingsOf(game, nation)
     .filter((building) => !complete(town, building.id))
     .sort((a, b) => Number(askedFor(b.id) !== undefined) - Number(askedFor(a.id) !== undefined))
-  const free = governmentOf(game, nation).freeUnits
-  const military = militaryOf(game, nation)
   const wonders = WONDERS.filter((wonder) => knows(game, nation, wonder.discovery) && wonderCity(game, wonder.id) < 0)
   return (
     <>
@@ -669,7 +677,7 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
           ? `Attack 0 · Defense 1 · Movement 2. Build roads and improvements, and found cities. They take one citizen with them, and eat ${SETTLERS_FOOD} Food a turn from this city until they found one.`
           : settlers
             ? soldierDef(soldier).special
-          : `${trainingDef(training).name}s · Attack ${trim(numbers.attack)} · Defense ${trim(numbers.defense)} · ${weapon?.travel === 'air' ? `Flies ${numbers.movement} hexes from its base` : `Movement ${numbers.movement}`}${weapon && weapon.special !== '' ? `. ${weapon.special}.` : ''}`}
+          : `${trainingDef(training).name}s · Attack ${trim(numbers.attack)} · Defense ${trim(numbers.defense)} · ${weapon?.travel === 'air' ? `Movement ${numbers.movement}, in the air ${airTurnsOf(weapon) === 1 ? '1 turn' : `${airTurnsOf(weapon)} turns`}` : `Movement ${numbers.movement}`}${weapon && weapon.special !== '' ? `. ${weapon.special}.` : ''}`}
       </p>
       <div className="buy-row">
         <button
@@ -685,11 +693,9 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
         </span>
       </div>
       <p className="muted">
-        A city keeps building the same unit until you change its order.{' '}
-        {free === 0
-          ? `Under your government every military unit costs ${UNIT_UPKEEP} money a turn.`
-          : `Under your government your nation keeps ${free} military units for nothing, and has ${military}; every one beyond costs ${UNIT_UPKEEP} money a turn.`}{' '}
-        Settlers, caravans, envoys and transports cost no money.{town.port ? '' : ' Ships are built only in a city beside water.'}
+        A city keeps building the same unit until you change its order. Every unit costs the city that built it {UNIT_SUPPORT}{' '}
+        Production a turn, wherever it is, and no money; Settlers eat {SETTLERS_FOOD} Food from it besides. If the city is taken or
+        razed, the units it built are lost with it.{town.port ? '' : ' Ships are built only in a city beside water.'}
       </p>
 
       <h3 className="section-title">Build a building</h3>
@@ -752,8 +758,7 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
         })}
       </ul>
       <p className="muted">
-        A wonder is built once in the world: the first nation to finish it has it, and it goes with its city. Caravans
-        from your other cities can add their Production to it.
+        A wonder is built once in the world: the first nation to finish it has it, and it goes with its city.
       </p>
     </>
   )

@@ -20,10 +20,11 @@ import type { Playbook } from '../src/engine/ai/playbook.ts'
 import { GATHER_DISTANCE, playSide, READY_DISTANCE } from '../src/engine/ai/skirmishAi.ts'
 import type { TurnStep } from '../src/engine/ai/skirmishAi.ts'
 import { restSide } from '../src/engine/game/game.ts'
-import type { GameState } from '../src/engine/game/game.ts'
+import type { GameState, Ground } from '../src/engine/game/game.ts'
 import { Soldier } from '../src/data/soldiers.ts'
 import { gridDistance } from '../src/engine/hex/grid.ts'
 import { numbersOf } from '../src/engine/units/unit.ts'
+import { Terrain } from '../src/data/terrain.ts'
 import { at, field, game, settle, settlers, town, unit } from './field.ts'
 
 /** The same game on a later turn, with a unit moved. */
@@ -191,7 +192,7 @@ describe('a rival that masses', () => {
   const HUNTERS = [3, 4, 5]
   const scene = (): GameState => ({
     ...game(
-      // All six carry muskets at their own Attack of 6: Defenders add nothing to it.
+      // All six carry muskets at their own Attack of 5: Defenders add nothing to it.
       unit(0, 1, HOME, Soldier.Defender),
       unit(1, 1, HOME, Soldier.Defender),
       unit(2, 1, HOME, Soldier.Defender),
@@ -254,8 +255,9 @@ describe('a rival that masses', () => {
   })
 
   it('begins the assault when the Attack it has gathered is enough, and then attacks the city', () => {
-    // Half the Defense it knows of is enough for this one, once its three units are near; and the assault makes them bold.
-    const book = { ...massing, massRatio: 50, assaultBold: 75 }
+    // A third and a little more of the Defense it knows of is enough for this one, once its three units are near
+    // (3 × 5 against 2 × 19.5); and the assault makes them bold.
+    const book = { ...massing, massRatio: 35, assaultBold: 75 }
     const first = play(knowing(scene()), book, 1)
     expect(objectiveOf(first.game, 1)).toEqual({ hex: CITY, since: 0 })
     const after = play(knowing(scene()), book, 8)
@@ -282,11 +284,30 @@ describe('a rival that reacts', () => {
   const WEST = at(1, 4)
   const EAST = at(7, 4)
   const THEIRS = at(4, 0)
-  const ground = settle(field(), WEST, EAST, THEIRS)
+  /**
+   * Each of its two cities works one forest, out of the way two hexes north of it: with its own hex that is 3
+   * Production, which pays for the three units it may hold (1 each a turn).
+   */
+  const ground = ((): Ground => {
+    const forests = [at(1, 2), at(7, 2)]
+    const plain = settle(
+      field((map) => {
+        for (const hex of forests) map.terrain[hex] = Terrain.Forest
+      }),
+      WEST,
+      EAST,
+      THEIRS,
+    )
+    const workedBy = plain.development.workedBy.slice()
+    workedBy[forests[0]] = plain.development.cityAt[WEST]
+    workedBy[forests[1]] = plain.development.cityAt[EAST]
+    return { ...plain, development: { ...plain.development, workedBy } }
+  })()
   const RESERVE = [4, 5]
   const DECOYS = [20, 21, 22]
-  // The enemy by the city carries muskets at their own Attack of 6: Defenders add nothing to it.
-  const attack = numbersOf(unit(0, 0, 0, Soldier.Defender)).attack
+  // The enemy by the city are Attackers with crossbows, at 11 and half again; the city's own carry muskets at a Defense of 13.
+  // So three of them call for both of the reserve, and one for nobody.
+  const attack = numbersOf(unit(0, 0, 0, Soldier.Attacker, 'crossbow')).attack
   const defense = numbersOf(unit(0, 0, 0)).defense
   /**
    * Its two cities, the first held by three units and the second by one, and
@@ -302,7 +323,7 @@ describe('a rival that reacts', () => {
       unit(4, 1, at(4, 4)),
       unit(5, 1, at(4, 5)),
       { ...unit(10, 0, THEIRS, Soldier.Defender), dugIn: true },
-      ...[at(6, 4), at(8, 4), at(8, 4)].slice(0, decoys).map((hex, k) => unit(DECOYS[k], 0, hex, Soldier.Defender)),
+      ...[at(6, 4), at(8, 4), at(8, 4)].slice(0, decoys).map((hex, k) => unit(DECOYS[k], 0, hex, Soldier.Attacker, 'crossbow')),
     ),
     home: [THEIRS, WEST],
     cities: [[THEIRS], [WEST, EAST]],

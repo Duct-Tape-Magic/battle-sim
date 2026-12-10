@@ -1,6 +1,6 @@
 /**
  * The peaceful side of a rival's play (PLAN.md, section 0.6, stage C5):
- * its government, its wonders, its caravans and its envoys.
+ * its government, its wonders and its caravans.
  *
  * - Government. Every rival becomes a kingdom when it can, and then a
  *   republic or a democracy if, as things stand, that would bring in a
@@ -10,9 +10,8 @@
  *   the nation could build: one city at a time, the one that makes most.
  * - Caravans. While a wonder is in work, other cities with nothing to build
  *   send caravans to help it. With no wonder in work a caravan opens a
- *   trade route to another of the nation's cities.
- * - Envoys. One at a time, sent to a nation at peace that knows what this
- *   one does not, to steal a discovery.
+ *   trade route to another of the nation's cities. (Caravans are out of
+ *   the game for now: no city can be set to build one, so none is ordered.)
  */
 
 import { Government } from '../../data/governments.ts'
@@ -21,11 +20,10 @@ import { WONDERS } from '../../data/wonders.ts'
 import { orderBar } from '../city/build.ts'
 import { budgetOf, outputOf, townsOf } from '../city/city.ts'
 import { chosenGovernment, governmentsOf, revolutionOf, startRevolution } from '../city/government.ts'
-import { hasMet, inPlay, Relation, relationOf } from '../game/game.ts'
 import type { BuildOrder, GameState, Ground, Town } from '../game/game.ts'
 import { gridDistance } from '../hex/grid.ts'
-import { routeBar, stealable } from '../units/errands.ts'
-import { isCaravan, isEnvoy } from '../units/unit.ts'
+import { routeBar } from '../units/errands.ts'
+import { isCaravan } from '../units/unit.ts'
 import type { Unit } from '../units/unit.ts'
 import { playbookOf } from './playbook.ts'
 
@@ -35,7 +33,7 @@ export const CITIES_PER_CARAVAN = 3
 
 const LADDER: readonly number[] = [Government.Chiefdom, Government.Kingdom, Government.Republic, Government.Democracy]
 
-/** What a nation would make each turn under a government, as things stand: tax and science, less the keep of its units. */
+/** What a nation would make each turn under a government, as things stand: tax and science. */
 export function worthUnder(ground: Ground, game: GameState, nation: number, government: number): number {
   const ruled: GameState = {
     ...game,
@@ -43,7 +41,7 @@ export function worthUnder(ground: Ground, game: GameState, nation: number, gove
     revolution: game.revolution.map((one, owner) => (owner === nation ? null : one)),
   }
   const budget = budgetOf(ground, ruled, nation)
-  return budget.tax + budget.science - budget.units
+  return budget.tax + budget.science
 }
 
 /** How much more a republic or a democracy must bring in to be worth a revolution, in percent. */
@@ -73,36 +71,6 @@ export function runGovernment(ground: Ground, game: GameState, nation: number): 
   return to < 0 ? game : (startRevolution(game, nation, to) ?? game)
 }
 
-/** The nation an envoy of this one should steal from: one at peace that knows most this one does not. -1 for none. */
-export function envoyTarget(game: GameState, nation: number): number {
-  let best = -1
-  let most = 0
-  for (let other = 0; other < game.nations.length; other++) {
-    if (other === nation || !inPlay(game, other) || !hasMet(game, nation, other)) continue
-    if (relationOf(game, nation, other) !== Relation.Peace || (game.cities[other]?.length ?? 0) === 0) continue
-    const open = stealable(game, nation, other).length
-    if (open > most) {
-      most = open
-      best = other
-    }
-  }
-  return best
-}
-
-/** The city of another nation nearest a hex, or -1. */
-export function nearestCityOf(ground: Ground, game: GameState, nation: number, hex: number): number {
-  let best = -1
-  let least = Infinity
-  for (const city of game.cities[nation] ?? []) {
-    const far = gridDistance(ground.map, hex, city)
-    if (far < least) {
-      least = far
-      best = city
-    }
-  }
-  return best
-}
-
 /** The city of its own nation a caravan should open a trade route to: the nearest it can. -1 for none. */
 export function routePartner(ground: Ground, game: GameState, unit: Unit): number {
   let best = -1
@@ -123,12 +91,9 @@ export interface PeacePlan {
   /** The city that works on a wonder, and the wonder. -1 for none. */
   readonly wonderCity: number
   readonly wonder: number
-  /** The city that should send an envoy, or -1. */
-  readonly envoyFrom: number
 }
 
 const CARAVAN: BuildOrder = { kind: 'unit', soldier: Soldier.Caravan, weapon: null }
-const ENVOY: BuildOrder = { kind: 'unit', soldier: Soldier.Envoy, weapon: null }
 
 function inWork(game: GameState, nation: number, soldier: number): number {
   return townsOf(game, nation).filter((town) => town.build?.kind === 'unit' && town.build.soldier === soldier).length
@@ -148,28 +113,13 @@ export function peacePlan(ground: Ground, game: GameState, nation: number): Peac
       wonder = next.id
     }
   }
-  const mine = game.units.filter((unit) => unit.owner === nation)
-  // One envoy at a time, from the city nearest the nation it goes to.
-  let envoyFrom = -1
-  const target = envoyTarget(game, nation)
-  if (target >= 0 && mine.filter(isEnvoy).length + inWork(game, nation, Soldier.Envoy) === 0) {
-    let least = Infinity
-    for (const town of towns) {
-      const near = nearestCityOf(ground, game, target, town.hex)
-      const far = near < 0 ? Infinity : gridDistance(ground.map, town.hex, near)
-      if (far < least) {
-        least = far
-        envoyFrom = town.hex
-      }
-    }
-  }
-  return { wonderCity, wonder, envoyFrom }
+  return { wonderCity, wonder }
 }
 
 /**
- * What a city with nothing else to build turns to, or null. A caravan or
- * an envoy is a unit to keep, so it is ordered only while the nation has
- * money to spare.
+ * What a city with nothing else to build turns to, or null. A caravan is
+ * a unit to keep, so it is ordered only while the nation has money to
+ * spare.
  */
 export function peaceOrder(ground: Ground, game: GameState, nation: number, town: Town, plan: PeacePlan, spare: number): BuildOrder | null {
   const can = (order: BuildOrder): boolean => orderBar(game, nation, town.hex, order) === ''
@@ -178,9 +128,8 @@ export function peaceOrder(ground: Ground, game: GameState, nation: number, town
     if (town.build?.kind === 'wonder' || can(order)) return town.build?.kind === 'wonder' ? town.build : order
   }
   // Keep at what is already in work.
-  if (town.build?.kind === 'unit' && (town.build.soldier === Soldier.Caravan || town.build.soldier === Soldier.Envoy) && spare >= 0) return town.build
+  if (town.build?.kind === 'unit' && town.build.soldier === Soldier.Caravan && spare >= 0 && can(town.build)) return town.build
   if (spare < 0) return null
-  if (plan.envoyFrom === town.hex && can(ENVOY)) return ENVOY
   const caravans = game.units.filter((unit) => unit.owner === nation && isCaravan(unit)).length + inWork(game, nation, Soldier.Caravan)
   const book = playbookOf(game, nation)
   const most = Math.max(book.mostCaravans, Math.floor((game.cities[nation]?.length ?? 0) / book.citiesPerCaravan))

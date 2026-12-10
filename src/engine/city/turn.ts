@@ -27,15 +27,15 @@ import { Building, BUILDINGS, GRANARY_PERCENT } from '../../data/buildings.ts'
 import { FOUNDING_CITIZENS, SETTLERS_FOOD } from '../../data/economy.ts'
 import { Soldier } from '../../data/soldiers.ts'
 import { drillOf, runDrill } from '../units/training.ts'
-import { groundSince, ownsCity } from '../game/game.ts'
+import { groundSince, holderOf, ownsCity, refuelSide } from '../game/game.ts'
 import type { BuildOrder, GameState, Ground, Town } from '../game/game.ts'
 import { openDiscoveries, runScience, scienceOf } from '../science/science.ts'
 import { adrift } from '../units/battle.ts'
 import { autoSettle, landLeft, nextAutoCity, workOn } from '../units/settlers.ts'
-import { FRESH, isMilitary, isSettlers, numbersOf } from '../units/unit.ts'
+import { FRESH, isSettlers, numbersOf } from '../units/unit.ts'
 import type { Build, Unit } from '../units/unit.ts'
 import { canSendSettlers, orderCost, trainingAt } from './build.ts'
-import { canGrow, complete, growthNeed, has, inDisorder, outputOf, partsBuilt, townsOf, upkeepOf } from './city.ts'
+import { canGrow, complete, growthNeed, has, inDisorder, outputOf, partsBuilt, supportedBy, townsOf } from './city.ts'
 import { runRevolution } from './government.ts'
 import { newAsks } from './asks.ts'
 import type { Need } from './asks.ts'
@@ -43,13 +43,18 @@ import { wonderCity, wonderSum } from './wonders.ts'
 
 /** Something that happened at the start of a turn, for the screen to tell the player. */
 export type TurnEvent =
-  | { readonly kind: 'deserted'; readonly unit: Unit }
+  /** A unit lost: the city that built it had too little Production to pay for it. */
+  | { readonly kind: 'unpaid'; readonly unit: Unit; readonly hex: number }
   /** Settlers lost: the city that built them had no Food left for them. */
   | { readonly kind: 'hungry'; readonly unit: Unit; readonly hex: number }
+  /** A unit lost: the city that built it and paid for it, at `hex`, is no longer the nation's. */
+  | { readonly kind: 'homeless'; readonly unit: Unit; readonly hex: number }
   /** A building the nation could not pay for is lost. */
   | { readonly kind: 'ruined'; readonly hex: number; readonly building: number }
   | { readonly kind: 'starved'; readonly hex: number; readonly citizens: number }
   | { readonly kind: 'grew'; readonly hex: number; readonly citizens: number }
+  /** A city that celebrates We Love the President's Day grew by a citizen without a full store. */
+  | { readonly kind: 'celebrated'; readonly hex: number; readonly citizens: number }
   /** A city has fallen into disorder, or come back to order. */
   | { readonly kind: 'disorder'; readonly hex: number; readonly on: boolean }
   /** A city has finished what it was building. `unit` is the unit, for a unit. */
@@ -68,6 +73,8 @@ export type TurnEvent =
   | { readonly kind: 'choose' }
   /** So many units of the type the nation trains rose a level this turn. */
   | { readonly kind: 'trained'; readonly soldier: number; readonly units: number }
+  /** So many aircraft that waited with no attacks left were refuelled, for so much money. */
+  | { readonly kind: 'refuelled'; readonly units: number; readonly paid: number }
 
 export interface SideStart {
   readonly game: GameState
@@ -81,8 +88,12 @@ export interface SideStart {
   readonly science: number
 }
 
-/** A city after a turn of eating and storing. */
-function fed(town: Town, surplus: number, granary: boolean): { town: Town; event: 'grew' | 'starved' | null } {
+/**
+ * A city after a turn of eating and storing. A city that celebrates We Love
+ * the President's Day and has Food to spare grows by a citizen whatever its
+ * store holds, and keeps what it has stored.
+ */
+function fed(town: Town, surplus: number, granary: boolean, celebrating: boolean): { town: Town; event: 'grew' | 'celebrated' | 'starved' | null } {
   const food = town.food + surplus
   if (food < 0) {
     // The store is empty and there is still not enough: a citizen is lost, though never the last.
@@ -90,7 +101,10 @@ function fed(town: Town, surplus: number, granary: boolean): { town: Town; event
     return { town: { ...town, food: 0, citizens: town.citizens - 1 }, event: 'starved' }
   }
   const need = growthNeed(town)
-  if (food < need) return { town: { ...town, food }, event: null }
+  if (food < need) {
+    if (celebrating && surplus > 0 && canGrow(town)) return { town: { ...town, citizens: town.citizens + 1, food }, event: 'celebrated' }
+    return { town: { ...town, food }, event: null }
+  }
   // A full store with no room to grow stays full.
   if (!canGrow(town)) return { town: { ...town, food: need }, event: null }
   const grown = { ...town, citizens: town.citizens + 1 }
@@ -122,12 +136,18 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
   const turned = runRevolution(game, nation)
   game = turned.game
   if (turned.began !== null) events.push({ kind: 'government', government: turned.began })
+  // A unit is paid for by the city that built it, and Settlers eat from it. Once it is taken or razed, nothing keeps them: they are lost.
+  const homeless = game.units.filter((unit) => unit.owner === nation && unit.home >= 0 && holderOf(game, unit.home) !== nation)
+  if (homeless.length > 0) {
+    game = { ...game, units: game.units.filter((unit) => !homeless.includes(unit)) }
+    for (const unit of homeless) events.push({ kind: 'homeless', unit, hex: unit.home })
+  }
   const troubled = new Map(townsOf(game, nation).map((town) => [town.hex, inDisorder(ground, game, town)]))
 
   // 1. Cities. What each makes is reckoned on the game as the turn found it.
   let income = 0
   let science = 0
-  let upkeep = upkeepOf(game, nation)
+  let upkeep = 0
   const outputs = new Map(townsOf(game, nation).map((town) => [town.hex, outputOf(ground, game, town)]))
   for (const [hex, output] of outputs) {
     const was = game.towns.find((town) => town.hex === hex)
@@ -146,13 +166,18 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
       events.push({ kind: 'hungry', unit: hungry, hex })
       surplus += SETTLERS_FOOD
     }
-    const result = fed(was, surplus, granary)
-    if (result.event) events.push({ kind: result.event, hex, citizens: result.town.citizens })
-    let town: Town = {
-      ...result.town,
-      shields: result.town.shields + output.production,
-      stirred: Math.max(0, (result.town.stirred ?? 0) - 1),
+    // A city that cannot pay for the units it built loses one of them, the newest.
+    if (output.unpaid > 0) {
+      const here = supportedBy(game, hex, nation)
+      const unpaid = here[here.length - 1]
+      if (unpaid) {
+        game = { ...game, units: game.units.filter((unit) => unit.id !== unpaid.id) }
+        events.push({ kind: 'unpaid', unit: unpaid, hex })
+      }
     }
+    const result = fed(was, surplus, granary, output.mood.celebrating)
+    if (result.event) events.push({ kind: result.event, hex, citizens: result.town.citizens })
+    let town: Town = { ...result.town, shields: result.town.shields + output.production }
     // A citizen lost may have been one who worked the land.
     if (!town.auto && town.worked.length > town.citizens) town = { ...town, worked: town.worked.slice(0, town.citizens) }
     const order = town.build
@@ -214,28 +239,25 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
   let money = (game.treasury[nation] ?? 0) + income - upkeep
   if (money < 0) {
     money = 0
-    // Only a unit the nation pays for deserts: a military unit, and only while it has more than it keeps for nothing.
-    const mine = game.units.filter((unit) => unit.owner === nation && isMilitary(unit))
-    const deserter = mine[mine.length - 1]
-    if (deserter && upkeepOf(game, nation) > 0) {
-      game = { ...game, units: game.units.filter((unit) => unit.id !== deserter.id) }
-      events.push({ kind: 'deserted', unit: deserter })
-    } else {
-      const ruin = costliest(game, nation)
-      if (ruin) {
-        game = {
-          ...game,
-          towns: game.towns.map((town) =>
-            // A Fortress falls a part at a time.
-            town.hex === ruin.hex ? { ...town, buildings: town.buildings.map((had, id) => (id === ruin.building ? Math.max(0, had - 1) : had)) } : town,
-          ),
-        }
-        events.push({ kind: 'ruined', hex: ruin.hex, building: ruin.building })
+    // Units cost no money: a nation that cannot pay loses a building.
+    const ruin = costliest(game, nation)
+    if (ruin) {
+      game = {
+        ...game,
+        towns: game.towns.map((town) =>
+          // A Fortress falls a part at a time.
+          town.hex === ruin.hex ? { ...town, buildings: town.buildings.map((had, id) => (id === ruin.building ? Math.max(0, had - 1) : had)) } : town,
+        ),
       }
+      events.push({ kind: 'ruined', hex: ruin.hex, building: ruin.building })
     }
   }
   game = { ...game, treasury: game.treasury.map((had, owner) => (owner === nation ? money : had)) }
-  // Land units left on the water with no ship under them (their ship deserted, or was disbanded) are lost.
+  // Aircraft that wait with no attacks left are refuelled, as far as the money goes.
+  const fuel = refuelSide(game, nation)
+  game = fuel.game
+  if (fuel.units > 0) events.push({ kind: 'refuelled', units: fuel.units, paid: fuel.paid })
+  // Land units left on the water with no ship under them (their ship was lost or disbanded) are lost.
   const lost = adrift(ground, game.units, new Set())
   if (lost.length > 0) game = { ...game, units: game.units.filter((unit) => !lost.includes(unit)) }
 

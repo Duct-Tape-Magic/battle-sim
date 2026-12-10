@@ -36,6 +36,9 @@ export interface RouteDef {
   readonly notes: string
 }
 
+/** What a step along a road costs any unit, in Movement points: a third, as in Civ 1. */
+export const ROAD_STEP = 1 / 3
+
 //                     Ocean Coast Grass Forest Jungle Hills Mountain Desert Wetland Tundra Snow Plains
 const ROAD_WORK = [0, 0, 1, 1.8, 3, 2.2, 7, 1.3, 3.2, 1.4, 3.5, 1]
 const RAIL_WORK = [0, 0, 1, 1.6, 3.5, 3, 12, 1.2, 3.5, 1.5, 4, 1]
@@ -56,11 +59,11 @@ export const ROUTES: readonly RouteDef[] = [
     key: 'road',
     name: 'Road',
     since: 1800,
-    moveCost: { foot: 0.5, mounted: 0.5, wheeled: 0.34, tracked: 0.5 },
+    moveCost: { foot: ROAD_STEP, mounted: ROAD_STEP, wheeled: ROAD_STEP, tracked: ROAD_STEP },
     workByTerrain: ROAD_WORK,
     bridgeWork: 1.5,
     notes:
-      'Half the usual cost to move along, a third for wheeled vehicles, whatever the land. ' +
+      'A third of a Movement point to move along, whatever the land and whatever moves. ' +
       'Lets wheeled vehicles through jungle and wetland.',
   },
   {
@@ -73,7 +76,7 @@ export const ROUTES: readonly RouteDef[] = [
     bridgeWork: 2,
     notes:
       'A tenth of a Movement point to move along, whatever the land. Settlers lay it over a road. ' +
-      'A worked hex with a railroad gives half as much Production again, rounded down.',
+      'A worked hex with a railroad gives half as much Food, Production and Trade again, each rounded down.',
   },
 ]
 

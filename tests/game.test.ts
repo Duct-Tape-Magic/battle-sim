@@ -37,8 +37,9 @@ describe('what a step costs', () => {
     expect(stepCost(ground, 'foot', at(5, 4), MIDDLE, 3)).toBe(1)
     ground.development.roads[MIDDLE] |= 1 << 0
     ground.development.roads[at(5, 4)] |= 1 << 3
-    expect(stepCost(ground, 'foot', MIDDLE, at(5, 4), 0)).toBe(0.5)
-    expect(stepCost(ground, 'foot', at(5, 4), MIDDLE, 3)).toBe(0.5)
+    // Along a road a step costs a third of a point.
+    expect(stepCost(ground, 'foot', MIDDLE, at(5, 4), 0)).toBeCloseTo(1 / 3)
+    expect(stepCost(ground, 'foot', at(5, 4), MIDDLE, 3)).toBeCloseTo(1 / 3)
   })
 
   it('is the same with a river as without one, for every kind of land unit', () => {
@@ -221,10 +222,27 @@ describe('moving a unit', () => {
     ground.development.roads[east] |= 1 << 3
     const infantry = unit(0, 0, MIDDLE)
     const reach = reachOf(ground, game(infantry), infantry)
-    expect(reach.left[east]).toBe(1.5)
+    expect(reach.left[east]).toBeCloseTo(2 - 1 / 3)
     expect(pathTo(reach, toward(ground, east, 0))).toEqual([MIDDLE, east, toward(ground, east, 0)])
-    // One hex further than open land would allow, thanks to the half step saved.
+    // One hex further than open land would allow, thanks to the two thirds of a step saved.
     expect(reach.canStop[toward(ground, toward(ground, east, 0), 0)]).toBe(1)
+  })
+
+  it('goes three hexes along a road for each point of Movement, and no further', () => {
+    const ground = field()
+    // A road east from the first column, the length of the row.
+    const row = [0, 1, 2, 3, 4, 5, 6].map((col) => at(col, 4))
+    for (let i = 0; i + 1 < row.length; i++) {
+      ground.development.roads[row[i]] |= 1 << 0
+      ground.development.roads[row[i + 1]] |= 1 << 3
+    }
+    const walker = { ...unit(0, 0, row[0]), movesLeft: 1 }
+    const reach = reachOf(ground, game(walker), walker)
+    expect(reach.canStop[row[3]]).toBe(1)
+    expect(reach.left[row[4]]).toBe(-1)
+    // Having gone the three it has nothing left: a third of a point three times is the whole point.
+    const move = moveUnit(ground, game(walker), 0, row[3])!
+    expect(move.game.units[0].movesLeft).toBe(0)
   })
 
   it('gives every unit its Movement back at the end of the turn', () => {

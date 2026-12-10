@@ -9,6 +9,7 @@
 
 import { Improvement } from './improvements.ts'
 import { Terrain } from './terrain.ts'
+import { TUNING } from './tuning.ts'
 
 /** What one hex gives the city that works it, each turn. */
 export interface Yield {
@@ -18,7 +19,7 @@ export interface Yield {
 }
 
 /** What bare land gives, by terrain id. */
-export const TERRAIN_YIELD: readonly Yield[] = [
+const PLAIN_YIELD: readonly Yield[] = [
   /* Ocean */ { food: 1, production: 0, trade: 2 },
   /* Coast */ { food: 1, production: 0, trade: 2 },
   /* Grassland */ { food: 2, production: 0, trade: 0 },
@@ -33,6 +34,12 @@ export const TERRAIN_YIELD: readonly Yield[] = [
   /* Plains */ { food: 1, production: 1, trade: 0 },
 ]
 
+/** What bare land gives as the game plays it: the table above, with what the tuning adds to grassland and to the water (nothing, in the game itself). */
+export const TERRAIN_YIELD: readonly Yield[] = PLAIN_YIELD.map((land, terrain) => {
+  const more = terrain === Terrain.Grassland ? TUNING.grassFood : terrain === Terrain.Ocean || terrain === Terrain.Coast ? TUNING.seaFood : 0
+  return more === 0 ? land : { ...land, food: Math.max(0, land.food + more) }
+})
+
 /** Something special a hex holds. What it is depends on the land. */
 export interface SpecialDef {
   readonly key: string
@@ -43,7 +50,14 @@ export interface SpecialDef {
 
 const FISH: SpecialDef = { key: 'fish', name: 'Fish', gives: { food: 3, production: 0, trade: 2 } }
 
-/** The special resource of each kind of land, by terrain id. Grassland has none: about half of it gives 1 Production instead. */
+/**
+ * Gold, in mountains and in some hills (PLAN.md, decision 170). Wherever it
+ * lies it is worked as in mountains: a mine adds 1 Production, and it takes
+ * no farmland.
+ */
+export const GOLD: SpecialDef = { key: 'gold', name: 'Gold', gives: { food: 0, production: 1, trade: 6 } }
+
+/** The special resource of each kind of land, by terrain id. Grassland has none: about half of it gives 1 Production instead. Some hills hold gold in place of their own (see `GOLD`). */
 export const SPECIALS: readonly (SpecialDef | null)[] = [
   /* Ocean */ FISH,
   /* Coast */ FISH,
@@ -51,7 +65,7 @@ export const SPECIALS: readonly (SpecialDef | null)[] = [
   /* Forest */ { key: 'game', name: 'Game', gives: { food: 3, production: 2, trade: 0 } },
   /* Jungle */ { key: 'gems', name: 'Gems', gives: { food: 1, production: 0, trade: 4 } },
   /* Hills */ { key: 'coal', name: 'Coal', gives: { food: 1, production: 2, trade: 0 } },
-  /* Mountain */ { key: 'gold', name: 'Gold', gives: { food: 0, production: 1, trade: 6 } },
+  /* Mountain */ GOLD,
   /* Desert */ { key: 'oasis', name: 'Oasis', gives: { food: 3, production: 1, trade: 0 } },
   /* Wetland */ { key: 'oil', name: 'Oil', gives: { food: 1, production: 4, trade: 0 } },
   /* Tundra */ { key: 'herds', name: 'Herds', gives: { food: 3, production: 0, trade: 0 } },
@@ -62,12 +76,12 @@ export const SPECIALS: readonly (SpecialDef | null)[] = [
 /** The Production of grassland that is marked as rich. */
 export const RICH_GRASS_PRODUCTION = 1
 
-/** The Food farmland adds, by terrain id. Land not listed takes no farmland. */
+/** The Food farmland adds, by terrain id: 2 since PLAN.md decision 163. Land not listed takes no farmland. */
 export const FARM_FOOD: Readonly<Record<number, number>> = {
-  [Terrain.Grassland]: 1,
-  [Terrain.Plains]: 1,
-  [Terrain.Desert]: 1,
-  [Terrain.Hills]: 1,
+  [Terrain.Grassland]: 2 + TUNING.farmFood,
+  [Terrain.Plains]: 2 + TUNING.farmFood,
+  [Terrain.Desert]: 2 + TUNING.farmFood,
+  [Terrain.Hills]: 2 + TUNING.farmFood,
 }
 
 /** The Production a mine adds, by terrain id. Land not listed takes no mine. */
@@ -122,7 +136,7 @@ export const PLANT_DISCOVERY = 'bronze-working'
 /** Trade from a river through a hex of land, and from a road on open land. */
 export const RIVER_TRADE = 1
 export const ROAD_TRADE = 1
-/** A railroad adds this share to the Production of its hex, in percent, rounded down. */
+/** A railroad adds this share to the Food, Production and Trade of its hex, each rounded down, as in Civ 1: "Railroads increase all commodities by 50%, rounded down." */
 export const RAIL_PERCENT = 50
 /** The open land on which a road brings Trade. */
 export const ROAD_TRADE_LAND: readonly number[] = [Terrain.Grassland, Terrain.Plains, Terrain.Desert]

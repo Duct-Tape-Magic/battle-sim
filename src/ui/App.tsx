@@ -1,7 +1,7 @@
 import { Building, buildingDef, partsOf } from '../data/buildings.ts'
 import { wonderDef, WONDERS } from '../data/wonders.ts'
-import { STIR_TURNS, WATERWORKS_LIMIT } from '../data/economy.ts'
-import { chosenGovernment, governmentOf, revolutionOf, startRevolution } from '../engine/city/government.ts'
+import { WATERWORKS_LIMIT } from '../data/economy.ts'
+import { chosenGovernment, revolutionOf, startRevolution } from '../engine/city/government.ts'
 import { wonderHolder } from '../engine/city/wonders.ts'
 import { caravanWorth, errandsOf, runErrand } from '../engine/units/errands.ts'
 import type { Errand } from '../engine/units/errands.ts'
@@ -18,7 +18,7 @@ import { terrainDef } from '../data/terrain.ts'
 import { askPeace, settleMeetings } from '../engine/ai/diplomacyAi.ts'
 import type { TurnStep } from '../engine/ai/skirmishAi.ts'
 import { answerTalk, declareWar } from '../engine/diplomacy/diplomacy.ts'
-import { buy, changeTrade, disband, orderName, rearm, setAuto, setBuild, setRates, toggleWork } from '../engine/city/build.ts'
+import { buy, changeTrade, disband, orderName, rearm, rehome, rehomeBar, setAuto, setBuild, setRates, toggleWork } from '../engine/city/build.ts'
 import type { Trade } from '../engine/city/build.ts'
 import { budgetOf, partsBuilt, ratesOf } from '../engine/city/city.ts'
 import type { TurnEvent } from '../engine/city/turn.ts'
@@ -33,6 +33,8 @@ import {
   scoreOf,
   townAt,
   unitById,
+  allAt,
+  runsOut,
   unitsAt,
   winnerOf,
   wonAsSuperpower,
@@ -41,14 +43,14 @@ import {
 import type { BuildOrder, GameState, Ground } from '../engine/game/game.ts'
 import { seesHex, seesUnit, sightOf } from '../engine/game/sight.ts'
 import { startGame } from '../engine/game/start.ts'
-import { crowdingCity, emptyDevelopment, worldAfter } from '../engine/map/development.ts'
+import { emptyDevelopment, worldAfter } from '../engine/map/development.ts'
 import type { Development, LandChange } from '../engine/map/development.ts'
 import { buildNeighborTable } from '../engine/hex/grid.ts'
 import { generateMap, mapSettings } from '../engine/map/generator.ts'
 import type { GameMap } from '../engine/map/types.ts'
 import { bringsOf, discoveryCost, openDiscoveries, scienceOf, setResearch } from '../engine/science/science.ts'
 import { attackHex, targetsOf } from '../engine/units/battle.ts'
-import { basesFor, bombCity, bombTargets, flyTo } from '../engine/units/air.ts'
+import { basesFor, bombCity, bombTargets, getsHome } from '../engine/units/air.ts'
 import { setFortified } from '../engine/units/fortify.ts'
 import { destinations, moveUnit, reachOf } from '../engine/units/movement.ts'
 import {
@@ -63,7 +65,8 @@ import {
 } from '../engine/units/settlers.ts'
 import type { Work } from '../engine/units/settlers.ts'
 import { drillOf, setDrill } from '../engine/units/training.ts'
-import { isAircraft, isCaravan, isEnvoy, isSettlers, unitName } from '../engine/units/unit.ts'
+import { isAircraft, isAloft, isCaravan, isSettlers, unitName } from '../engine/units/unit.ts'
+import { flightNews, fuelWords } from './battleText.ts'
 import type { Build, Unit } from '../engine/units/unit.ts'
 import { wreck, wreckTarget } from '../engine/units/wreck.ts'
 import { buildMapImage, repaintMapImage } from '../render/mapImage.ts'
@@ -367,10 +370,16 @@ export function App() {
     () => (unit && !over ? reachOf(ground, game, unit, { explored, sight }) : null),
     [ground, game, unit, over, explored, sight],
   )
-  // An aircraft goes nowhere over the map: its marks are the bases it could land at.
-  const marks = useMemo(
-    () => (unit && !over && isAircraft(unit) ? basesFor(ground, game, unit) : reach ? destinations(reach) : NO_HEXES),
-    [ground, game, unit, over, reach],
+  // An aircraft's marks are the hexes it can fly to and still be back at a base in the turns it has. It may fly
+  // further, and be lost. The bases it can land at this turn are ringed.
+  const marks = useMemo(() => {
+    if (!reach) return NO_HEXES
+    const stops = destinations(reach)
+    return unit && isAircraft(unit) ? stops.filter((hex) => getsHome(ground, game, unit, hex, reach.left[hex])) : stops
+  }, [ground, game, unit, reach])
+  const bases = useMemo(
+    () => (unit && reach && isAircraft(unit) ? basesFor(ground, game, unit, undefined, reach) : NO_HEXES),
+    [ground, game, unit, reach],
   )
   const targets = useMemo(
     () => (unit && !over ? targetsOf(ground, game, unit) : NO_HEXES),
@@ -386,7 +395,7 @@ export function App() {
   }, [ground, development, unit, over])
   // Only the units the player can see are shown, on the map and in the panel.
   const unitsHere = useMemo(
-    () => (selected >= 0 ? unitsAt(game, selected).filter((one) => seesUnit(ground, sight, one)) : []),
+    () => (selected >= 0 ? allAt(game, selected).filter((one) => seesUnit(ground, sight, one)) : []),
     [ground, game, selected, sight],
   )
 
@@ -409,9 +418,10 @@ export function App() {
     const seen = game.units.filter((one) => one.id !== marching && seesUnit(ground, sight, one))
     return [
       ...cityBoxes,
-      ...drawnStacks(ground, seen, unitId).map(({ hex, top, count, faded }) => ({
+      ...drawnStacks(ground, seen, unitId).map(({ hex, top, count, faded, aloft }) => ({
         hex,
         picture: top ? unitSprite(top.soldier, top.weapon, game.nations[top.owner].color, count, faded) : garrisonSprite(count),
+        raised: aloft,
       })),
     ]
   }, [ground, game, sight, unitId, marching, cityBoxes])
@@ -461,16 +471,6 @@ export function App() {
   const march = useCallback(
     (index: number): boolean => {
       if (!unit || over || index < 0 || index === unit.hex) return false
-      if (isAircraft(unit)) {
-        const flown = flyTo(ground, game, unit.id, index)
-        if (!flown) return false
-        playSound('move')
-        setGame(flown)
-        clearReport()
-        setSelected(index)
-        setSeek(1)
-        return true
-      }
       const move = moveUnit(ground, game, unit.id, index)
       if (!move) return false
       // An enemy nobody had seen barred the very first step: the unit stays, and the click is spent.
@@ -479,7 +479,7 @@ export function App() {
       // Coming up beside a nation the player had not met, the player meets it: its ruler speaks at once.
       setGame(settleMeetings(ground, move.game))
       clearReport()
-      setNews(cityNews(move.captured, move.razed, unit.owner, game))
+      setNews(isAircraft(unit) ? flightNews(ground, move.game, unit, move.refuel) : cityNews(move.captured, move.razed, unit.owner, game))
       // It may have stopped short of where it was sent, on meeting an enemy it had not seen.
       setSelected(move.path[move.path.length - 1])
       // Once it has arrived with nothing left to do, the game goes to the next unit that waits.
@@ -507,15 +507,23 @@ export function App() {
       if (!battle) return false
       const before = game
       const { report: result } = battle
+      /** The attacker is gone. An aircraft that a ground unit or a ship beats is not: it flies back. */
+      const fell = result.destroyed.some((one) => one.id === unit.id)
+      const spared = !result.won && !fell
       const finish = (): void => {
         fighting.current = false
         playSound(result.won ? 'won' : 'lost')
         setGame((current) => (current === before ? battle.game : current))
         setMarching((current) => (current === unit.id ? -1 : current))
         setSeek(1)
-        if (result.won) return
+        // Of an aircraft there is something to tell: that nothing came of the attack, and what its fuel cost.
+        const fuel = fell ? '' : fuelWords(unit, result.refuel).trim()
+        if (spared) {
+          setNews([{ text: `Your ${unitName(unit)} was driven off by ${unitName(result.defender)}: nothing was lost on either side.${fuel === '' ? '' : ` ${fuel}`}`, good: false }])
+        } else if (fuel !== '') setNews([{ text: `Your ${unitName(unit)}: ${fuel.charAt(0).toLowerCase()}${fuel.slice(1)}`, good: result.refuel > 0 }])
+        if (!fell) return
         // The selected unit is gone: the next of its stack takes over, or nothing is selected.
-        const rest = unitsAt(battle.game, unit.hex)
+        const rest = allAt(battle.game, unit.hex).filter((one) => one.owner === unit.owner)
         const next = rest.find((one) => one.movesLeft > 0) ?? rest[0]
         setUnitId(next ? next.id : -1)
         if (!next) setSelected(-1)
@@ -533,12 +541,14 @@ export function App() {
       setMarching(unit.id)
       view.playClash(
         picture(unit),
-        picture(result.stack[0], result.stack.length),
+        // An aircraft in the air over the hex is the one that is fought, whatever stands under it.
+        isAloft(result.defender) || result.stack.length === 0 ? picture(result.defender) : picture(result.stack[0], result.stack.length),
         left.length > 0 ? picture(left[0], left.length) : null,
         unit.hex,
         index,
         result.won,
         finish,
+        spared,
       )
       return true
     },
@@ -576,13 +586,7 @@ export function App() {
     () => (unit && !over && isSettlers(unit) && unit.movesLeft > 0 ? worksFor(ground, game, unit) : NO_WORKS),
     [ground, game, unit, over],
   )
-  const cityBar = useMemo(() => {
-    if (!unit || !isSettlers(unit)) return null
-    const bar = foundBar(ground, unit)
-    // A city the player has not found is not named.
-    const near = bar.startsWith('too close') ? crowdingCity(ground.map, ground.development, unit.hex) : null
-    return near && explored[near.hex] !== 1 ? 'too close to another city' : bar
-  }, [ground, unit, explored])
+  const cityBar = useMemo(() => (unit && isSettlers(unit) ? foundBar(ground, unit) : null), [ground, unit])
 
   // The city the selected Settlers work for on auto, or would work for: the nearest one the player holds.
   const autoCityName = useMemo(() => {
@@ -634,22 +638,16 @@ export function App() {
     [ground, game, unit, over],
   )
 
-  /** What the selected caravan or envoy could do where it stands. */
+  /** What the selected caravan could do where it stands. */
   const errands = useMemo((): ErrandLine[] => {
-    if (!unit || over || unit.owner !== game.player || !(isCaravan(unit) || isEnvoy(unit))) return []
+    if (!unit || over || unit.owner !== game.player || !isCaravan(unit)) return []
     const named = (hex: number): string => development.cities[development.cityAt[hex]]?.name ?? 'the city'
     return errandsOf(ground, game, unit).map((one) => {
       const town = townAt(game, one.city)
       const label =
         one.errand === 'help'
           ? `Help build ${town?.build?.kind === 'wonder' ? wonderDef(town.build.wonder).name : 'a wonder'} in ${named(one.city)}`
-          : one.errand === 'route'
-            ? `Open a trade route to ${named(one.city)}`
-            : one.errand === 'embassy'
-              ? `Open an embassy in ${named(one.city)}`
-              : one.errand === 'steal'
-                ? `Steal a discovery in ${named(one.city)}`
-                : `Stir up ${named(one.city)} for ${one.price} money`
+          : `Open a trade route to ${named(one.city)}`
       return { errand: one.errand, city: one.city, label, bar: one.bar }
     })
   }, [ground, game, unit, over, development])
@@ -660,25 +658,16 @@ export function App() {
       const done = runErrand(ground, game, unit.id, errand, city)
       if (!done) return
       const named = (hex: number): string => development.cities[development.cityAt[hex]]?.name ?? 'the city'
-      const them = game.nations[holderOf(game, city)]?.name ?? 'that nation'
       const town = townAt(game, city)
       const text =
         errand === 'help'
           ? `Your caravan added ${caravanWorth(game, game.player)} Production to ${town?.build?.kind === 'wonder' ? wonderDef(town.build.wonder).name : 'the wonder'}.`
-          : errand === 'route'
-            ? `A trade route joins ${named(unit.home)} and ${named(city)}: each gets more Trade every turn.`
-            : errand === 'embassy'
-              ? `You have an embassy with ${them}: see Nations.`
-              : errand === 'steal'
-                ? done.stolen !== null
-                  ? `Your envoy stole the secret of ${discoveryDef(done.stolen).name} from ${them}.`
-                  : `Your envoy was caught in ${named(city)}, and is lost.`
-                : `${named(city)} is in disorder for ${STIR_TURNS} turns.`
-      setGame(done.game)
+          : `A trade route joins ${named(unit.home)} and ${named(city)}: each gets more Trade every turn.`
+      setGame(done)
       setUnitId(-1)
       clearReport()
       setSeek(1)
-      setNews([{ text, good: errand !== 'steal' || done.stolen !== null }])
+      setNews([{ text, good: true }])
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [ground, game, unit, over, development, clearReport],
@@ -700,19 +689,24 @@ export function App() {
       const left = townAt(bombing.game, city)?.citizens ?? 0
       const by = report.odds ? unitName(report.odds.defender) : ''
       const chance = report.odds ? ` (its chance was ${Math.round(report.odds.chance * 100)}%)` : ''
-      const text = !report.won
-        ? `Your ${unitName(unit)} was shot down over ${name} by ${by}${chance}.`
-        : report.razed
-          ? `Your ${unitName(unit)} bombed ${name}${chance}: its last citizen is gone, and the city with them.`
-          : `Your ${unitName(unit)} bombed ${name}${chance}: it has ${left} ${left === 1 ? 'citizen' : 'citizens'} left.`
+      const shotDown = report.destroyed.some((one) => one.id === unit.id)
+      const text =
+        (!report.won
+          ? shotDown
+            ? `Your ${unitName(unit)} was shot down over ${name} by ${by}${chance}.`
+            : `Your ${unitName(unit)} was driven off from ${name} by ${by}${chance}. Nothing was lost on either side.`
+          : report.razed
+            ? `Your ${unitName(unit)} bombed ${name}${chance}: its last citizen is gone, and the city with them.`
+            : `Your ${unitName(unit)} bombed ${name}${chance}: it has ${left} ${left === 1 ? 'citizen' : 'citizens'} left.`) +
+        (shotDown ? '' : fuelWords(unit, report.refuel))
       setGame(bombing.game)
       clearReport()
       setSeek(1)
       setNews([{ text, good: report.won }])
       playSound('clash')
       window.setTimeout(() => playSound(report.won ? 'won' : 'lost'), 220)
-      if (!report.won) {
-        const rest = unitsAt(bombing.game, unit.hex)
+      if (shotDown) {
+        const rest = allAt(bombing.game, unit.hex).filter((one) => one.owner === unit.owner)
         const next = rest.find((one) => one.movesLeft > 0) ?? rest[0]
         setUnitId(next ? next.id : -1)
         if (!next) setSelected(-1)
@@ -731,6 +725,16 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [game, over],
   )
+
+  const homeName = unit && unit.home >= 0 ? (ground.development.cities[ground.development.cityAt[unit.home]]?.name ?? '') : ''
+
+  /** Make the city the selected unit stands in its home: it pays for the unit from now on. */
+  const handleRehome = useCallback(() => {
+    if (!unit || !free()) return
+    const next = rehome(game, unit.id)
+    if (next) setGame(next)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [game, unit, over])
 
   const handleDisband = useCallback(() => {
     if (!unit || !free()) return
@@ -861,10 +865,14 @@ export function App() {
       /** One event in words, or null for one that is shown and not told. */
       function wordsOf(event: TurnEvent): News | null {
         switch (event.kind) {
-          case 'deserted':
-            return { text: `Your ${unitName(event.unit)} deserted: there was no money for upkeep.`, good: false }
+          case 'unpaid':
+            return { text: `${named(event.hex)} had too little Production to pay for the units it built: your ${unitName(event.unit)} is disbanded.`, good: false }
           case 'hungry':
             return { text: `${named(event.hex)} had no Food left for its Settlers: they are lost.`, good: false }
+          case 'homeless': {
+            const home = built.cities[built.cityAt[event.hex]]?.name
+            return { text: `Your ${unitName(event.unit)} is lost: ${home ? `${home}, the city that built it, is no longer yours` : 'the city that built it is gone'}.`, good: false }
+          }
           case 'ruined':
             return {
               text: `There was no money for upkeep: the ${buildingDef(event.building).name} in ${named(event.hex)} has fallen into ruin.`,
@@ -874,6 +882,8 @@ export function App() {
             return { text: `${named(event.hex)} is starving and is down to ${event.citizens} citizens.`, good: false }
           case 'grew':
             return { text: `${named(event.hex)} grew to ${event.citizens} citizens.`, good: true }
+          case 'celebrated':
+            return { text: `${named(event.hex)} celebrates We Love the President's Day and grew to ${event.citizens} citizens.`, good: true }
           case 'disorder':
             return event.on
               ? { text: `${named(event.hex)} is in disorder: it makes no Production and no Trade.`, good: false }
@@ -922,6 +932,8 @@ export function App() {
             const level = event.units === 1 ? '1 unit' : `${event.units} units`
             return { text: `Training: ${level} of your ${soldierDef(event.soldier).name} rose a level.`, good: true }
           }
+          case 'refuelled':
+            return { text: `${event.units === 1 ? '1 aircraft was' : `${event.units} aircraft were`} refuelled for ${event.paid} money.`, good: true }
         }
       }
     },
@@ -941,7 +953,7 @@ export function App() {
       window.clearTimeout(cityTap.current)
       cityTap.current = 0
       if (fighting.current) return
-      const mine = index >= 0 ? tapOrder(ground, index, unitsAt(game, index).filter((one) => one.owner === game.player)) : []
+      const mine = index >= 0 ? tapOrder(ground, index, allAt(game, index).filter((one) => one.owner === game.player)) : []
       // A click on an empty city of your own would send the selected unit there. It waits a moment first:
       // a second click makes it a double click, which opens the city and sends nobody.
       if (!sure && mine.length === 0 && unit && unit.hex !== index && index >= 0 && ownsCity(game, game.player, index)) {
@@ -1036,6 +1048,12 @@ export function App() {
       /** The player's next turn has begun: say what happened as it did, and save the game. */
       const begin = (): void => {
         const told = turnNews(end.events, end.ground.development)
+        // The aircraft that ended the last of their turns in the air away from a base.
+        for (const one of before.units) {
+          if (one.owner === player && isAloft(one) && runsOut(before, one)) {
+            told.unshift({ text: `Your ${unitName(one)} was out of turns in the air, away from a base: it is lost.`, good: false })
+          }
+        }
         // A nation the player knew that is no more.
         for (let nation = 0; nation < before.nations.length; nation++) {
           if (nation === player || !inPlay(before, nation) || inPlay(end.game, nation)) continue
@@ -1137,20 +1155,6 @@ export function App() {
           play(index + 1)
           return
         }
-        if (step.kind === 'theft') {
-          show(step.game)
-          // Only a theft from the player is news.
-          if (holderOf(step.game, step.city) === player) {
-            const name = development.cities[development.cityAt[step.city]]?.name ?? 'your city'
-            const text = step.stolen
-              ? `An envoy of ${who(step.unit.owner)} stole ${discoveryDef(step.stolen).name} from you in ${name}.`
-              : `An envoy of ${who(step.unit.owner)} was caught trying to steal a discovery in ${name}.`
-            setNews((list) => [...list, { text, good: step.stolen === null }])
-            if (step.stolen) playSound('bad')
-          }
-          play(index + 1)
-          return
-        }
         if (step.kind === 'bomb') {
           show(step.game)
           // Only the bombing of the player's own city is news.
@@ -1161,7 +1165,9 @@ export function App() {
             const left = townAt(step.game, raid.city)?.citizens ?? 0
             const text = raid.won
               ? `${who(raid.unit.owner)} bombed ${name}: it has ${left} ${left === 1 ? 'citizen' : 'citizens'} left.`
-              : `${who(raid.unit.owner)} tried to bomb ${name}, and its aircraft was shot down.`
+              : raid.destroyed.some((one) => one.id === raid.unit.id)
+                ? `${who(raid.unit.owner)} tried to bomb ${name}, and its aircraft was shot down.`
+                : `${who(raid.unit.owner)} tried to bomb ${name}, and its aircraft was driven off.`
             setNews((list) => [...list, { text, good: !raid.won }])
             if (raid.won) playSound('bad')
           }
@@ -1184,7 +1190,7 @@ export function App() {
           playSound('clash')
           view.playClash(
             picture(result.attacker),
-            picture(result.stack[0], result.stack.length),
+            isAloft(result.defender) || result.stack.length === 0 ? picture(result.defender) : picture(result.stack[0], result.stack.length),
             left.length > 0 ? picture(left[0], left.length) : null,
             result.attacker.hex,
             hex,
@@ -1195,6 +1201,7 @@ export function App() {
               playSound((result.attacker.owner === player) === result.won ? 'won' : 'lost')
               play(index + 1)
             },
+            !result.won && !result.destroyed.some((one) => one.id === result.attacker.id),
           )
         })
       }
@@ -1424,6 +1431,10 @@ export function App() {
         case 'disband':
           handleDisband()
           return unit !== null
+        case 'rehome':
+          if (!unit || rehomeBar(game, unit.id) !== '') return false
+          handleRehome()
+          return true
         case 'found':
           if (cityBar !== '') return false
           handleFound()
@@ -1565,8 +1576,6 @@ export function App() {
         rates={ratesOf(game, game.player)}
         onRates={handleRates}
         government={chosenGovernment(game, game.player).name}
-        mostRate={governmentOf(game, game.player).mostRate}
-        freeUnits={governmentOf(game, game.player).freeUnits}
         revolution={revolutionOf(game, game.player) !== null}
         onOpenGovernment={() => setGovernmentOpen(true)}
         research={research.text}
@@ -1611,7 +1620,7 @@ export function App() {
           selectionStyle={unit ? 'unit' : 'hex'}
           units={mapUnits}
           marks={marks}
-          marksOver={unit !== null && isAircraft(unit)}
+          bases={bases}
           targets={targets}
           explored={explored}
           focus={home}
@@ -1679,6 +1688,8 @@ export function App() {
                 autoCity={autoCityName}
                 onAuto={handleAutoSettlers}
                 onDisband={handleDisband}
+                homeName={homeName}
+                onRehome={handleRehome}
                 onRearm={handleRearm}
                 errands={errands}
                 onErrand={handleErrand}

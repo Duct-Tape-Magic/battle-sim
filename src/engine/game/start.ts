@@ -12,11 +12,14 @@ import { SPECIALS } from '../../data/land.ts'
 import { SPECIAL_RESOURCE } from '../map/types.ts'
 import { SITE_NEAR, SITE_ON, SITE_RIVER, SITE_SPECIAL } from '../../data/cities.ts'
 import { START_RATES, START_TREASURY } from '../../data/economy.ts'
+import { TUNING } from '../../data/tuning.ts'
 import { FIRST_DIFFICULTY, MOST_NATIONS, Personality } from '../../data/nations.ts'
-import { Soldier } from '../../data/soldiers.ts'
+import { Soldier, START_DEFENDERS } from '../../data/soldiers.ts'
+import { weaponByKey } from '../../data/weapons.ts'
 import { terrainDef } from '../../data/terrain.ts'
 import { Rng, seedFromString } from '../core/rng.ts'
 import { dealPlayers } from '../ai/playbook.ts'
+import { TRAINED_BOTS } from '../bots/trained.ts'
 import { startScience } from '../science/science.ts'
 import { gridDistance } from '../hex/grid.ts'
 import { forEachWithin, labelRegions } from '../hex/regions.ts'
@@ -41,6 +44,8 @@ export interface GameSetup {
   readonly difficulty: number
   /** Every nation has met every other and is at war with it from the first turn. */
   readonly war?: boolean
+  /** The rivals are played by the three bots, each by the trained table of its grade (src/engine/bots/trained.ts), and not by the old rivals. */
+  readonly bots?: boolean
 }
 
 /** You against one rival, at war from the first turn. */
@@ -163,7 +168,7 @@ export function startSkirmish(ground: Ground): GameState {
 }
 
 /**
- * A new game: every nation's Settlers in place, the player to move. A
+ * A new game: every nation's Settlers and its first Defender in place, the player to move. A
  * nation the world has no room for is left out, the last of the list first.
  */
 export function startGame(ground: Ground, setup: GameSetup): GameState {
@@ -174,6 +179,14 @@ export function startGame(ground: Ground, setup: GameSetup): GameState {
   sites.slice(0, nations.length).forEach((hex, owner) => {
     const settlers: Unit = { ...FRESH, id: units.length, owner, hex, soldier: Soldier.Settlers, weapon: null, movesLeft: 0 }
     units.push({ ...settlers, movesLeft: numbersOf(settlers).movement })
+  })
+  // Its Defenders come after every nation's Settlers, so that the Settlers keep the numbers they always had.
+  const club = weaponByKey('club').id
+  sites.slice(0, nations.length).forEach((hex, owner) => {
+    for (let count = 0; count < START_DEFENDERS; count++) {
+      const defender: Unit = { ...FRESH, id: units.length, owner, hex, soldier: Soldier.Defender, weapon: club, movesLeft: 0 }
+      units.push({ ...defender, movesLeft: numbersOf(defender).movement })
+    }
   })
   const n = ground.map.width * ground.map.height
   // You find the land as you go. The computer's nations know the land from the
@@ -187,6 +200,7 @@ export function startGame(ground: Ground, setup: GameSetup): GameState {
         )
       : new Uint8Array(n).fill(1),
   )
+  const grades = dealPlayers(setup.difficulty, nations.length, setup.player, ground.map.seed)
   const game: GameState = {
     nations,
     player: setup.player,
@@ -198,7 +212,7 @@ export function startGame(ground: Ground, setup: GameSetup): GameState {
     home: nations.map(() => -1),
     cities: nations.map(() => []),
     towns: [],
-    treasury: nations.map(() => START_TREASURY),
+    treasury: nations.map(() => Math.round(START_TREASURY * TUNING.startTreasury)),
     rates: nations.map(() => START_RATES),
     science: nations.map(() => startScience()),
     changes: [],
@@ -208,7 +222,8 @@ export function startGame(ground: Ground, setup: GameSetup): GameState {
     spoke: allRelations(nations.length, 0),
     talks: [],
     difficulty: setup.difficulty,
-    grades: dealPlayers(setup.difficulty, nations.length, setup.player, ground.map.seed),
+    grades,
+    ...(setup.bots ? { bots: grades.map((grade, nation) => (nation === setup.player ? null : (TRAINED_BOTS[grade] ?? null))) } : {}),
     ...freshRule(nations.length),
   }
   return game

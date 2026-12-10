@@ -16,7 +16,8 @@
  *   nation it cannot get at.
  * - At war, it asks for peace itself once it no longer stands for war, and
  *   not sooner than eight turns after the two last talked.
- * - At peace, it keeps the peace sixteen turns at least. After that, each
+ * - At peace, it keeps the peace sixteen turns at least, and as long as
+ *   its government holds it to (see `peaceWait`). After that, each
  *   turn it would stand for war, it may make it: the surer it is, the
  *   likelier, up to one turn in ten. From the player it first asks a
  *   tribute, and goes to war if it is refused.
@@ -36,6 +37,7 @@ import {
   talkFrom,
   tributeFrom,
   turnsSinceTalk,
+  warBar,
   withRelation,
   withTalk,
   withTalked,
@@ -207,6 +209,8 @@ export function runDiplomacy(ground: Ground, start: GameState, nation: number): 
     }
 
     if (turnsSinceTalk(game, nation, other) < book.peaceTurns) continue
+    // Its government still holds it to the peace: it can neither break it nor threaten to.
+    if (warBar(game, nation, other) !== '') continue
     const sure = eagerness(game, nation, other)
     if (sure <= 0 || !freeToFight(ground, game, nation, other, reach)) continue
     // Luck of its own, so that it does not shift the luck of the fights.

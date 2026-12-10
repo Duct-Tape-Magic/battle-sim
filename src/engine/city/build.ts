@@ -23,20 +23,23 @@ import {
   SETTLERS_MIN_CITIZENS,
 } from '../../data/economy.ts'
 import type { Rates } from '../../data/economy.ts'
-import { carries, carriesNoWeapon, Soldier, soldierDef, Training } from '../../data/soldiers.ts'
+import { carries, carriesNoWeapon, isShelved, Soldier, soldierDef, Training } from '../../data/soldiers.ts'
 import { wonderDef, WONDERS } from '../../data/wonders.ts'
 import { weaponDef } from '../../data/weapons.ts'
+import { TUNING } from '../../data/tuning.ts'
 import { holderOf, ownsCity, townAt, unitById, withTown } from '../game/game.ts'
 import type { BuildOrder, GameState, Ground, Town } from '../game/game.ts'
 import { hasWeapon, knows } from '../science/science.ts'
 import { isAircraft, isShip, isUnarmed } from '../units/unit.ts'
 import { complete, has, landOf, outputOf } from './city.ts'
-import { governmentOf } from './government.ts'
 import { wonderCity, wonderSum } from './wonders.ts'
 
 /** The Production a unit takes: its soldiers and its weapon. */
 export function unitCost(soldier: number, weapon: number | null): number {
-  return soldierDef(soldier).cost + (weapon === null ? 0 : weaponDef(weapon).cost)
+  const plain = soldierDef(soldier).cost + (weapon === null ? 0 : weaponDef(weapon).cost)
+  // A balance study may price units otherwise (src/data/tuning.ts); the game itself never does.
+  const factor = soldier === Soldier.Settlers ? TUNING.settlersCost : TUNING.unitCost
+  return factor === 1 ? plain : Math.max(1, Math.round(plain * factor))
 }
 
 /** The Production a build order takes. It is the same for every nation: no difficulty level changes it. */
@@ -82,12 +85,13 @@ export function orderBar(game: GameState, nation: number, hex: number, order: Bu
     if (!def) return 'no such wonder'
     if (wonderCity(game, def.id) >= 0) return 'already built'
     if (!knows(game, nation, def.discovery)) return 'not yet discovered'
-    // One city of a nation builds a wonder; its caravans help.
+    // One city of a nation builds a wonder.
     const elsewhere = game.towns.some(
       (other) => other.hex !== hex && other.build?.kind === 'wonder' && other.build.wonder === def.id && ownsCity(game, nation, other.hex),
     )
     return elsewhere ? 'another of your cities is building it' : ''
   }
+  if (isShelved(order.soldier)) return 'not in the game for now'
   const soldier = soldierDef(order.soldier)
   if (!knows(game, nation, soldier.discovery)) return 'not yet discovered'
   if (carriesNoWeapon(order.soldier)) return order.weapon === null ? '' : 'carries no weapon'
@@ -168,11 +172,10 @@ export function turnsLeft(ground: Ground, game: GameState, nation: number, town:
   return production <= 0 ? null : Math.ceil(missing / production)
 }
 
-/** Set how a nation splits its Trade. The three must be steps of ten that add up to a hundred, with tax and Luxury no higher than its government allows. Science has no limit. */
+/** Set how a nation splits its Trade. The three must be steps of ten that add up to a hundred; any government may put anything from 0 to 100% into each (PLAN.md, decision 171). */
 export function setRates(game: GameState, nation: number, rates: Rates): GameState {
   const parts = [rates.tax, rates.science, rates.luxury]
-  const most = governmentOf(game, nation).mostRate
-  if (parts.some((part) => part < 0 || part % RATE_STEP !== 0) || rates.tax > most || rates.luxury > most || rates.tax + rates.science + rates.luxury !== 100) return game
+  if (parts.some((part) => part < 0 || part % RATE_STEP !== 0) || rates.tax + rates.science + rates.luxury !== 100) return game
   return { ...game, rates: game.nations.map((_, owner) => (owner === nation ? rates : (game.rates[owner] ?? rates))) }
 }
 
@@ -254,6 +257,25 @@ export function rearm(game: GameState, unitId: number, weapon: number): GameStat
     treasury: game.treasury.map((money, owner) => (owner === unit.owner ? money - price : money)),
     units: game.units.map((other) => (other.id === unitId ? { ...other, weapon } : other)),
   }
+}
+
+/** Why a unit cannot make the city it stands in its home, in a few words, or '' if it can. */
+export function rehomeBar(game: GameState, unitId: number): string {
+  const unit = unitById(game, unitId)
+  if (!unit) return 'no such unit'
+  if (!ownsCity(game, unit.owner, unit.hex)) return 'must stand in a city of its own'
+  if (unit.home === unit.hex) return 'this is its home already'
+  return ''
+}
+
+/**
+ * Make the city a unit stands in its home, as in Civ 1: from now on that city
+ * pays for it (and feeds it, if it is Settlers), and the unit is lost with it.
+ * Null, changing nothing, if it cannot.
+ */
+export function rehome(game: GameState, unitId: number): GameState | null {
+  if (rehomeBar(game, unitId) !== '') return null
+  return { ...game, units: game.units.map((unit) => (unit.id === unitId ? { ...unit, home: unit.hex } : unit)) }
 }
 
 /** Disband a unit: it is gone, and costs nothing more. */

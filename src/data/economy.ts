@@ -20,8 +20,11 @@ export interface Rates {
 export const RATE_STEP = 10
 export const START_RATES: Rates = { tax: 50, science: 50, luxury: 0 }
 
-/** What a unit costs its nation each turn, beyond the ones its cities keep for nothing (how many, its government says). */
-export const UNIT_UPKEEP = 3
+/**
+ * What a unit costs the city that built it (its home) each turn, in Production, wherever the unit is, as in
+ * Civ 1. Units cost no money. A city that cannot pay loses one of them (PLAN.md, decision 168).
+ */
+export const UNIT_SUPPORT = 1
 
 /** A trade route gives each of its two cities this much Trade, and this much between cities of two nations. */
 export const ROUTE_TRADE = 2
@@ -29,12 +32,6 @@ export const ROUTE_TRADE_ABROAD = 3
 /** A city has no more trade routes than this, and the two cities of one must be at least this many hexes apart. */
 export const MOST_ROUTES = 3
 export const ROUTE_DISTANCE = 6
-
-/** An envoy steals a discovery this often, in percent. Otherwise it is caught, and lost for nothing. */
-export const STEAL_PERCENT = 60
-/** Stirring up a city costs this much money for each of its citizens, and puts it in disorder this many turns. */
-export const STIR_MONEY_PER_CITIZEN = 15
-export const STIR_TURNS = 3
 
 /** Food each citizen eats a turn. */
 export const FOOD_PER_CITIZEN = 2
@@ -47,14 +44,18 @@ export const WATERWORKS_LIMIT = 10
 /** What a new city starts with, and the fewest a city can fall to. */
 export const FOUNDING_CITIZENS = 1
 
+/** The smallest city that can celebrate We Love the President's Day (PLAN.md, decision 171). */
+export const CELEBRATE_FROM = 3
 /** The first citizens of a city are content. Every one after them is born unhappy. */
 export const CONTENT_CITIZENS = 3
 /** This much Luxury makes one content citizen happy, or one unhappy citizen content. */
 export const LUXURY_PER_STEP = 2
 /** Each unit stationed in a city makes one unhappy citizen content, up to this many units. */
 export const MARTIAL_LAW_UNITS = 3
-/** What a citizen who works no land gives the city: Luxury, tax or science by their trade. */
+/** What a citizen who works no land gives the city: Luxury as an entertainer, tax as a tax collector. */
 export const SPECIALIST_YIELD = 2
+/** What a scientist gives: science (PLAN.md, decision 171). */
+export const SCIENTIST_YIELD = 3
 /** A city on auto that can grow works its land so as to store at least this much Food a turn, if its land can give it. */
 export const AUTO_SURPLUS = 2
 
@@ -66,6 +67,8 @@ export const BUY_WONDER = 4
 export const BUY_FROM_NOTHING_TIMES = 2
 /** Giving a unit a new weapon costs this much money for each point of the weapon's cost. */
 export const REARM_MONEY = 2
+/** What refuelling an aircraft costs, in money for each point of its weapon's cost (PLAN.md, decision 175). */
+export const REFUEL_MONEY = 1
 
 /** A city must have this many citizens to send out Settlers, who take one with them. */
 export const SETTLERS_MIN_CITIZENS = 2

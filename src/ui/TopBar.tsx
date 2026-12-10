@@ -1,4 +1,4 @@
-import { END_TURN, RATE_STEP, UNIT_UPKEEP } from '../data/economy.ts'
+import { END_TURN, RATE_STEP } from '../data/economy.ts'
 import type { Rates } from '../data/economy.ts'
 import type { WorldChoice } from './world.ts'
 
@@ -10,10 +10,9 @@ interface Props {
   /** How the player splits the Trade of its cities: tax, science and Luxury, in percent. */
   rates: Rates
   onRates: (rates: Rates) => void
-  /** The player's government: its name, the most any one rate may be, and the military units the nation keeps for nothing. */
+  /** The player's government: its name, and the units outside its cities it keeps for nothing. */
   government: string
-  mostRate: number
-  freeUnits: number
+  /** The military units outside its cities the nation keeps for nothing. */
   /** A revolution is under way. */
   revolution: boolean
   onOpenGovernment: () => void
@@ -61,14 +60,11 @@ interface Props {
 
 export function TopBar(props: Props) {
   const { tax, science, luxury } = props.rates
-  const most = props.mostRate
-  // Science is what tax and Luxury leave: a step up in either comes out of it. Science has no limit.
+  // Science is what tax and Luxury leave: a step up in either comes out of it. Any government may put anything from 0 to 100% into each.
+  const most = 100
   const step = (to: 'tax' | 'luxury', by: number): void => {
     props.onRates({ tax, science: science - by, luxury, [to]: props.rates[to] + by })
   }
-  const keep =
-    props.freeUnits === 0 ? `${UNIT_UPKEEP} for every military unit` : `${UNIT_UPKEEP} for every military unit beyond the ${props.freeUnits} your nation keeps for nothing`
-  const limit = most < 100 ? ` A ${props.government.toLowerCase()} puts no more than ${most}% into tax, and no more into Luxury; science has no limit.` : ''
   return (
     <header className="topbar">
       <div className="brand">
@@ -109,7 +105,7 @@ export function TopBar(props: Props) {
 
       <span
         className={props.net < 0 ? 'turn-value money is-losing' : 'turn-value money'}
-        title={`Your treasury, and what it gains or loses each turn: the tax your cities pay, less the upkeep of their buildings and ${keep}.`}
+        title={`Your treasury, and what it gains or loses each turn: the tax your cities pay, less the upkeep of their buildings. Units cost no money: each is paid for by the city that built it, in Production.`}
       >
         <span className="turn-label">Money</span> {props.money}{' '}
         <span className="money-net">
@@ -129,7 +125,7 @@ export function TopBar(props: Props) {
         >
           ‹
         </button>
-        <span className="rate" title={`The share of your cities' Trade that comes to the treasury as money.${limit}`}>
+        <span className="rate" title={`The share of your cities' Trade that comes to the treasury as money.`}>
           <span className="rate-label">Tax</span> {tax}%
         </span>
         <button
@@ -142,7 +138,7 @@ export function TopBar(props: Props) {
         >
           ›
         </button>
-        <span className="rate" title={`The share of your cities' Trade that goes to discoveries: what tax and Luxury leave.${limit}`}>
+        <span className="rate" title={`The share of your cities' Trade that goes to discoveries: what tax and Luxury leave.`}>
           <span className="rate-label">
             Sci<span className="rate-rest">ence</span>
           </span> {science}%

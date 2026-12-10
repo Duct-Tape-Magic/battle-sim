@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { AGES, costOfDiscovery, DISCOVERIES, discoveryDef } from '../data/discoveries.ts'
+import { AGES, CATCH_UP_PERCENT, costOfDiscovery, DISCOVERIES, discoveryDef } from '../data/discoveries.ts'
 import { budgetOf, ratesOf } from '../engine/city/city.ts'
 import type { GameState, Ground } from '../engine/game/game.ts'
 import { bringsOf, discoveryCost, leadsTo, openDiscoveries, scienceOf } from '../engine/science/science.ts'
@@ -59,7 +59,7 @@ export function ScienceDialog({ ground, game, locked, onResearch, onClose }: Pro
         <h2 className="panel-title">Science</h2>
         <p className="muted">
           Your cities turn the science share of their Trade into discoveries. Your first discovery costs {costOfDiscovery(0)} science, your
-          second {costOfDiscovery(1)}, your third {costOfDiscovery(2)}: the cost goes by the square of how many you have made. Your rate is {rates.science}%: your cities make {made} science a turn.
+          second {costOfDiscovery(1)}, your third {costOfDiscovery(2)}: the cost goes by the square of how many you have made. One that the nations you have met already know costs less: {CATCH_UP_PERCENT}% less when all of them know it. Your rate is {rates.science}%: your cities make {made} science a turn.
         </p>
 
         <h3 className="section-title">Working toward</h3>

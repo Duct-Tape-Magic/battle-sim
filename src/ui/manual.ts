@@ -7,15 +7,15 @@
  */
 
 import { FORTRESS_PARTS, FORTRESS_PERCENT } from '../data/buildings.ts'
-import { costOfDiscovery, DISCOVERIES } from '../data/discoveries.ts'
+import { CATCH_UP_PERCENT, costOfDiscovery, DISCOVERIES } from '../data/discoveries.ts'
 import { DIFFICULTIES } from '../data/nations.ts'
-import { CONTENT_CITIZENS, END_TURN, SETTLERS_FOOD, START_TREASURY, UNIT_UPKEEP, WINS_PER_PROMOTION } from '../data/economy.ts'
+import { CELEBRATE_FROM, CONTENT_CITIZENS, END_TURN, REFUEL_MONEY, SCIENTIST_YIELD, SETTLERS_FOOD, SPECIALIST_YIELD, START_TREASURY, UNIT_SUPPORT, WINS_PER_PROMOTION } from '../data/economy.ts'
 import { CORRUPTION_MOST, GOVERNMENTS, REVOLUTION_TURNS, UNREST_STEP } from '../data/governments.ts'
-import { CLEAR, IMPROVE_TURNS, IMPROVE_TURNS_USUAL, MINE_PRODUCTION, PLANT, POOR_RULE_FROM, RAIL_PERCENT, RICH_TRADE_FROM, SPECIALS, TERRAIN_YIELD } from '../data/land.ts'
+import { CLEAR, GOLD, IMPROVE_TURNS, IMPROVE_TURNS_USUAL, MINE_PRODUCTION, PLANT, POOR_RULE_FROM, RAIL_PERCENT, RICH_TRADE_FROM, SPECIALS, TERRAIN_YIELD } from '../data/land.ts'
 import { DUG_IN_PERCENT, Terrain, terrainDef } from '../data/terrain.ts'
 import { RAIL_TURNS } from '../data/routes.ts'
 import { RANGER_HILLS_PERCENT, RANGER_MOUNTAIN_PERCENT, Soldier, soldierDef, TRAIN_TURNS } from '../data/soldiers.ts'
-import { HANGAR } from '../data/weapons.ts'
+import { airTurnsOf, attacksOf, HANGAR, WEAPONS, weaponByKey } from '../data/weapons.ts'
 
 /** A stretch of a chapter: a paragraph, a list of points, or numbered steps. */
 export type Block =
@@ -55,17 +55,19 @@ export const MANUAL: readonly Chapter[] = [
     title: 'Your first turns',
     blocks: [
       text(
-        `You lead a nation from its first city to the present day, in ${END_TURN} turns. You start with one unit of Settlers, ${START_TREASURY} in money and an empty world. Here is a good way to begin.`,
+        `You lead a nation from its first city to the present day, in ${END_TURN} turns. You start with one unit of Settlers, one of Defenders with clubs, ${START_TREASURY} in money and an empty world. Here is a good way to begin.`,
       ),
       steps(
         'Your Settlers are selected when the game opens. Press Found a city (or the B key). They stand on good land already. This city is your capital.',
-        'The city window opens. Under Build a unit, order Defenders with clubs: a city with nobody in it can be walked into.',
+        'The city window opens. Under Build a unit, order Settlers, and close the window.',
+        'Your Defenders stand in the city. Select them and press Fortify (the F key), and leave them there: a city with nobody in it can be walked into. No city built them, so they cost nothing to keep.',
         'Press End turn (or Enter). The Science window comes up: choose Farming or Bronze working to work toward.',
-        `When the Defenders are ready, change the order to Settlers. They need a city of 2 citizens and take one with them. Until they found a city they eat ${SETTLERS_FOOD} Food a turn from the city that built them, and if its store of Food runs out they are lost.`,
+        `Settlers need a city of 2 citizens and take one with them. Until they found a city they eat ${SETTLERS_FOOD} Food a turn from the city that built them, and if its store of Food runs out they are lost.`,
         'Found a second city a few hexes away, on grassland or plains, with a river, the sea or a special resource in reach. Keep doing this: more cities mean more of everything, until your government can rule no more of them in peace.',
         'Set a unit of Settlers to Auto in a city. They lay roads and farmland, dig mines and clear jungle on its land by themselves, and go on to your nearest other city when it is done.',
         'When your cities grow and people turn unhappy, build a Temple, or move a little of your Trade to Luxury with the arrows in the top bar.',
         'Sooner or later a rival walks up and speaks. Peace lets you grow. War lets you take cities, if your army is the better one.',
+        'Your rivals look for cities with nobody in them, and the first swords are about by turn 50. Clubs and spears do not hold against swords, and pikes do: learn Bronze working and then Drill early, and put Defenders with pikes in the cities a rival can reach.',
       ),
       text(
         'Everything on the screen explains itself when you click it: a hex, a unit, a city. This window stays under Help in the top bar (or press H).',
@@ -103,7 +105,7 @@ export const MANUAL: readonly Chapter[] = [
         'You see only the land you have explored and the units your own units and cities can see.',
       ),
       text('Keys: Enter ends the turn. S opens Science, T the Training, N the Nations, Shift+G the Power, V the Government and wonders, U the Units, H this Help. G shows the grid, Shift+N the city names, Shift+M turns the sound on or off. Esc closes a window.'),
-      text('Settlers: B founds a city, R builds a road or a railroad, I lays farmland, M digs a mine, L builds a lumber camp, Shift+F a fort, K clears the land, P plants a forest, Shift+A puts them on auto or takes them off it. Shift+P wrecks what a unit stands on, and Shift+D disbands it.'),
+      text('Settlers: B founds a city, R builds a road or a railroad, I lays farmland, M digs a mine, L builds a lumber camp, Shift+F a fort, K clears the land, P plants a forest, Shift+A puts them on auto or takes them off it. Shift+P wrecks what a unit stands on, Shift+H makes the city it stands in its home, and Shift+D disbands it.'),
       text('Every one of these keys can be changed. Open Keys in the top bar (Shift+K), click a key and press the one you want.'),
     ],
   },
@@ -115,7 +117,7 @@ export const MANUAL: readonly Chapter[] = [
       points(
         'Food feeds the citizens, 2 each. What is left over fills the store, and a full store adds a citizen. A city needs a Waterworks to grow past 10.',
         'Production goes into the one thing the city is building: a unit, a building or a wonder.',
-        'Trade is split into tax (money), science and Luxury by the three rates in the top bar. The rates are for the whole nation.',
+        'Trade is split into tax (money), science and Luxury by the three rates in the top bar. The rates are for the whole nation, and any government may put anything from 0 to 100% into each.',
       ),
       text('A city builds the same unit again and again until you change the order. After a building or a wonder it waits for a new order and stores its Production meanwhile. Whatever a city finishes empties its store: anything stored beyond the cost is gone, so a big store is best spent on something dear, such as a wonder.'),
       text('Buy finishes the order for money, and it is ready next turn: 3 money for each Production still missing on a unit, 2 on a building, 4 on a wonder, and double if nothing has gone in yet.'),
@@ -132,7 +134,7 @@ export const MANUAL: readonly Chapter[] = [
         landLine(Terrain.Grassland, 'About half of it has rich soil, drawn as a clump of grain, and gives 1 Production as well.'),
         landLine(Terrain.Plains),
         landLine(Terrain.Forest),
-        landLine(Terrain.Hills),
+        landLine(Terrain.Hills, `About one hill in 25 holds ${GOLD.name} instead: ${gives(GOLD.gives)}, worked as gold in mountains is.`),
         landLine(Terrain.Mountain),
         landLine(Terrain.Desert),
         landLine(Terrain.Jungle),
@@ -144,8 +146,8 @@ export const MANUAL: readonly Chapter[] = [
       points(
         'A river runs through the middle of some hexes. It gives its hex 1 more Trade, and it is water for farmland on its own hex and on the hexes beside it. It does nothing to marching or to fights.',
         'A road gives 1 more Trade on grassland, plains and desert.',
-        `A railroad gives its hex half as much Production again (${RAIL_PERCENT}%, rounded down).`,
-        `A chiefdom and a kingdom work their land poorly: a hex that gives ${POOR_RULE_FROM} or more of Food, of Production or of Trade gives 1 less of it. A republic and a democracy get all of it, and 1 Trade more from every hex that gives Trade; a democracy gets 1 more again from a hex that gives ${RICH_TRADE_FROM} or more with that. Farmland that feeds 2 under a king feeds 3 in a republic, so cities grow larger and faster there.`,
+        `A railroad gives its hex half as much Food, Production and Trade again (${RAIL_PERCENT}% of each, rounded down), as in Civ 1.`,
+        `A chiefdom and a kingdom work their land poorly: a hex that gives ${POOR_RULE_FROM} or more of Food, of Production or of Trade gives 1 less of it. A republic and a democracy get all of it, and 1 Trade more from every hex that gives Trade; a democracy gets 1 more again from a hex that gives ${RICH_TRADE_FROM} or more with that. Grassland with farmland that feeds 3 under a king feeds 4 in a republic, so cities grow larger and faster there.`,
       ),
     ],
   },
@@ -154,23 +156,24 @@ export const MANUAL: readonly Chapter[] = [
     title: 'Happy and unhappy citizens',
     blocks: [
       text(`The first ${CONTENT_CITIZENS} citizens of a city are content and the rest are unhappy. If a city has more unhappy citizens than happy ones it is in disorder: it makes no Production and no Trade until that is put right.`),
-      text(`A big army is a weight on the whole nation. A military unit standing in a city of yours is at peace. Each government holds only so many outside your cities in peace: ${GOVERNMENTS.map((one) => `a ${one.name.toLowerCase()} ${one.peaceUnits === 0 ? 'none' : one.peaceUnits}`).join(', ')}. For every ${UNREST_STEP} military units outside your cities beyond that, or part of ${UNREST_STEP}, one more citizen in every city of yours is unhappy instead of content. It does not matter which city raised a unit; a ship in port and an aircraft based in a city are in a city; Settlers, caravans, envoys and transports do not count. Every military unit is still paid for, in a city or out of it. The city screen says how many.`),
+      text(`A big army is a weight on the whole nation. A military unit standing in a city of yours is at peace. Each government holds only so many outside your cities in peace, its standing army: ${GOVERNMENTS.map((one) => `a ${one.name.toLowerCase()} ${one.peaceUnits === 0 ? 'none' : one.peaceUnits}`).join(', ')}. For every ${UNREST_STEP} military units outside your cities beyond that, or part of ${UNREST_STEP}, one more citizen in every city of yours is unhappy instead of content. It does not matter which city raised a unit; a ship in port and an aircraft based in a city are in a city; Settlers, caravans, envoys and transports do not count. Every military unit is still paid for, in a city or out of it (see Money). The city screen says how many.`),
       text(`A big nation is corrupt, and how corrupt goes by its government. For each city beyond those the government rules well, every city of yours loses some of its Production and of its Trade, up to ${CORRUPTION_MOST}%: ${GOVERNMENTS.map((one) => `a ${one.name.toLowerCase()} ${one.corruption}% for each city past ${one.ruledCities}`).join(', ')}. With 20 cities a chiefdom loses ${16 * 3}% of everything, a kingdom ${14 * 2}%, a republic ${12}% and a democracy nothing. A Courthouse halves the loss in its city. The city screen says what it comes to.`),
       points(
         'Every 2 Luxury make one content citizen happy, or one unhappy citizen content.',
         'A Temple calms 2 citizens, a Theater 3 and a Stadium 4.',
-        'Each armed unit in the city calms one, up to 3 (not in a republic or a democracy).',
-        'An entertainer makes 2 Luxury and is not unhappy.',
+        'Each armed unit in the city calms one, up to 3, in a chiefdom only.',
+        `An entertainer makes ${SPECIALIST_YIELD} Luxury and is not unhappy; a tax collector makes ${SPECIALIST_YIELD} tax, and a scientist ${SCIENTIST_YIELD} science.`,
         'Some wonders make citizens content in every city.',
       ),
+      text(`We Love the President's Day: under a republic or a democracy, a city of ${CELEBRATE_FROM} or more citizens with no unhappy citizens, and at least as many happy citizens as content ones (those off the land count as content), celebrates. It grows by a citizen every turn it has Food to spare, whatever its store holds. Raise the Luxury rate to bring it about.`),
     ],
   },
   {
     key: 'money',
     title: 'Money',
     blocks: [
-      text('Tax comes in. The keep of your buildings (1 to 3 each a turn), and of your units goes out. The top bar shows your money and what it gains or loses a turn.'),
-      text(`Your nation keeps some military units for nothing, by its government: ${GOVERNMENTS.map((one) => `a ${one.name.toLowerCase()} ${one.freeUnits === 0 ? 'none' : one.freeUnits}`).join(', ')}. The number is for the whole nation, however many cities it has. Every military unit beyond that costs ${UNIT_UPKEEP} a turn. Settlers, caravans, envoys and transports cost no money. If you cannot pay, you lose what you are paying for: first your newest military unit beyond the free ones, then a building.`),
+      text('Tax comes in. The keep of your buildings (1 to 3 each a turn) goes out. The top bar shows your money and what it gains or loses a turn.'),
+      text(`Units cost no money. Every unit, Settlers and ships too, costs the city that built it (its home) ${UNIT_SUPPORT} Production a turn, wherever it is, taken off before the city builds. A city that cannot pay for all the units it built (one in disorder makes nothing to pay with) disbands the newest of them each turn until it can. If its home is taken or razed, a unit is lost with it. A unit standing in another of your cities can make that city its home (Shift+H, or the button under its card): from then on that city pays for it. The units you start with have no home and cost nothing. If you cannot pay your money, a building falls into ruin.`),
     ],
   },
   {
@@ -178,9 +181,9 @@ export const MANUAL: readonly Chapter[] = [
     title: 'Science',
     blocks: [
       text(
-        `The science of all your cities adds up toward one discovery you have chosen in the Science window (L). Each discovery needs one or two earlier ones. The cost goes by the square of how many you have made: ${costOfDiscovery(0)} science for your first, ${costOfDiscovery(9).toLocaleString('en-US')} for your tenth, ${costOfDiscovery(19).toLocaleString('en-US')} for your twentieth, ${costOfDiscovery(49).toLocaleString('en-US')} for your fiftieth. The early ones come quickly and the last ones take the whole game.`,
+        `The science of all your cities adds up toward one discovery you have chosen in the Science window (L). Each discovery needs one or two earlier ones. The cost goes by the square of how many you have made: ${costOfDiscovery(0)} science for your first, ${costOfDiscovery(9).toLocaleString('en-US')} for your tenth, ${costOfDiscovery(19).toLocaleString('en-US')} for your twentieth, ${costOfDiscovery(49).toLocaleString('en-US')} for your fiftieth. The early ones come quickly and the last ones take the whole game. A discovery that the nations you have met already know costs less: ${CATCH_UP_PERCENT}% less when every one of them knows it, and less in proportion when some do, so a nation that falls behind catches up.`,
       ),
-      text(`There are ${DISCOVERIES.length} discoveries in six ages, from Farming to Computers. A discovery brings weapons, buildings, wonders, governments or things Settlers can build. The window says what each one brings and what it leads to.`),
+      text(`There are ${DISCOVERIES.length} discoveries in six ages, from Farming to the jet engine. A discovery brings weapons, buildings, wonders, governments or things Settlers can build. The window says what each one brings and what it leads to.`),
       text('Libraries and Universities raise a city\'s science. So do citizens set to study.'),
     ],
   },
@@ -201,7 +204,7 @@ export const MANUAL: readonly Chapter[] = [
         'Armored cars and tanks must stand in a city of yours again within so many turns, or they are lost: their card counts the turns.',
         'Any number of units share a hex. Outside a city or a fort, a stack that loses its fight is lost whole.',
       ),
-      text('Settlers, caravans and envoys carry no weapon and cannot fight.'),
+      text('Settlers carry no weapon and cannot fight.'),
     ],
   },
   {
@@ -216,8 +219,8 @@ export const MANUAL: readonly Chapter[] = [
         'If the defender is destroyed, every unit on its hex is destroyed with it, unless the hex is a city or a fort: there only the defender is lost.',
         'A unit may not step from one hex beside an enemy unit straight to another hex beside one.',
         'Each attack won against a unit in a city kills one of the city\'s citizens, but never its last.',
-        'Walk into a city with nobody in it and it is yours. Any land unit takes it, Settlers, Caravans and Envoys too. Taking it kills one of its citizens, and a city with only 1 citizen is destroyed: it is gone from the map.',
-        'A trebuchet and a cannon take no notice of a Fortress. A howitzer takes no notice of forts either.',
+        'Walk into a city with nobody in it and it is yours. Any land unit takes it, Settlers too. Taking it kills one of its citizens, and a city with only 1 citizen is destroyed: it is gone from the map.',
+        'A trebuchet, a cannon and every aircraft take no notice of a Fortress. A howitzer takes no notice of forts either.',
       ),
     ],
   },
@@ -226,16 +229,16 @@ export const MANUAL: readonly Chapter[] = [
     title: 'What Settlers do',
     blocks: [
       points(
-        'A city, on land at least a few hexes from any other city.',
-        'A road: units move along it at half cost or better, and on grassland, plains and desert it adds 1 Trade.',
-        `Farmland on grassland, plains, desert or hills (with Farming): 1 more Food. It needs water: a river through the hex or beside it, a lake or the sea, a city, or other farmland with water. It takes ${IMPROVE_TURNS_USUAL} turns, ${IMPROVE_TURNS[Terrain.Hills]} in hills.`,
-        `A mine (with Mining): ${MINE_PRODUCTION[Terrain.Hills]} more Production in hills, ${MINE_PRODUCTION[Terrain.Mountain]} more in mountains or desert. It takes ${IMPROVE_TURNS[Terrain.Hills]} turns in hills and mountains.`,
+        'A city, on any land a city can stand on, even the hex beside another city.',
+        'A road: a step along it costs a third of a Movement point, whatever the land, and on grassland, plains and desert it adds 1 Trade.',
+        `Farmland on grassland, plains, desert or hills (with Farming): 2 more Food. It needs water: a river through the hex or beside it, a lake or the sea, a city, or other farmland with water. It takes ${IMPROVE_TURNS_USUAL} turns, ${IMPROVE_TURNS[Terrain.Hills]} in hills.`,
+        `A mine (with Mining): ${MINE_PRODUCTION[Terrain.Hills]} more Production in hills, ${MINE_PRODUCTION[Terrain.Mountain]} more in mountains, in desert and on gold wherever it lies. It takes ${IMPROVE_TURNS[Terrain.Hills]} turns in hills and mountains. Gold takes no farmland, in hills or in mountains.`,
         `Clearing (with Farming): forest becomes plains in ${CLEAR[Terrain.Forest].turns} turns, and jungle or wetland becomes grassland in ${CLEAR[Terrain.Jungle].turns}.`,
         `Planting a forest (with Bronze working) on grassland or plains in ${PLANT[Terrain.Grassland].turns} turns, or on jungle or wetland in ${PLANT[Terrain.Jungle].turns}.`,
         'A fort (with Masonry): units in it defend better and are not lost together.',
-        `A railroad over a road (with The railroad), in ${RAIL_TURNS} turns, starting from a city or from a railroad on the next hex. Moving along it costs almost nothing, and its hex gives half as much Production again.`,
+        `A railroad over a road (with The railroad), in ${RAIL_TURNS} turns, starting from a city or from a railroad on the next hex. Moving along it costs almost nothing, and its hex gives half as much Food, Production and Trade again.`,
       ),
-      text(`Settlers eat ${SETTLERS_FOOD} Food a turn from the city that built them, for as long as they are in the field. A city with no Food left in its store loses its Settlers before it loses a citizen. The Settlers you start with eat nothing.`),
+      text(`Settlers eat ${SETTLERS_FOOD} Food a turn from the city that built them, for as long as they are in the field, and cost it ${UNIT_SUPPORT} Production like any unit. A city with no Food left in its store loses its Settlers before it loses a citizen, and if the city is taken or razed its Settlers are lost with it. The Settlers you start with eat nothing.`),
       text('A special resource stays with its hex when the land changes, and becomes the resource of the new land: clear a forest with Game and you have plains with Horses.'),
       text('Tick Auto on a unit of Settlers in a city and they improve that city\'s land by themselves. When it is done they go on to your nearest other city with land left to improve, and come off Auto only when there is none. An enemy unit can wreck what stands on a hex.'),
     ],
@@ -258,15 +261,17 @@ export const MANUAL: readonly Chapter[] = [
     key: 'aircraft',
     title: 'Aircraft',
     blocks: [
-      text(`Aircrew fly aircraft. An aircraft does not move over the map: it is based in a city of yours, any number of them, or on an aircraft carrier, ${HANGAR} to a carrier. Once a turn it flies as far as its card says and does one of three things.`),
+      text(`Aircrew fly aircraft. An aircraft flies over the map like any unit, over land and sea alike, a hex for each point of its Movement, and over whatever stands there. Its base is a city of yours, any number of them, or an aircraft carrier, ${HANGAR} to a carrier: ending its move there it lands. Anywhere else it is in the air.`),
       points(
-        'It attacks an enemy you can see, ringed in red. It is the same one roll as any fight, and afterwards the aircraft is back at its base, unless it was shot down.',
-        'It bombs a city of a nation you are at war with (the buttons on its card). It fights the city\'s best defender. A win takes one citizen from the city, and a city with one citizen is gone from the map.',
-        'It lands at another base of yours, ringed in green: right-click it.',
+        `An aircraft may be in the air only so many turns: ${WEAPONS.filter((weapon) => weapon.travel === 'air').map((weapon) => `the ${weapon.name.toLowerCase()} ${airTurnsOf(weapon)}`).join(', ')}. At 1 it must land in the turn it takes off; at 3 it may end two turns in the air and must land in the third. One that ends the last of its turns away from a base is lost. The hexes marked for a selected aircraft are those it can fly to and still get home from, and its bases are ringed in green.`,
+        'It attacks an enemy on the hex beside it, ringed in red, on land or at sea. Each attack takes a point of Movement, and it may make several in a turn. It is one roll, as in any fight. If it wins, what it attacked is destroyed. If a ground unit or a ship beats it, nothing happens: the aircraft is unharmed.',
+        'It bombs a city beside it of a nation you are at war with (the buttons on its card). It fights the city\'s best defender. A win takes one citizen from the city, and a city with one citizen is gone from the map. A loss does nothing.',
+        'An aircraft in the air stands on no hex. Other units move and fight under it as if it were not there, and it may not end its move over a unit or a city of another nation.',
       ),
       points(
-        'An anti-aircraft gun defends three times as well against an aircraft.',
-        'A fighter\'s Attack and Defense are doubled against another aircraft. A fighter based near a hex that is attacked from the air comes up to meet the attacker, if it defends better than anything on the hex.',
+        'Only two things shoot an aircraft down: an anti-aircraft gun, whose Attack and Defense are tripled against it, and another aircraft. And only a fighter or an anti-aircraft gun can attack an aircraft that is in the air: when one attacks a hex with enemy aircraft over it, it fights the best of those, and not what stands under them.',
+        'A fighter\'s Attack and Defense are doubled against another aircraft. A fighter at a base within its Movement of a hex that is attacked from the air comes up to meet the attacker, if it defends better than anything on the hex; so does one in the air over it.',
+        `An aircraft makes only so many attacks before it must be refuelled: ${WEAPONS.filter((weapon) => weapon.travel === 'air').map((weapon) => `the ${weapon.name.toLowerCase()} ${attacksOf(weapon)}`).join(', ')}. Bombing a city is one of them. When it is at a base with none left it is refuelled by itself for its weapon's price in money (a bomber ${weaponByKey('bomber').cost * REFUEL_MONEY}). If you do not have the money it waits there, and is refuelled at the start of the first turn you do.`,
         'An aircraft carrier takes its aircraft where it goes. If it is sunk they are lost.',
       ),
     ],
@@ -275,19 +280,8 @@ export const MANUAL: readonly Chapter[] = [
     key: 'government',
     title: 'Governments and wonders',
     blocks: [
-      text(`You start as a chiefdom. Kingdom, Republic and Democracy come with discoveries. Each sets how high tax and Luxury may go (science has no limit), how many military units your nation holds in peace outside its cities and keeps for nothing, how many cities it rules well, and how your people take a war. Changing takes a revolution of ${REVOLUTION_TURNS} turns, and for those turns you are ruled as a chiefdom. The Government window (V) lists them all.`),
+      text(`You start as a chiefdom. Kingdom, Republic and Democracy come with discoveries. Each sets how high tax and Luxury may go (science has no limit), how many military units your nation holds in peace outside its cities (its standing army), how many cities it rules well, and how your people take a war. Changing takes a revolution of ${REVOLUTION_TURNS} turns, and for those turns you are ruled as a chiefdom. The Government window (V) lists them all.`),
       text('A wonder is built once in the whole world, by the first nation to finish it, and gives its owner one strong effect. Whoever holds the city holds the wonder. The same window lists the 18 wonders and who has them.'),
-    ],
-  },
-  {
-    key: 'trade',
-    title: 'Caravans and envoys',
-    blocks: [
-      points(
-        'A caravan (with Trade) helps build a wonder in a city of yours, or opens a trade route between the city that built it and another at least 6 hexes away. A route gives both cities Trade every turn, more if it goes abroad.',
-        'An envoy (with Writing), beside a city of another nation, opens an embassy (the Nations window then shows that nation\'s figures), steals a discovery, or stirs the city into disorder for money.',
-      ),
-      text('Both are used up by what they do.'),
     ],
   },
   {
@@ -297,7 +291,9 @@ export const MANUAL: readonly Chapter[] = [
       text('You meet a nation when your units or cities come beside theirs. Its ruler speaks to you, and you can speak to it from the Nations window (R).'),
       points(
         'At peace, neither of you may attack the other, walk into the other\'s cities or wreck the other\'s land.',
-        'Either of you may declare war again. A strong nation may ask a price for peace.',
+        'A strong nation may ask a price for peace.',
+        `A peace made or paid for holds each side by its own government: ${GOVERNMENTS.map((one) => `a ${one.name.toLowerCase()} ${one.peaceHold === 0 ? 'can break it at once' : `after ${one.peaceHold} turns`}`).join(', ')}. Paying a price for a peace you already have starts the count again.`,
+        'War one side declares is war for both: the other need not wait to fight back.',
       ),
     ],
   },

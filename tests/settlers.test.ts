@@ -117,6 +117,43 @@ describe('what Settlers can build', () => {
     expect(builds(ground, settlers(0, 0, next))).toEqual([Improvement.Fort, 'plant'])
   })
 
+  it('lay a railroad on auto wherever it brings more of something: on farmland for its Food', () => {
+    // Plain grassland beside the city, farmed and with a road: 4 Food, no Production, 1 Trade. Half again of the Food is 2
+    // more, so the railroad is worth laying, though it brings no Production.
+    const farmed = groundAfter(
+      groundAfter(
+        country((map) => {
+          map.terrain[BESIDE] = Terrain.Grassland
+          map.specials[BESIDE] = 0
+        }),
+        { kind: 'improve', hex: BESIDE, improvement: Improvement.Farmland },
+      ),
+      { kind: 'road', hex: BESIDE },
+    )
+    expect(yieldOf(farmed, BESIDE)).toMatchObject({ food: 4, trade: 1 })
+    expect(yieldOf(farmed, BESIDE).production).toBeLessThan(2)
+    expect(autoBuild(farmed, knowingOnly(settlers(0, 0, BESIDE), 'farming', 'railroad'), 0, BESIDE)).toBe('rail')
+    // Plain grassland gives 2 Food even without it: 3 with a railroad. Hills with no mine give 1 Food and nothing else, and
+    // half again of 1 rounds down to nothing: no railroad there.
+    const grass = groundAfter(
+      country((map) => {
+        map.terrain[BESIDE] = Terrain.Grassland
+        map.specials[BESIDE] = 0
+      }),
+      { kind: 'road', hex: BESIDE },
+    )
+    expect(autoBuild(grass, knowingOnly(settlers(0, 0, BESIDE), 'railroad'), 0, BESIDE)).toBe('rail')
+    const hills = groundAfter(
+      country((map) => {
+        map.terrain[BESIDE] = Terrain.Hills
+        map.specials[BESIDE] = 0
+      }),
+      { kind: 'road', hex: BESIDE },
+    )
+    expect(yieldOf(hills, BESIDE)).toEqual({ food: 1, production: 0, trade: 0 })
+    expect(autoBuild(hills, knowingOnly(settlers(0, 0, BESIDE), 'railroad'), 0, BESIDE)).toBeNull()
+  })
+
   it('waits on discoveries: farmland on farming, a mine on mining, a fort on masonry', () => {
     const one = settlers(0, 0, beside)
     const knowing = (...known: string[]): GameState => ({ ...game(one), science: [{ known, researching: null, beakers: 0 }, KNOWN] })
@@ -199,7 +236,7 @@ describe('an order to build', () => {
     expect(startSide(ground, state, 1).game.units[0].job).toEqual({ build: 'road', left: 1 })
   })
 
-  it('builds an improvement the city can then work for 3', () => {
+  it('builds an improvement the city can then work for 4', () => {
     let state = orderWork(ground, realm(settlers(0, 0, beside)), 0, Improvement.Farmland) as GameState
     let land = ground
     // Farmland on grassland takes 5 turns: after 4 it is not there yet.
@@ -215,9 +252,9 @@ describe('an order to build', () => {
     land = last.ground
     expect(land.development.improvements[beside]).toBe(Improvement.Farmland)
     expect(state.changes).toEqual([{ kind: 'improve', hex: beside, improvement: Improvement.Farmland }])
-    // Rich grassland gives 2 Food and 1 Production, and farmland 1 Food more: 3 Food.
+    // Rich grassland gives 2 Food and 1 Production, and farmland 2 Food more: 4 Food.
     expect(yieldOf(ground, beside)).toEqual({ food: 2, production: 1, trade: 0 })
-    expect(yieldOf(land, beside)).toEqual({ food: 3, production: 1, trade: 0 })
+    expect(yieldOf(land, beside)).toEqual({ food: 4, production: 1, trade: 0 })
   })
 
   it('is abandoned when the Settlers march off', () => {
@@ -257,12 +294,12 @@ describe('clearing and planting', () => {
     // Forest gives 1 Food and 2 Production, plains 1 and 1.
     expect(yieldOf(woods, BESIDE)).toEqual({ food: 1, production: 2, trade: 0 })
     expect(yieldOf(last.ground, BESIDE)).toEqual({ food: 1, production: 1, trade: 0 })
-    // A city of one citizen who works the hex, under a chiefdom: its own hex of rich grassland gives 2 Food,
-    // 1 Production and 1 Trade. With the forest that made 3 Food and 3 Production; with the plains, 3 and 2.
+    // A city of one citizen who works the hex, under a chiefdom: its own hex of rich grassland gives 3 Food,
+    // 1 Production and 1 Trade. With the forest that made 4 Food and 3 Production; with the plains, 4 and 2.
     const worked = { ...town(HOME, 1), auto: false, worked: [BESIDE] }
     const held = { ...realm(), towns: [worked] }
-    expect(outputOf(woods, held, worked)).toMatchObject({ worked: [BESIDE], food: 3, production: 3, trade: 1 })
-    expect(outputOf(last.ground, held, worked)).toMatchObject({ worked: [BESIDE], food: 3, production: 2, trade: 1 })
+    expect(outputOf(woods, held, worked)).toMatchObject({ worked: [BESIDE], food: 4, production: 3, trade: 1 })
+    expect(outputOf(last.ground, held, worked)).toMatchObject({ worked: [BESIDE], food: 4, production: 2, trade: 1 })
     // Plains take the plough: farmland can be laid now, with the city for water.
     expect(builds(last.ground, one)).toEqual(['road', Improvement.Farmland, Improvement.Fort, 'plant'])
   })
@@ -303,8 +340,8 @@ describe('clearing and planting', () => {
     // A forest cannot hold farmland.
     expect(done.ground.development.improvements[BESIDE]).toBe(Improvement.None)
     expect(done.game.changes).toEqual([{ kind: 'terrain', hex: BESIDE, terrain: Terrain.Forest }])
-    // Farmed rich grassland gave 3 Food and 1 Production; the forest gives 1 and 2.
-    expect(yieldOf(farmed, BESIDE)).toEqual({ food: 3, production: 1, trade: 0 })
+    // Farmed rich grassland gave 4 Food and 1 Production; the forest gives 1 and 2.
+    expect(yieldOf(farmed, BESIDE)).toEqual({ food: 4, production: 1, trade: 0 })
     expect(yieldOf(done.ground, BESIDE)).toEqual({ food: 1, production: 2, trade: 0 })
     // A fort can stand in a forest, so a fort stays.
     const forted = groundAfter(grass, { kind: 'improve', hex: BESIDE, improvement: Improvement.Fort })
@@ -348,9 +385,10 @@ describe('founding a city', () => {
   const ground = country()
   const site = at(0, 4)
 
-  it('needs land a city can stand on, four hexes from every other city, and Movement left', () => {
+  it('needs land a city can stand on, with no city on it, and Movement left: the hex beside another city will do', () => {
     expect(foundBar(ground, settlers(0, 0, site))).toBe('')
-    expect(foundBar(ground, settlers(0, 0, at(1, 4)))).toBe('too close to Home')
+    expect(foundBar(ground, settlers(0, 0, at(1, 4)))).toBe('')
+    for (let d = 0; d < 6; d++) expect(foundBar(ground, settlers(0, 0, ground.neighbors[HOME * 6 + d]))).toBe('')
     expect(foundBar(ground, settlers(0, 0, HOME))).toBe('a city stands here')
     expect(foundBar(ground, { ...settlers(0, 0, site), movesLeft: 0 })).toBe('no Movement left')
     expect(foundBar(ground, unit(0, 0, site))).toBe('only Settlers found cities')
@@ -392,7 +430,7 @@ describe('founding a city', () => {
     expect(founded.game.home).toEqual([HOME, -1])
     // Nothing changed in the game it came from, and Settlers that cannot found a city do nothing.
     expect(state.towns).toHaveLength(1)
-    expect(foundCity(ground, realm(settlers(0, 0, at(1, 4))), 0)).toBeNull()
+    expect(foundCity(ground, realm(settlers(0, 0, HOME)), 0)).toBeNull()
   })
 
   it('takes the land that lies nearer to the new city than to the old', () => {

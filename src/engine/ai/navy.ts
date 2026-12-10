@@ -33,7 +33,7 @@ export const SEA_SIZE = 30
 /** A nation keeps no more warships than this in peace. */
 export const MOST_WARSHIPS = 3
 /** A warship that costs no more than this is cheap enough to build in numbers. */
-const CHEAP_WARSHIP = 100
+const CHEAP_WARSHIP = 200
 /** The ferries a nation keeps while every city it is at war for lies over the sea. */
 export const WAR_FERRIES = 3
 /** A ferry lands its soldiers no further than this from the city they are to take. */

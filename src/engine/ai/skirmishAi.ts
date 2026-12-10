@@ -72,18 +72,18 @@ import {
 } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
 import { recordPower } from '../game/power.ts'
-import { seesHex, seesUnit, sightOf, wouldSeeEnemy } from '../game/sight.ts'
+import { seesUnit, sightOf, wouldSeeEnemy } from '../game/sight.ts'
 import { gridDistance } from '../hex/grid.ts'
 import type { Spread } from '../hex/path.ts'
 import { forEachWithin } from '../hex/regions.ts'
-import { attackHex, defenseOf, fallenIn, oddsAgainst, targetsOf } from '../units/battle.ts'
+import { attackHex, fallenIn, oddsAgainst, targetsOf } from '../units/battle.ts'
 import type { BattleReport, Odds } from '../units/battle.ts'
 import { isWater, knowledgeOf, moveUnit, pathTo, reachBriefly, routeTo, SPENT } from '../units/movement.ts'
 import {
   hangarOf,
   isAircraft,
+  isAloft,
   isCaravan,
-  isEnvoy,
   isFighter,
   isLandUnit,
   isSettlers,
@@ -96,6 +96,7 @@ import {
 } from '../units/unit.ts'
 import { wreck } from '../units/wreck.ts'
 import { fortifyRested } from '../units/fortify.ts'
+import { rehomeUnpaid } from './support.ts'
 import { END_TURN } from '../../data/economy.ts'
 import { talkFrom } from '../diplomacy/diplomacy.ts'
 import { runDiplomacy, settleMeetings } from './diplomacyAi.ts'
@@ -120,9 +121,11 @@ import {
 import { LEAST_FAIR_PERCENT, personalityOf, playbookOf } from './playbook.ts'
 import { fieldArmy, fieldTakesGuard, guardPlan, POST_REACH, stackOf } from './guard.ts'
 import { isCarrier, isFerry, LANDING_REACH, seaPorts } from './navy.ts'
-import { basesFor, bombCity, bombTargets, canFly, flyTo } from '../units/air.ts'
+import { basesFor, bombCity, canFly } from '../units/air.ts'
+import { strikesFor, wayHome } from './sortie.ts'
+import type { Strike } from './sortie.ts'
 import type { BombReport } from '../units/air.ts'
-import { envoyTarget, nearestCityOf, peacePlan, routePartner } from './peace.ts'
+import { peacePlan, routePartner } from './peace.ts'
 import { errandsOf, runErrand } from '../units/errands.ts'
 import type { Errand } from '../units/errands.ts'
 import type { Mobility, Unit } from '../units/unit.ts'
@@ -173,6 +176,8 @@ export const GATHER_DISTANCE = 2
 export const READY_DISTANCE = 3
 /** It gathers this many turns at most, unless its playbook says otherwise. */
 export const MASS_WAIT = 10
+/** An aircraft is asked no more often than this in one turn what it would strike next: more than it has attacks. */
+const AIR_GOES = 8
 /** A unit that chooses its own city to make for weighs this many, the nearest it can get to. */
 const OWN_AIM_WEIGHED = 4
 /** No unit is given more orders than this in one turn. */
@@ -219,17 +224,6 @@ export type TurnStep =
       readonly kind: 'bomb'
       /** What happened when its aircraft bombed a city. */
       readonly report: BombReport
-      /** The game after it. */
-      readonly game: GameState
-    }
-  | {
-      readonly kind: 'theft'
-      /** The envoy as it was before it tried. It is used up either way. */
-      readonly unit: Unit
-      /** The hex of the city it stole from. */
-      readonly city: number
-      /** The key of the discovery it took, or null when it was caught. */
-      readonly stolen: string | null
       /** The game after it. */
       readonly game: GameState
     }
@@ -1072,65 +1066,82 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
     .sort((a, b) => numbersOf(b).attack - numbersOf(a).attack || a.id - b.id)
     .map((unit) => unit.id)
   for (const id of wing) {
-    const unit = unitById(game, id)
-    if (!unit || !canFly(unit) || winnerOf(game) !== null) continue
-    const seen = sightOf(ground, game, nation)
-    // A bomber bombs a city when its army is not there to follow up, and leaves the city its last citizen.
-    // Of a city it cannot see into it does not know the odds: it takes them for even.
-    const bombs = new Map<number, number>()
-    if (!isFighter(unit)) {
-      for (const hex of bombTargets(ground, game, unit)) {
-        if (!foe(holderOf(game, hex)) || (townAt(game, hex)?.citizens ?? 0) < 2) continue
+    let struck = false
+    for (let goes = 0; goes < AIR_GOES; goes++) {
+      const unit = unitById(game, id)
+      if (!unit || !canFly(unit) || winnerOf(game) !== null) break
+      const seen = sightOf(ground, game, nation)
+      // Of what it could strike this turn and still get home from: the attack it is likeliest to win, if the odds
+      // are good enough. A bomber bombs a city when its army is not there to follow up, and leaves the city its
+      // last citizen.
+      let best: Strike | null = null
+      let raid: Strike | null = null
+      for (const strike of strikesFor(ground, game, unit, seen, BLIND_ODDS)) {
+        if (!foe(strike.owner)) continue
+        if (!strike.bombs) {
+          if (!best || strike.chance > best.chance) best = strike
+          continue
+        }
+        if ((townAt(game, strike.target)?.citizens ?? 0) < 2) continue
         const army = game.units.some(
-          (other) => other.owner === nation && isLandUnit(other) && !isUnarmed(other) && gridDistance(ground.map, other.hex, hex) <= FOLLOW_UP,
+          (other) => other.owner === nation && isLandUnit(other) && !isUnarmed(other) && gridDistance(ground.map, other.hex, strike.target) <= FOLLOW_UP,
         )
-        if (army) continue
-        bombs.set(hex, seesHex(ground, seen, hex) ? (defenseOf(ground, game, unit, hex)?.chance ?? 1) : BLIND_ODDS)
+        if (!army && (!raid || strike.chance > raid.chance)) raid = strike
       }
-    }
-    // Attack the hex it is likeliest to win at, if the odds are good enough.
-    let best: Odds | null = null
-    let at = -1
-    for (const hex of targetsOf(ground, game, unit)) {
-      if (bombs.has(hex)) continue
-      const odds = oddsAgainst(ground, game, unit, hex, seen)
-      if (odds && foe(odds.defender.owner) && (!best || odds.chance > best.chance)) {
-        best = odds
-        at = hex
+      let pick: Strike | null = null
+      if (best && best.chance >= (isFighter(unit) ? FIGHTER_DARES : BOMBER_DARES) && best.chance >= (raid?.chance ?? 0)) pick = best
+      else if (raid && raid.chance >= BOMBER_DARES) pick = raid
+      if (!pick) break
+      if (pick.from !== unit.hex) {
+        const move = moveUnit(ground, game, id, pick.from)
+        if (!move || move.path.length < 2) break
+        game = move.game
+        steps.push({ kind: 'move', unit, path: move.path, captured: move.captured, razed: move.razed, game })
+        if (move.path[move.path.length - 1] !== pick.from) continue
       }
-    }
-    let city = -1
-    for (const [hex, chance] of bombs) if (city < 0 || chance > (bombs.get(city) as number)) city = hex
-    const raid = city >= 0 ? (bombs.get(city) as number) : 0
-    if (best && best.chance >= (isFighter(unit) ? FIGHTER_DARES : BOMBER_DARES) && best.chance >= raid) {
-      const battle = attackHex(ground, game, id, at)
-      if (battle) {
-        steps.push({ kind: 'fight', report: battle.report, game: battle.game })
-        game = battle.game
-        continue
-      }
-    }
-    if (city >= 0 && raid >= BOMBER_DARES) {
-      const bombing = bombCity(ground, game, id, city)
-      if (bombing) {
+      if (pick.bombs) {
+        const bombing = bombCity(ground, game, id, pick.target)
+        if (!bombing) break
         steps.push({ kind: 'bomb', report: bombing.report, game: bombing.game })
         game = bombing.game
         ground = bombing.ground
-        continue
+      } else {
+        const battle = attackHex(ground, game, id, pick.target)
+        if (!battle) break
+        steps.push({ kind: 'fight', report: battle.report, game: battle.game })
+        game = battle.game
       }
+      struck = true
     }
-    // Nothing to attack. A bomber its nation wants at sea goes aboard a carrier in its range, and stays aboard.
+    const unit = unitById(game, id)
+    if (!unit || !canFly(unit) || winnerOf(game) !== null) continue
+    /** Fly it to a hex, if it can get there. */
+    const fly = (hex: number): void => {
+      const move = moveUnit(ground, game, id, hex)
+      if (!move || move.path.length < 2) return
+      game = move.game
+      steps.push({ kind: 'move', unit, path: move.path, captured: move.captured, razed: move.razed, game })
+    }
+    // In the air it makes for a base: the one it reaches now, or as near one as it gets.
+    if (isAloft(unit)) {
+      const to = wayHome(ground, game, unit, sightOf(ground, game, nation))
+      if (to >= 0) fly(to)
+      continue
+    }
+    if (struck) continue
+    // Nothing to attack. A bomber its nation wants at sea goes aboard a carrier it can reach, and stays aboard.
     const atSea = !isFighter(unit) && wantsCarrier(ground, game, nation)
     if (atSea && isWater(ground, unit.hex)) continue
-    const deck = atSea ? basesFor(ground, game, unit).find((hex) => isWater(ground, hex)) : undefined
+    const bases = basesFor(ground, game, unit, knowledgeOf(ground, game, nation))
+    const deck = atSea ? bases.find((hex) => isWater(ground, hex)) : undefined
     if (deck !== undefined) {
-      game = flyTo(ground, game, id, deck) ?? game
+      fly(deck)
       continue
     }
     // Otherwise to the base of its side nearest an enemy city, if that is nearer than where it is.
     let base = -1
     let least = isWater(ground, unit.hex) ? Infinity : frontDistance(ground, game, nation, unit.hex)
-    for (const hex of basesFor(ground, game, unit)) {
+    for (const hex of bases) {
       if (!ownsCity(game, nation, hex)) continue
       const far = frontDistance(ground, game, nation, hex)
       if (far < least) {
@@ -1138,7 +1149,7 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
         base = hex
       }
     }
-    if (base >= 0) game = flyTo(ground, game, id, base) ?? game
+    if (base >= 0) fly(base)
   }
 
   const fleet = game.units.filter((unit) => unit.owner === nation && isShip(unit))
@@ -1331,15 +1342,12 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
   const settler = colonist >= 0 ? unitById(game, colonist) : null
   if (settler && !isWater(ground, settler.hex) && settler.movesLeft >= SPENT && winnerOf(game) === null) embark(settler)
 
-  // -- Caravans and envoys ---------------------------------------------------
+  // -- Caravans ---------------------------------------------------------------
 
   /** Send a unit on an errand, if it can do it from where it stands. */
   const act = (id: number, errand: Errand, city: number): boolean => {
-    const unit = unitById(game, id)
     const done = runErrand(ground, game, id, errand, city)
-    if (done) game = done.game
-    // The nation stolen from is told of it.
-    if (done && unit && errand === 'steal') steps.push({ kind: 'theft', unit, city, stolen: done.stolen, game })
+    if (done) game = done
     return done !== null
   }
   /** Do the first errand of a kind the unit can do here, to a city that will do. */
@@ -1373,17 +1381,10 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
     if (approach(unit, target, false)) actHere(id, errand, (one) => one === city)
     else if (unit.movesLeft >= numbersOf(unit).movement) game = disband(game, nation, id)
   }
-  const errands = game.units.filter((unit) => unit.owner === nation && (isCaravan(unit) || isEnvoy(unit))).map((unit) => unit.id)
+  const errands = game.units.filter((unit) => unit.owner === nation && isCaravan(unit)).map((unit) => unit.id)
   for (const id of errands) {
     const unit = unitById(game, id)
     if (!unit || winnerOf(game) !== null || unit.movesLeft < SPENT || isWater(ground, unit.hex)) continue
-    if (isEnvoy(unit)) {
-      const target = envoyTarget(game, nation)
-      const city = target < 0 ? -1 : nearestCityOf(ground, game, target, unit.hex)
-      if (city < 0) game = disband(game, nation, id)
-      else if (!actHere(id, 'steal', (one) => holderOf(game, one) === target)) goAndDo(id, city, 'steal')
-      continue
-    }
     // A caravan helps the wonder its nation is building; with none in work it opens a trade route.
     const site = townsOf(game, nation).find((town) => town.build?.kind === 'wonder')
     if (site) {
@@ -1397,6 +1398,8 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
   }
   // And what its own march has brought into sight.
   if (memoryTurns > 0) game = look(ground, game, nation, memoryTurns)
+  // A unit whose home cannot pay for it is given a home that can.
+  game = rehomeUnpaid(ground, game, nation)
   // Last of all, every unit that has stood still this turn fortifies.
   game = fortifyRested(game, nation)
   return { game, ground, steps }

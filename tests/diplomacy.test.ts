@@ -14,7 +14,8 @@ import {
   PERSONALITIES,
   TALK_TURNS,
 } from '../src/data/nations.ts'
-import { Soldier } from '../src/data/soldiers.ts'
+import { Government, GOVERNMENTS, REVOLUTION_TURNS } from '../src/data/governments.ts'
+import { Soldier, START_DEFENDERS } from '../src/data/soldiers.ts'
 import { drillOf } from '../src/engine/units/training.ts'
 import { weaponByKey } from '../src/data/weapons.ts'
 import { askPeace, eagerness, peaceBar, runDiplomacy, settleMeetings, stanceOf } from '../src/engine/ai/diplomacyAi.ts'
@@ -22,12 +23,14 @@ import { dealPlayers, DEFAULT_PLAYBOOK, gradeOf, oddRivals, personalityOf, playb
 import { endPlayerTurn, playSide } from '../src/engine/ai/skirmishAi.ts'
 import { orderCost, rearmPrice } from '../src/engine/city/build.ts'
 import { outputOf } from '../src/engine/city/city.ts'
+import { startRevolution } from '../src/engine/city/government.ts'
 import { discoveryCost } from '../src/engine/science/science.ts'
 import {
   answerTalk,
   declareWar,
   makePeace,
   meetingsOf,
+  peaceWait,
   powerOf,
   strengthBeside,
   tributeFrom,
@@ -45,6 +48,7 @@ import { numbersOf } from '../src/engine/units/unit.ts'
 import type { Unit } from '../src/engine/units/unit.ts'
 import { wreckTarget } from '../src/engine/units/wreck.ts'
 import { cleanSetup, DEFAULT_SETUP, setupFor } from '../src/ui/setup.ts'
+import { Terrain } from '../src/data/terrain.ts'
 import { at, field, game, MIDDLE, settle, SIZE, toward, town, unit } from './field.ts'
 
 /** A game of this many nations on the small world, the first of them the player's, none having met. */
@@ -188,6 +192,96 @@ describe('war and peace', () => {
     const state: GameState = { ...game(unit(0, 0, farm)), home: [-1, MIDDLE], cities: [[], [MIDDLE]], towns: [town(MIDDLE)] }
     expect(wreckTarget(ground, state.units[0], state)).not.toBeNull()
     expect(wreckTarget(ground, state.units[0], makePeace(state, 0, 1))).toBeNull()
+  })
+})
+
+describe('a peace that is made', () => {
+  /** The same game with a nation under a government. */
+  const under = (state: GameState, nation: number, government: number): GameState => ({
+    ...state,
+    government: state.government.map((had, id) => (id === nation ? government : had)),
+  })
+  /** A peace the first two nations made on turn 10, as it stands some turns later. */
+  const peaceAfter = (turns: number, first: number, second: number = Government.Chiefdom): GameState => ({
+    ...makePeace(under(under({ ...game(unit(0, 0, at(0, 0)), unit(1, 1, at(8, 8))), turn: 10 }, 0, first), 1, second), 0, 1),
+    turn: 10 + turns,
+  })
+
+  it('holds each government its own number of turns: 0, 3, 6 and 15', () => {
+    expect(GOVERNMENTS.map((one) => one.peaceHold)).toEqual([0, 3, 6, 15])
+    // A chiefdom can break it the turn it is made.
+    expect(warBar(peaceAfter(0, Government.Chiefdom), 0, 1)).toBe('')
+    expect(relationOf(declareWar(peaceAfter(0, Government.Chiefdom), 0, 1)!, 0, 1)).toBe(Relation.War)
+    const holds: [number, number][] = [
+      [Government.Kingdom, 3],
+      [Government.Republic, 6],
+      [Government.Democracy, 15],
+    ]
+    for (const [government, hold] of holds) {
+      const name = GOVERNMENTS[government].name.toLowerCase()
+      expect(warBar(peaceAfter(0, government), 0, 1)).toBe(`a ${name} keeps a peace ${hold} turns: ${hold} more`)
+      expect(declareWar(peaceAfter(0, government), 0, 1)).toBeNull()
+      expect(peaceWait(peaceAfter(hold - 1, government), 0, 1)).toBe(1)
+      expect(declareWar(peaceAfter(hold - 1, government), 0, 1)).toBeNull()
+      expect(warBar(peaceAfter(hold, government), 0, 1)).toBe('')
+      expect(relationOf(declareWar(peaceAfter(hold, government), 0, 1)!, 0, 1)).toBe(Relation.War)
+    }
+  })
+
+  it('is gone for both once either breaks it: the one still held fights back at once', () => {
+    const ground = field()
+    const beside = toward(ground, MIDDLE, 0)
+    const peace = { ...peaceAfter(1, Government.Democracy, Government.Chiefdom), units: [unit(0, 0, MIDDLE), unit(1, 1, beside)] }
+    // The democracy is held; the chiefdom is not.
+    expect(peaceWait(peace, 0, 1)).toBe(14)
+    expect(peaceWait(peace, 1, 0)).toBe(0)
+    expect(canAttack(ground, peace, peace.units[0], beside)).toBe(false)
+    const broken = declareWar(peace, 1, 0)!
+    expect(relationOf(broken, 0, 1)).toBe(Relation.War)
+    expect(canAttack(ground, broken, broken.units[0], beside)).toBe(true)
+    expect(canAttack(ground, broken, broken.units[1], MIDDLE)).toBe(true)
+    // A new peace is a new count.
+    const again = makePeace({ ...broken, turn: 30 }, 0, 1)
+    expect(peaceWait(again, 0, 1)).toBe(15)
+  })
+
+  it('counts again from a tribute paid to keep it', () => {
+    const old = peaceAfter(40, Government.Kingdom)
+    expect(warBar(old, 0, 1)).toBe('')
+    const asked: GameState = { ...old, treasury: [300, 40], talks: [{ from: 1, kind: 'tribute', money: 100 }] }
+    const paid = answerTalk(asked, 1, true)
+    expect(paid.treasury).toEqual([200, 140])
+    expect(peaceWait(paid, 0, 1)).toBe(3)
+    expect(declareWar(paid, 0, 1)).toBeNull()
+    // Talking of it without paying changes nothing, and neither does a no: that is war.
+    expect(relationOf(answerTalk(asked, 1, false), 0, 1)).toBe(Relation.War)
+  })
+
+  it('holds a nation in a revolution as the chiefdom it is meanwhile, and nobody in a game saved before the rule', () => {
+    const held = peaceAfter(0, Government.Democracy)
+    expect(peaceWait(held, 0, 1)).toBe(15)
+    const turning = startRevolution(under(held, 0, Government.Republic), 0, Government.Kingdom)!
+    expect(turning.revolution[0]).toEqual({ to: Government.Kingdom, left: REVOLUTION_TURNS })
+    expect(peaceWait(turning, 0, 1)).toBe(0)
+    const { peaceFrom: _none, ...saved } = held
+    expect(warBar(saved, 0, 1)).toBe('')
+  })
+
+  it('holds a rival too: it neither breaks the peace nor asks a price for it meanwhile', () => {
+    const { ground, state } = realm(false, ...army(0, 0, 1, 0), ...army(10, 1, 6, 8))
+    const strong = under(ruled(state, 1, Personality.Aggressor), 1, Government.Democracy)
+    // A peace made on turn 190: its sixteen turns of talk are long past by turn 200, but a democracy is held to turn 205.
+    const peace = { ...makePeace({ ...strong, turn: 190 }, 0, 1), spoke: strong.spoke }
+    for (let turn = 190; turn < 205; turn++) {
+      const now = { ...peace, turn }
+      expect(runDiplomacy(ground, now, 1)).toBe(now)
+    }
+    let demand: GameState | null = null
+    for (let turn = 205; turn < 400 && !demand; turn++) {
+      const next = runDiplomacy(ground, { ...peace, turn }, 1)
+      if (next.talks.length > 0) demand = next
+    }
+    expect(demand!.talks[0]).toMatchObject({ from: 1, kind: 'tribute' })
   })
 })
 
@@ -371,9 +465,15 @@ describe("a rival's turn", () => {
 })
 
 describe('what a personality keeps in its cities', () => {
-  /** The rival holds a second city with one Infantry in it and a free city to march on. */
+  /**
+   * The rival holds a second city with one Infantry in it and a free city to march on. The second city stands in a
+   * forest, which gives it the 2 Production that pays for the two units a Fortress-builder keeps in it (1 each a turn).
+   */
   const held = (personality: number, inCity: number): { ground: Ground; state: GameState } => {
-    const ground = settle(field(), WEST, EAST, at(7, 0), at(1, 0))
+    const forest = field((map) => {
+      map.terrain[at(7, 0)] = Terrain.Forest
+    })
+    const ground = settle(forest, WEST, EAST, at(7, 0), at(1, 0))
     const units = Array.from({ length: inCity }, (_, id) => unit(id, 1, at(7, 0)))
     const state: GameState = {
       ...ruled(game(...units, unit(50, 0, at(0, 8))), 1, personality),
@@ -500,7 +600,7 @@ describe('a new game', () => {
     }
   })
 
-  it('gives each nation one unit of Settlers on empty land, well apart, none of them having met', () => {
+  it('gives each nation its Settlers and a Defender with clubs on empty land, well apart, none of them having met', () => {
     const most = mostNations(ground)
     expect(most).toBeGreaterThanOrEqual(2)
     const count = Math.min(4, most)
@@ -511,11 +611,19 @@ describe('a new game', () => {
     expect(state.towns).toEqual([])
     expect(state.cities).toEqual(state.nations.map(() => []))
     expect(state.home).toEqual(state.nations.map(() => -1))
-    expect(state.units.map((one) => [one.owner, one.soldier, one.weapon])).toEqual(
-      state.nations.map((_, nation) => [nation, Soldier.Settlers, null]),
-    )
+    // Every nation's Settlers first, with the numbers they always had, and then every nation's Defender.
+    expect(START_DEFENDERS).toBe(1)
+    const club = weaponByKey('club').id
+    expect(state.units.map((one) => [one.owner, one.soldier, one.weapon])).toEqual([
+      ...state.nations.map((_, nation) => [nation, Soldier.Settlers, null]),
+      ...state.nations.map((_, nation) => [nation, Soldier.Defender, club]),
+    ])
+    expect(state.units.map((one) => one.id)).toEqual(state.units.map((_, at) => at))
+    expect(state.nextId).toBe(state.units.length)
+    // No city built them: they have no home and cost nothing to keep.
+    expect(state.units.every((one) => one.home < 0)).toBe(true)
     const sites = startSites(ground, count)
-    expect(state.units.map((one) => one.hex)).toEqual(sites)
+    expect(state.units.map((one) => one.hex)).toEqual([...sites, ...sites])
     for (const site of sites) {
       // Each stands where a city can be founded at once.
       expect(cityBar(map, ground.development, site)).toBe('')

@@ -10,9 +10,10 @@
  * sea to found a city there (see colonies.ts).
  */
 
-import { chosenGovernment, fitRates, governmentOf } from '../city/government.ts'
+import { RIVAL_CITY_GAP } from '../../data/cities.ts'
+import { chosenGovernment } from '../city/government.ts'
 import { Building, BUILDINGS, buildingDef } from '../../data/buildings.ts'
-import { RATE_STEP, UNIT_UPKEEP } from '../../data/economy.ts'
+import { RATE_STEP, UNIT_SUPPORT } from '../../data/economy.ts'
 import type { Rates } from '../../data/economy.ts'
 import type { PersonalityDef, Shopping } from '../../data/nations.ts'
 import { carries, crewFor, FIGHTERS_FOUR, Soldier, soldierDef, SOLDIERS, Training } from '../../data/soldiers.ts'
@@ -22,7 +23,7 @@ import type { WeaponDef, WeaponKind } from '../../data/weapons.ts'
 import { unitNumbers } from '../units/numbers.ts'
 import { setDrill } from '../units/training.ts'
 import { autoBuild, autoSettle, foundBar, foundCity } from '../units/settlers.ts'
-import { afieldOf, budgetOf, freeUnitsOf, has, landOf, militaryOf, outputOf, ratesOf, townsOf } from '../city/city.ts'
+import { afieldOf, budgetOf, has, landOf, outputOf, ratesOf, townsOf } from '../city/city.ts'
 import { buy, buyPrice, disband, orderBar, rearm, rearmBar, rearmPrice, sameOrder, setBuild, setRates } from '../city/build.ts'
 import { groundSince, hasMet, inPlay, ownsCity, Relation, relationOf, unitById } from '../game/game.ts'
 import { alarmsOf, shortfallAt } from './picture.ts'
@@ -31,11 +32,11 @@ import type { BuildOrder, GameState, Ground, Town } from '../game/game.ts'
 import { gridDistance } from '../hex/grid.ts'
 import { HexPathfinder } from '../hex/path.ts'
 import { forEachWithin } from '../hex/regions.ts'
-import { canFound } from '../map/development.ts'
+import { canFound, hasRoom } from '../map/development.ts'
 import { bringsOf, knows, openDiscoveries, scienceOf, setResearch, weaponsOf } from '../science/science.ts'
 import { DISCOVERIES, discoveryDef } from '../../data/discoveries.ts'
 import { isWater, marchToward, SPENT, stepCost, stepper } from '../units/movement.ts'
-import { isAircraft, isLandUnit, isMilitary, isSettlers, isShip, isUnarmed, numbersOf } from '../units/unit.ts'
+import { isAircraft, isLandUnit, isSettlers, isShip, isUnarmed, numbersOf } from '../units/unit.ts'
 import type { Unit } from '../units/unit.ts'
 import { marchFrom } from './diplomacyAi.ts'
 import { peaceOrder, peacePlan, runGovernment } from './peace.ts'
@@ -287,8 +288,9 @@ function landToImprove(ground: Ground, game: GameState, nation: number): boolean
 
 /**
  * The best place within reach of a hex to found a city, or -1: land a city
- * can stand on, far enough from every other city, with nobody else's unit
- * on it, that can be walked to. A better site is worth a longer walk.
+ * can stand on, far enough from every other city (the rival's own choice:
+ * the game would let it found beside one), with nobody else's unit on it,
+ * that can be walked to. A better site is worth a longer walk.
  */
 export function siteNear(ground: Ground, game: GameState, nation: number, from: number): number {
   const book = playbookOf(game, nation)
@@ -303,7 +305,7 @@ export function siteNear(ground: Ground, game: GameState, nation: number, from: 
   let best = -1
   let bestScore = -Infinity
   forEachWithin(ground.neighbors, from, book.siteReach, (hex) => {
-    if (!canFound(ground.map, ground.development, hex)) return
+    if (!canFound(ground.map, ground.development, hex) || !hasRoom(ground.map, ground.development, hex, RIVAL_CITY_GAP)) return
     const worth = siteWorth(ground, hex)
     if (worth < book.siteWorth || closed().has(hex)) return
     const cost = costs()
@@ -448,12 +450,11 @@ export function likedRates(game: GameState, nation: number, personality: Persona
  * and Luxury go no higher than its government allows.
  */
 function runRates(ground: Ground, start: GameState, nation: number, personality: PersonalityDef): GameState {
-  const most = governmentOf(start, nation).mostRate
-  let rates: Rates = fitRates(likedRates(start, nation, personality), most)
+  let rates: Rates = likedRates(start, nation, personality)
   let game = setRates(start, nation, rates)
   // With money put by it can run a loss for a while.
   const cushion = (game.treasury[nation] ?? 0) >= 100 ? -2 : 0
-  while ((rates.science > 0 || rates.luxury > 0) && rates.tax < most && budgetOf(ground, game, nation).net < cushion) {
+  while ((rates.science > 0 || rates.luxury > 0) && rates.tax < 100 && budgetOf(ground, game, nation).net < cushion) {
     rates = rates.science > 0 ? { ...rates, tax: rates.tax + RATE_STEP, science: rates.science - RATE_STEP } : { ...rates, tax: rates.tax + RATE_STEP, luxury: rates.luxury - RATE_STEP }
     game = setRates(game, nation, rates)
   }
@@ -590,44 +591,8 @@ function orderFor(
   }
   if (unit) return unit
   if (building !== undefined) return { kind: 'building', building }
-  // Nothing it needs: a wonder, a caravan or an envoy. They cost nothing to keep.
+  // Nothing it needs: a wonder or a caravan. They cost nothing to keep.
   return peaceOrder(ground, game, nation, town, peace, spare)
-}
-
-/**
- * The unit a nation that cannot pay its way should let go of: a warship or
- * an aircraft first, then a unit in the field, and last a unit in a city
- * that others hold too. Never the only unit in a city, and never one that
- * costs nothing to keep (Settlers, a caravan, an envoy, a transport).
- */
-function leastNeeded(game: GameState, nation: number): Unit | null {
-  const cities = game.cities[nation] ?? []
-  const worth = (unit: Unit): number => {
-    if (!isMilitary(unit)) return Infinity
-    if (isShip(unit) || isAircraft(unit)) return 2
-    if (!cities.includes(unit.hex)) return 3
-    return heldBy(game, nation, unit.hex) > 1 ? 4 : Infinity
-  }
-  let best: Unit | null = null
-  for (const unit of game.units) {
-    if (unit.owner !== nation || worth(unit) === Infinity) continue
-    // Between equals, the newest.
-    if (!best || worth(unit) <= worth(best)) best = unit
-  }
-  return best
-}
-
-/** A nation with its tax as high as it goes that still cannot pay for the turn lets units go until it can. */
-function runThrift(ground: Ground, start: GameState, nation: number): GameState {
-  let game = start
-  for (let tries = 0; tries < 4; tries++) {
-    const budget = budgetOf(ground, game, nation)
-    if (budget.units <= 0 || (game.treasury[nation] ?? 0) + budget.net >= 0) break
-    const unit = leastNeeded(game, nation)
-    if (!unit) break
-    game = disband(game, nation, unit.id)
-  }
-  return game
 }
 
 /**
@@ -650,7 +615,6 @@ export function runEconomy(ground: Ground, start: GameState, nation: number): Ga
   // The guards that have been relieved go before it counts what it can pay for.
   if (!book.mixed) game = relieveGuards(ground, game, nation)
   game = runRates(ground, game, nation, personality)
-  game = runThrift(ground, game, nation)
   game = runResearch(game, nation)
 
   // Settlers, one unit for every four cities and one besides, while there is a city to found or land to improve;
@@ -679,12 +643,9 @@ export function runEconomy(ground: Ground, start: GameState, nation: number): Ga
   const navy = navyPlan(ground, game, nation, colonies)
   const air = airPlan(game, nation)
   const peace = peacePlan(ground, game, nation)
-  // The military units it could keep besides those it has: what it keeps for nothing, what its tax would pay for
-  // at its highest, and one for every so much money it has put by.
-  const most = governmentOf(game, nation).mostRate
-  const flatOut = budgetOf(ground, setRates(game, nation, fitRates({ tax: 100, science: 0, luxury: 0 }, most)), nation).net
-  const owned = militaryOf(game, nation)
-  let keep = Math.floor(flatOut / UNIT_UPKEEP) + Math.max(0, freeUnitsOf(game, nation) - owned) + Math.floor((game.treasury[nation] ?? 0) / book.savingsPerUnit)
+  // A unit is paid for by the city that builds it, in Production: a city keeps one more only if it would still make
+  // something once it pays for it.
+  const keepIn = (town: Town): number => (outputOf(ground, game, town).production > UNIT_SUPPORT ? 1 : 0)
   // And it means to have only so many outside its cities, by what its government holds in peace.
   let room = unitRoom(game, nation)
   // The cities under threat that have too little in them to answer it (for a nation that reacts).
@@ -710,7 +671,7 @@ export function runEconomy(ground: Ground, start: GameState, nation: number): Ga
       personality,
       wanted && town.hex === source?.hex,
       spare,
-      keep,
+      keepIn(town),
       navy,
       air,
       peace,
@@ -726,7 +687,6 @@ export function runEconomy(ground: Ground, start: GameState, nation: number): Ga
     }
     if (order?.kind === 'building') spare -= buildingDef(order.building).upkeep
     if (order?.kind === 'unit' && order.weapon !== null && weaponDef(order.weapon).attack > 0) {
-      keep--
       // A guard for the city and an aircraft stay in a city: they take none of the room for units outside.
       const stays = weaponDef(order.weapon).travel === 'air' || (order.soldier === Soldier.Defender && defendersIn(game, nation, town.hex) < wantedHere)
       if (!stays) room--
@@ -809,7 +769,9 @@ export function runSettlers(start: Ground, before: GameState, nation: number): {
     if (!unit || unit.job || unit.movesLeft < SPENT) continue
     // A nation with no city yet founds its capital where its Settlers stand, or on the nearest land that will take one.
     if ((game.cities[nation] ?? []).length === 0) {
-      if (foundBar(ground, unit) !== '') {
+      // Not beside another nation's city: it keeps its distance from every city, as it does with its own.
+      const fits = (one: Unit): boolean => foundBar(ground, one) === '' && hasRoom(ground.map, ground.development, one.hex, RIVAL_CITY_GAP)
+      if (!fits(unit)) {
         const near = nearestSite(ground, game, unit)
         const move = near >= 0 ? marchToward(ground, game, unit, near) : null
         if (move) {
@@ -818,7 +780,7 @@ export function runSettlers(start: Ground, before: GameState, nation: number): {
         }
         unit = unitById(game, id)
       }
-      const founded = unit && foundBar(ground, unit) === '' ? foundCity(ground, game, id) : null
+      const founded = unit && fits(unit) ? foundCity(ground, game, id) : null
       if (founded) {
         game = founded.game
         ground = founded.ground
@@ -888,7 +850,7 @@ function nearestSite(ground: Ground, game: GameState, unit: Unit): number {
   )
   let best = -1
   for (let hex = 0; hex < cost.length; hex++) {
-    if (cost[hex] === Infinity || closed.has(hex) || !canFound(ground.map, ground.development, hex)) continue
+    if (cost[hex] === Infinity || closed.has(hex) || !canFound(ground.map, ground.development, hex) || !hasRoom(ground.map, ground.development, hex, RIVAL_CITY_GAP)) continue
     if (best < 0 || cost[hex] < cost[best]) best = hex
   }
   return best

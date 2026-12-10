@@ -11,6 +11,7 @@ import { buildNeighborTable } from '../engine/hex/grid.ts'
 import { ALL_DIRECTIONS, DIRECTION_LABELS } from '../engine/hex/hex.ts'
 import { improvementBar, possibleImprovements, routeAt } from '../engine/map/development.ts'
 import type { Development } from '../engine/map/development.ts'
+import { improvedAs } from '../engine/map/types.ts'
 import type { GameMap } from '../engine/map/types.ts'
 import { hexPixels } from '../render/mapImage.ts'
 import type { MapImage } from '../render/mapImage.ts'
@@ -219,11 +220,12 @@ function yieldText(def: ImprovementDef, terrain: number): string {
 /** What Settlers could do to a hex: the improvements it could be given, and the land it could be turned into. */
 function couldTake(map: GameMap, development: Development, neighbors: Int32Array, index: number): string {
   const terrain = map.terrain[index]
+  const improved = improvedAs(map, index)
   const options =
     development.improvements[index] === Improvement.None
       ? possibleImprovements(map, development, neighbors, index).map((id) => {
           const def = improvementDef(id)
-          return `build ${def.name.toLowerCase()} (${yieldText(def, terrain)})`
+          return `build ${def.name.toLowerCase()} (${yieldText(def, improved)})`
         })
       : []
   for (const work of [CLEAR[terrain], PLANT[terrain]]) {

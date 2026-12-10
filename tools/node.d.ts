@@ -15,7 +15,7 @@ declare module 'node:worker_threads' {
     postMessage(message: unknown): void
   } | null
   export class Worker {
-    constructor(file: URL | string, options?: { argv?: readonly string[] })
+    constructor(file: URL | string, options?: { argv?: readonly string[]; env?: Record<string, string | undefined> })
     on(event: 'message', listener: (message: never) => void): void
     on(event: 'error', listener: (error: unknown) => void): void
     removeAllListeners(event: 'message' | 'error'): void

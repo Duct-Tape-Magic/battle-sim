@@ -9,13 +9,14 @@
  * Arrays have one entry per hex, in index order (row * width + col).
  */
 
-import { CITY_WORK_RADIUS, CitySize, Industry, SETTLEMENT, SITE_ON } from '../../data/cities.ts'
+import { CITY_WORK_RADIUS, CitySize, Industry, SITE_ON } from '../../data/cities.ts'
 import type { CitySizeId, IndustryId } from '../../data/cities.ts'
 import { Improvement, IMPROVEMENTS, improvementDef } from '../../data/improvements.ts'
 import { Route } from '../../data/routes.ts'
 import { TERRAIN } from '../../data/terrain.ts'
 import { gridDistance } from '../hex/grid.ts'
 import { forEachWithin } from '../hex/regions.ts'
+import { improvedAs } from './types.ts'
 import type { GameMap } from './types.ts'
 
 export interface City {
@@ -269,41 +270,45 @@ export function razeAt(map: GameMap, development: Development, neighbors: Int32A
 
 /**
  * Why a city cannot be founded on a hex, in a few words, or '' if it can:
- * it needs land a city can stand on, far enough from every other city.
+ * it needs land a city can stand on, with no city on it. Nothing keeps
+ * cities apart: one may be founded on the hex beside another (PLAN.md,
+ * decision 177).
  */
 export function cityBar(map: GameMap, development: Development, hex: number): string {
   if (development.cityAt[hex] >= 0) return 'a city stands here'
   if (!(SITE_ON[map.terrain[hex]] > 0)) return 'no city can stand on this land'
-  const near = crowdingCity(map, development, hex)
-  return near ? `too close to ${near.name}` : ''
+  return ''
+}
+
+/** Can a city be founded on a hex? What `cityBar` says with no words. */
+export function canFound(map: GameMap, development: Development, hex: number): boolean {
+  return development.cityAt[hex] < 0 && SITE_ON[map.terrain[hex]] > 0
 }
 
 /**
- * Can a city be founded on a hex? What `cityBar` says with no words, and
- * quicker for whoever asks about many hexes: whether a city stands too near
- * a hex is kept, hex by hex, until a city is founded or lost.
+ * Is there room round a hex: no city nearer to it than `gap` hexes? The
+ * game asks this of nobody. The computer's nations ask it of themselves
+ * before they found a city (PLAN.md, decision 178): the player's Settlers
+ * found where they like. Kept hex by hex until a city is founded or lost.
  */
-export function canFound(map: GameMap, development: Development, hex: number): boolean {
-  if (development.cityAt[hex] >= 0 || !(SITE_ON[map.terrain[hex]] > 0)) return false
-  let kept = CROWDED.get(development.cities)
+export function hasRoom(map: GameMap, development: Development, hex: number, gap: number): boolean {
+  if (!(gap > 1)) return true
+  let kept = ROOM.get(development.cities)
   if (!kept || kept.map !== map) {
-    kept = { map, crowded: new Int8Array(map.width * map.height).fill(-1) }
-    CROWDED.set(development.cities, kept)
+    kept = { map, by: new Map() }
+    ROOM.set(development.cities, kept)
   }
-  if (kept.crowded[hex] < 0) kept.crowded[hex] = crowdingCity(map, development, hex) ? 1 : 0
-  return kept.crowded[hex] === 0
+  let room = kept.by.get(gap)
+  if (!room) {
+    room = new Int8Array(map.width * map.height).fill(-1)
+    kept.by.set(gap, room)
+  }
+  if (room[hex] < 0) room[hex] = development.cities.some((city) => gridDistance(map, hex, city.hex) < gap) ? 0 : 1
+  return room[hex] === 1
 }
 
-/** For each hex asked about so far, whether a city stands too near it (1) or not (0), by the list of cities: -1 where nobody has asked. */
-const CROWDED = new WeakMap<readonly City[], { readonly map: GameMap; readonly crowded: Int8Array }>()
-
-/** The city that stands too near a hex for another to be founded there, or null. */
-export function crowdingCity(map: GameMap, development: Development, hex: number): City | null {
-  for (const city of development.cities) {
-    if (gridDistance(map, hex, city.hex) < SETTLEMENT.minGap) return city
-  }
-  return null
-}
+/** For each gap and each hex asked about so far, whether there is room round it (1) or not (0), by the list of cities: -1 where nobody has asked. */
+const ROOM = new WeakMap<readonly City[], { readonly map: GameMap; readonly by: Map<number, Int8Array> }>()
 
 /**
  * The world with a new town on a hex. The town takes the land within reach
@@ -481,7 +486,9 @@ export function improvementBar(
 ): string {
   const def = improvementDef(improvement)
   if (development.cityAt[hex] >= 0) return 'a city stands here'
-  if (!def.terrains.includes(map.terrain[hex])) return 'wrong kind of land'
+  // Gold in hills is farmed and mined as in mountains; a fort goes by the land itself.
+  const land = improvement === Improvement.Fort ? map.terrain[hex] : improvedAs(map, hex)
+  if (!def.terrains.includes(land)) return 'wrong kind of land'
   if (def.needsWater && !hasWaterNextDoor(map, development, neighbors, hex, improvement)) {
     return 'no water next door'
   }

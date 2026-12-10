@@ -1,0 +1,22 @@
+{
+  "start": "players/day-7-round-2.json",
+  "yardstick": "players/day-6-final.json",
+  "minutes": 120,
+  "games": 11580,
+  "steps": [
+    {
+      "generation": 2,
+      "changes": "government.learnSea 0.5 to 0, cities.training 1 to 0.886",
+      "first": 0.6239141292432339,
+      "confirmed": 0.6099905096706938
+    }
+  ],
+  "benches": [
+    {
+      "generation": 4,
+      "score": 0.6914763291535246
+    }
+  ],
+  "overStart": 0.5878679553197017,
+  "overYardstick": 0.7416381718370935
+}

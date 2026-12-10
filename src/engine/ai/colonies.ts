@@ -13,7 +13,8 @@
  *   to the place nearest by sea. It steps off and founds the city.
  */
 
-import { canFound } from '../map/development.ts'
+import { RIVAL_CITY_GAP } from '../../data/cities.ts'
+import { canFound, hasRoom } from '../map/development.ts'
 import type { GameMap } from '../map/types.ts'
 import type { GameState, Ground } from '../game/game.ts'
 import { siteWorth } from '../game/start.ts'
@@ -60,7 +61,7 @@ export function coloniesFor(ground: Ground, game: GameState, nation: number): nu
   const closed = new Set(game.units.filter((unit) => unit.owner !== nation).map((unit) => unit.hex))
   return shoreSites(ground).filter(
     (hex) =>
-      lands.label[hex] !== home && !closed.has(hex) && onReach(ground, reach, hex) && canFound(ground.map, ground.development, hex),
+      lands.label[hex] !== home && !closed.has(hex) && onReach(ground, reach, hex) && canFound(ground.map, ground.development, hex) && hasRoom(ground.map, ground.development, hex, RIVAL_CITY_GAP),
   )
 }
 

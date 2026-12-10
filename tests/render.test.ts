@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CitySize } from '../src/data/cities.ts'
 import { Improvement } from '../src/data/improvements.ts'
-import { SPECIALS } from '../src/data/land.ts'
 import { TERRAIN, Terrain } from '../src/data/terrain.ts'
 import { Rng } from '../src/engine/core/rng.ts'
 import { buildNeighborTable } from '../src/engine/hex/grid.ts'
@@ -9,7 +8,7 @@ import { canTakeRoad, changeLand, cityBar, possibleImprovements, wreckableAt } f
 import type { Development, LandChange } from '../src/engine/map/development.ts'
 import { developmentAt, planDevelopment } from '../src/engine/map/developmentPlan.ts'
 import { generateMap, mapSettings } from '../src/engine/map/generator.ts'
-import { SPECIAL_RESOURCE, SPECIAL_SHIELD } from '../src/engine/map/types.ts'
+import { SPECIAL_RESOURCE, SPECIAL_SHIELD, specialOf } from '../src/engine/map/types.ts'
 import type { GameMap } from '../src/engine/map/types.ts'
 import {
   FEATURE_H,
@@ -659,7 +658,7 @@ function inFishHex(map: GameMap, x: number, y: number): boolean {
 /** The picture drawn on a hex for what it holds: its special resource, or ripe grain on rich grassland. Null for nothing. */
 function markOf(map: GameMap, hex: number): Sprite | null {
   const terrain = map.terrain[hex]
-  const special = (map.specials[hex] & SPECIAL_RESOURCE) !== 0 ? SPECIALS[terrain] : null
+  const special = specialOf(terrain, map.specials[hex])
   if (special) return SPECIAL_SPRITES[special.key]
   return terrain === Terrain.Grassland && (map.specials[hex] & SPECIAL_SHIELD) !== 0 ? RICH_SOIL : null
 }

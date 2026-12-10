@@ -21,7 +21,6 @@ export const Soldier = {
   Operator: 3,
   Settlers: 4,
   Caravan: 5,
-  Envoy: 6,
 } as const
 
 export type SoldierId = (typeof Soldier)[keyof typeof Soldier]
@@ -30,11 +29,30 @@ export type SoldierId = (typeof Soldier)[keyof typeof Soldier]
 export const FIGHTERS_FOUR: readonly SoldierId[] = [Soldier.Defender, Soldier.Attacker, Soldier.Ranger, Soldier.Operator]
 
 /** Soldier types that carry no weapon: a unit of them is its men alone, and does not fight. */
-export const UNARMED: readonly number[] = [Soldier.Settlers, Soldier.Caravan, Soldier.Envoy]
+export const UNARMED: readonly number[] = [Soldier.Settlers, Soldier.Caravan]
+
+/**
+ * Soldier types that are out of the game for now: no city can be set to
+ * build them, and no list offers them. What they do is still in the rules,
+ * so that they can come back.
+ */
+export const SHELVED: readonly number[] = [Soldier.Caravan]
+
+export function isShelved(soldier: number): boolean {
+  return SHELVED.includes(soldier)
+}
 
 export function carriesNoWeapon(soldier: number): boolean {
   return UNARMED.includes(soldier)
 }
+
+/**
+ * How many Defenders with clubs a nation begins with beside its Settlers.
+ * Like the Settlers they have no home, so they cost nothing to keep: a
+ * first city can be held from its first turn. It was none until
+ * 9 December 2026 (PLAN.md, decision 172).
+ */
+export const START_DEFENDERS = 1
 
 export interface SoldierDef {
   readonly id: SoldierId
@@ -131,7 +149,7 @@ export const SOLDIERS: readonly SoldierDef[] = [
     defensePercent: 50,
     movement: 0,
     carries: BY_HAND,
-    cost: 10,
+    cost: 20,
     discovery: null,
     special: '',
   },
@@ -144,7 +162,7 @@ export const SOLDIERS: readonly SoldierDef[] = [
     defensePercent: 0,
     movement: 0,
     carries: BY_HAND,
-    cost: 10,
+    cost: 20,
     discovery: null,
     special: '',
   },
@@ -157,7 +175,7 @@ export const SOLDIERS: readonly SoldierDef[] = [
     defensePercent: 0,
     movement: 1,
     carries: BY_HAND,
-    cost: 30,
+    cost: 60,
     discovery: null,
     special: 'Attack +100% when they attack from hills, +200% from a mountain.',
   },
@@ -170,7 +188,7 @@ export const SOLDIERS: readonly SoldierDef[] = [
     defensePercent: 0,
     movement: 0,
     carries: MACHINES,
-    cost: 10,
+    cost: 20,
     discovery: null,
     special: 'The only soldiers who run a vehicle, a ship or an aircraft, and they carry nothing else.',
   },
@@ -196,24 +214,14 @@ export const SOLDIERS: readonly SoldierDef[] = [
     defensePercent: 0,
     movement: 0,
     carries: [],
-    cost: 50,
+    cost: 100,
     discovery: 'trade',
     special: 'Carries no weapon: Attack 0, Defense 1, Movement 2 on foot. Adds its Production to a wonder, or opens a trade route.',
   },
-  {
-    id: Soldier.Envoy,
-    key: 'envoy',
-    name: 'Envoy',
-    goodAt: 'Embassies, stolen discoveries and unrest abroad',
-    attackPercent: 0,
-    defensePercent: 0,
-    movement: 0,
-    carries: [],
-    cost: 30,
-    discovery: 'writing',
-    special: 'Carries no weapon: Attack 0, Defense 1, Movement 2 on foot. Beside a city of another nation it opens an embassy, steals a discovery or stirs up the city.',
-  },
 ]
+
+/** The soldier types the game has now: every one but the shelved. */
+export const SOLDIERS_NOW: readonly SoldierDef[] = SOLDIERS.filter((def) => !isShelved(def.id))
 
 export function soldierDef(id: number): SoldierDef {
   const def = SOLDIERS[id]

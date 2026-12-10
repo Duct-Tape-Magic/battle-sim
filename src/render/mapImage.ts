@@ -17,7 +17,6 @@
  *      drawn over a river, a road or a building, so those always show.
  */
 
-import { SPECIALS } from '../data/land.ts'
 import { Terrain } from '../data/terrain.ts'
 import { Rng } from '../engine/core/rng.ts'
 import { buildNeighborTable, gridDistance } from '../engine/hex/grid.ts'
@@ -25,7 +24,7 @@ import { emptyDevelopment } from '../engine/map/development.ts'
 import type { City, Development } from '../engine/map/development.ts'
 import { riverCourses } from '../engine/map/riverNetwork.ts'
 import type { RiverCourses } from '../engine/map/riverNetwork.ts'
-import { SPECIAL_RESOURCE, SPECIAL_SHIELD } from '../engine/map/types.ts'
+import { SPECIAL_SHIELD, specialOf } from '../engine/map/types.ts'
 import type { GameMap } from '../engine/map/types.ts'
 import {
   detailFor,
@@ -612,7 +611,7 @@ function paintSpan(kit: Kit, development: Development, layers: Layers, span: Spa
     const marks = map.specials[i]
     if (marks === 0 || development.cityAt[i] >= 0) continue
     const terrain = map.terrain[i]
-    const special = (marks & SPECIAL_RESOURCE) !== 0 ? SPECIALS[terrain] : null
+    const special = specialOf(terrain, marks)
     const s = special
       ? SPECIAL_SPRITES[special.key]
       : terrain === Terrain.Grassland && (marks & SPECIAL_SHIELD) !== 0

@@ -1,0 +1,88 @@
+{
+  "lines": [
+    "day-8/round-4/plans/top-1.json",
+    "day-8/round-4/plans/top-2.json",
+    "day-8/round-4/plans/top-3.json"
+  ],
+  "yardstick": "players/day-8-round-3.json",
+  "minutes": 170,
+  "games": 30600,
+  "steps": [
+    {
+      "generation": 1,
+      "line": "top-1",
+      "changes": "government.learnAttack 1 to 1.931, cities.colonyReach 20 to 26, military.warships 0.25 to 0.5",
+      "first": 0.16401152887975312,
+      "confirmed": 0.05418821334619872
+    },
+    {
+      "generation": 2,
+      "line": "top-1",
+      "changes": "government.share 50 to 55, cities.siteWorth 6 to 8",
+      "first": 0.22571650708049018,
+      "confirmed": 0.09343008117241436
+    },
+    {
+      "generation": 2,
+      "line": "top-3",
+      "changes": "military.bombAt 50 to 56, military.guards 1 to 0",
+      "first": 0.27804393207210676,
+      "confirmed": 0.280148066169576
+    },
+    {
+      "generation": 3,
+      "line": "top-1",
+      "changes": "cities.siteReach 10 to 9, government.rule 2 to 3",
+      "first": 0.06329234016988328,
+      "confirmed": 0.07767684020280996
+    },
+    {
+      "generation": 3,
+      "line": "top-2",
+      "changes": "military.siege 30 to 25, military.mass 2 to 4, military.guards 1 to 0",
+      "first": 0.22726385398047405,
+      "confirmed": 0.2528564769062294
+    },
+    {
+      "generation": 4,
+      "line": "top-1",
+      "changes": "military.guards 1 to 0, military.cover 0.5 to 0.518",
+      "first": 0.2052572706935123,
+      "confirmed": 0.21959575521199826
+    },
+    {
+      "generation": 10,
+      "line": "top-2",
+      "changes": "government.rule 2 to 3",
+      "first": 0.05024756931052837,
+      "confirmed": 0.04163577240882371
+    },
+    {
+      "generation": 13,
+      "line": "top-2",
+      "changes": "government.learnLand 1 to 1.29, military.defend 1.703 to 2.502, military.warships 0.25 to 0.5",
+      "first": 0.030445146340012275,
+      "confirmed": 0.04986790631585519
+    }
+  ],
+  "final": [
+    {
+      "line": "top-1",
+      "overStart": 0.8385520212077452,
+      "overYardstick": 0.9144835168678456,
+      "inLeague": 0.8881917236209831
+    },
+    {
+      "line": "top-2",
+      "overStart": 0.8470217650236614,
+      "overYardstick": 0.581142283446708,
+      "inLeague": 0.34937616278431366
+    },
+    {
+      "line": "top-3",
+      "overStart": 0.7112225109157615,
+      "overYardstick": 0.5658315831393415,
+      "inLeague": 0.2624321135947032
+    }
+  ]
+}

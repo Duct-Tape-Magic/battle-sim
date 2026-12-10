@@ -27,8 +27,8 @@ function differingPixels(a: Uint32Array, b: Uint32Array): number {
 }
 
 describe('the soldier and weapon tables', () => {
-  it('hold the four fighting types, three that carry no weapon, and 38 weapons, clubs to jet bombers', () => {
-    expect(SOLDIERS).toHaveLength(7)
+  it('hold the four fighting types, two that carry no weapon, and 38 weapons, clubs to jet bombers', () => {
+    expect(SOLDIERS).toHaveLength(6)
     expect(FIGHTERS_FOUR.map((type) => soldierDef(type).name)).toEqual(['Defenders', 'Attackers', 'Rangers', 'Operators'])
     expect(WEAPONS).toHaveLength(38)
     const perKind = WEAPON_KINDS.map((kind) => WEAPONS.filter((weapon) => weapon.kind === kind).length)
@@ -72,7 +72,7 @@ describe('the soldier and weapon tables', () => {
     // The four fighting types and Settlers can be raised from the first turn. Rangers cost three times the others.
     for (const type of FIGHTERS_FOUR) {
       expect(soldierDef(type).discovery).toBeNull()
-      expect(soldierDef(type).cost).toBe(type === Soldier.Ranger ? 30 : 10)
+      expect(soldierDef(type).cost).toBe(type === Soldier.Ranger ? 60 : 20)
     }
     expect(soldierDef(Soldier.Settlers).discovery).toBeNull()
   })
@@ -87,7 +87,7 @@ describe('the soldier and weapon tables', () => {
       if (weapon.kind === 'vehicle' && weapon.key !== 'chariot') expect(weapon.supply.kind).toBe('home')
       else expect(weapon.supply.kind).toBe('none')
     }
-    expect(weaponByKey('aircraft-carrier').defense).toBe(30)
+    expect(weaponByKey('aircraft-carrier').defense).toBe(40)
   })
 
   it('give machines to Operators and to nobody else, and everything else to the other three alike', () => {
@@ -105,16 +105,17 @@ describe('the soldier and weapon tables', () => {
 })
 
 describe('the three numbers of a unit', () => {
-  const musket = weaponByKey('musket')
+  const rifle = weaponByKey('rifle')
 
   it('are the weapon\'s own for Operators, who have no bonus', () => {
-    expect(unitNumbers(Soldier.Operator, weaponByKey('tank'))).toEqual({ attack: 36, defense: 16, movement: 4 })
+    expect(unitNumbers(Soldier.Operator, weaponByKey('tank'))).toEqual({ attack: 122, defense: 24, movement: 4 })
   })
 
   it('shift with the soldier type: Defense +50% for Defenders, Attack +50% for Attackers, 1 more Movement for Rangers', () => {
-    expect(unitNumbers(Soldier.Attacker, musket)).toEqual({ attack: 9, defense: 4, movement: 2 })
-    expect(unitNumbers(Soldier.Defender, musket)).toEqual({ attack: 6, defense: 6, movement: 2 })
-    expect(unitNumbers(Soldier.Ranger, musket)).toEqual({ attack: 6, defense: 4, movement: 3 })
+    // The rifle is Attack 24, Defense 14, Movement 2.
+    expect(unitNumbers(Soldier.Attacker, rifle)).toEqual({ attack: 36, defense: 14, movement: 2 })
+    expect(unitNumbers(Soldier.Defender, rifle)).toEqual({ attack: 24, defense: 21, movement: 2 })
+    expect(unitNumbers(Soldier.Ranger, rifle)).toEqual({ attack: 24, defense: 14, movement: 3 })
   })
 
   it('give Rangers their Movement whatever they carry', () => {

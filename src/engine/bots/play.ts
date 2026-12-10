@@ -20,24 +20,26 @@
  *    bot moves and fights with every armed unit.
  */
 
-import { UNIT_UPKEEP } from '../../data/economy.ts'
+import { UNIT_SUPPORT } from '../../data/economy.ts'
 import { buildingDef } from '../../data/buildings.ts'
 import { weaponDef } from '../../data/weapons.ts'
 import { seaPorts } from '../ai/navy.ts'
 import { settleMeetings } from '../ai/diplomacyAi.ts'
 import type { SideTurn, TurnStep } from '../ai/skirmishAi.ts'
 import { orderBar, sameOrder, setBuild } from '../city/build.ts'
-import { freeUnitsOf, militaryOf, outputOf, townsOf } from '../city/city.ts'
+import { outputOf, townsOf } from '../city/city.ts'
 import type { Output } from '../city/city.ts'
 import { townAt, winnerOf } from '../game/game.ts'
 import type { BuildOrder, GameState, Ground, Town } from '../game/game.ts'
+import { rehomeUnpaid } from '../ai/support.ts'
 import { fortifyRested } from '../units/fortify.ts'
 import { isSettlers } from '../units/unit.ts'
 import { civicBuys, civicOrder, isCivic, landToImprove, runCaravans, runSettlers } from './cities.ts'
 import { runBotDiplomacy } from './diplomacy.ts'
 import { flatOutNet, forLand, runRates, runRule, runScience } from './government.ts'
-import { countOrder, foesSeen, isMilitaryOrder, militaryDrill, militaryOrder, militarySpends, militaryThrift, moveArmy, shortOfGuards, staffOf } from './military.ts'
+import { countOrder, foesSeen, isMilitaryOrder, militaryDrill, militaryOrder, militarySpends, moveArmy, shortOfGuards, staffOf } from './military.ts'
 import type { Staff } from './military.ts'
+import { shareNow } from './share.ts'
 import { owedOf, withOwed } from './table.ts'
 import type { BotTable } from './table.ts'
 import { Soldier } from '../../data/soldiers.ts'
@@ -64,17 +66,10 @@ export function runOrders(ground: Ground, start: GameState, nation: number, tabl
   let total = 0
   for (const town of towns) total += made(town)
 
-  // What new units and buildings can be kept out of: the units the government keeps for nothing, and the money left
-  // over with tax as high as it goes. The military is asked first.
-  let free = Math.max(0, freeUnitsOf(game, nation) - militaryOf(game, nation))
+  // What new buildings can be kept out of: the money left over with tax as high as it goes. A unit is paid for by the city
+  // that builds it, in Production: a city keeps one more only if it would still make something once it pays for it.
   let money = flatOutNet(ground, game, nation)
-  const keepUnit = (): boolean => {
-    if (free > 0) free--
-    else if (money >= UNIT_UPKEEP) money -= UNIT_UPKEEP
-    else return false
-    return true
-  }
-  const canKeepUnit = (): boolean => free > 0 || money >= UNIT_UPKEEP
+  const canKeepUnit = (town: Town): boolean => made(town) > UNIT_SUPPORT
 
   let settlers =
     game.units.filter((unit) => unit.owner === nation && isSettlers(unit)).length +
@@ -84,7 +79,7 @@ export function runOrders(ground: Ground, start: GameState, nation: number, tabl
   // Its wonders are built in the city that makes the most.
   const wonderCity = [...towns].sort((a, b) => made(b) - made(a) || a.hex - b.hex)[0].hex
 
-  const military = (town: Town): BuildOrder | null => militaryOrder(ground, game, nation, town, table, staff, canKeepUnit())
+  const military = (town: Town): BuildOrder | null => militaryOrder(ground, game, nation, town, table, staff, canKeepUnit(town))
   const civic = (town: Town): BuildOrder | null =>
     civicOrder(ground, game, nation, town, table, {
       output: outputs.get(town.hex) as Output,
@@ -93,11 +88,11 @@ export function runOrders(ground: Ground, start: GameState, nation: number, tabl
       improve,
       wonders: town.hex === wonderCity,
       cities: towns.length,
+      share: shareNow(game, nation, table),
     })
   const give = (town: Town, wanted: BuildOrder): void => {
     game = order(game, nation, town, wanted)
     if (isMilitaryOrder(wanted)) {
-      keepUnit()
       countOrder(staff, wanted, town.hex)
       // A Defender in work counts as there already: the city does not order a second for the same place.
       if (wanted.kind === 'unit' && wanted.soldier === Soldier.Defender && wanted.weapon !== null && forLand(weaponDef(wanted.weapon))) staff.defenders.set(town.hex, (staff.defenders.get(town.hex) ?? 0) + 1)
@@ -107,7 +102,7 @@ export function runOrders(ground: Ground, start: GameState, nation: number, tabl
     }
   }
 
-  let owed = owedOf(game, nation) + (table.government.share / 100) * total
+  let owed = owedOf(game, nation) + (shareNow(game, nation, table) / 100) * total
   const open: Town[] = []
   // A city with something stored goes on with the kind of order it has, while that can still be built.
   for (const town of towns) {
@@ -166,12 +161,6 @@ export function playBots(land: Ground, start: GameState, nation: number, table: 
   let game = runBotDiplomacy(ground, settleMeetings(ground, start), nation, table)
   game = runRule(game, nation, table)
   game = runRates(ground, game, nation, table)
-  // A nation that still cannot pay for the turn lets a unit go.
-  const net = flatOutNet(ground, game, nation)
-  if ((game.treasury[nation] ?? 0) + net < 0) {
-    game = militaryThrift(game, nation, table, -net)
-    game = runRates(ground, game, nation, table)
-  }
   game = runScience(game, nation, table, seaPorts(ground, game, nation).length > 0)
 
   // The cities, shared out between the military bot and the city bot; and the money.
@@ -195,6 +184,8 @@ export function playBots(land: Ground, start: GameState, nation: number, table: 
     game = marched.game
     ground = marched.ground
   }
+  // A unit whose home cannot pay for it is given a home that can.
+  game = rehomeUnpaid(ground, game, nation)
   // Last of all, every unit that has stood still this turn fortifies.
   game = fortifyRested(game, nation)
   return { game, ground, steps }

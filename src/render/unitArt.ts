@@ -863,20 +863,10 @@ const GOODS = sprite(9, [
   '...........BBBBBB...',
 ])
 
-/** What an envoy carries: a letter under seal. */
-const LETTER = sprite(5, [
-  '...........yww......',
-  '............www.....',
-  '...........pwrw.....',
-  '............www.....',
-  '...........yww......',
-])
-
 /** What soldiers with no weapon hold in place of one. */
 const CARRIED: Readonly<Record<number, Sprite>> = {
   [Soldier.Settlers]: SHOVEL,
   [Soldier.Caravan]: GOODS,
-  [Soldier.Envoy]: LETTER,
 }
 
 /** A mounted figure keeps its upper half and sits on this. */
@@ -1040,15 +1030,6 @@ const DRESS: Readonly<Record<SoldierId, Dress>> = {
     boots: 0x3a2c22,
     eye: SKIN_SHADE,
     hats: [hat(PADDED, 0xe8ecf1), hat(PADDED, 0xe8ecf1), hat(PADDED, 0xe8ecf1), hat(PADDED, 0xe8ecf1)],
-  },
-  [Soldier.Envoy]: {
-    coat: 0x5a3a78,
-    strap: 0xd8b048,
-    belt: BLACK,
-    trousers: 0x2e3140,
-    boots: BLACK,
-    eye: SKIN_SHADE,
-    hats: [hat(FLOPPY, 0x2e3140), hat(FLOPPY, 0x2e3140), hat(FLOPPY, 0x2e3140), hat(FLOPPY, 0x2e3140)],
   },
 }
 

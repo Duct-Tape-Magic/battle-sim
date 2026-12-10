@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { discoveryDef } from '../data/discoveries.ts'
-import { Soldier, SOLDIERS, carries, carriesNoWeapon, crewFor } from '../data/soldiers.ts'
+import { Soldier, SOLDIERS, SOLDIERS_NOW, carries, carriesNoWeapon, crewFor } from '../data/soldiers.ts'
 import type { SoldierDef, SoldierId } from '../data/soldiers.ts'
-import { TRAVEL_LABELS, WEAPON_KIND_LABELS, WEAPON_KINDS, WEAPONS } from '../data/weapons.ts'
+import { REFUEL_MONEY } from '../data/economy.ts'
+import { airTurnsOf, attacksOf, TRAVEL_LABELS, WEAPON_KIND_LABELS, WEAPON_KINDS, WEAPONS } from '../data/weapons.ts'
 import type { WeaponDef, WeaponKind } from '../data/weapons.ts'
 import { unitNumbers } from '../engine/units/numbers.ts'
 import { css } from '../render/palette.ts'
@@ -82,7 +83,7 @@ export function UnitGallery({ onClose }: Props) {
               <label className="field">
                 <span className="field-label">Soldiers</span>
                 <select value={soldier} onChange={(e) => setSoldier(Number(e.target.value) as SoldierId)}>
-                  {SOLDIERS.map((def) => (
+                  {SOLDIERS_NOW.map((def) => (
                     <option key={def.id} value={def.id}>
                       {def.name}
                     </option>
@@ -120,7 +121,7 @@ export function UnitGallery({ onClose }: Props) {
         <h3 className="section-title">Soldiers</h3>
         <p className="muted gallery-note">Each type is shown in its four kinds of dress: with {ERA_LABELS.join(', ')}.</p>
         <div className="cards wide">
-          {SOLDIERS.map((def) => (
+          {SOLDIERS_NOW.map((def) => (
             <article key={def.id} className="card">
               <div className="card-pictures">
                 {ERAS.map((era) => (
@@ -227,6 +228,11 @@ function pairingNote(soldier: SoldierDef, weapon: WeaponDef | null): string {
 }
 
 function supplyNote(weapon: WeaponDef): string {
+  const attacks = attacksOf(weapon)
+  if (attacks > 0) {
+    const turns = airTurnsOf(weapon)
+    return `In the air ${turns === 1 ? '1 turn' : `${turns} turns`}, then must be back at a base. Makes ${attacks} attacks, then is refuelled for ${weapon.cost * REFUEL_MONEY} money.`
+  }
   switch (weapon.supply.kind) {
     case 'home':
       return `Home every ${weapon.supply.turns} turns.`

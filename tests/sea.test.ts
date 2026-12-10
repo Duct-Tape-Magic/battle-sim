@@ -216,7 +216,8 @@ describe('a fight at sea', () => {
     const state = game(frigate, ship(1, 1, OFFSHORE), unit(2, 1, OFFSHORE, Soldier.Defender, 'pike'), unit(3, 1, OFFSHORE))
     const odds = oddsAgainst(ground, state, frigate, OFFSHORE)
     expect(odds?.defender.id).toBe(1)
-    expect(odds?.chance).toBeCloseTo(6 / 7)
+    // The frigate's 43 against the galley's 1.
+    expect(odds?.chance).toBeCloseTo(43 / 44)
     const { game: after, report } = fight(ground, state, 0, OFFSHORE, true)
     expect(report.destroyed.map((one) => one.id).sort()).toEqual([1, 2, 3])
     // The winner stays where it was, one Movement the poorer.
@@ -299,10 +300,10 @@ describe('a submarine', () => {
     const state = game(destroyer, ship(1, 1, FURTHER, 'submarine'))
     const odds = oddsAgainst(ground, state, destroyer, FURTHER)
     expect(odds?.attackBonuses).toEqual([{ label: 'Destroyer against a submarine', percent: DESTROYER_PERCENT }])
-    expect(odds?.attack).toBe(30)
+    expect(odds?.attack).toBe(110)
     // Against anything else it has its plain Attack.
     const other = game(destroyer, ship(1, 1, FURTHER, 'frigate'))
-    expect(oddsAgainst(ground, other, destroyer, FURTHER)?.attack).toBe(15)
+    expect(oddsAgainst(ground, other, destroyer, FURTHER)?.attack).toBe(55)
   })
 })
 

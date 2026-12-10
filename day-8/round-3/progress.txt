@@ -1,0 +1,12 @@
+Started 2026-12-08T21:08:05.985Z for 120 minutes on 14 workers, from players/day-7-round-2.json.
+Generation 1: best 0.552, mean 0.451, 583 turns a game, 1360 games, 15 min.
+Generation 2: best 0.624, mean 0.409, 587 turns a game, 2720 games, 31 min. New champion (0.610 over 200 games): government.learnSea 0.5 to 0, cities.training 1 to 0.886.
+Generation 3: best 0.519, mean 0.439, 570 turns a game, 4080 games, 45 min.
+Generation 4: best 0.531, mean 0.479, 578 turns a game, 5440 games, 59 min. Against the yardstick: 0.691.
+Generation 5: best 0.550, mean 0.419, 570 turns a game, 6900 games, 73 min.
+Generation 6: best 0.572, mean 0.465, 581 turns a game, 8260 games, 87 min.
+Generation 7: best 0.535, mean 0.429, 572 turns a game, 9620 games, 102 min.
+Generation 8: best 0.571, mean 0.444, 580 turns a game, 10980 games, 115 min.
+Final: against the table it started from 0.588 over 300 games (90 with a winner, 577 turns a game).
+Final: against the yardstick 0.742 over 300 games (230 with a winner, 477 turns a game).
+1 changes of champion in 11580 games and 120 minutes.

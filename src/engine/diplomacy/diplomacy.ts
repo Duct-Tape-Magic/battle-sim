@@ -4,7 +4,10 @@
  * - Two nations are at war until they have met and made peace. They meet
  *   when a unit of one stands next to a unit or a city of the other.
  * - At peace neither may attack the other, walk into its cities or wreck
- *   its land. Either may declare war again whenever it likes.
+ *   its land. Either may declare war again, once it has kept the peace as
+ *   long as its government holds it to: a chiefdom not at all, a kingdom 3
+ *   turns, a republic 6, a democracy 15, counted from the turn the peace
+ *   was made or last paid for. War one side declares is war for both.
  * - There are no alliances.
  *
  * What a nation the computer plays chooses to do is in ai/diplomacyAi.ts.
@@ -12,15 +15,30 @@
  */
 
 import { CITY_POWER, LEAST_TRIBUTE, TRIBUTE_PERCENT } from '../../data/nations.ts'
+import { governmentOf } from '../city/government.ts'
 import { hasMet, holderOf, inPlay, Relation, relationOf } from '../game/game.ts'
 import type { GameState, Ground, Talk } from '../game/game.ts'
 import { isUnarmed, numbersOf } from '../units/unit.ts'
 
-/** The game with two nations standing a new way with one another, as of this turn. */
+/** A table of nation against nation with one pair set, both ways. */
+function setPair(table: readonly (readonly number[])[], a: number, b: number, value: number): number[][] {
+  return table.map((row, x) => row.map((old, y) => ((x === a && y === b) || (x === b && y === a) ? value : old)))
+}
+
+/** The game with it noted that two nations made their peace this turn: each must keep it as long as its government says. */
+function withPeaceFrom(game: GameState, a: number, b: number): GameState {
+  const table = game.peaceFrom ?? game.nations.map(() => game.nations.map(() => NO_PEACE_TURN))
+  return { ...game, peaceFrom: setPair(table, a, b, game.turn) }
+}
+
+/** No turn noted for a peace: it holds nobody. */
+const NO_PEACE_TURN = -1
+
+/** The game with two nations standing a new way with one another, as of this turn. A peace that begins is noted as made now. */
 export function withRelation(game: GameState, a: number, b: number, relation: number): GameState {
-  const set = (table: readonly (readonly number[])[], value: number): number[][] =>
-    table.map((row, x) => row.map((old, y) => ((x === a && y === b) || (x === b && y === a) ? value : old)))
-  return { ...game, relations: set(game.relations, relation), spoke: set(game.spoke, game.turn) }
+  const begins = relation === Relation.Peace && relationOf(game, a, b) !== Relation.Peace
+  const next: GameState = { ...game, relations: setPair(game.relations, a, b, relation), spoke: setPair(game.spoke, a, b, game.turn) }
+  return begins ? withPeaceFrom(next, a, b) : next
 }
 
 /** The game with it noted that two nations talked this turn, whatever came of it. */
@@ -33,12 +51,29 @@ export function turnsSinceTalk(game: GameState, a: number, b: number): number {
   return game.turn - (game.spoke[a]?.[b] ?? 0)
 }
 
+/**
+ * How many turns more a nation must keep its peace with another before it
+ * can break it: what its government holds it to, less the turns since the
+ * peace was made or last paid for. 0 when it is free to break it. A nation
+ * in a revolution is a chiefdom while it lasts, here as everywhere.
+ */
+export function peaceWait(game: GameState, nation: number, other: number): number {
+  const from = game.peaceFrom?.[nation]?.[other] ?? NO_PEACE_TURN
+  if (from < 0) return 0
+  return Math.max(0, governmentOf(game, nation).peaceHold - (game.turn - from))
+}
+
 /** Why a nation cannot declare war on another, or '' if it can. */
 export function warBar(game: GameState, nation: number, other: number): string {
   if (nation === other || !game.nations[other]) return 'no such nation'
   if (!inPlay(game, other)) return 'it is no more'
   if (!hasMet(game, nation, other)) return 'you have not met'
   if (relationOf(game, nation, other) !== Relation.Peace) return 'already at war'
+  const wait = peaceWait(game, nation, other)
+  if (wait > 0) {
+    const rule = governmentOf(game, nation)
+    return `a ${rule.name.toLowerCase()} keeps a peace ${rule.peaceHold} turns: ${wait} more`
+  }
   return ''
 }
 
@@ -51,9 +86,13 @@ export function declareWar(game: GameState, nation: number, other: number): Game
   return { ...next, talks: next.talks.filter((talk) => talk.from !== rival) }
 }
 
-/** Two nations make peace. */
+/**
+ * Two nations make peace, or one pays the other to keep the peace they
+ * have. Either way it is a peace made this turn, and each side must keep it
+ * as long as its government says.
+ */
 export function makePeace(game: GameState, a: number, b: number): GameState {
-  return withRelation(game, a, b, Relation.Peace)
+  return withPeaceFrom(withRelation(game, a, b, Relation.Peace), a, b)
 }
 
 /**
@@ -102,7 +141,8 @@ export function canPay(game: GameState, talk: Talk): boolean {
 /**
  * The player answers what a rival said. Yes to an offer of peace makes
  * peace; yes to a price pays it, and makes or keeps the peace; no to either
- * is war. Word that it is war needs no answer: either one puts it away.
+ * is war (a rival asks a price of a nation it is at peace with only when it
+ * is free to break that peace). Word that it is war needs no answer: either one puts it away.
  * Returns the game unchanged if the rival said nothing, or the player says
  * yes to a price it cannot pay.
  */

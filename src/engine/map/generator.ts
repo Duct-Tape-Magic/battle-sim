@@ -24,7 +24,7 @@ import { buildNeighborTable } from '../hex/grid.ts'
 import type { GridSpec } from '../hex/grid.ts'
 import { distanceField, forEachWithin, labelRegions } from '../hex/regions.ts'
 import { fbm, ridged, Simplex3 } from './noise.ts'
-import { SPECIAL_RESOURCE, SPECIAL_SHIELD } from './types.ts'
+import { SPECIAL_GOLD, SPECIAL_RESOURCE, SPECIAL_SHIELD } from './types.ts'
 import type { GameMap } from './types.ts'
 
 export interface MapSettings {
@@ -74,6 +74,7 @@ const TUNING = {
   ridgeSize: 16,
   mountainShare: 0.06, // share of land
   hillShare: 0.07,
+  hillGold: 5, // one hill in so many is rolled for gold
   foothillReach: 0.35, // how readily hills form next to mountains (0 to 1)
 
   moistureSize: 11,
@@ -381,7 +382,7 @@ export function generateMap(settings: MapSettings): GameMap {
     wrap,
     terrain,
     rivers,
-    specials: placeSpecials(grid, neighbors, stream('specials'), stream('shields')),
+    specials: placeSpecials(grid, neighbors, stream('specials'), stream('shields'), terrain, stream('gold')),
     elevation,
     temperature,
     moisture: moistureOut,
@@ -603,8 +604,11 @@ function carveRivers(input: RiverInput): Uint8Array {
  * if another lies within two hexes, so that no two are ever side by side.
  * What it holds depends on the land (see src/data/land.ts). The second bit
  * marks about half of all hexes: on grassland it is worth 1 Production.
+ * Last, gold is put in some hills that hold nothing and have nothing within
+ * two hexes, with rolls of their own, so the rest of the world is as it was
+ * without it (PLAN.md, decision 170).
  */
-function placeSpecials(grid: GridSpec, neighbors: Int32Array, rng: Rng, shields: Rng): Uint8Array {
+function placeSpecials(grid: GridSpec, neighbors: Int32Array, rng: Rng, shields: Rng, terrain: Uint8Array, gold: Rng): Uint8Array {
   const { width, height } = grid
   const specials = new Uint8Array(width * height)
   for (let top = 0; top < height; top += 4) {
@@ -623,6 +627,14 @@ function placeSpecials(grid: GridSpec, neighbors: Int32Array, rng: Rng, shields:
   }
   for (let i = 0; i < specials.length; i++) {
     if (shields.int(2) === 1) specials[i] = specials[i]! | SPECIAL_SHIELD
+  }
+  for (let hex = 0; hex < specials.length; hex++) {
+    if (gold.int(TUNING.hillGold) !== 0 || terrain[hex] !== Terrain.Hills || (specials[hex]! & SPECIAL_RESOURCE) !== 0) continue
+    let crowded = false
+    forEachWithin(neighbors, hex, 2, (other) => {
+      if (other !== hex && (specials[other]! & SPECIAL_RESOURCE) !== 0) crowded = true
+    })
+    if (!crowded) specials[hex] = specials[hex]! | SPECIAL_RESOURCE | SPECIAL_GOLD
   }
   return specials
 }

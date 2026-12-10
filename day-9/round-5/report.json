@@ -1,0 +1,33 @@
+{
+  "lines": [
+    "day-9/round-5/start-1.json",
+    "day-9/round-5/start-2.json",
+    "day-9/round-5/start-3.json"
+  ],
+  "yardstick": "players/day-8-round-3.json",
+  "minutes": 45,
+  "games": 41250,
+  "worlds": 16,
+  "push": 0.1,
+  "rate": 0.03,
+  "final": [
+    {
+      "line": "start-1",
+      "overStart": 0.4476814458884293,
+      "overYardstick": 0.8994593868223373,
+      "inLeague": 0.4424314197365294
+    },
+    {
+      "line": "start-2",
+      "overStart": 0.5074477202219634,
+      "overYardstick": 0.9435761915095952,
+      "inLeague": 0.6005535955201063
+    },
+    {
+      "line": "start-3",
+      "overStart": 0.3938620656909596,
+      "overYardstick": 0.8389057931459781,
+      "inLeague": 0.4570149847433642
+    }
+  ]
+}

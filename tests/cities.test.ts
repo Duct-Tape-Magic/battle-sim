@@ -142,10 +142,9 @@ describe('walking into a city', () => {
     expect(home.game.cities).toEqual(state.cities)
 
     const settlers: Unit = { ...unit(0, 0, toward(ground, FREE, 3)), soldier: Soldier.Settlers, weapon: null }
-    // Any land unit takes a city nobody is in: Settlers, Caravans and Envoys have no Attack, and take it all the same.
+    // Any land unit takes a city nobody is in: Settlers and Caravans have no Attack, and take it all the same.
     expect(canCapture(settlers)).toBe(true)
     expect(canCapture({ ...settlers, soldier: Soldier.Caravan })).toBe(true)
-    expect(canCapture({ ...settlers, soldier: Soldier.Envoy })).toBe(true)
     expect(canCapture(unit(0, 0, MIDDLE))).toBe(true)
     const walk = moveUnit(ground, war(settlers, unit(1, 1, at(8, 8))), 0, FREE)!
     expect(walk.captured).toEqual([FREE])

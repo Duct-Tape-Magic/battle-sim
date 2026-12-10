@@ -39,14 +39,14 @@ import { withSpecialOps } from './training.ts'
 import { DUG_IN_PERCENT, Terrain, terrainDef } from '../../data/terrain.ts'
 import { wondersFor } from '../city/wonders.ts'
 import { nextUint32 } from '../core/rng.ts'
-import { atWar, loseCitizen, ownsCity, townAt, unitById, unitsAt } from '../game/game.ts'
+import { aloftByHex, atWar, loseCitizen, ownsCity, refuelled, townAt, unitById, unitsAt, unitsByHex } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
 import { ANTI_AIRCRAFT_PERCENT, FIGHTER_PERCENT } from '../../data/weapons.ts'
 import { gridDistance } from '../hex/grid.ts'
 import { seesUnit, sightOf } from '../game/sight.ts'
 import type { Sight } from '../game/sight.ts'
 import { isWater, SPENT } from './movement.ts'
-import { carriesOf, hangarOf, isAircraft, isFighter, isLandUnit, isShip, numbersOf, unitWeapon } from './unit.ts'
+import { attacksLeft, carriesOf, fliesAway, hangarOf, isAircraft, isAloft, isFighter, isLandUnit, isShip, numbersOf, strikesAir, unitWeapon } from './unit.ts'
 import type { Unit } from './unit.ts'
 
 /** The Movement an attack costs. */
@@ -106,6 +106,9 @@ function attackBonusesFor(ground: Ground, attacker: Unit, defender: Unit, game?:
     bonuses.push({ label: 'Destroyer against a submarine', percent: DESTROYER_PERCENT })
   }
   if (isFighter(attacker) && isAircraft(defender)) bonuses.push({ label: 'Fighter against an aircraft', percent: FIGHTER_PERCENT })
+  if (unitWeapon(attacker)?.key === 'anti-aircraft-gun' && isAircraft(defender)) {
+    bonuses.push({ label: 'Anti-aircraft gun against an aircraft', percent: ANTI_AIRCRAFT_PERCENT })
+  }
   // A wonder of its nation that sharpens every attack on land.
   if (game && isLandUnit(attacker)) {
     for (const wonder of wondersFor(game, attacker.owner, -1)) {
@@ -118,9 +121,9 @@ function attackBonusesFor(ground: Ground, attacker: Unit, defender: Unit, game?:
 /** The weapons a Fortress does not stop: the siege guns. (A howitzer takes no notice of a fort or a wonder either.) */
 const WALL_BREAKERS: readonly string[] = ['trebuchet', 'cannon', 'howitzer']
 
-/** Does this unit's weapon make a Fortress count for nothing? */
+/** Does a Fortress count for nothing against this unit? It does against the siege guns, and against every aircraft, which comes over the walls. */
 export function breaksWalls(unit: Unit): boolean {
-  return WALL_BREAKERS.includes(unitWeapon(unit)?.key ?? '')
+  return isAircraft(unit) || WALL_BREAKERS.includes(unitWeapon(unit)?.key ?? '')
 }
 
 /** What raises the Defense of a unit attacked from a neighboring hex. */
@@ -142,7 +145,7 @@ function bonusesFor(ground: Ground, attacker: Unit, defender: Unit, game?: GameS
   const walls = unitWeapon(attacker)?.key !== 'howitzer'
   const built = improvementDef(development.improvements[hex])
   if (walls && built.defensePercent !== 0) bonuses.push({ label: built.name, percent: built.defensePercent })
-  // Each part of a Fortress counts. A trebuchet and a cannon break it down: against them, as against a howitzer, it is no help.
+  // Each part of a Fortress counts. A trebuchet and a cannon break it down, and an aircraft comes over it: against them, as against a howitzer, it is no help.
   const town = game && development.cityAt[hex] >= 0 ? townAt(game, hex) : null
   const fortress = town ? Math.min(FORTRESS_PARTS, town.buildings[Building.Fortress] ?? 0) : 0
   if (walls && fortress > 0 && !breaksWalls(attacker)) bonuses.push({ label: 'Fortress', percent: FORTRESS_PERCENT * fortress })
@@ -172,52 +175,57 @@ export function oddsBetween(ground: Ground, attacker: Unit, defender: Unit, game
   return { attacker, defender, baseAttack, attackBonuses, attack, baseDefense, bonuses, defense, chance }
 }
 
-/** How far an aircraft flies from its base, in hexes: its Movement. */
+/** How far a fighter comes up from its base to meet an attack from the air, in hexes: its Movement. 0 for a unit that is no aircraft. */
 export function rangeOf(unit: Unit): number {
   return isAircraft(unit) ? numbersOf(unit).movement : 0
 }
 
-/** Is a hex within an aircraft's range of where it is based? Never the base itself. */
+/** Is a hex within an aircraft's Movement of where it is? Never the hex itself. */
 export function inRange(ground: Ground, unit: Unit, hex: number): boolean {
   return hex !== unit.hex && gridDistance(ground.map, unit.hex, hex) <= rangeOf(unit)
 }
 
 /**
- * May this unit attack that hex now? Only a unit of a nation its own is at
- * war with. A ship attacks ships beside it and land units on the shore; a
- * submarine attacks ships only. A land unit attacks over land: not from
- * aboard a ship, and not a ship at sea. An aircraft that has not flown this
- * turn attacks any hex in its range where its nation sees an enemy (`sight`
- * is what its nation sees, if the caller has it at hand).
+ * May this unit attack that hex now? Only the hex beside it, and only a
+ * unit of a nation its own is at war with. A ship attacks ships beside it
+ * and land units on the shore; a submarine attacks ships only. A land unit
+ * attacks over land: not from aboard a ship, and not a ship at sea. An
+ * aircraft with an attack left attacks whatever its nation sees there, on
+ * land or at sea (`sight` is what its nation sees, if the caller has it at
+ * hand). And an aircraft in the air over the hex is attacked only by a
+ * fighter, or by an anti-aircraft gun that stands on land (PLAN.md,
+ * decision 176).
  */
 export function canAttack(ground: Ground, game: GameState, unit: Unit, hex: number, sight?: Sight): boolean {
   if (unit.movesLeft < SPENT || numbersOf(unit).attack <= 0) return false
-  if (isAircraft(unit)) {
-    if (!inRange(ground, unit, hex)) return false
-    const seen = sight ?? sightOf(ground, game, unit.owner)
-    return game.units.some(
-      (other) => other.hex === hex && other.owner !== unit.owner && atWar(game, unit.owner, other.owner) && seesUnit(ground, seen, other),
-    )
-  }
   if (directionTo(ground, unit.hex, hex) < 0) return false
-  const foe = (other: Unit): boolean => other.hex === hex && other.owner !== unit.owner && atWar(game, unit.owner, other.owner)
+  const foe = (other: Unit): boolean => other.owner !== unit.owner && atWar(game, unit.owner, other.owner)
+  const plane = isAircraft(unit)
+  if (plane && attacksLeft(unit) <= 0) return false
+  if (strikesAir(unit) && (plane || !isWater(ground, unit.hex)) && (aloftByHex(game.units).get(hex) ?? []).some(foe)) return true
+  const there = unitsByHex(game.units).get(hex) ?? []
+  if (plane) {
+    const seen = sight ?? sightOf(ground, game, unit.owner)
+    return there.some((other) => foe(other) && seesUnit(ground, seen, other))
+  }
   if (!isShip(unit)) {
     if (isWater(ground, unit.hex) || isWater(ground, hex)) return false
   } else if (unitWeapon(unit)?.key === 'submarine') {
-    return game.units.some((other) => foe(other) && isShip(other))
+    return there.some((other) => foe(other) && isShip(other))
   }
-  return game.units.some(foe)
+  return there.some(foe)
 }
 
-/** The hexes this unit may attack now: neighbors, or for an aircraft every hex in its range where it sees an enemy. */
+/** The hexes this unit may attack now, of the six beside it. */
 export function targetsOf(ground: Ground, game: GameState, unit: Unit): number[] {
   const list: number[] = []
-  if (isAircraft(unit)) {
-    if (unit.movesLeft < SPENT) return list
-    const sight = sightOf(ground, game, unit.owner)
-    for (const other of game.units) {
-      if (other.owner === unit.owner || list.includes(other.hex) || !inRange(ground, unit, other.hex)) continue
-      if (canAttack(ground, game, unit, other.hex, sight)) list.push(other.hex)
+  // An aircraft, and whatever attacks aircraft in the air, is asked hex by hex.
+  if (isAircraft(unit) || strikesAir(unit)) {
+    if (unit.movesLeft < SPENT || numbersOf(unit).attack <= 0) return list
+    const sight = isAircraft(unit) ? sightOf(ground, game, unit.owner) : undefined
+    for (let d = 0; d < 6; d++) {
+      const hex = ground.neighbors[unit.hex * 6 + d]
+      if (hex >= 0 && !list.includes(hex) && canAttack(ground, game, unit, hex, sight)) list.push(hex)
     }
     return list
   }
@@ -227,26 +235,20 @@ export function targetsOf(ground: Ground, game: GameState, unit: Unit): number[]
   if (!ship && isWater(ground, unit.hex)) return list
   const { neighbors } = ground
   const at = unit.hex * 6
-  // Each hex beside it is marked with the directions that lead to it, so that a unit's hex says at once whether it is beside.
-  const n = ground.map.width * ground.map.height
-  if (besideMarks.length !== n) besideMarks = new Uint8Array(n)
-  const marks = besideMarks
-  for (let d = 0; d < 6; d++) {
-    const hex = neighbors[at + d]
-    if (hex >= 0) marks[hex] |= 1 << d
-  }
+  const byHex = unitsByHex(game.units)
   /** By direction: an enemy stands that way, and an enemy ship does. */
   let foes = 0
   let ships = 0
-  for (const other of game.units) {
-    const ways = marks[other.hex]
-    if (ways === 0 || other.owner === unit.owner || !atWar(game, unit.owner, other.owner)) continue
-    foes |= ways
-    if (isShip(other)) ships |= ways
-  }
   for (let d = 0; d < 6; d++) {
     const hex = neighbors[at + d]
-    if (hex >= 0) marks[hex] = 0
+    if (hex < 0) continue
+    const there = byHex.get(hex)
+    if (!there) continue
+    for (const other of there) {
+      if (other.owner === unit.owner || !atWar(game, unit.owner, other.owner)) continue
+      foes |= 1 << d
+      if (isShip(other)) ships |= 1 << d
+    }
   }
   if (foes === 0) return list
   const open = ship && unitWeapon(unit)?.key === 'submarine' ? ships : foes
@@ -258,9 +260,6 @@ export function targetsOf(ground: Ground, game: GameState, unit: Unit): number[]
   }
   return list
 }
-
-/** For `targetsOf`: all clear between calls. */
-let besideMarks = new Uint8Array(0)
 
 /**
  * The fight this unit would have on attacking that hex: against the unit
@@ -274,24 +273,44 @@ export function oddsAgainst(ground: Ground, game: GameState, unit: Unit, hex: nu
 
 /**
  * The fight a unit would have with whatever defends a hex best against it,
- * or null if nothing does. For an aircraft that counts the fighters of the
- * defending nation that would come up to meet it.
+ * or null if nothing does.
+ *
+ * A fighter or an anti-aircraft gun that attacks a hex with enemy aircraft
+ * in the air over it fights the best of those, and not what stands under
+ * them: the air is cleared first. Anything else fights what stands on the
+ * hex. Either way an aircraft that attacks is met by the fighters of the
+ * defending nation that would come up: those at a base within their
+ * Movement of the hex, and those in the air over it.
  */
 export function defenseOf(ground: Ground, game: GameState, unit: Unit, hex: number): Odds | null {
   let best: Odds | null = null
-  // At sea the ships fight: the land units and aircraft aboard them do not.
-  const water = isWater(ground, hex)
-  let holder = ground.development.cityAt[hex] >= 0 ? game.cities.findIndex((held) => held.includes(hex)) : -1
-  for (const other of unitsAt(game, hex)) {
-    if (other.owner === unit.owner) continue
-    holder = other.owner
-    if (water && !isShip(other)) continue
-    const odds = oddsBetween(ground, unit, other, game)
-    if (!best || odds.defense > best.defense) best = odds
+  let holder = -1
+  if (strikesAir(unit)) {
+    for (const other of aloftByHex(game.units).get(hex) ?? []) {
+      if (other.owner === unit.owner || !atWar(game, unit.owner, other.owner)) continue
+      holder = other.owner
+      const odds = oddsBetween(ground, unit, other, game)
+      if (!best || odds.defense > best.defense) best = odds
+    }
+  }
+  if (!best) {
+    // At sea the ships fight: the land units and aircraft aboard them do not.
+    const water = isWater(ground, hex)
+    holder = ground.development.cityAt[hex] >= 0 ? game.cities.findIndex((held) => held.includes(hex)) : -1
+    for (const other of unitsByHex(game.units).get(hex) ?? []) {
+      if (other.owner === unit.owner) continue
+      holder = other.owner
+      if (water && !isShip(other)) continue
+      const odds = oddsBetween(ground, unit, other, game)
+      if (!best || odds.defense > best.defense) best = odds
+    }
   }
   if (isAircraft(unit) && holder >= 0) {
     for (const other of game.units) {
-      if (other.owner !== holder || other.hex === hex || !isFighter(other) || !inRange(ground, other, hex)) continue
+      // A fighter with no attacks left stays down.
+      if (other.owner !== holder || !isFighter(other) || attacksLeft(other) <= 0) continue
+      // One in the air comes only to the hex it is over; one at a base, to any hex within its Movement but its own, where it stands with the rest.
+      if (isAloft(other) ? other.hex !== hex : !inRange(ground, other, hex)) continue
       const odds = oddsBetween(ground, unit, other, game)
       if (!best || odds.defense > best.defense) best = odds
     }
@@ -313,12 +332,14 @@ export interface BattleReport extends Odds {
   readonly stack: readonly Unit[]
   /** The stack stood in a city or a fort, so only its defender could fall. */
   readonly sheltered: boolean
-  /** The defender was a fighter that came up from its base: nothing on the hex was touched. */
+  /** The defender did not stand on the hex: a fighter that came up to meet the attack, or an aircraft in the air over it. Nothing on the hex was touched. */
   readonly intercepted: boolean
   /** The winner as it is after the fight, if the win promoted it, or null. */
   readonly promoted: Unit | null
   /** The attack on a city was won, and a citizen of the city was killed. Never its last. */
   readonly citizen: boolean
+  /** The money the attacker's nation paid to refuel it on landing: an aircraft that had made its last attack. 0 otherwise. */
+  readonly refuel: number
 }
 
 /**
@@ -338,7 +359,8 @@ export function adrift(ground: Ground, all: readonly Unit[], gone: ReadonlySet<n
   }
   const lost: Unit[] = []
   for (const unit of all) {
-    if (gone.has(unit.id) || isShip(unit) || !isWater(ground, unit.hex)) continue
+    // An aircraft in the air needs nothing under it.
+    if (gone.has(unit.id) || isShip(unit) || isAloft(unit) || !isWater(ground, unit.hex)) continue
     // Soldiers need a ship that carries them, aircraft a carrier.
     const places = isAircraft(unit) ? hangar : room
     const left = places.get(key(unit)) ?? 0
@@ -369,16 +391,19 @@ export interface Battle {
 
 /** Attack a neighboring hex. Returns null, and changes nothing, if the unit may not. */
 /**
- * The units a fight destroys, the way it goes. Lost, it is the attacker.
- * Won, it is the defender, and with it every unit on the hex unless the hex
- * is a city or a fort, or a fighter came up from elsewhere to meet the
- * attack. Either way the land units and aircraft left at sea with no ship
- * under them are lost too.
+ * The units a fight destroys, the way it goes. Lost, it is the attacker:
+ * but an aircraft that loses to a ground unit or a ship flies away unharmed,
+ * and only another aircraft or an anti-aircraft gun shoots it down (PLAN.md,
+ * decisions 33 and 175). Won, it is the defender, and with it every unit on the hex unless the hex
+ * is a city or a fort, or the defender did not stand on it: a fighter that
+ * came up to meet the attack, or an aircraft in the air, which falls alone.
+ * Either way the land units and aircraft left at sea with no ship under
+ * them are lost too.
  */
 export function fallenIn(ground: Ground, game: GameState, odds: Odds, hex: number, won: boolean): Unit[] {
   let destroyed: Unit[]
-  if (!won) destroyed = [odds.attacker]
-  else if (shelters(ground, hex) || odds.defender.hex !== hex) destroyed = [odds.defender]
+  if (!won) destroyed = fliesAway(odds.attacker, odds.defender) ? [] : [odds.attacker]
+  else if (shelters(ground, hex) || odds.defender.hex !== hex || isAloft(odds.defender)) destroyed = [odds.defender]
   else destroyed = [odds.defender, ...unitsAt(game, hex).filter((other) => other.id !== odds.defender.id)]
   // Land units left on the water with no ship under them are lost with it.
   destroyed.push(...adrift(ground, game.units, new Set(destroyed.map((other) => other.id))))
@@ -395,18 +420,21 @@ export function attackHex(ground: Ground, game: GameState, unitId: number, hex: 
   const roll = nextUint32(rng) / 4294967296
   const won = roll < odds.chance
   const stack = unitsAt(game, hex)
-  const intercepted = odds.defender.hex !== hex
+  const intercepted = odds.defender.hex !== hex || isAloft(odds.defender)
   const sheltered = shelters(ground, hex)
   const destroyed = fallenIn(ground, game, odds, hex, won)
   const gone = new Set(destroyed.map((other) => other.id))
-  // An aircraft flies once a turn.
-  const left = isAircraft(unit) ? 0 : unit.movesLeft - ATTACK_COST
-  const winner = won ? unit.id : odds.defender.id
+  // Each attack an aircraft makes is one of those it has before it must be refuelled.
+  const plane = isAircraft(unit)
+  const left = unit.movesLeft - ATTACK_COST
+  // An aircraft that flies away from a lost attack has lost nothing, and the unit it attacked has won nothing.
+  const winner = won ? unit.id : fliesAway(unit, odds.defender) ? -1 : odds.defender.id
   let promoted: Unit | null = null
   const units: Unit[] = []
   for (const other of game.units) {
     if (gone.has(other.id)) continue
     let now = other.id === unit.id ? { ...other, movesLeft: left < SPENT ? 0 : left, fortified: false, dugIn: false } : other
+    if (plane && other.id === unit.id) now = { ...now, fired: (other.fired ?? 0) + 1 }
     if (other.id === winner) {
       // The attacker that beats a stack has beaten every unit of it.
       now = afterWin(now, won ? Math.max(1, destroyed.filter((lost) => lost.owner !== unit.owner).length) : 1)
@@ -419,5 +447,7 @@ export function attackHex(ground: Ground, game: GameState, unitId: number, hex: 
   // Each attack won against a city kills one of its citizens, as in Civilization: never the last.
   const citizen = won && ground.development.cityAt[hex] >= 0 && (townAt(game, hex)?.citizens ?? 0) > 1
   if (citizen) after = loseCitizen(after, hex)
-  return { game: after, report: { ...odds, hex, won, roll, destroyed, stack, sheltered, intercepted, promoted, citizen } }
+  // An aircraft that attacked from its base and has no attacks left is refuelled there if its nation can pay. One in the air must land first.
+  const landing = plane ? refuelled(after, unit.id) : { game: after, paid: 0 }
+  return { game: landing.game, report: { ...odds, hex, won, roll, destroyed, stack, sheltered, intercepted, promoted, citizen, refuel: landing.paid } }
 }

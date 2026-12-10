@@ -1,0 +1,12 @@
+Started 2026-12-09T11:26:55.065Z for 60 minutes on 14 workers, drifting: start-1, start-2, start-3; 16 worlds a line a generation, push 0.1, rate 0.03; guests in every third world: holder-r4, sniper, day8.
+Generation 10, 960 games, 1 min: two seats of each line against the other two 0.286, 0.326, 0.247; mean lead of the pushed tables 0.075, 0.083, 0.082. Moved most: 1: ; 2: ; 3: .
+Generation 20, 1920 games, 2 min: two seats of each line against the other two 0.343, 0.355, 0.365; mean lead of the pushed tables 0.111, 0.130, 0.134. Moved most: 1: ; 2: ; 3: .
+Generation 30, 2880 games, 3 min: two seats of each line against the other two 0.305, 0.343, 0.321; mean lead of the pushed tables 0.119, 0.118, 0.125. Moved most: 1: ; 2: ; 3: .
+Generation 40, 3840 games, 4 min: two seats of each line against the other two 0.328, 0.388, 0.270; mean lead of the pushed tables 0.099, 0.095, 0.084. Moved most: 1: ; 2: ; 3: .
+Generation 50, 4800 games, 6 min: two seats of each line against the other two 0.278, 0.311, 0.260; mean lead of the pushed tables 0.069, 0.129, 0.089. Moved most: 1: ; 2: ; 3: .
+Check at generation 60, line 1: 0.438 against the table it last kept, over 100 games: gone back.
+Check at generation 60, line 2: 0.436 against the table it last kept, over 100 games: gone back.
+Check at generation 60, line 3: 0.497 against the table it last kept, over 100 games: gone back.
+Generation 60, 6060 games, 7 min: two seats of each line against the other two 0.316, 0.467, 0.320; mean lead of the pushed tables 0.121, 0.202, 0.112. Moved most: 1: ; 2: ; 3: .
+Generation 70, 7020 games, 8 min: two seats of each line against the other two 0.344, 0.417, 0.263; mean lead of the pushed tables 0.174, 0.164, 0.043. Moved most: 1: ; 2: ; 3: .
+Generation 80, 7980 games, 9 min: two seats of each line against the other two 0.306, 0.352, 0.285; mean lead of the pushed tables 0.120, 0.124, 0.083. Moved most: 1: ; 2: ; 3: .

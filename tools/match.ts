@@ -10,9 +10,11 @@ import { isBotTable, wholeTable } from '../src/engine/bots/table.ts'
 import type { BotTable } from '../src/engine/bots/table.ts'
 import { playSide } from '../src/engine/ai/skirmishAi.ts'
 import { startSide } from '../src/engine/city/turn.ts'
-import { groundOf, inPlay, restSide, scoreOf, winnerOf } from '../src/engine/game/game.ts'
+import { ageOf } from '../src/engine/bots/share.ts'
+import { groundOf, inPlay, restSide, scoreOf, townAt, winnerOf } from '../src/engine/game/game.ts'
 import type { GameState } from '../src/engine/game/game.ts'
 import { startGame } from '../src/engine/game/start.ts'
+import { scienceOf } from '../src/engine/science/science.ts'
 import { emptyDevelopment } from '../src/engine/map/development.ts'
 import { generateMap, mapSettings } from '../src/engine/map/generator.ts'
 import type { WorldSizeKey } from '../src/engine/map/generator.ts'
@@ -27,6 +29,27 @@ export interface MatchJob {
   readonly books: readonly (Playbook | BotTable | null)[]
   /** The game is called off when this many turns have been played. */
   readonly maxTurns: number
+  /** True to have the game note what a balance round measures (`MatchRecord`). */
+  readonly record?: boolean
+}
+
+/** The turns at which the size of every nation's cities is noted. */
+export const SIZE_TURNS: readonly number[] = [100, 200, 300, 400, 500]
+/** The discoveries that bring the musket and the bomber: a game ends before the first, between the two, or with the second. */
+export const MUSKET_DISCOVERY = 'gunpowder'
+export const BOMBER_DISCOVERY = 'metal-aircraft'
+
+/** What a balance round measures in one game (tools/balance.ts). */
+export interface MatchRecord {
+  /** Attacks on a unit in a city, and how many the attacker won, by the age the attacker was in: six of each. */
+  readonly attacks: readonly number[]
+  readonly attacksWon: readonly number[]
+  /** The seat the game went to: the winner, or at turn 600 the highest score. */
+  readonly top: number
+  /** The mean citizens of a city of that seat at each of `SIZE_TURNS`, or -1 for a turn the game did not reach or at which it held no city. */
+  readonly sizes: readonly number[]
+  /** What that seat knew at the end: 0 no muskets yet, 1 muskets and no bombers, 2 bombers. */
+  readonly stretch: number
 }
 
 export interface MatchResult {
@@ -39,6 +62,7 @@ export interface MatchResult {
   readonly scores: readonly number[]
   /** False for a world with no room for the nations: no game was played. */
   readonly played: boolean
+  readonly record?: MatchRecord
 }
 
 export function playMatch(job: MatchJob): MatchResult {
@@ -59,9 +83,21 @@ export function playMatch(job: MatchJob): MatchResult {
     playbooks: job.books.map((book) => (isBotTable(book) ? null : book)),
     bots: job.books.map((book) => (isBotTable(book) ? wholeTable(book) : null)),
   }
+  const attacks = [0, 0, 0, 0, 0, 0]
+  const attacksWon = [0, 0, 0, 0, 0, 0]
+  /** For each of `SIZE_TURNS`, the mean citizens of a city of every seat. */
+  const sizes: number[][] = []
   let turn = 0
   for (; turn < job.maxTurns && winnerOf(game) === null; turn++) {
     game = { ...game, turn }
+    if (job.record && SIZE_TURNS.includes(turn)) {
+      sizes.push(
+        game.nations.map((_, nation) => {
+          const cities = game.cities[nation] ?? []
+          return cities.length > 0 ? cities.reduce((sum, hex) => sum + (townAt(game, hex)?.citizens ?? 0), 0) / cities.length : -1
+        }),
+      )
+    }
     for (let nation = 0; nation < game.nations.length && winnerOf(game) === null; nation++) {
       if (!inPlay(game, nation)) continue
       if (turn > 0 || nation > 0) {
@@ -69,17 +105,41 @@ export function playMatch(job: MatchJob): MatchResult {
         game = began.game
         ground = began.ground
       }
+      const cityAt = job.record ? ground.development.cityAt : null
+      const age = job.record ? ageOf(game, nation) - 1 : 0
       const side = playSide(ground, game, nation)
+      if (cityAt) {
+        for (const step of side.steps) {
+          if (step.kind !== 'fight' || step.report.intercepted || cityAt[step.report.hex] < 0) continue
+          attacks[age]++
+          if (step.report.won) attacksWon[age]++
+        }
+      }
       ground = side.ground
       game = restSide(side.game, nation)
     }
   }
+  const scores = game.nations.map((_, nation) => (inPlay(game, nation) ? scoreOf(game, nation) : 0))
+  const winner = winnerOf(game) ?? -1
+  let record: MatchRecord | undefined
+  if (job.record) {
+    const top = winner >= 0 ? winner : scores.indexOf(Math.max(...scores))
+    const known = scienceOf(game, top).known
+    record = {
+      attacks,
+      attacksWon,
+      top,
+      sizes: SIZE_TURNS.map((_, at) => sizes[at]?.[top] ?? -1),
+      stretch: known.includes(BOMBER_DISCOVERY) ? 2 : known.includes(MUSKET_DISCOVERY) ? 1 : 0,
+    }
+  }
   return {
-    winner: winnerOf(game) ?? -1,
+    winner,
     turns: turn,
     cities: game.nations.map((_, nation) => game.cities[nation]?.length ?? 0),
-    scores: game.nations.map((_, nation) => (inPlay(game, nation) ? scoreOf(game, nation) : 0)),
+    scores,
     played: true,
+    record,
   }
 }
 

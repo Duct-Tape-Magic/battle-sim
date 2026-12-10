@@ -1,28 +1,30 @@
 import { describe, expect, it } from 'vitest'
 import { Improvement } from '../src/data/improvements.ts'
 import { RAIL_PERCENT } from '../src/data/land.ts'
-import { RAIL_TURNS, Route } from '../src/data/routes.ts'
+import { RAIL_TURNS, ROAD_STEP, Route } from '../src/data/routes.ts'
 import { Soldier } from '../src/data/soldiers.ts'
 import { Terrain } from '../src/data/terrain.ts'
-import { ANTI_AIRCRAFT_PERCENT, FIGHTER_PERCENT, FIGHTERS, HANGAR, WEAPONS, weaponByKey } from '../src/data/weapons.ts'
+import { REFUEL_MONEY } from '../src/data/economy.ts'
+import { AIRCRAFT_ATTACKS, AIRCRAFT_TURNS, ANTI_AIRCRAFT_PERCENT, attacksOf, FIGHTER_PERCENT, FIGHTERS, HANGAR, WEAPONS, weaponByKey } from '../src/data/weapons.ts'
 import { aircraftFor, aircraftOrder, airPlan, betterAircraft, wantsAntiAircraft, wantsCarrier } from '../src/engine/ai/air.ts'
 import { navyPlan } from '../src/engine/ai/economy.ts'
 import { playSide } from '../src/engine/ai/skirmishAi.ts'
 import { orderBar, rearmBar } from '../src/engine/city/build.ts'
 import { yieldOf } from '../src/engine/city/city.ts'
 import { seedFromString } from '../src/engine/core/rng.ts'
-import { groundAfter, holderOf, restSide, roomToLand, townAt, unitById, unitsAt } from '../src/engine/game/game.ts'
+import { startSide } from '../src/engine/city/turn.ts'
+import { allAt, aloftAt, groundAfter, holderOf, refuelPrice, refuelSide, restSide, roomToLand, runsOut, strandedOf, townAt, turnsFromLoss, unitById, unitsAt } from '../src/engine/game/game.ts'
 import type { GameState, Ground } from '../src/engine/game/game.ts'
 import { canTakeRail, routeAt, wreckableAt } from '../src/engine/map/development.ts'
 import { bringsOf, learn } from '../src/engine/science/science.ts'
-import { basesFor, bombCity, bombTargets, canFly, flyTo, razeCity } from '../src/engine/units/air.ts'
+import { baseDistance, basesFor, basesOf, bombCity, bombTargets, canFly, getsHome, mayBomb, razeCity } from '../src/engine/units/air.ts'
 import type { Bombing } from '../src/engine/units/air.ts'
 import { adrift, attackHex, canAttack, oddsAgainst, rangeOf, targetsOf } from '../src/engine/units/battle.ts'
 import type { Battle } from '../src/engine/units/battle.ts'
 import { setFortified } from '../src/engine/units/fortify.ts'
 import { moveUnit, reachOf, stepCost } from '../src/engine/units/movement.ts'
 import { orderWork, worksFor } from '../src/engine/units/settlers.ts'
-import { hangarOf, isAircraft, isFighter, mobilityOf, standsAs } from '../src/engine/units/unit.ts'
+import { airTurns, attacksLeft, fliesAway, hangarOf, isAircraft, isAloft, isFighter, mobilityOf, standsAs, strikesAir } from '../src/engine/units/unit.ts'
 import type { Unit } from '../src/engine/units/unit.ts'
 import { battleText } from '../src/ui/battleText.ts'
 import { at, field, game, KNOWN, MIDDLE, settle, settlers, toward, town, unit } from './field.ts'
@@ -71,7 +73,7 @@ describe('the aircraft', () => {
     expect(isAircraft(unit(0, 0, WEST))).toBe(false)
     expect(standsAs(plane(0, 0, WEST))).toBe('aircraft')
     expect(mobilityOf(plane(0, 0, WEST))).toBeNull()
-    expect(rangeOf(plane(0, 0, WEST, 'biplane'))).toBe(5)
+    expect(rangeOf(plane(0, 0, WEST, 'biplane'))).toBe(6)
     expect(rangeOf(unit(0, 0, WEST))).toBe(0)
   })
 
@@ -108,50 +110,204 @@ describe('the aircraft', () => {
   })
 })
 
+describe('an aircraft over the map', () => {
+  const OUT = at(3, 4)
+  const ids = (units: readonly Unit[]): number[] => units.map((one) => one.id)
+
+  it('flies a hex for each point of Movement over land and sea and over whatever stands there, and may not end over another nation', () => {
+    expect(AIRCRAFT_TURNS).toEqual({ biplane: 1, fighter: 2, bomber: 3, 'jet-fighter': 2, 'jet-bomber': 4 })
+    expect(['biplane', 'fighter', 'bomber', 'jet-fighter', 'jet-bomber'].map((key) => weaponByKey(key).movement)).toEqual([6, 8, 8, 14, 10])
+    expect(airTurns(plane(0, 0, WEST))).toBe(3)
+    expect(airTurns(unit(0, 0, WEST))).toBe(0)
+    const sea = field((map) => {
+      for (let row = 0; row < 9; row++) map.terrain[at(2, row)] = Terrain.Ocean
+      map.terrain[OUT] = Terrain.Mountain
+    })
+    const { ground, state } = twoCities(sea, plane(0, 0, WEST, 'biplane'), unit(1, 1, at(1, 4)), unit(2, 0, at(5, 4)))
+    const reach = reachOf(ground, state, state.units[0])
+    // Six hexes along the row, whatever the land and whoever stands on the way.
+    expect(reach.left[at(6, 4)]).toBe(0)
+    expect(reach.left[at(7, 4)]).toBe(-1)
+    expect(reach.canStop[at(2, 4)]).toBe(1)
+    expect(reach.canStop[OUT]).toBe(1)
+    expect(reach.canStop[at(5, 4)]).toBe(1)
+    // Not over an enemy unit, and not over another nation's city.
+    expect(reach.canStop[at(1, 4)]).toBe(0)
+    const jet = plane(0, 0, WEST, 'jet-fighter')
+    const far = reachOf(ground, { ...state, units: [jet] }, jet)
+    expect(far.left[EAST]).toBe(6)
+    expect(far.canStop[EAST]).toBe(0)
+    const flown = moveUnit(ground, state, 0, OUT)!
+    expect(flown.path).toHaveLength(4)
+    expect(unitById(flown.game, 0)).toMatchObject({ hex: OUT, movesLeft: 3, aloft: 0 })
+    // In the air it stands on no hex.
+    expect(isAloft(unitById(flown.game, 0)!)).toBe(true)
+    expect(unitsAt(flown.game, OUT)).toEqual([])
+    expect(ids(aloftAt(flown.game, OUT))).toEqual([0])
+    expect(ids(allAt(flown.game, OUT))).toEqual([0])
+  })
+
+  it('must be back at a base within its turns in the air, and is lost if it ends the last of them away from one', () => {
+    const { ground, state } = twoCities(field(), plane(0, 0, WEST, 'fighter'), plane(1, 0, WEST, 'biplane'), plane(2, 0, WEST))
+    let out = state
+    for (const id of [0, 1, 2]) out = moveUnit(ground, out, id, OUT)!.game
+    // A biplane has one turn: the one it took off in. A fighter has two, a bomber three.
+    expect(runsOut(out, unitById(out, 1)!)).toBe(true)
+    expect(runsOut(out, unitById(out, 0)!)).toBe(false)
+    expect([0, 1, 2].map((id) => turnsFromLoss(unitById(out, id)!))).toEqual([2, 1, 3])
+    expect(ids(strandedOf(out, 0))).toEqual([1])
+    const night = restSide(out, 0)
+    expect(unitById(night, 1)).toBeNull()
+    expect(unitById(night, 0)).toMatchObject({ hex: OUT, aloft: 1, movesLeft: 8 })
+    expect(runsOut(night, unitById(night, 0)!)).toBe(true)
+    // The fighter flies home and lands, with the Movement it has left; taking off again is a new flight.
+    const home = moveUnit(ground, night, 0, WEST)!
+    expect(isAloft(unitById(home.game, 0)!)).toBe(false)
+    expect(unitById(home.game, 0)!.movesLeft).toBe(5)
+    expect(runsOut(home.game, unitById(home.game, 0)!)).toBe(false)
+    expect(unitById(moveUnit(ground, home.game, 0, at(1, 4))!.game, 0)!.aloft).toBe(0)
+    // Left out a second night the fighter is lost, and the bomber after its third.
+    const second = restSide(night, 0)
+    expect(unitById(second, 0)).toBeNull()
+    expect(unitById(second, 2)).toMatchObject({ aloft: 2 })
+    expect(unitById(restSide(second, 0), 2)).toBeNull()
+    // The other nation's turn counts nothing.
+    expect(unitById(restSide(out, 1), 1)).toMatchObject({ aloft: 0 })
+  })
+
+  it('lands at any base it ends its move on, and the bases it can reach are told', () => {
+    const NEAR = at(3, 4)
+    const base = twoCities(field(), plane(0, 0, WEST, 'biplane'))
+    const ground = settle(base.ground, NEAR, at(6, 4))
+    const state = { ...base.state, cities: [[WEST, NEAR, at(6, 4)], [EAST]], towns: [...base.state.towns, town(NEAR), town(at(6, 4))] }
+    // Three and six hexes off are in a biplane's Movement; a city of another nation is no base.
+    expect(basesFor(ground, state, state.units[0])).toEqual([NEAR, at(6, 4)])
+    expect(basesOf(state, 0)).toEqual([WEST, NEAR, at(6, 4)])
+    expect(baseDistance(ground, state, 0, at(5, 4))).toBe(1)
+    expect(moveUnit(ground, state, 0, EAST)).toBeNull()
+    const flown = moveUnit(ground, state, 0, NEAR)!
+    expect(unitById(flown.game, 0)).toMatchObject({ hex: NEAR, movesLeft: 3 })
+    expect(isAloft(unitById(flown.game, 0)!)).toBe(false)
+    expect(unitsAt(flown.game, NEAR)).toHaveLength(1)
+    // A city has room for any number of aircraft.
+    const full = { ...state, units: [...state.units, plane(1, 0, NEAR), plane(2, 0, NEAR), plane(3, 0, NEAR)] }
+    expect(basesFor(ground, full, full.units[0])).toEqual([NEAR, at(6, 4)])
+    // From how far it still gets home: a biplane must land this turn, a bomber has two turns more.
+    const biplane = state.units[0]
+    expect(getsHome(ground, state, biplane, at(1, 4), 5)).toBe(true)
+    expect(getsHome(ground, state, biplane, at(1, 4), 0)).toBe(false)
+    expect(getsHome(ground, state, plane(0, 0, WEST), at(1, 4), 0)).toBe(true)
+    expect(getsHome(ground, state, { ...plane(0, 0, at(1, 4)), aloft: 2 }, at(1, 4), 0)).toBe(false)
+  })
+
+  it('in the air is in nobody\'s way: units move and fight under it, and only a fighter or an anti-aircraft gun attacks it', () => {
+    const start = twoCities(field())
+    const beside = (d: number): number => start.ground.neighbors[OUT * 6 + d]
+    const bomber = { ...plane(0, 0, OUT), aloft: 0 }
+    const musket = unit(1, 1, beside(0))
+    const gun = unit(2, 1, beside(2), Soldier.Attacker, 'anti-aircraft-gun')
+    const fighter = { ...plane(3, 1, beside(4), 'fighter'), aloft: 0 }
+    const { ground } = start
+    const state = { ...start.state, units: [bomber, musket, gun, fighter] }
+    // The soldiers cannot attack it, and walk under it as if it were not there.
+    expect(canAttack(ground, state, musket, OUT)).toBe(false)
+    expect(targetsOf(ground, state, musket)).toEqual([])
+    const under = moveUnit(ground, state, 1, OUT)!
+    expect(unitById(under.game, 1)!.hex).toBe(OUT)
+    expect(unitById(under.game, 0)).toMatchObject({ hex: OUT, aloft: 0 })
+    // The gun and the fighter can, each three times and twice as well.
+    expect(strikesAir(gun)).toBe(true)
+    expect(strikesAir(fighter)).toBe(true)
+    expect(strikesAir(musket)).toBe(false)
+    expect(strikesAir(bomber)).toBe(false)
+    expect(targetsOf(ground, state, gun)).toEqual([OUT])
+    const fromGun = oddsAgainst(ground, state, gun, OUT)!
+    expect(fromGun.defender.id).toBe(0)
+    expect(fromGun.attackBonuses).toEqual([{ label: 'Anti-aircraft gun against an aircraft', percent: ANTI_AIRCRAFT_PERCENT }])
+    expect(fromGun.bonuses).toEqual([])
+    const fromFighter = oddsAgainst(ground, state, fighter, OUT)!
+    expect(fromFighter.defender.id).toBe(0)
+    expect(fromFighter.attackBonuses).toEqual([{ label: 'Fighter against an aircraft', percent: FIGHTER_PERCENT }])
+    // A gun aboard a ship cannot.
+    const sea = field((map) => {
+      map.terrain[beside(2)] = Terrain.Ocean
+    })
+    expect(canAttack(sea, state, gun, OUT)).toBe(false)
+    // Shot down, it falls alone; a gun that loses is lost, as any attacker is.
+    const shot = fight(ground, state, 2, OUT, true)
+    expect(ids(shot.report.destroyed)).toEqual([0])
+    expect(shot.report.intercepted).toBe(true)
+    expect(unitById(fight(ground, state, 2, OUT, false).game, 2)).toBeNull()
+    // With soldiers of its own side under it, a fighter fights the bomber and anything else the soldiers.
+    const guarded = { ...state, units: [...state.units, unit(5, 0, OUT), unit(6, 0, OUT)] }
+    expect(oddsAgainst(ground, guarded, fighter, OUT)!.defender.id).toBe(0)
+    expect(oddsAgainst(ground, guarded, musket, OUT)!.defender.id).toBe(5)
+    const downed = fight(ground, guarded, 3, OUT, true)
+    expect(ids(downed.report.destroyed)).toEqual([0])
+    expect(unitsAt(downed.game, OUT)).toHaveLength(2)
+    // The stack on the ground falls together, and the bomber over it is untouched.
+    const routed = fight(ground, guarded, 1, OUT, true)
+    expect(ids(routed.report.destroyed).sort()).toEqual([5, 6])
+    expect(unitById(routed.game, 0)).not.toBeNull()
+    // With the air cleared, the fighter attacks the soldiers.
+    expect(oddsAgainst(ground, downed.game, unitById(downed.game, 3)!, OUT)!.defender.id).toBe(5)
+  })
+})
+
 describe('an air attack', () => {
   const TARGET = at(5, 4)
   const SPOTTER = at(4, 4)
+  /** A bomber of nation 0 in the air beside the target. */
+  const bomber = (fired = 0): Unit => ({ ...plane(0, 0, SPOTTER), aloft: 0, ...(fired > 0 ? { fired } : {}) })
 
-  it('reaches any hex within its range where its nation sees an enemy, and no other', () => {
-    const foe = unit(1, 1, TARGET)
-    const { ground, state } = twoCities(field(), plane(0, 0, WEST, 'biplane'), foe, unit(2, 0, SPOTTER))
-    // Five hexes off, and seen by the unit beside it.
+  it('falls on the hex beside the aircraft, on land or at sea, and nowhere further', () => {
+    const { ground, state } = twoCities(field(), bomber(), unit(1, 1, TARGET))
     expect(canAttack(ground, state, state.units[0], TARGET)).toBe(true)
     expect(targetsOf(ground, state, state.units[0])).toEqual([TARGET])
-    // Nobody sees it: no attack.
-    const unseen = { ...state, units: state.units.filter((one) => one.id !== 2) }
-    expect(canAttack(ground, unseen, unseen.units[0], TARGET)).toBe(false)
-    // Six hexes off is out of a biplane's range, and in a bomber's.
-    const far = { ...state, units: [plane(0, 0, WEST, 'biplane'), unit(1, 1, at(6, 4)), unit(2, 0, TARGET)] }
+    // Two hexes off there is nothing to attack: it must fly up first.
+    const far = { ...state, units: [bomber(), unit(1, 1, at(6, 4))] }
     expect(canAttack(ground, far, far.units[0], at(6, 4))).toBe(false)
-    expect(canAttack(ground, { ...far, units: [plane(0, 0, WEST), ...far.units.slice(1)] }, plane(0, 0, WEST), at(6, 4))).toBe(true)
+    expect(targetsOf(ground, far, far.units[0])).toEqual([])
+    // From its base it attacks what stands beside the base.
+    const based = { ...state, units: [plane(0, 0, WEST), unit(1, 1, at(1, 4))] }
+    expect(targetsOf(ground, based, based.units[0])).toEqual([at(1, 4)])
+    // A ship at sea is attacked like anything else.
+    const sea = field((map) => {
+      map.terrain[TARGET] = Terrain.Ocean
+    })
+    const afloat = twoCities(sea, bomber(), ship(1, 1, TARGET, 'frigate'))
+    expect(targetsOf(afloat.ground, afloat.state, afloat.state.units[0])).toEqual([TARGET])
     // At peace there is nothing to attack.
     const peace = { ...state, relations: [[2, 2], [2, 2]] }
     expect(targetsOf(ground, peace, peace.units[0])).toEqual([])
   })
 
-  it('is one fight: the aircraft is back at its base whoever wins, unless it is shot down, and has flown for the turn', () => {
-    const { ground, state } = twoCities(field(), plane(0, 0, WEST), unit(1, 1, TARGET), unit(2, 1, TARGET), unit(3, 0, SPOTTER))
-    const won = fight(ground, state, 0, TARGET, true)
+  it('takes a point of Movement and leaves the aircraft where it is, as often as it has attacks; a ground unit that beats it does it no harm', () => {
+    const { ground, state } = twoCities(field(), bomber(), unit(1, 1, TARGET), unit(2, 1, TARGET))
+    // Lost, nothing happens: the aircraft is unharmed, and the unit it attacked has won nothing.
+    const lost = fight(ground, state, 0, TARGET, false)
+    expect(lost.report.destroyed).toEqual([])
+    expect(unitById(lost.game, 0)).toMatchObject({ hex: SPOTTER, movesLeft: 7, wins: 0, fired: 1, aloft: 0 })
+    expect(unitsAt(lost.game, TARGET)).toHaveLength(2)
+    expect(unitsAt(lost.game, TARGET).map((one) => one.wins)).toEqual([0, 0])
+    expect(lost.report.promoted).toBeNull()
+    expect(battleText(lost.report, 0, 'city')).toMatchObject({ title: 'Defeat', playerWon: false })
+    expect(battleText(lost.report, 0, 'city').outcome).toContain('was driven off. Nothing was lost on either side.')
+    expect(battleText(lost.report, 1, 'city')).toMatchObject({ title: 'Victory', playerWon: true })
+    // It attacks again in the same turn. In the open the whole stack falls with its defender, as in any fight.
+    const won = fight(ground, lost.game, 0, TARGET, true)
     expect(won.report.hex).toBe(TARGET)
     expect(won.report.intercepted).toBe(false)
-    // In the open the whole stack falls with its defender, as in any fight.
     expect(unitsAt(won.game, TARGET)).toEqual([])
-    const after = unitById(won.game, 0)!
-    expect(after.hex).toBe(WEST)
-    expect(after.movesLeft).toBe(0)
-    expect(canFly(after)).toBe(false)
-    expect(targetsOf(ground, won.game, after)).toEqual([])
-    const lost = fight(ground, state, 0, TARGET, false)
-    expect(unitById(lost.game, 0)).toBeNull()
-    expect(unitsAt(lost.game, TARGET)).toHaveLength(2)
-    // With its nation's next turn it flies again.
-    expect(canFly(unitById(restSide(won.game, 0), 0)!)).toBe(true)
+    expect(unitById(won.game, 0)).toMatchObject({ hex: SPOTTER, movesLeft: 6, fired: 2 })
+    // With no Movement left it attacks nothing.
+    expect(targetsOf(ground, state, { ...state.units[0], movesLeft: 0 })).toEqual([])
   })
 
   it('meets an anti-aircraft gun at three times its Defense, which a land attacker does not', () => {
     const gun = unit(1, 1, TARGET, Soldier.Attacker, 'anti-aircraft-gun')
-    const { ground, state } = twoCities(field(), plane(0, 0, WEST), gun, unit(2, 1, TARGET), unit(3, 0, SPOTTER))
+    // The gun's Defense of 20 is the best on its hex even against a land attacker: the swordsmen beside it have 2.
+    const { ground, state } = twoCities(field(), bomber(), gun, unit(2, 1, TARGET, Soldier.Attacker, 'sword'), unit(3, 0, SPOTTER))
     const fromAir = oddsAgainst(ground, state, state.units[0], TARGET)!
     expect(fromAir.defender.id).toBe(1)
     expect(fromAir.bonuses).toContainEqual({ label: 'Anti-aircraft gun against an aircraft', percent: ANTI_AIRCRAFT_PERCENT })
@@ -161,9 +317,101 @@ describe('an air attack', () => {
     expect(fromLand.bonuses.map((bonus) => bonus.label)).not.toContain('Anti-aircraft gun against an aircraft')
   })
 
-  it('is met by a fighter of the defending nation based in range, and then nothing on the hex is touched', () => {
+  it('is shot down only by an anti-aircraft gun or another aircraft', () => {
+    expect(fliesAway(bomber(), unit(1, 1, TARGET, Soldier.Defender, 'musket'))).toBe(true)
+    expect(fliesAway(bomber(), ship(1, 1, TARGET, 'battleship'))).toBe(true)
+    expect(fliesAway(bomber(), unit(1, 1, TARGET, Soldier.Attacker, 'anti-aircraft-gun'))).toBe(false)
+    expect(fliesAway(bomber(), plane(1, 1, TARGET, 'biplane'))).toBe(false)
+    // A unit on the ground that loses its attack is lost, as ever.
+    expect(fliesAway(unit(0, 0, WEST), unit(1, 1, TARGET))).toBe(false)
+    const gun = unit(1, 1, TARGET, Soldier.Attacker, 'anti-aircraft-gun')
+    const { ground, state } = twoCities(field(), bomber(), gun)
+    const lost = fight(ground, state, 0, TARGET, false)
+    expect(lost.report.destroyed.map((one) => one.id)).toEqual([0])
+    expect(unitById(lost.game, 0)).toBeNull()
+    expect(unitById(lost.game, 1)!.wins).toBe(1)
+    expect(battleText(lost.report, 0, 'city').outcome).toContain('was shot down')
+  })
+
+  it('is one of only so many, and the aircraft is then refuelled at a base for its weapon\'s price in money', () => {
+    expect(AIRCRAFT_ATTACKS).toEqual({ biplane: 2, fighter: 2, bomber: 3, 'jet-fighter': 3, 'jet-bomber': 4 })
+    expect(attacksOf(weaponByKey('bomber'))).toBe(3)
+    expect(attacksOf(weaponByKey('musket'))).toBe(0)
+    expect(attacksLeft(plane(0, 0, WEST))).toBe(3)
+    expect(attacksLeft({ ...plane(0, 0, WEST), fired: 2 })).toBe(1)
+    expect(attacksLeft(unit(0, 0, WEST))).toBe(0)
+    expect(refuelPrice(plane(0, 0, WEST))).toBe(weaponByKey('bomber').cost * REFUEL_MONEY)
+    expect(refuelPrice(plane(0, 0, WEST))).toBe(220)
+    expect(refuelPrice(unit(0, 0, WEST))).toBe(0)
+    const { ground, state } = twoCities(field(), bomber(), unit(1, 1, TARGET), unit(2, 1, TARGET), unit(3, 1, TARGET))
+    const rich = { ...state, treasury: [1000, 0] }
+    // The first two attacks cost nothing, win or lose.
+    const first = fight(ground, rich, 0, TARGET, false)
+    expect(first.report.refuel).toBe(0)
+    expect(attacksLeft(unitById(first.game, 0)!)).toBe(2)
+    const second = fight(ground, first.game, 0, TARGET, false)
+    expect(attacksLeft(unitById(second.game, 0)!)).toBe(1)
+    expect(battleText(second.report, 0, 'city').outcome).not.toContain('no attacks left')
+    // The third is its last. In the air nothing is paid: it must land first, and can attack nothing till then.
+    const third = fight(ground, second.game, 0, TARGET, false)
+    expect(third.report.refuel).toBe(0)
+    expect(third.game.treasury).toEqual([1000, 0])
+    const empty = unitById(third.game, 0)!
+    expect(attacksLeft(empty)).toBe(0)
+    expect(canFly(empty)).toBe(true)
+    expect(canAttack(ground, third.game, empty, TARGET)).toBe(false)
+    expect(targetsOf(ground, third.game, empty)).toEqual([])
+    expect(battleText(third.report, 0, 'city').outcome).toContain('It has no attacks left: it must land at a base, where it is refuelled for 220 money.')
+    // The start of a turn refuels nothing in the air.
+    expect(refuelSide(third.game, 0)).toMatchObject({ paid: 0, units: 0 })
+    // Landing at its base it is refuelled, and its nation pays.
+    const home = moveUnit(ground, third.game, 0, WEST)!
+    expect(home.refuel).toBe(220)
+    expect(home.game.treasury).toEqual([780, 0])
+    expect(attacksLeft(unitById(home.game, 0)!)).toBe(3)
+    // One that makes its last attack from its base is refuelled there and then.
+    const based = { ...rich, units: [{ ...plane(0, 0, WEST), fired: 2 }, unit(1, 1, at(1, 4))] }
+    const fromBase = fight(ground, based, 0, at(1, 4), false)
+    expect(fromBase.report.refuel).toBe(220)
+    expect(attacksLeft(unitById(fromBase.game, 0)!)).toBe(3)
+    expect(battleText(fromBase.report, 0, 'city').outcome).toContain('It had no attacks left and was refuelled for 220 money.')
+  })
+
+  it('leaves an aircraft waiting at its base when its nation cannot pay, till the start of the first turn it can', () => {
+    const { ground, state } = twoCities(field(), bomber(2), unit(1, 1, TARGET), unit(2, 1, TARGET))
+    const poor = { ...state, treasury: [219, 0] }
+    const landed = moveUnit(ground, fight(ground, poor, 0, TARGET, false).game, 0, WEST)!
+    expect(landed.refuel).toBe(0)
+    expect(landed.game.treasury).toEqual([219, 0])
+    // Next turn it can fly, and attack nothing.
+    const waiting = restSide(landed.game, 0)
+    const empty = unitById(waiting, 0)!
+    expect(attacksLeft(empty)).toBe(0)
+    expect(canFly(empty)).toBe(true)
+    expect(bombTargets(ground, waiting, empty)).toEqual([])
+    // Still too little money: nothing is done.
+    expect(refuelSide(waiting, 0)).toMatchObject({ paid: 0, units: 0 })
+    // With the money, the start of its nation's turn refuels it; the other nation's does not.
+    const paid = { ...waiting, treasury: [220, 500] }
+    expect(refuelSide(paid, 1)).toMatchObject({ paid: 0, units: 0 })
+    const fuelled = refuelSide(paid, 0)
+    expect(fuelled).toMatchObject({ paid: 220, units: 1 })
+    expect(fuelled.game.treasury).toEqual([0, 500])
+    expect(attacksLeft(unitById(fuelled.game, 0)!)).toBe(3)
+    // Of two that wait, the money goes to the older one first.
+    const two = { ...paid, units: [...paid.units, { ...plane(9, 0, WEST, 'jet-bomber'), fired: 4 }], treasury: [300, 0] }
+    const one = refuelSide(two, 0)
+    expect(one).toMatchObject({ paid: 220, units: 1 })
+    expect(attacksLeft(unitById(one.game, 9)!)).toBe(0)
+    // The turn itself does it, and says so.
+    const turn = startSide(ground, { ...waiting, treasury: [5000, 0] }, 0)
+    expect(turn.events).toContainEqual({ kind: 'refuelled', units: 1, paid: 220 })
+    expect(attacksLeft(unitById(turn.game, 0)!)).toBe(3)
+  })
+
+  it('is met by a fighter of the defending nation at a base within its Movement, or in the air over the hex, and then nothing on the hex is touched', () => {
     const fighter = plane(4, 1, EAST, 'fighter')
-    const { ground, state } = twoCities(field(), plane(0, 0, WEST), unit(1, 1, TARGET), unit(2, 0, SPOTTER), fighter)
+    const { ground, state } = twoCities(field(), bomber(), unit(1, 1, TARGET), unit(2, 0, SPOTTER), fighter)
     const odds = oddsAgainst(ground, state, state.units[0], TARGET)!
     expect(odds.defender.id).toBe(4)
     expect(odds.bonuses).toEqual([{ label: 'Fighter against an aircraft', percent: FIGHTER_PERCENT }])
@@ -174,45 +422,38 @@ describe('an air attack', () => {
     expect(unitsAt(won.game, TARGET)).toHaveLength(1)
     expect(battleText(won.report, 0, 'city').opening).toContain('came up to meet it')
     expect(battleText(won.report, 0, 'city').outcome).toContain('Nothing on the ground was touched')
+    // Aircraft against aircraft is a fight like any other: the loser is shot down.
     const lost = fight(ground, state, 0, TARGET, false)
     expect(unitById(lost.game, 0)).toBeNull()
     expect(unitById(lost.game, 4)).not.toBeNull()
-    // A fighter out of range stays down, and so does one that defends worse than what is on the hex.
-    const biplane = { ...state, units: state.units.map((one) => (one.id === 4 ? plane(4, 1, EAST, 'biplane') : one)) }
-    const near = { ...biplane, units: biplane.units.map((one) => (one.id === 1 ? unit(1, 1, at(2, 4)) : one.id === 2 ? unit(2, 0, at(1, 4)) : one)) }
-    expect(oddsAgainst(ground, near, near.units[0], at(2, 4))!.defender.id).toBe(1)
-    const tank = { ...state, units: state.units.map((one) => (one.id === 1 ? unit(1, 1, TARGET, Soldier.Operator, 'modern-tank') : one)) }
-    expect(oddsAgainst(ground, tank, tank.units[0], TARGET)!.defender.id).toBe(1)
+    // Coming up to meet an attacker is none of the fighter's own attacks.
+    expect(attacksLeft(unitById(lost.game, 4)!)).toBe(2)
+    // A fighter with no attacks left stays down.
+    const spent = { ...state, units: state.units.map((one) => (one.id === 4 ? { ...one, fired: 2 } : one)) }
+    expect(oddsAgainst(ground, spent, spent.units[0], TARGET)!.defender.id).toBe(1)
+    // A fighter further off than its Movement stays down: a biplane's is six, and the hex is seven away.
+    const biplane = { ...state, units: [plane(0, 0, WEST), unit(1, 1, at(1, 4)), plane(4, 1, EAST, 'biplane')] }
+    expect(oddsAgainst(ground, biplane, biplane.units[0], at(1, 4))!.defender.id).toBe(1)
+    // One in the air comes to the hex it is over, and to no other.
+    const over = { ...state, units: state.units.map((one) => (one.id === 4 ? { ...plane(4, 1, TARGET, 'fighter'), aloft: 0 } : one)) }
+    expect(oddsAgainst(ground, over, over.units[0], TARGET)!.defender.id).toBe(4)
+    const beyond = { ...state, units: state.units.map((one) => (one.id === 4 ? { ...plane(4, 1, at(6, 4), 'fighter'), aloft: 0 } : one)) }
+    expect(oddsAgainst(ground, beyond, beyond.units[0], TARGET)!.defender.id).toBe(1)
+    // Guards with an anti-aircraft gun meet the bomber at 90 (20, a half again, and three times that), the fighter only at 80.
+    const guns = { ...state, units: state.units.map((one) => (one.id === 1 ? unit(1, 1, TARGET, Soldier.Defender, 'anti-aircraft-gun') : one)) }
+    expect(oddsAgainst(ground, guns, guns.units[0], TARGET)!.defender.id).toBe(1)
     // A land unit's attack brings no fighter up.
     expect(oddsAgainst(ground, state, state.units[2], TARGET)!.defender.id).toBe(1)
   })
 
   it('is a fighter against an aircraft at twice its Attack', () => {
-    const { ground, state } = twoCities(field(), plane(0, 0, WEST, 'jet-fighter'), plane(1, 1, EAST), unit(2, 0, at(7, 4)))
+    const jet = { ...plane(0, 0, at(7, 4), 'jet-fighter'), aloft: 0 }
+    const { ground, state } = twoCities(field(), jet, plane(1, 1, EAST))
     const odds = oddsAgainst(ground, state, state.units[0], EAST)!
     expect(odds.defender.id).toBe(1)
     expect(odds.attackBonuses).toEqual([{ label: 'Fighter against an aircraft', percent: FIGHTER_PERCENT }])
     // The bomber on the ground gets nothing from the city round it.
     expect(odds.bonuses).toEqual([])
-  })
-})
-
-describe('landing at another base', () => {
-  it('takes the aircraft to a city of its nation in range, and uses its flight', () => {
-    const NEAR = at(3, 4)
-    const base = twoCities(field(), plane(0, 0, WEST, 'biplane'))
-    const ground = settle(base.ground, NEAR, at(6, 4))
-    const state = { ...base.state, cities: [[WEST, NEAR, at(6, 4)], [EAST]], towns: [...base.state.towns, town(NEAR), town(at(6, 4))] }
-    // Three hexes off is in range; six is not; a city of another nation never is.
-    expect(basesFor(ground, state, state.units[0])).toEqual([NEAR])
-    expect(flyTo(ground, state, 0, at(6, 4))).toBeNull()
-    expect(flyTo(ground, state, 0, EAST)).toBeNull()
-    const flown = flyTo(ground, state, 0, NEAR)!
-    expect(unitById(flown, 0)).toMatchObject({ hex: NEAR, movesLeft: 0 })
-    expect(flyTo(ground, flown, 0, WEST)).toBeNull()
-    // A city has room for any number of aircraft.
-    const full = { ...state, units: [...state.units, plane(1, 0, NEAR), plane(2, 0, NEAR), plane(3, 0, NEAR)] }
-    expect(basesFor(ground, full, full.units[0])).toEqual([NEAR])
   })
 })
 
@@ -236,18 +477,34 @@ describe('an aircraft carrier', () => {
     expect(hangarOf(ship(9, 0, OFFSHORE, 'battleship'))).toBe(0)
     expect(roomToLand(state, 0, OFFSHORE)).toBe(3)
     expect(basesFor(ground, state, state.units[1])).toEqual([OFFSHORE])
-    const aboard = flyTo(ground, state, 1, OFFSHORE)!
+    expect(basesOf(state, 0)).toEqual([MIDDLE, OFFSHORE])
+    const aboard = moveUnit(ground, state, 1, OFFSHORE)!.game
+    expect(isAloft(unitById(aboard, 1)!)).toBe(false)
     expect(roomToLand(aboard, 0, OFFSHORE)).toBe(2)
     // It sails, and the aircraft with it; the land units' room aboard is not theirs.
     const sailed = moveUnit(ground, restSide(aboard, 0), 0, FURTHER)!
     expect(unitById(sailed.game, 1)!.hex).toBe(FURTHER)
     expect(unitById(sailed.game, 2)!.hex).toBe(MIDDLE)
-    // From out there it strikes what its nation sees.
+    // From out there it strikes what is beside it.
     const foe = { ...sailed.game, units: [...sailed.game.units, ship(5, 1, at(8, 4), 'frigate')] }
     expect(targetsOf(ground, restSide(foe, 0), unitById(restSide(foe, 0), 1)!)).toEqual([at(8, 4)])
   })
 
-  it('goes down with its aircraft, and an aircraft at sea with no carrier under it is lost', () => {
+  it('has no room for a fourth: that one is in the air over it, and stays behind when the carrier sails', () => {
+    const ground = shore()
+    const state = port(ship(0, 0, OFFSHORE), plane(1, 0, OFFSHORE), plane(2, 0, OFFSHORE), plane(3, 0, OFFSHORE), plane(4, 0, MIDDLE))
+    expect(roomToLand(state, 0, OFFSHORE)).toBe(0)
+    expect(basesOf(state, 0)).toEqual([MIDDLE])
+    const over = moveUnit(ground, state, 4, OFFSHORE)!.game
+    expect(unitById(over, 4)).toMatchObject({ hex: OFFSHORE, aloft: 0 })
+    const sailed = moveUnit(ground, over, 0, FURTHER)!.game
+    expect([1, 2, 3, 4].map((id) => unitById(sailed, id)!.hex)).toEqual([FURTHER, FURTHER, FURTHER, OFFSHORE])
+    // When a place comes free under it, it lands there at the end of the turn.
+    const freed = { ...over, units: over.units.filter((one) => one.id !== 1) }
+    expect(isAloft(unitById(restSide(freed, 0), 4)!)).toBe(false)
+  })
+
+  it('goes down with its aircraft, and an aircraft based at sea with no carrier under it is lost', () => {
     const ground = shore()
     const state = port(ship(0, 0, OFFSHORE), plane(1, 0, OFFSHORE), ship(2, 1, at(6, 4), 'battleship'))
     const sunk = fight(ground, state, 2, OFFSHORE, true)
@@ -256,6 +513,8 @@ describe('an aircraft carrier', () => {
     expect(adrift(ground, [ship(0, 0, OFFSHORE), plane(1, 0, OFFSHORE)], new Set())).toEqual([])
     // A ship that carries soldiers is no base for it.
     expect(adrift(ground, [ship(0, 0, OFFSHORE, 'transport'), plane(1, 0, OFFSHORE)], new Set())).toHaveLength(1)
+    // One in the air over the water needs nothing under it.
+    expect(adrift(ground, [{ ...plane(1, 0, OFFSHORE), aloft: 0 }], new Set())).toEqual([])
   })
 
   it('puts in at a city however many aircraft are based there', () => {
@@ -269,6 +528,9 @@ describe('an aircraft carrier', () => {
 
 describe('bombing a city', () => {
   const CITY = at(6, 4)
+  const BESIDE = at(5, 4)
+  /** A bomber of nation 0 in the air beside the city. */
+  const bomber = (fired = 0): Unit => ({ ...plane(0, 0, BESIDE), aloft: 0, ...(fired > 0 ? { fired } : {}) })
   function atWar(...units: Unit[]): { ground: Ground; state: GameState } {
     const base = twoCities(field(), ...units)
     return {
@@ -277,37 +539,65 @@ describe('bombing a city', () => {
     }
   }
 
-  it('is offered for the cities of a nation at war that are in range and known', () => {
-    const { ground, state } = atWar(plane(0, 0, WEST))
-    expect(bombTargets(ground, state, state.units[0]).sort()).toEqual([CITY, EAST].sort())
-    expect(bombTargets(ground, state, plane(0, 0, WEST, 'biplane'))).toEqual([])
+  it('is offered for the cities beside the aircraft of a nation at war, if they are known', () => {
+    const { ground, state } = atWar(bomber())
+    expect(bombTargets(ground, state, state.units[0])).toEqual([CITY])
+    expect(mayBomb(state, state.units[0], EAST)).toBe(true)
+    expect(mayBomb(state, state.units[0], WEST)).toBe(false)
+    // Not from further off, not at peace, and not with no Movement left.
+    expect(bombTargets(ground, state, plane(0, 0, WEST))).toEqual([])
+    expect(bombCity(ground, { ...state, units: [plane(0, 0, WEST)] }, 0, CITY)).toBeNull()
     expect(bombTargets(ground, { ...state, relations: [[2, 2], [2, 2]] }, state.units[0])).toEqual([])
     expect(bombTargets(ground, state, { ...state.units[0], movesLeft: 0 })).toEqual([])
   })
 
   it('always hits a city nothing defends, and takes a citizen from it', () => {
-    const { ground, state } = atWar(plane(0, 0, WEST))
+    const { ground, state } = atWar(bomber())
     const bombing = bombCity(ground, state, 0, CITY)!
     expect(bombing.report).toMatchObject({ won: true, razed: false, odds: null })
     expect(townAt(bombing.game, CITY)!.citizens).toBe(1)
-    expect(unitById(bombing.game, 0)).toMatchObject({ hex: WEST, movesLeft: 0 })
+    expect(unitById(bombing.game, 0)).toMatchObject({ hex: BESIDE, movesLeft: 7, fired: 1, aloft: 0 })
     expect(bombing.ground).toBe(ground)
   })
 
-  it('is a fight with the best defender: a win leaves the defender alone, a loss costs the aircraft', () => {
-    const { ground, state } = atWar(plane(0, 0, WEST), unit(1, 1, CITY))
+  it('is a fight with the best defender: a win leaves the defender alone, and a loss to a ground unit does nothing', () => {
+    const { ground, state } = atWar(bomber(), unit(1, 1, CITY))
     const hit = bomb(ground, state, 0, CITY, true)
     expect(hit.report.odds!.defender.id).toBe(1)
     expect(townAt(hit.game, CITY)!.citizens).toBe(1)
     expect(unitById(hit.game, 1)).not.toBeNull()
+    expect(unitById(hit.game, 0)).toMatchObject({ hex: BESIDE, movesLeft: 7, fired: 1 })
     const miss = bomb(ground, state, 0, CITY, false)
-    expect(unitById(miss.game, 0)).toBeNull()
+    expect(unitById(miss.game, 0)).toMatchObject({ hex: BESIDE, movesLeft: 7, fired: 1, wins: 0 })
+    expect(unitById(miss.game, 1)!.wins).toBe(0)
     expect(townAt(miss.game, CITY)!.citizens).toBe(2)
-    expect(miss.report.destroyed.map((one) => one.id)).toEqual([0])
+    expect(miss.report.destroyed).toEqual([])
+    expect(miss.report.refuel).toBe(0)
+  })
+
+  it('is one of the aircraft\'s attacks, and an anti-aircraft gun or a fighter in the way shoots the bomber down', () => {
+    const { ground, state } = atWar(bomber(2), unit(1, 1, CITY))
+    // Its last attack, hit or miss: in the air nothing is paid, and it bombs nothing more until it has landed.
+    const hit = bomb(ground, { ...state, treasury: [500, 0] }, 0, CITY, true)
+    expect(hit.report.refuel).toBe(0)
+    expect(hit.game.treasury).toEqual([500, 0])
+    expect(attacksLeft(unitById(hit.game, 0)!)).toBe(0)
+    expect(bombTargets(ground, hit.game, unitById(hit.game, 0)!)).toEqual([])
+    expect(moveUnit(ground, hit.game, 0, WEST)!.refuel).toBe(220)
+    // A gun in the city shoots it down, and so does a fighter that comes up.
+    const gunned = atWar(bomber(), unit(1, 1, CITY, Soldier.Attacker, 'anti-aircraft-gun'))
+    const shot = bomb(gunned.ground, gunned.state, 0, CITY, false)
+    expect(shot.report.destroyed.map((one) => one.id)).toEqual([0])
+    expect(unitById(shot.game, 0)).toBeNull()
+    expect(unitById(shot.game, 1)!.wins).toBe(1)
+    const met = atWar(bomber(), unit(1, 1, CITY), plane(2, 1, EAST, 'jet-fighter'))
+    const downed = bomb(met.ground, met.state, 0, CITY, false)
+    expect(downed.report.odds!.defender.id).toBe(2)
+    expect(unitById(downed.game, 0)).toBeNull()
   })
 
   it('wipes a city of one citizen off the map, with its wonders, its trade routes and what was based there', () => {
-    const { ground, state } = atWar(plane(0, 0, WEST), unit(1, 1, CITY), plane(2, 1, CITY, 'biplane'))
+    const { ground, state } = atWar(bomber(), unit(1, 1, CITY), plane(2, 1, CITY, 'biplane'))
     const one: GameState = {
       ...state,
       towns: state.towns.map((other) => (other.hex === CITY ? { ...other, citizens: 1 } : other.hex === EAST ? { ...other, routes: [CITY] } : other)),
@@ -370,7 +660,7 @@ describe('a railroad', () => {
     const beside = toward(start, MIDDLE, 0)
     const roads = groundAfter(start, { kind: 'road', hex: beside })
     const railed = groundAfter(roads, { kind: 'rail', hex: beside })
-    expect(stepCost(roads, 'foot', MIDDLE, beside, 0)).toBe(0.5)
+    expect(stepCost(roads, 'foot', MIDDLE, beside, 0)).toBe(ROAD_STEP)
     expect(stepCost(railed, 'foot', MIDDLE, beside, 0)).toBe(0.1)
     expect(stepCost(railed, 'wheeled', MIDDLE, beside, 0)).toBe(0.1)
     expect(RAIL_PERCENT).toBe(50)
@@ -445,12 +735,19 @@ describe("the computer's air force", () => {
     const victim = settlers(0, 0, at(5, 4))
     const { ground, state } = twoCities(field(), victim, unit(1, 1, at(6, 4)), plane(2, 1, EAST), unit(3, 1, EAST), unit(4, 1, EAST))
     const turn = playSide(ground, state, 1)
+    // It flies up beside them first, and attacks from there.
     const first = turn.steps[0]
-    expect(first.kind).toBe('fight')
-    if (first.kind === 'fight') {
-      expect(first.report.attacker.id).toBe(2)
-      expect(first.report.hex).toBe(at(5, 4))
+    expect(first.kind).toBe('move')
+    if (first.kind === 'move') expect(first.unit.id).toBe(2)
+    const second = turn.steps[1]
+    expect(second.kind).toBe('fight')
+    if (second.kind === 'fight') {
+      expect(second.report.attacker.id).toBe(2)
+      expect(second.report.hex).toBe(at(5, 4))
     }
+    // And it is back at a base before the turn is out, or lost in the attempt to no gun or fighter: never left in the air.
+    const after = unitById(turn.game, 2)
+    expect(after === null || !isAloft(after)).toBe(true)
     // With nothing in sight and no city worth a bomb (the enemy's has one citizen), it flies to its city nearest the enemy.
     const FRONT = at(4, 4)
     const quiet = {
@@ -525,7 +822,8 @@ describe('the computer\'s bombers', () => {
   it('board the carrier off their port, and it takes them to the enemy coast', () => {
     const HOME = at(0, 0)
     const FAR = at(8, 8)
-    const start = farApart(plane(0, 0, HOME), plane(1, 0, HOME), unit(2, 0, HOME), unit(3, 0, at(0, 2)), ship(4, 0, HOME), unit(5, 1, FAR))
+    // The enemy city is held by one spearman, whom the bombers can break: a musket's Defense of 13 would cost them a bomber.
+    const start = farApart(plane(0, 0, HOME), plane(1, 0, HOME), unit(2, 0, HOME), unit(3, 0, at(0, 2)), ship(4, 0, HOME), unit(5, 1, FAR, Soldier.Attacker, 'spear'))
     const { ground } = start
     let now = start.state
     let boarded = false

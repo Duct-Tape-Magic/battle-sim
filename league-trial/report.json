@@ -1,0 +1,33 @@
+{
+  "lines": [
+    "/private/tmp/claude-501/s/363340965730/scratchpad/r4/line-3.json",
+    "/private/tmp/claude-501/s/363340965730/scratchpad/r5/line-2.json",
+    "/private/tmp/claude-501/s/363340965730/scratchpad/r4/line-1.json"
+  ],
+  "yardstick": "",
+  "minutes": 0.3,
+  "games": 1080,
+  "worlds": 1,
+  "push": 0.1,
+  "rate": 0.03,
+  "final": [
+    {
+      "line": "line-3",
+      "overStart": 0.5,
+      "overYardstick": null,
+      "inLeague": 0.5
+    },
+    {
+      "line": "line-2",
+      "overStart": 0.5,
+      "overYardstick": null,
+      "inLeague": 0.5
+    },
+    {
+      "line": "line-1",
+      "overStart": 0.5007851797325481,
+      "overYardstick": null,
+      "inLeague": 0.5
+    }
+  ]
+}

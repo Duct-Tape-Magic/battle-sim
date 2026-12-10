@@ -120,7 +120,7 @@ describe('what the map draws on a hex', () => {
     state = setFortified(state, 0, true)
     expect(drawnStacks(ground, state.units, -1)[0]).toMatchObject({ top: { id: 1 }, count: 2, faded: false })
     state = setFortified(state, 1, true)
-    expect(drawnStacks(ground, state.units, -1)[0]).toEqual({ hex: CITY, top: null, count: 2, faded: false })
+    expect(drawnStacks(ground, state.units, -1)[0]).toEqual({ hex: CITY, top: null, count: 2, faded: false, aloft: false })
     // Selected, one of them is shown.
     expect(drawnStacks(ground, state.units, 1)[0]).toMatchObject({ top: { id: 1 }, count: 2, faded: true })
   })

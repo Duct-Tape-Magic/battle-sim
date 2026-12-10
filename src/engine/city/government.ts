@@ -8,7 +8,6 @@
 
 import { Government, governmentDef, GOVERNMENTS, REVOLUTION_TURNS } from '../../data/governments.ts'
 import type { GovernmentDef } from '../../data/governments.ts'
-import type { Rates } from '../../data/economy.ts'
 import { inPlay, Relation, relationOf } from '../game/game.ts'
 import type { GameState, Revolution } from '../game/game.ts'
 
@@ -47,25 +46,11 @@ export function revolutionBar(game: GameState, nation: number, to: number): stri
   return ''
 }
 
-/** Rates with tax and Luxury no higher than a limit: what is over goes to science, which has none. */
-export function fitRates(rates: Rates, most: number): Rates {
-  const tax = Math.min(rates.tax, most)
-  const luxury = Math.min(rates.luxury, most)
-  return { tax, science: 100 - tax - luxury, luxury }
-}
-
-function withRates(game: GameState, nation: number): GameState {
-  const most = governmentOf(game, nation).mostRate
-  const now = game.rates[nation]
-  if (!now || (now.tax <= most && now.luxury <= most)) return game
-  return { ...game, rates: game.rates.map((rates, owner) => (owner === nation ? fitRates(rates, most) : rates)) }
-}
-
 /** Start a revolution toward a government. Null, changing nothing, if the nation cannot. */
 export function startRevolution(game: GameState, nation: number, to: number): GameState | null {
   if (revolutionBar(game, nation, to) !== '') return null
   const revolution = game.nations.map((_, owner) => (owner === nation ? { to, left: REVOLUTION_TURNS } : (game.revolution?.[owner] ?? null)))
-  return withRates({ ...game, revolution }, nation)
+  return { ...game, revolution }
 }
 
 /**
@@ -84,5 +69,5 @@ export function runRevolution(game: GameState, nation: number): { game: GameStat
     revolution: game.revolution.map((one, owner) => (owner === nation ? null : one)),
     government: game.nations.map((_, owner) => (owner === nation ? now.to : (game.government?.[owner] ?? Government.Chiefdom))),
   }
-  return { game: withRates(after, nation), began: now.to }
+  return { game: after, began: now.to }
 }

@@ -128,7 +128,7 @@ export function GovernmentDialog({ game, locked, cityName, onRevolution, onClose
         <h2 className="panel-title">Wonders of the world</h2>
         <p className="muted">
           Each wonder is built once: the first nation to finish it has it, and whoever holds its city holds the wonder.
-          A city builds one as it builds anything else, and caravans from other cities can help. Each is worth 20 to
+          A city builds one as it builds anything else. Each is worth 20 to
           your score. You hold {mine} of {WONDERS.length}.
         </p>
         <ul className="building-list">

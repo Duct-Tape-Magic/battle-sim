@@ -206,8 +206,9 @@ export const DIFFICULTIES: readonly DifficultyDef[] = [
 ]
 
 /**
- * The three players a rival can be: the one that plays the plain game of
- * version 1.0, one from the middle of the training, and the best that
+ * The three players a rival can be: one that plays a plain game (of the
+ * bots, the table they began training with; of the old rivals, the game of
+ * version 1.0), one from the middle of the training, and the best that
  * training found.
  */
 export const Grade = { Easy: 0, Medium: 1, Hard: 2 } as const
@@ -226,7 +227,14 @@ export const LEVEL_RIVALS: readonly { readonly most: number; readonly odd: numbe
   { most: Grade.Hard, odd: Grade.Hard },
 ]
 
-/** The level whose rivals play as they did in version 1.0. */
+/**
+ * Who plays the rivals of a new game: the three bots (src/engine/bots),
+ * each by the trained table of its grade, or, when this is false, the old
+ * rivals by their playbooks. A game already begun keeps the rivals it has.
+ */
+export const RIVALS_ARE_BOTS = true
+
+/** The first level: every rival plays the plain game. */
 export const FIRST_DIFFICULTY = 0
 /** The level a new game is on unless you choose another. */
 export const USUAL_DIFFICULTY = 2

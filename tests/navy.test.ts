@@ -143,8 +143,9 @@ describe('the computer\'s ships', () => {
       unit(4, 0, beside[0]),
       unit(5, 0, beside[1]),
     )
-    // Six units and two cities: a chiefdom keeps four for nothing, and has money put by for the other two.
-    let now: GameState = { ...state, treasury: [100, 0] }
+    // Six units and two cities: none is kept for nothing. The three outside its cities cost 2 money a turn each, and it
+    // has money put by to pay for them while it arms its guards.
+    let now: GameState = { ...state, treasury: [200, 0] }
     let boarded = false
     for (let turn = 0; turn < 12 && !ownsCity(now, 0, THEIRS); turn++) {
       now = restSide(playSide(ground, { ...now, turn: now.turn + 1 }, 0).game, 0)

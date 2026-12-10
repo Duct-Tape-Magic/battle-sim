@@ -163,9 +163,9 @@ describe('a Wreck order', () => {
     const dry = field()
     for (const ground of [river, dry]) {
       withRoad(ground, MIDDLE, EAST)
-      // Along the road a step costs half a point. The defender has the musket's own Defense of 4, and nothing more.
-      expect(stepCost(ground, 'foot', MIDDLE, EAST, 0)).toBe(0.5)
-      expect(oddsBetween(ground, attacker, defender)).toMatchObject({ defense: 4, bonuses: [] })
+      // Along the road a step costs a third of a point. The defender has the musket's own Defense of 13, and nothing more.
+      expect(stepCost(ground, 'foot', MIDDLE, EAST, 0)).toBeCloseTo(1 / 3)
+      expect(oddsBetween(ground, attacker, defender)).toMatchObject({ defense: 13, bonuses: [] })
 
       const next = wreck(ground, game(attacker, defender), 0)!
       expect(next.changes).toEqual([{ kind: 'wreck', hex: MIDDLE }])
@@ -178,8 +178,9 @@ describe('a Wreck order', () => {
       expect(stepCost(wrecked, 'foot', EAST, MIDDLE, 3)).toBe(1)
       // And the defender is no better off: there is no bridge to lose.
       const odds = oddsBetween(wrecked, attacker, defender)
-      expect(odds).toMatchObject({ defense: 4, bonuses: [] })
-      expect(odds.chance).toBeCloseTo(9 / 13)
+      expect(odds).toMatchObject({ defense: 13, bonuses: [] })
+      // An Attacker's musket, 5 + 50%, against 13.
+      expect(odds.chance).toBeCloseTo(7.5 / 20.5)
     }
   })
 })

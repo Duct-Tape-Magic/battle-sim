@@ -8,7 +8,7 @@
 import { Soldier, soldierDef, Training, trainingDef } from '../../data/soldiers.ts'
 import type { SoldierId } from '../../data/soldiers.ts'
 import type { MobilityClass } from '../../data/terrain.ts'
-import { FIGHTERS, HANGAR, weaponDef } from '../../data/weapons.ts'
+import { airTurnsOf, attacksOf, FIGHTERS, HANGAR, weaponDef } from '../../data/weapons.ts'
 import type { WeaponDef } from '../../data/weapons.ts'
 import { unitNumbers } from './numbers.ts'
 import type { UnitNumbers } from './numbers.ts'
@@ -50,6 +50,18 @@ export interface Unit {
    */
   readonly served?: number
   readonly beaten?: number
+  /**
+   * For an aircraft: the attacks it has made since it was last refuelled
+   * (see `attacksLeft`). Absent means none.
+   */
+  readonly fired?: number
+  /**
+   * For an aircraft in the air: the turns it has ended there since it left
+   * its base, 0 in the turn it took off (PLAN.md, decision 176). Absent for
+   * one at its base, a city of its nation or an aircraft carrier, and for
+   * every unit that is no aircraft.
+   */
+  readonly aloft?: number
   /** What Settlers are building where they stand, and the turns of work still to do. Null for a unit at no work. */
   readonly job: Job | null
   /**
@@ -120,14 +132,14 @@ export function unitName(unit: Unit): string {
   return `${level}${soldiers} with ${weapon.name.toLowerCase()}`
 }
 
-/** Does the unit carry no weapon? Settlers, caravans and envoys: they do not fight, and count for no army. */
+/** Does the unit carry no weapon? Settlers and caravans: they do not fight, and count for no army. */
 export function isUnarmed(unit: Unit): boolean {
   return unit.weapon === null
 }
 
 /**
- * Is this a military unit? One that can attack: not Settlers, a caravan or
- * an envoy, and not a ship that only carries. Military units are the ones a
+ * Is this a military unit? One that can attack: not Settlers or a caravan,
+ * and not a ship that only carries. Military units are the ones a
  * nation pays to keep, and the ones that weigh on the city that raised them.
  */
 export function isMilitary(unit: Unit): boolean {
@@ -143,10 +155,6 @@ export function isCaravan(unit: Unit): boolean {
   return unit.soldier === Soldier.Caravan
 }
 
-export function isEnvoy(unit: Unit): boolean {
-  return unit.soldier === Soldier.Envoy
-}
-
 /** Is this unit a ship? */
 export function isShip(unit: Unit): boolean {
   return unitWeapon(unit)?.travel === 'sea'
@@ -155,6 +163,51 @@ export function isShip(unit: Unit): boolean {
 /** Is this unit an aircraft? It stands at a base and flies from there (see air.ts). */
 export function isAircraft(unit: Unit): boolean {
   return unitWeapon(unit)?.travel === 'air'
+}
+
+/**
+ * The attacks an aircraft can still make before it must be refuelled (PLAN.md,
+ * decision 175). With none it neither attacks nor bombs, and a fighter does
+ * not come up to meet an attacker. 0 for a unit that is no aircraft: nothing
+ * else is counted.
+ */
+export function attacksLeft(unit: Unit): number {
+  return Math.max(0, attacksOf(unitWeapon(unit)) - (unit.fired ?? 0))
+}
+
+/**
+ * Does a ground unit or a ship that beats this attacker leave it unharmed?
+ * It does an aircraft: only another aircraft or an anti-aircraft gun shoots
+ * one down (PLAN.md, decisions 33 and 175).
+ */
+export function fliesAway(attacker: Unit, defender: Unit): boolean {
+  return isAircraft(attacker) && !isAircraft(defender) && unitWeapon(defender)?.key !== 'anti-aircraft-gun'
+}
+
+/**
+ * Is this aircraft in the air, away from its base? Then it stands on no hex:
+ * it holds no ground, other units move and fight under it as if it were not
+ * there, and only a fighter or an anti-aircraft gun can attack it.
+ */
+export function isAloft(unit: Unit): boolean {
+  return unit.aloft !== undefined
+}
+
+/** The unit as it is at a base: no longer in the air. The same unit if it was not. */
+export function landed(unit: Unit): Unit {
+  if (unit.aloft === undefined) return unit
+  const { aloft: _, ...rest } = unit
+  return rest
+}
+
+/** How many turns this aircraft may be in the air before it must be back at a base. 0 for a unit that is no aircraft. */
+export function airTurns(unit: Unit): number {
+  return airTurnsOf(unitWeapon(unit))
+}
+
+/** Can this unit attack an aircraft that is in the air? Only a fighter and an anti-aircraft gun can. */
+export function strikesAir(unit: Unit): boolean {
+  return isFighter(unit) || unitWeapon(unit)?.key === 'anti-aircraft-gun'
 }
 
 /** Is this unit a fighter: an aircraft that fights other aircraft twice as well? */
@@ -193,7 +246,7 @@ export function carriesOf(unit: Unit): number {
  */
 export type Mobility = MobilityClass | 'sea' | 'coast'
 
-/** How the unit gets about, or null for an aircraft, which does not move over the map: it flies from base to base (see air.ts). */
+/** How the unit gets about over land or water, or null for an aircraft, which flies over both alike (see air.ts). */
 export function mobilityOf(unit: Unit): Mobility | null {
   const weapon = unitWeapon(unit)
   if (!weapon) return 'foot'
