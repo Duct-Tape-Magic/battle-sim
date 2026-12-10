@@ -4,13 +4,15 @@ import { Soldier } from '../src/data/soldiers.ts'
 import { Terrain } from '../src/data/terrain.ts'
 import { groundOf } from '../src/engine/game/game.ts'
 import type { GameState } from '../src/engine/game/game.ts'
-import { explore, nearestSeen, seesHex, seesUnit, SIGHT, sightFrom, sightingsOf, sightOf } from '../src/engine/game/sight.ts'
+import { CITY_SIGHT, explore, exploreCities, nearestSeen, seesHex, seesUnit, SIGHT, sightFrom, sightingsOf, sightOf } from '../src/engine/game/sight.ts'
 import { startSkirmish } from './oldStart.ts'
 import { gridDistance } from '../src/engine/hex/grid.ts'
 import { developmentAt, planDevelopment } from '../src/engine/map/developmentPlan.ts'
 import { generateMap, mapSettings } from '../src/engine/map/generator.ts'
 import { destinations, knowledgeOf, moveUnit, reachOf } from '../src/engine/units/movement.ts'
-import { at, field, game, MIDDLE, settle, SIZE, toward, town, unit } from './field.ts'
+import { startSide } from '../src/engine/city/turn.ts'
+import { foundCity } from '../src/engine/units/settlers.ts'
+import { at, field, game, MIDDLE, settle, settlers, SIZE, toward, town, unit } from './field.ts'
 
 const count = (list: Uint8Array): number => list.reduce((sum, value) => sum + value, 0)
 
@@ -319,5 +321,94 @@ describe('a unit once seen', () => {
     expect(named).toEqual([[2, far.hex]])
     // It stays known without being named again; naming a unit of its own does nothing.
     expect(sightingsOf(ground, state, 0, named, [0])).toBe(named)
+  })
+})
+
+describe('what a city sees', () => {
+  const CITY = at(0, 4)
+  const blank = (): Uint8Array => new Uint8Array(SIZE * SIZE)
+
+  it('is the land 4 hexes every way, with nobody in it, and no further', () => {
+    expect(CITY_SIGHT).toBe(4)
+    const ground = settle(field(), CITY)
+    // The first nation holds the city and has no unit anywhere near it.
+    const state: GameState = { ...game(unit(0, 0, at(8, 8)), unit(1, 1, at(8, 0))), cities: [[CITY], []], towns: [town(CITY)] }
+    const sight = sightOf(ground, state, 0)
+    for (let hex = 0; hex < SIZE * SIZE; hex++) {
+      if (gridDistance(ground.map, hex, at(8, 8)) <= 1) continue
+      expect(sight.visible[hex]).toBe(gridDistance(ground.map, hex, CITY) <= CITY_SIGHT ? 1 : 0)
+    }
+    // The other nation sees nothing by it.
+    expect(sightOf(ground, state, 1).visible[CITY]).toBe(0)
+    // When the city changes hands, with no unit moved, so does what it shows.
+    const taken: GameState = { ...state, cities: [[], [CITY]] }
+    expect(sightOf(ground, taken, 0).visible[CITY]).toBe(0)
+    expect(sightOf(ground, taken, 1).visible[CITY]).toBe(1)
+  })
+
+  it('shows a rival unit 4 hexes off and not one 5 off, and not one in a forest unless it is on the next hex', () => {
+    const woods = at(2, 4)
+    const beside = toward(field(), CITY, 0)
+    const ground = settle(
+      field((map) => {
+        map.terrain[woods] = Terrain.Forest
+        map.terrain[beside] = Terrain.Forest
+      }),
+      CITY,
+    )
+    const four = at(4, 4)
+    const five = at(5, 4)
+    expect(gridDistance(ground.map, CITY, four)).toBe(4)
+    expect(gridDistance(ground.map, CITY, five)).toBe(5)
+    expect(gridDistance(ground.map, CITY, woods)).toBe(2)
+    const state: GameState = {
+      ...game(unit(0, 0, at(8, 8)), unit(1, 1, four), unit(2, 1, five), unit(3, 1, woods), unit(4, 1, beside)),
+      cities: [[CITY], []],
+      towns: [town(CITY)],
+    }
+    const sight = sightOf(ground, state, 0)
+    const seen = (id: number): boolean => seesUnit(ground, sight, state.units[id])
+    expect(seen(1)).toBe(true)
+    expect(seen(2)).toBe(false)
+    expect(seen(3)).toBe(false)
+    expect(seen(4)).toBe(true)
+    // The units it shows are kept on the map as any unit seen is.
+    expect(sightingsOf(ground, state, 0, []).map(([id]) => id)).toEqual([1, 4])
+  })
+
+  it('is explored at once when the city is founded, and when a turn starts for a game saved before cities could see', () => {
+    const ground = field()
+    const dark: GameState = { ...game(settlers(0, 0, CITY), unit(1, 1, at(8, 8))), explored: [blank(), blank()] }
+    const founded = foundCity(ground, dark, 0)
+    expect(founded).not.toBeNull()
+    if (!founded) return
+    for (let hex = 0; hex < SIZE * SIZE; hex++) {
+      expect(founded.game.explored[0][hex]).toBe(gridDistance(ground.map, hex, CITY) <= CITY_SIGHT ? 1 : 0)
+    }
+    expect(count(founded.game.explored[1])).toBe(0)
+    // A game in which the land round the city was never looked at: its cities look about them.
+    const old: GameState = { ...founded.game, explored: [blank(), blank()] }
+    expect(exploreCities(founded.ground, old, 0).explored[0]).toEqual(founded.game.explored[0])
+    expect(startSide(founded.ground, old, 0).game.explored[0]).toEqual(founded.game.explored[0])
+    // Nothing new to see, or no city: the same game.
+    expect(exploreCities(founded.ground, founded.game, 0)).toBe(founded.game)
+    expect(exploreCities(founded.ground, old, 1)).toBe(old)
+  })
+
+  it('is explored for the nation that takes the city', () => {
+    const ground = settle(field(), CITY)
+    const from = toward(ground, CITY, 0)
+    const state: GameState = {
+      ...game(unit(0, 0, from, Soldier.Attacker), unit(1, 1, at(8, 8))),
+      cities: [[], [CITY]],
+      towns: [town(CITY)],
+      explored: [explore(ground, blank(), [from]), blank()],
+    }
+    const move = moveUnit(ground, state, 0, CITY)
+    expect(move?.captured).toEqual([CITY])
+    if (!move) return
+    for (let hex = 0; hex < SIZE * SIZE; hex++) {
+      if (gridDistance(ground.map, hex, CITY) <= CITY_SIGHT) expect(move.game.explored[0][hex]).toBe(1)
+    }
   })
 })

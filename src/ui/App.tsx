@@ -41,7 +41,7 @@ import {
   wonOnScore,
 } from '../engine/game/game.ts'
 import type { BuildOrder, GameState, Ground } from '../engine/game/game.ts'
-import { seesHex, seesUnit, sightingsOf, sightOf } from '../engine/game/sight.ts'
+import { exploreCities, seesHex, seesUnit, sightingsOf, sightOf } from '../engine/game/sight.ts'
 import type { Sightings } from '../engine/game/sight.ts'
 import { startGame } from '../engine/game/start.ts'
 import { emptyDevelopment, worldAfter } from '../engine/map/development.ts'
@@ -220,11 +220,14 @@ export function App() {
   // The game to open with: the saved game the player asked for, or the game last played on this world, or a new one.
   const opening = useMemo(() => {
     const hexes = bare.width * bare.height
+    // A game saved before cities could see: the player's cities look about them as it opens.
+    const looked = (one: GameState): GameState => exploreCities({ map: bare, development: planned, neighbors }, one, one.player)
     if (loaded && loaded.world.seed === world.seed && loaded.world.size === world.size) {
-      if (loaded.game.explored.every((seen) => seen.length === hexes)) return loaded.game
+      if (loaded.game.explored.every((seen) => seen.length === hexes)) return looked(loaded.game)
     }
-    return resume(world, hexes) ?? fresh
-  }, [bare, world, fresh, loaded])
+    const kept = resume(world, hexes)
+    return kept ? looked(kept) : fresh
+  }, [bare, planned, neighbors, world, fresh, loaded])
   const [played, setGame] = useState(opening)
   // The game that was opened last. When another is opened (a new world, a loaded save) this pass already works on
   // it: the game in play until now may belong to another world, with units on hexes this one does not have.

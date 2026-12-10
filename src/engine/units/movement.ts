@@ -62,7 +62,7 @@ import { Spread } from '../hex/path.ts'
 import { atWar, holderOf, loseCitizen, ownsCity, peacefulCities, razeCity, refuelled, roomToLand, takeCity, townAt, unitById } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
 import { routeAt } from '../map/development.ts'
-import { explore, seesHex, seesUnit, sightOf } from '../game/sight.ts'
+import { explore, exploreCities, seesHex, seesUnit, sightOf } from '../game/sight.ts'
 import type { Sight } from '../game/sight.ts'
 import { openHut } from './huts.ts'
 import { carriesOf, hangarOf, isAircraft, isAloft, isLandUnit, isShip, landed, mobilityOf, numbersOf, standsAs } from './unit.ts'
@@ -885,18 +885,21 @@ function moveOnce(ground: Ground, game: GameState, unitId: number, hex: number):
       if (isAircraft(other) ? planes-- > 0 : soldiers-- > 0) aboard.add(other.id)
     }
   }
-  const seen = explore(ground, game.explored[unit.owner], path)
+  // What the unit saw on its way, on top of what its nation knew (a tribe's new city has looked about it already).
+  const seen = explore(ground, after.explored[unit.owner], path)
+  const went: GameState = {
+    ...after,
+    units: after.units.map((other) =>
+      other.id === unitId ? moved : aboard.has(other.id) ? { ...other, hex: moved.hex, fortified: true, dugIn: false, job: null } : other,
+    ),
+    explored:
+      seen === after.explored[unit.owner]
+        ? after.explored
+        : after.explored.map((known, nation) => (nation === unit.owner ? seen : known)),
+  }
   return {
-    game: {
-      ...after,
-      units: after.units.map((other) =>
-        other.id === unitId ? moved : aboard.has(other.id) ? { ...other, hex: moved.hex, fortified: true, dugIn: false, job: null } : other,
-      ),
-      explored:
-        seen === game.explored[unit.owner]
-          ? game.explored
-          : game.explored.map((known, nation) => (nation === unit.owner ? seen : known)),
-    },
+    // A city it took sees the land round it for its new holder.
+    game: went.cities[unit.owner] === game.cities[unit.owner] ? went : exploreCities(land, went, unit.owner),
     path,
     stoppedShort,
     captured,

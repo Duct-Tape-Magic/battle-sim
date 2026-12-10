@@ -10,6 +10,7 @@ import { NAME_STYLES } from '../../data/placeNames.ts'
 import { Terrain, TERRAIN, terrainDef } from '../../data/terrain.ts'
 import { Rng } from '../core/rng.ts'
 import { groundAfter } from '../game/game.ts'
+import { exploreCities } from '../game/sight.ts'
 import type { GameState, Ground, Town } from '../game/game.ts'
 import type { LandChange } from '../map/development.ts'
 import { inventName } from '../map/placeNames.ts'
@@ -81,14 +82,13 @@ export function settle(ground: Ground, game: GameState, nation: number, hex: num
     ...(first ? { capital: true } : {}),
     region: nation,
   }
-  return {
-    game: {
-      ...game,
-      towns: [...game.towns, newTown(ground, hex)],
-      cities: game.cities.map((held, owner) => (owner === nation ? [...held, hex] : held)),
-      home: first ? game.home.map((at, owner) => (owner === nation ? hex : at)) : game.home,
-      changes: [...game.changes, change],
-    },
-    ground: groundAfter(ground, change),
+  const founded: GameState = {
+    ...game,
+    towns: [...game.towns, newTown(ground, hex)],
+    cities: game.cities.map((held, owner) => (owner === nation ? [...held, hex] : held)),
+    home: first ? game.home.map((at, owner) => (owner === nation ? hex : at)) : game.home,
+    changes: [...game.changes, change],
   }
+  // The new city sees the land round it at once.
+  return { game: exploreCities(ground, founded, nation), ground: groundAfter(ground, change) }
 }

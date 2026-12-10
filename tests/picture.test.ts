@@ -100,9 +100,10 @@ describe("a rival's picture of the others", () => {
 })
 
 describe("a rival's objective", () => {
-  const HOME = at(1, 4)
-  const NEAR = at(4, 4)
-  const FAR = at(7, 4)
+  // Its own city is too far from the near one to see into it (a city sees 4 hexes: decision 188).
+  const HOME = at(0, 4)
+  const NEAR = at(5, 4)
+  const FAR = at(8, 4)
   const ground = settle(field(), HOME, NEAR, FAR)
   const realm = (...units: Parameters<typeof game>): GameState => ({
     ...game(...units),

@@ -40,6 +40,7 @@ import { runRevolution } from './government.ts'
 import { newAsks } from './asks.ts'
 import type { Need } from './asks.ts'
 import { wonderCity, wonderSum } from './wonders.ts'
+import { exploreCities } from '../game/sight.ts'
 
 /** Something that happened at the start of a turn, for the screen to tell the player. */
 export type TurnEvent =
@@ -131,7 +132,8 @@ function costliest(game: GameState, nation: number): { hex: number; building: nu
 /** Run the start of a nation's turn. */
 export function startSide(start: Ground, before: GameState, nation: number): SideStart {
   let ground = start
-  let game = before
+  // Its cities look about them: this is where a game saved before cities could see finds the land round them.
+  let game = exploreCities(start, before, nation)
   const events: TurnEvent[] = []
   const turned = runRevolution(game, nation)
   game = turned.game
