@@ -24,7 +24,8 @@ interface Props {
   onOpenSaves: () => void
   /** What the mouse is over, e.g. "Forest · 12, 30". Empty when it is over nothing. */
   hoverLabel: string
-  onRandomWorld: () => void
+  /** Open the game creation menu on a new random world: nothing starts until the player says so there. */
+  onNewGame: () => void
   onOpenWorldDialog: () => void
   onOpenUnits: () => void
   onOpenHelp: () => void
@@ -75,7 +76,7 @@ export function TopBar(props: Props) {
         type="button"
         className="button world-button"
         onClick={props.onOpenWorldDialog}
-        title="Start a new game: choose your nation, your rivals, how hard, and the world"
+        title="This world. Opens the new game menu with this world filled in"
       >
         <span className="world-label">World</span>
         <span className="world-seed">{props.world.seed}</span>
@@ -83,10 +84,10 @@ export function TopBar(props: Props) {
       <button
         type="button"
         className="button new-button"
-        onClick={props.onRandomWorld}
-        title="Make a new random world"
+        onClick={props.onNewGame}
+        title="Start a new game: opens the menu, with a new random world filled in"
       >
-        New world
+        New game
       </button>
 
       <span

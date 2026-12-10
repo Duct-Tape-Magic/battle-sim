@@ -25,11 +25,12 @@ interface Props {
   /** Every nation still in the game and its score, the highest first: shown when the scores decided it. */
   scores: readonly ScoreLine[]
   onPlayAgain: () => void
-  onNewWorld: () => void
+  /** Open the game creation menu on a new random world. */
+  onNewGame: () => void
 }
 
 /** The end of a game: who won, and what to do next. */
-export function GameOverCard({ won, how, winner, turns, scores, onPlayAgain, onNewWorld }: Props) {
+export function GameOverCard({ won, how, winner, turns, scores, onPlayAgain, onNewGame }: Props) {
   const count = turns === 1 ? '1 turn' : `${turns} turns`
   const lines: Record<Ending, readonly [string, string]> = {
     superpower: [
@@ -63,8 +64,8 @@ export function GameOverCard({ won, how, winner, turns, scores, onPlayAgain, onN
         <button type="button" className="button" onClick={onPlayAgain}>
           Play this world again
         </button>
-        <button type="button" className="button" onClick={onNewWorld}>
-          New world
+        <button type="button" className="button" onClick={onNewGame}>
+          New game
         </button>
       </div>
     </section>

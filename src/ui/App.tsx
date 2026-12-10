@@ -153,7 +153,8 @@ export function App() {
   const [selected, setSelected] = useState(-1)
   const [hover, setHover] = useState(-1)
   const [view, setView] = useState<MapView | null>(null)
-  const [dialogOpen, setDialogOpen] = useState(false)
+  /** The game creation menu, when it is open: the world it offers, which the player may change there. */
+  const [dialog, setDialog] = useState<WorldChoice | null>(null)
   const [unitsOpen, setUnitsOpen] = useState(false)
   const closeUnits = useCallback(() => setUnitsOpen(false), [])
   const [savesOpen, setSavesOpen] = useState(false)
@@ -475,7 +476,7 @@ export function App() {
     setUnitId(-1)
     setHover(-1)
     setCityOpen(false)
-    setDialogOpen(false)
+    setDialog(null)
     setSavesOpen(false)
     setTrainingOpen(false)
     setNationsOpen(false)
@@ -1574,7 +1575,7 @@ export function App() {
         case 'let-go':
           setSelected(-1)
           setUnitId(-1)
-          setDialogOpen(false)
+          setDialog(null)
           clearReport()
           return true
         case 'science':
@@ -1699,8 +1700,8 @@ export function App() {
         onOpenScience={() => setScienceOpen(true)}
         onOpenSaves={() => setSavesOpen(true)}
         hoverLabel={hoverLabel}
-        onRandomWorld={() => changeWorld({ seed: randomSeed(), size: world.size })}
-        onOpenWorldDialog={() => setDialogOpen(true)}
+        onNewGame={() => setDialog({ seed: randomSeed(), size: world.size })}
+        onOpenWorldDialog={() => setDialog(world)}
         onOpenUnits={() => setUnitsOpen(true)}
         onOpenHelp={() => setHelp(FIRST_CHAPTER)}
         training={soldierDef(drillOf(game, game.player)).name}
@@ -1763,7 +1764,7 @@ export function App() {
               .filter((line) => inPlay(game, line.id))
               .sort((a, b) => b.score - a.score || a.id - b.id)}
             onPlayAgain={playAgain}
-            onNewWorld={() => changeWorld({ seed: randomSeed(), size: world.size })}
+            onNewGame={() => setDialog({ seed: randomSeed(), size: world.size })}
           />
         )}
         <Inspector
@@ -1855,8 +1856,8 @@ export function App() {
             onChangeTrade={handleChangeTrade}
           />
         )}
-        {dialogOpen && (
-          <NewGameDialog world={world} setup={setup} onCreate={newGame} onClose={() => setDialogOpen(false)} />
+        {dialog && (
+          <NewGameDialog key={`${dialog.seed}/${dialog.size}`} world={dialog} setup={setup} onCreate={newGame} onClose={() => setDialog(null)} />
         )}
         {unitsOpen && <UnitGallery onClose={closeUnits} />}
         {trainingOpen && <TrainingDialog game={game} locked={enemyMoving || over} onTrain={handleTrain} onClose={closeTraining} />}
