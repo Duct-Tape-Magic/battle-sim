@@ -303,6 +303,7 @@ export const MANUAL: readonly Chapter[] = [
     blocks: [
       text(`New world lets you choose your nation, how many rivals you face, the size of the world and the difficulty: ${DIFFICULTIES.map((one) => one.name).join(', ')}. A rival is one of three players: an easy one that plays a plain game, a medium one from the middle of training, and a hard one, the best that training found. A Recruit's rivals are all easy, a Captain's all medium, a Marshal's all hard. A Sergeant meets two easy rivals in three and one medium, a Colonel two medium in three and one hard; which rival is the odd one changes with the world, and you are not told. No level gives them more income or lower prices than you have.`),
       text('A world is made from its seed: the same seed and size always give the same world. The page address holds both, so a link opens the same world.'),
+      text('There are three sizes of world: small, standard, and large, which has half as much land again as the standard one. Every nation starts at a place drawn by lot from all the land of the world, yours too. Some games you start beside a rival; some games you start alone on a continent, and meet nobody until you have ships.'),
       text('The game saves itself at the start of every turn, in this browser, and carries on from there when you come back. The Game button saves under a name, loads, and saves to a file you can keep or move to another device.'),
     ],
   },

@@ -53,8 +53,8 @@ export const SKIRMISH_SETUP: GameSetup = { nations: SKIRMISH_NATIONS, player: 0,
 
 /** No two nations start nearer than this many hexes. */
 export const START_GAP = 6
-/** A landmass takes one nation for about this many hexes of land, while there is room elsewhere. */
-export const LAND_PER_NATION = 70
+/** A nation starts on a landmass with at least this many hexes of land, room for three or four cities, while there are places on such land. */
+export const START_LAND = 120
 
 /**
  * How good a place a hex is for a city: the land it stands on and the land
@@ -85,76 +85,43 @@ export function siteWorth(ground: Ground, hex: number): number {
 const WORTHS = new WeakMap<Uint8Array, { readonly neighbors: Int32Array; readonly worths: Float64Array }>()
 
 /**
- * Where the nations of a game start, in order: good land for a city, well
- * apart. The first nations share the biggest landmass, so that they can
- * march to one another; a smaller landmass is used when the bigger ones are
- * full. Which nation has which place is drawn by lot, the same lot every
- * time for the same world; the first nation always has one on the first
- * landmass. There may be fewer places than were asked for: a world has only
- * so much land.
+ * Where the nations of a game start, in order: drawn by lot over all the
+ * land of the world (PLAN.md, decision 180). A place is land a city can
+ * stand on, on a landmass of at least `START_LAND` hexes, no nearer than
+ * `START_GAP` hexes to a place already drawn. Nothing puts two nations on
+ * the same landmass, and nothing keeps them off it: a nation, the player's
+ * too, may start alone over the sea. The lot is the same every time for the
+ * same world. If the big landmasses have too few places the smaller ones
+ * are drawn from as well; there may still be fewer places than were asked
+ * for: a world has only so much land.
  */
 export function startSites(ground: Ground, count: number): number[] {
   const { map, neighbors } = ground
   const n = map.width * map.height
   const { label, sizes } = labelRegions(n, neighbors, (hex) => terrainDef(map.terrain[hex]).moveCost.foot !== null)
-  const worth = new Float32Array(n)
-  const sites: number[][] = sizes.map(() => [])
+  const roomy: number[] = []
+  const cramped: number[] = []
   for (let hex = 0; hex < n; hex++) {
     if (label[hex] < 0 || !(SITE_ON[map.terrain[hex]] > 0)) continue
-    worth[hex] = siteWorth(ground, hex)
-    sites[label[hex]].push(hex)
+    if (sizes[label[hex]] >= START_LAND) roomy.push(hex)
+    else cramped.push(hex)
   }
-  const lands = sizes.map((size, id) => ({ size, id })).sort((a, b) => b.size - a.size || a.id - b.id)
-  const chosen: number[] = []
-  const placed = sizes.map(() => 0)
-
-  /** The best place left on a landmass, at least the gap from every place taken: far from them first, then good land. */
-  const pick = (land: number, spacing: number): number => {
-    let best = -1
-    let bestFar = -1
-    for (const hex of sites[land]) {
-      let far = Infinity
-      for (const other of chosen) far = Math.min(far, gridDistance(map, hex, other))
-      if (far < START_GAP) continue
-      far = Math.min(far, spacing)
-      if (far > bestFar || (far === bestFar && worth[hex] > worth[best])) {
-        best = hex
-        bestFar = far
-      }
-    }
-    return best
-  }
-
-  // First a nation for every stretch of land big enough for one, the biggest landmass first; then wherever there is room.
-  for (const roomy of [true, false]) {
-    for (const land of lands) {
-      const room = roomy ? Math.floor(land.size / LAND_PER_NATION) : Infinity
-      while (chosen.length < count && placed[land.id] < room) {
-        const sharing = roomy ? Math.min(room, count - chosen.length + placed[land.id]) : placed[land.id] + 1
-        const spacing = Math.max(START_GAP, Math.round(1.07 * Math.sqrt(land.size / Math.max(1, sharing))))
-        const next = pick(land.id, spacing)
-        if (next < 0) break
-        chosen.push(next)
-        placed[land.id]++
-      }
-    }
-  }
-  // The places are found best first, so dealt out in that order the first nation (the player's) would have
-  // the best land of every world, and the last the worst. Instead they are dealt by lot. The first nation
-  // draws among the places of the first landmass, so that it has neighbors; the others draw among the rest.
   const lot = new Rng(`${map.seed}/places`)
-  const dealt = [...chosen]
-  const swap = (a: number, b: number): void => {
-    const kept = dealt[a]
-    dealt[a] = dealt[b]
-    dealt[b] = kept
+  const chosen: number[] = []
+  for (const places of [roomy, cramped]) {
+    // Every place in an order drawn by lot: the first that are far enough from those before them are taken.
+    for (let k = places.length - 1; k > 0; k--) {
+      const other = lot.int(k + 1)
+      const kept = places[k]
+      places[k] = places[other]
+      places[other] = kept
+    }
+    for (const hex of places) {
+      if (chosen.length >= count) return chosen
+      if (chosen.every((other) => gridDistance(map, hex, other) >= START_GAP)) chosen.push(hex)
+    }
   }
-  if (dealt.length > 0) {
-    const first = dealt.map((hex, seat) => (label[hex] === label[dealt[0]] ? seat : -1)).filter((seat) => seat >= 0)
-    swap(0, first[lot.int(first.length)])
-  }
-  for (let k = dealt.length - 1; k > 1; k--) swap(k, 1 + lot.int(k))
-  return dealt
+  return chosen
 }
 
 /** How many nations a world has room for: at least two, at most the roster. */

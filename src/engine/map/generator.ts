@@ -39,11 +39,15 @@ export interface MapSettings {
 
 /**
  * The standard world is 84 x 60 = 5,040 hexes: about 25% more tiles than the
- * 80 x 50 world of Civ 1, with roughly the same shape on screen.
+ * 80 x 50 world of Civ 1, with roughly the same shape on screen. The large
+ * world is 104 x 74 = 7,696 hexes, which comes to half as much land again
+ * as the standard world (about 3,230 hexes of land against 2,160, over
+ * forty worlds; PLAN.md, decision 181).
  */
 export const WORLD_SIZES = {
   standard: { label: 'Standard world', width: 84, height: 60 },
   small: { label: 'Small world', width: 56, height: 40 },
+  large: { label: 'Large world', width: 104, height: 74 },
 } as const
 
 export type WorldSizeKey = keyof typeof WORLD_SIZES

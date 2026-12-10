@@ -295,4 +295,18 @@ describe('world generator', () => {
     expect(landShare(flat)).toBeGreaterThan(0.36)
     expect(fingerprint(flat)).not.toBe(fingerprint(small))
   })
+
+  it('builds a large world with half as much land again as the standard one', () => {
+    const land = (map: ReturnType<typeof generateMap>): number => Math.round(landShare(map) * map.terrain.length)
+    let standard = 0
+    let large = 0
+    for (const seed of ['large-1', 'large-2', 'large-3', 'large-4']) {
+      standard += land(generateMap(mapSettings(seed, 'standard')))
+      const world = generateMap(mapSettings(seed, 'large'))
+      expect(world.terrain.length).toBe(WORLD_SIZES.large.width * WORLD_SIZES.large.height)
+      large += land(world)
+    }
+    expect(large / standard).toBeGreaterThan(1.4)
+    expect(large / standard).toBeLessThan(1.6)
+  })
 })

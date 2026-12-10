@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { groundOf } from '../src/engine/game/game.ts'
-import { siteWorth, START_GAP, startSites } from '../src/engine/game/start.ts'
+import { siteWorth, START_GAP, START_LAND, startSites } from '../src/engine/game/start.ts'
 import { gridDistance } from '../src/engine/hex/grid.ts'
 import { labelRegions } from '../src/engine/hex/regions.ts'
 import { emptyDevelopment } from '../src/engine/map/development.ts'
@@ -33,14 +33,29 @@ describe('starting places', () => {
     expect(best).toBeLessThan(played)
   })
 
-  it('put the first nation on a landmass it shares, where the world has one', () => {
+  it('are drawn over all the land of the world: on land with room for a nation, and not always on one landmass', () => {
+    let apart = 0
     for (const ground of worlds) {
       const sites = startSites(ground, 4)
       const n = ground.map.width * ground.map.height
-      const { label } = labelRegions(n, ground.neighbors, (hex) => terrainDef(ground.map.terrain[hex]).moveCost.foot !== null)
-      const shared = sites.some((hex, seat) => sites.some((other, at) => at !== seat && label[other] === label[hex]))
-      if (shared) expect(sites.slice(1).some((hex) => label[hex] === label[sites[0]])).toBe(true)
+      const { label, sizes } = labelRegions(n, ground.neighbors, (hex) => terrainDef(ground.map.terrain[hex]).moveCost.foot !== null)
+      // A world with four places on its big landmasses uses no small one.
+      if (sites.length === 4) for (const hex of sites) expect(sizes[label[hex]]).toBeGreaterThanOrEqual(START_LAND)
+      if (new Set(sites.map((hex) => label[hex])).size > 1) apart++
     }
+    // Nothing puts the nations on one landmass: in some of these worlds they start on two or more.
+    expect(apart).toBeGreaterThan(0)
+    expect(apart).toBeLessThan(worlds.length)
+  })
+
+  it('may leave the first nation alone on its landmass', () => {
+    // A world in which the lot falls so: the player's nation has a landmass to itself, and needs ships to meet anybody.
+    const map = generateMap(mapSettings('lot-38', 'small'))
+    const ground = groundOf(map, emptyDevelopment(map))
+    const sites = startSites(ground, 4)
+    const { label } = labelRegions(map.width * map.height, ground.neighbors, (hex) => terrainDef(map.terrain[hex]).moveCost.foot !== null)
+    expect(sites).toHaveLength(4)
+    expect(sites.slice(1).every((hex) => label[hex] !== label[sites[0]])).toBe(true)
   })
 })
 

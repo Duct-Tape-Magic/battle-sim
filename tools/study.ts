@@ -6,9 +6,10 @@
  *
  *   node tools/study.ts <workers> <games> <out.json> <table> [table] [table] [table]
  *
- * Each game is a small world of four nations (a standard one with
- * STUDY_SIZE=standard in the environment); the tables named sit in the
- * four seats in turn (one table plays all four). A table is a bots' table or
+ * Each game is a small world of four nations (a standard or large one with
+ * STUDY_SIZE=standard or STUDY_SIZE=large in the environment, and more
+ * nations with STUDY_NATIONS=6); the tables named sit in the seats in turn
+ * (one table plays them all). A table is a bots' table or
  * an old rivals' playbook. `tools/studied.ts` reads what this writes.
  */
 
@@ -203,7 +204,8 @@ function snapshotOf(ground: Ground, game: GameState, nation: number): Snapshot {
 }
 
 function play(job: StudyJob): StudyResult {
-  const map = generateMap(mapSettings(job.seed, process.env.STUDY_SIZE === 'standard' ? 'standard' : 'small'))
+  const asked = process.env.STUDY_SIZE
+  const map = generateMap(mapSettings(job.seed, asked === 'standard' || asked === 'large' ? asked : 'small'))
   let ground = groundOf(map, emptyDevelopment(map))
   const roster = job.books.map((_, seat) => NATIONS[(job.shift + seat) % NATIONS.length])
   const started = startGame(ground, {
@@ -342,11 +344,12 @@ async function main(): Promise<void> {
   const books = files.map((file) => JSON.parse(readFileSync(file, 'utf8')) as BotTable | Playbook)
   const names = files.map((file) => file.replace(/^.*\//, '').replace(/\.json$/, ''))
   const label = process.env.STUDY_SEED ?? 'study'
+  const seats = Math.max(2, Math.floor(Number(process.env.STUDY_NATIONS ?? 4)) || 4)
   const jobs: StudyJob[] = Array.from({ length: games }, (_, game) => ({
     seed: `${label}-${game}`,
     shift: game,
-    books: Array.from({ length: 4 }, (__, seat) => books[(seat + game) % books.length]),
-    names: Array.from({ length: 4 }, (__, seat) => names[(seat + game) % books.length]),
+    books: Array.from({ length: seats }, (__, seat) => books[(seat + game) % books.length]),
+    names: Array.from({ length: seats }, (__, seat) => names[(seat + game) % books.length]),
     maxTurns: Number(process.env.STUDY_TURNS ?? 600),
   }))
   const began = Date.now()
