@@ -1440,9 +1440,7 @@ select {
     height: 0;
   }
 
-  .second-row,
-  .names-button,
-  .grid-button {
+  .second-row {
     order: 2;
   }
 
@@ -1482,7 +1480,6 @@ select {
   .world-label,
   .year-label,
   .spacer,
-  .names-button,
   .new-button {
     display: none;
   }
@@ -1638,6 +1635,11 @@ select {
 
 .talk-dialog {
   width: min(460px, 100%);
+}
+
+/* A ruler's words leave the map to be seen behind them: at a first meeting the view is on the unit that was met. */
+.talk-backdrop {
+  background: rgba(5, 8, 15, 0.25);
 }
 
 .nations-dialog {

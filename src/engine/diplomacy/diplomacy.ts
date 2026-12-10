@@ -211,3 +211,28 @@ export function meetingsOf(ground: Ground, game: GameState): [number, number][] 
   }
   return pairs
 }
+
+/**
+ * Where two nations stand next to one another, as the first of them finds
+ * it: the hex of a unit of `other` beside one of its units or cities, or
+ * else of a city of `other` beside one of its units. -1 if they do not.
+ */
+export function meetingPlace(ground: Ground, game: GameState, nation: number, other: number): number {
+  const own = new Set<number>(game.cities[nation] ?? [])
+  for (const unit of game.units) if (unit.owner === nation) own.add(unit.hex)
+  for (const unit of game.units) {
+    if (unit.owner !== other) continue
+    for (let d = 0; d < 6; d++) {
+      const beside = ground.neighbors[unit.hex * 6 + d]
+      if (beside >= 0 && own.has(beside)) return unit.hex
+    }
+  }
+  for (const unit of game.units) {
+    if (unit.owner !== nation) continue
+    for (let d = 0; d < 6; d++) {
+      const beside = ground.neighbors[unit.hex * 6 + d]
+      if (beside >= 0 && ground.development.cityAt[beside] >= 0 && holderOf(game, beside) === other) return beside
+    }
+  }
+  return -1
+}

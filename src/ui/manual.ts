@@ -102,7 +102,7 @@ export const MANUAL: readonly Chapter[] = [
         'To move in with your own units, or to board a ship, right-click the hex (press and hold on a touch screen), or step there with a key.',
         'Click a city of yours to take a unit from it. Double-click the city to open its screen (or press O).',
         'A unit is a counter in its nation\'s colour, with the land showing round it. Dots above it count the units on the hex. A fortified unit is greyed. Units fortified in a city are inside it: the city shows, with a dot for each of them. A city is a box in its nation\'s colour, grey if nobody holds it, and the number on it is how many citizens it has. A unit drawn on a city covers it.',
-        'You see only the land you have explored and the units your own units and cities can see.',
+        'You see only the land you have explored and the units your own units can see. A rival\'s unit you have seen stays on the map where it stands until it moves: one that attacked you, bombed you or walked into your city is seen too. When you first meet a nation, the map goes to where you met.',
       ),
       text('Keys: Enter ends the turn. S opens Science, T the Training, N the Nations, Shift+G the Power, V the Government and wonders, U the Units, H this Help. G shows the grid, Shift+N the city names, Shift+M turns the sound on or off. Esc closes a window.'),
       text('Settlers: B founds a city, R builds a road or a railroad, I lays farmland, M digs a mine, L builds a lumber camp, Shift+F a fort, K clears the land, P plants a forest, Shift+A puts them on auto or takes them off it. Shift+P wrecks what a unit stands on, Shift+H makes the city it stands in its home, and Shift+D disbands it.'),

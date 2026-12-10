@@ -17,7 +17,7 @@ import { Improvement, improvementDef } from '../data/improvements.ts'
 import { terrainDef } from '../data/terrain.ts'
 import { askPeace, settleMeetings } from '../engine/ai/diplomacyAi.ts'
 import type { TurnStep } from '../engine/ai/skirmishAi.ts'
-import { answerTalk, declareWar } from '../engine/diplomacy/diplomacy.ts'
+import { answerTalk, declareWar, meetingPlace } from '../engine/diplomacy/diplomacy.ts'
 import { buy, changeTrade, disband, orderName, rearm, rehome, rehomeBar, setAuto, setBuild, setRates, toggleWork } from '../engine/city/build.ts'
 import type { Trade } from '../engine/city/build.ts'
 import { budgetOf, partsBuilt, ratesOf } from '../engine/city/city.ts'
@@ -41,7 +41,8 @@ import {
   wonOnScore,
 } from '../engine/game/game.ts'
 import type { BuildOrder, GameState, Ground } from '../engine/game/game.ts'
-import { seesHex, seesUnit, sightOf } from '../engine/game/sight.ts'
+import { seesHex, seesUnit, sightingsOf, sightOf } from '../engine/game/sight.ts'
+import type { Sightings } from '../engine/game/sight.ts'
 import { startGame } from '../engine/game/start.ts'
 import { emptyDevelopment, worldAfter } from '../engine/map/development.ts'
 import type { Development, LandChange } from '../engine/map/development.ts'
@@ -110,6 +111,10 @@ import { awaitsOrders, nextWaiting, waitingUnits } from './waiting.ts'
 import { whyNot } from './whyNot.ts'
 
 const NO_HEXES: readonly number[] = []
+const NO_SIGHTINGS: Sightings = []
+const NO_UNITS: readonly number[] = []
+/** How long the view stays on a city of the player's that a rival has just taken, in milliseconds. */
+const CITY_LOST_PAUSE = 1100
 const NO_WORKS: readonly Work[] = []
 const NO_IDS: ReadonlySet<number> = new Set()
 /** The direction each movement key steps in: a place in the table of a hex's six neighbors. */
@@ -220,7 +225,11 @@ export function App() {
     }
     return resume(world, hexes) ?? fresh
   }, [bare, world, fresh, loaded])
-  const [game, setGame] = useState(opening)
+  const [played, setGame] = useState(opening)
+  // The game that was opened last. When another is opened (a new world, a loaded save) this pass already works on
+  // it: the game in play until now may belong to another world, with units on hexes this one does not have.
+  const [gameOpening, setGameOpening] = useState(opening)
+  const game = gameOpening !== opening ? opening : played
   // The land now, and what stands on it: the world as the game found it, with everything the game has done to it.
   // Each new change is carried out on the land as it stood, so a long game does not start over from nothing every
   // time. The map is the world's own until Settlers clear, drain or plant a hex of it.
@@ -267,7 +276,6 @@ export function App() {
     return next
   }, [bare, map, development])
   const ground = useMemo<Ground>(() => ({ map, development, neighbors }), [map, development, neighbors])
-  const [gameOpening, setGameOpening] = useState(opening)
   /** The selected unit, or -1. It always stands on the selected hex. */
   const [unitId, setUnitId] = useState(-1)
   /** The unit now marching or fighting, which the map draws by itself until it is done. */
@@ -283,8 +291,19 @@ export function App() {
   const fighting = useRef(false)
   /** Counts the games shown: a rivals' turn worked out for a game that has since been replaced is dropped. */
   const gameShown = useRef(0)
+  /**
+   * The rivals' units the player knows of (decision 182): a unit once seen stays on the map where it stands until
+   * it moves. Kept beside the game it was worked out for, and moved on with every state of the game that is shown.
+   */
+  const seen = useRef<{ game: GameState | null; list: Sightings }>({ game: null, list: opening.sightings ?? NO_SIGHTINGS })
+  /** A nation the player has just met, whose ruler is about to speak: the view goes to where they met. */
+  const greeting = useRef<Set<number>>(new Set())
+  const met = useRef<readonly boolean[] | null>(null)
   if (gameOpening !== opening) {
     gameShown.current++
+    seen.current = { game: null, list: opening.sightings ?? NO_SIGHTINGS }
+    met.current = null
+    greeting.current = new Set()
     setGameOpening(opening)
     setGame(opening)
     setCityOpen(false)
@@ -315,6 +334,17 @@ export function App() {
   // Fog of war: the land the player has seen, and what the player's units see now.
   const explored = game.explored[game.player]
   const sight = useMemo(() => sightOf(ground, game, game.player), [ground, game])
+  // What the player knows of the rivals' units, brought up to this state of the game if it has not been already.
+  if (seen.current.game !== game) seen.current = { game, list: sightingsOf(ground, game, game.player, seen.current.list) }
+  const sightings = seen.current.list
+  /** Does the player know this unit is where it is? Its own, the ones in sight, and the ones seen that have not moved. */
+  const knows = useMemo(() => {
+    const where = new Map<number, number>()
+    for (const [id, hex] of sightings) where.set(id, hex)
+    return (one: Unit): boolean => seesUnit(ground, sight, one) || where.get(one.id) === one.hex
+  }, [ground, sight, sightings])
+  // The game as a save keeps it: with what the player knows of the rivals' units.
+  const kept = useMemo(() => ({ ...game, sightings }), [game, sightings])
   // Who holds each city, by its hex.
   const cities = game.cities
   const holders = useMemo(() => {
@@ -393,11 +423,8 @@ export function App() {
     if (what === 'railroad') return 'Wreck the railroad'
     return 'Wreck the road'
   }, [ground, development, unit, over])
-  // Only the units the player can see are shown, on the map and in the panel.
-  const unitsHere = useMemo(
-    () => (selected >= 0 ? allAt(game, selected).filter((one) => seesUnit(ground, sight, one)) : []),
-    [ground, game, selected, sight],
-  )
+  // Only the units the player knows of are shown, on the map and in the panel.
+  const unitsHere = useMemo(() => (selected >= 0 ? allAt(game, selected).filter(knows) : []), [game, selected, knows])
 
   // Every city the player has found fills its hex with shades of its holder's colour, with the number of its citizens
   // and as much wall round it as its Fortress has parts.
@@ -415,16 +442,16 @@ export function App() {
   // A fortified unit is greyed. Units fortified in a city are inside it: the city shows, with a mark for each.
   // The units come after the cities: a unit drawn on a city covers it.
   const mapUnits = useMemo<readonly MapUnit[]>(() => {
-    const seen = game.units.filter((one) => one.id !== marching && seesUnit(ground, sight, one))
+    const drawn = game.units.filter((one) => one.id !== marching && knows(one))
     return [
       ...cityBoxes,
-      ...drawnStacks(ground, seen, unitId).map(({ hex, top, count, faded, aloft }) => ({
+      ...drawnStacks(ground, drawn, unitId).map(({ hex, top, count, faded, aloft }) => ({
         hex,
         picture: top ? unitSprite(top.soldier, top.weapon, game.nations[top.owner].color, count, faded) : garrisonSprite(count),
         raised: aloft,
       })),
     ]
-  }, [ground, game, sight, unitId, marching, cityBoxes])
+  }, [ground, game, knows, unitId, marching, cityBoxes])
   /** How many of the player's units still wait for orders this turn. */
   const waiting = useMemo(() => (over ? 0 : waitingUnits(game, passed).length), [game, passed, over])
 
@@ -1036,15 +1063,20 @@ export function App() {
     let shown = restSide(game, player)
     setGame(shown)
     /** Show a state of this turn, unless the game has been replaced meanwhile (a new game, a loaded one). */
-    const show = (next: GameState): void => {
+    const mine = gameShown.current
+    /**
+     * Show a state of this turn. What the player knows of the rivals' units is moved on with every one of them, drawn
+     * or not; `spotted` names units the player has now seen though none of their own stands near.
+     */
+    const show = (next: GameState, spotted: readonly number[] = NO_UNITS): void => {
       const from = shown
       shown = next
+      if (gameShown.current === mine) seen.current = { game: next, list: sightingsOf(ground, next, player, seen.current.list, spotted) }
       setGame((current) => (current === from ? next : current))
     }
     const picture = (one: Unit, count = 1): HTMLCanvasElement =>
       unitSprite(one.soldier, one.weapon, game.nations[one.owner].color, count)
     const who = (nation: number): string => game.nations[nation]?.name ?? 'A rival'
-    const mine = gameShown.current
     void runTurn(ground, before).then((end) => {
       if (gameShown.current !== mine) return
       /** The player's next turn has begun: say what happened as it did, and save the game. */
@@ -1092,7 +1124,7 @@ export function App() {
           setCityOpen(false)
           setScienceOpen(true)
         }
-        if (winnerOf(end.game) === null && inPlay(end.game, player)) autosave(world, end.game)
+        if (winnerOf(end.game) === null && inPlay(end.game, player)) autosave(world, { ...end.game, sightings: seen.current.list })
         // A new turn: every unit that is not fortified, at work or on auto waits for orders again.
         setPassed(NO_IDS)
         setLater(NO_HEXES)
@@ -1136,21 +1168,38 @@ export function App() {
             }
           }
           const taken = cityNews(step.captured, step.razed, step.unit.owner, shown)
-          const fromPlayer = [...step.captured, ...step.razed].some((hex) => holderOf(shown, hex) === player)
-          show(step.game)
+          const fallen = [...step.captured, ...step.razed].filter((hex) => holderOf(shown, hex) === player)
+          const fromPlayer = fallen.length > 0
+          // A unit that walks into a city of the player's is seen doing it, though nobody stood there to see.
+          show(step.game, fromPlayer ? [step.unit.id] : NO_UNITS)
           if (taken.length > 0) {
             setNews((list) => [...list, ...taken])
             playSound(fromPlayer ? 'cityLost' : 'bad')
           }
-          if (stretch.length < 2) {
-            play(index + 1)
+          const march = (then: () => void): void => {
+            if (stretch.length < 2) {
+              then()
+              return
+            }
+            setMarching(step.unit.id)
+            view.playMarch(picture(step.unit), stretch, () => {
+              setMarching(-1)
+              then()
+            })
+          }
+          if (fromPlayer) {
+            // The view goes to the city that fell and stays a moment: it is there in its taker's colour, with the unit that took it.
+            view.panTo(fallen[0], () => {
+              if (gameShown.current !== mine) return
+              march(() => {
+                window.setTimeout(() => {
+                  if (gameShown.current === mine) play(index + 1)
+                }, CITY_LOST_PAUSE)
+              })
+            })
             return
           }
-          setMarching(step.unit.id)
-          view.playMarch(picture(step.unit), stretch, () => {
-            setMarching(-1)
-            play(index + 1)
-          })
+          march(() => play(index + 1))
           return
         }
         if (step.kind === 'wreck') {
@@ -1165,9 +1214,9 @@ export function App() {
           return
         }
         if (step.kind === 'bomb') {
-          show(step.game)
-          // Only the bombing of the player's own city is news.
+          // Only the bombing of the player's own city is news. The aircraft that did it is seen.
           const { report: raid } = step
+          show(step.game, holderOf(step.game, raid.city) === player ? [raid.unit.id] : NO_UNITS)
           if (holderOf(step.game, raid.city) === player) {
             view.focus(raid.city)
             const name = development.cities[development.cityAt[raid.city]]?.name ?? 'your city'
@@ -1206,7 +1255,8 @@ export function App() {
             hex,
             result.won,
             () => {
-              show(step.game)
+              // Whoever fought the player is seen: it stays on the map where it stands until it moves.
+              show(step.game, [result.attacker.id, result.defender.id, ...result.stack.map((one) => one.id)])
               setMarching(-1)
               // The player's unit attacked (a fighter that came up, say): won, shot down, or driven off. Or it was attacked: it held, or it fell.
               const fell = result.destroyed.some((one) => one.id === result.attacker.id)
@@ -1279,6 +1329,9 @@ export function App() {
   const playAgain = useCallback(() => {
     fighting.current = false
     gameShown.current++
+    seen.current = { game: null, list: NO_SIGHTINGS }
+    met.current = null
+    greeting.current = new Set()
     forgetAutosaves(world)
     setGame(fresh)
     setSelected(-1)
@@ -1326,6 +1379,28 @@ export function App() {
     selected >= 0 && explored[selected] === 1 && development.cityAt[selected] >= 0 ? townAt(game, selected) : null
   const townMine = selectedTown !== null && ownsCity(game, game.player, selected)
   /** The window of the player's city is showing: nothing else answers the keyboard meanwhile. */
+  // A nation the player has only now met: when its ruler speaks, the view goes to where the two met, and the units
+  // met there are seen (they may stand beside a city of the player's with nobody in it). Later words show nothing.
+  const [, setGlance] = useState(0)
+  useEffect(() => {
+    const now = game.nations.map((_, nation) => nation !== game.player && hasMet(game, game.player, nation))
+    const was = met.current
+    met.current = now
+    if (!was || was.length !== now.length) return
+    now.forEach((known, nation) => {
+      if (known && !was[nation]) greeting.current.add(nation)
+    })
+  }, [game])
+  useEffect(() => {
+    if (!view || !talk || enemyMoving || !greeting.current.has(talk.from)) return
+    greeting.current.delete(talk.from)
+    const hex = meetingPlace(ground, game, game.player, talk.from)
+    if (hex < 0) return
+    const there = allAt(game, hex).map((one) => one.id)
+    seen.current = { game, list: sightingsOf(ground, game, game.player, seen.current.list, there) }
+    setGlance((count) => count + 1)
+    view.focus(hex)
+  }, [view, talk, enemyMoving, ground, game])
   const cityShown = cityOpen && townMine && talk === null
   const myCities = game.cities[game.player] ?? NO_HEXES
   /** Show the player's next or previous city in the window. */
@@ -1595,11 +1670,7 @@ export function App() {
         researchAlert={research.alert && !over}
         onOpenScience={() => setScienceOpen(true)}
         onOpenSaves={() => setSavesOpen(true)}
-        names={names}
-        onToggleNames={() => setNames((on) => !on)}
         hoverLabel={hoverLabel}
-        grid={grid}
-        onToggleGrid={() => setGrid((on) => !on)}
         onRandomWorld={() => changeWorld({ seed: randomSeed(), size: world.size })}
         onOpenWorldDialog={() => setDialogOpen(true)}
         onOpenUnits={() => setUnitsOpen(true)}
@@ -1794,7 +1865,7 @@ export function App() {
         {savesOpen && (
           <SaveDialog
             world={world}
-            game={game}
+            game={kept}
             onLoad={openSave}
             onRestart={playAgain}
             sound={sound}

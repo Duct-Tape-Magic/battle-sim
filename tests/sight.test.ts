@@ -4,7 +4,7 @@ import { Soldier } from '../src/data/soldiers.ts'
 import { Terrain } from '../src/data/terrain.ts'
 import { groundOf } from '../src/engine/game/game.ts'
 import type { GameState } from '../src/engine/game/game.ts'
-import { explore, nearestSeen, seesHex, seesUnit, SIGHT, sightFrom, sightOf } from '../src/engine/game/sight.ts'
+import { explore, nearestSeen, seesHex, seesUnit, SIGHT, sightFrom, sightingsOf, sightOf } from '../src/engine/game/sight.ts'
 import { startSkirmish } from './oldStart.ts'
 import { gridDistance } from '../src/engine/hex/grid.ts'
 import { developmentAt, planDevelopment } from '../src/engine/map/developmentPlan.ts'
@@ -282,5 +282,42 @@ describe('a skirmish in the fog', () => {
   it('shows the player none of the enemy army', () => {
     const sight = sightOf(ground, start, 0)
     for (const one of start.units) expect(seesUnit(ground, sight, one)).toBe(one.owner === 0)
+  })
+})
+
+describe('a unit once seen', () => {
+  it('stays known where it stands until it moves, and its own units are not in the list', () => {
+    const ground = field()
+    const mine = unit(0, 0, MIDDLE)
+    const beside = unit(1, 1, toward(ground, MIDDLE, 0))
+    const far = unit(2, 1, at(7, 0))
+    // Seen from the next hex: known.
+    const first = sightingsOf(ground, game(mine, beside, far), 0, [])
+    expect(first).toEqual([[1, beside.hex]])
+    // The player's unit has gone (it fell, or walked off): the unit it saw is still known, for it has not moved.
+    const alone = game(beside, far)
+    const kept = sightingsOf(ground, alone, 0, first)
+    expect(kept).toEqual([[1, beside.hex]])
+    // Nothing changed: the very same list comes back.
+    expect(sightingsOf(ground, alone, 0, kept)).toBe(kept)
+    // It moves out of sight: it is known no longer, not even if it comes back to the same hex unseen.
+    const away = { ...beside, hex: at(7, 2) }
+    const lost = sightingsOf(ground, game(away, far), 0, kept)
+    expect(lost).toEqual([])
+    expect(sightingsOf(ground, alone, 0, lost)).toEqual([])
+    // A unit that is gone from the game is gone from the list.
+    expect(sightingsOf(ground, game(far), 0, kept)).toEqual([])
+  })
+
+  it('is known too if it is named: one that attacked out of the dark, or walked into an empty city', () => {
+    const ground = field()
+    const far = unit(2, 1, at(7, 0))
+    const other = unit(3, 1, at(7, 2))
+    const state = game(unit(0, 0, MIDDLE), far, other)
+    expect(sightingsOf(ground, state, 0, [])).toEqual([])
+    const named = sightingsOf(ground, state, 0, [], [2])
+    expect(named).toEqual([[2, far.hex]])
+    // It stays known without being named again; naming a unit of its own does nothing.
+    expect(sightingsOf(ground, state, 0, named, [0])).toBe(named)
   })
 })

@@ -29,6 +29,7 @@ import {
   answerTalk,
   declareWar,
   makePeace,
+  meetingPlace,
   meetingsOf,
   peaceWait,
   powerOf,
@@ -121,6 +122,22 @@ describe('war and peace', () => {
     expect(meetingsOf(ground, related(beside, 0, 1, Relation.Peace))).toEqual([])
     const atCity: GameState = { ...nations(3, unit(0, 2, toward(ground, EAST, 3))), cities: [[], [EAST], []] }
     expect(meetingsOf(ground, atCity)).toEqual([[1, 2]])
+  })
+
+  it('have a place where they met: the other nation\'s unit beside one\'s own unit or city, or its city beside one\'s unit', () => {
+    const ground = settle(field(), EAST)
+    const apart = nations(3, unit(0, 0, at(0, 0)), unit(1, 1, at(4, 0)), unit(2, 2, at(8, 8)))
+    expect(meetingPlace(ground, apart, 0, 1)).toBe(-1)
+    const beside = nations(3, unit(0, 0, at(3, 0)), unit(1, 1, at(4, 0)), unit(2, 2, at(8, 8)))
+    expect(meetingPlace(ground, beside, 0, 1)).toBe(at(4, 0))
+    expect(meetingPlace(ground, beside, 1, 0)).toBe(at(3, 0))
+    expect(meetingPlace(ground, beside, 0, 2)).toBe(-1)
+    // A unit of nation 2 beside the city of nation 1, which has nobody in it: for nation 1 the place is that unit,
+    // for nation 2 it is the city.
+    const walker = toward(ground, EAST, 3)
+    const atCity: GameState = { ...nations(3, unit(0, 2, walker)), cities: [[], [EAST], []] }
+    expect(meetingPlace(ground, atCity, 1, 2)).toBe(walker)
+    expect(meetingPlace(ground, atCity, 2, 1)).toBe(EAST)
   })
 
   it('forbid an attack at peace, and allow it again once war is declared', () => {

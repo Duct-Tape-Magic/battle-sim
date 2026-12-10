@@ -143,5 +143,9 @@ export function loadGame(saved: unknown, hexes?: number): GameState | null {
         : town,
     )
     .map((town) => (town.build?.kind === 'unit' && noMore(town.build.soldier) ? { ...town, build: null } : town))
-  return { ...game, units, explored, government, revolution, science, towns }
+  // What the player knew of the rivals' units, if the save says: anything that is not a pair of numbers is dropped.
+  const sightings = Array.isArray(game.sightings)
+    ? game.sightings.filter((one) => Array.isArray(one) && one.length === 2 && typeof one[0] === 'number' && typeof one[1] === 'number')
+    : undefined
+  return { ...game, units, explored, government, revolution, science, towns, sightings }
 }

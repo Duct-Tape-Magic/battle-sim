@@ -22,12 +22,8 @@ interface Props {
   researchAlert: boolean
   onOpenScience: () => void
   onOpenSaves: () => void
-  names: boolean
-  onToggleNames: () => void
   /** What the mouse is over, e.g. "Forest · 12, 30". Empty when it is over nothing. */
   hoverLabel: string
-  grid: boolean
-  onToggleGrid: () => void
   onRandomWorld: () => void
   onOpenWorldDialog: () => void
   onOpenUnits: () => void
@@ -274,26 +270,6 @@ export function TopBar(props: Props) {
         title={`Everything the keyboard can do, and the keys that do it: change any of them${props.keyOf('keys')}`}
       >
         Keys
-      </button>
-
-      <button
-        type="button"
-        className={props.names ? 'button names-button is-on' : 'button names-button'}
-        aria-pressed={props.names}
-        onClick={props.onToggleNames}
-        title={`Show or hide city names${props.keyOf('names')}`}
-      >
-        Names
-      </button>
-
-      <button
-        type="button"
-        className={props.grid ? 'button grid-button is-on' : 'button grid-button'}
-        aria-pressed={props.grid}
-        onClick={props.onToggleGrid}
-        title={`Show or hide the hex grid${props.keyOf('grid')}`}
-      >
-        Grid
       </button>
     </header>
   )

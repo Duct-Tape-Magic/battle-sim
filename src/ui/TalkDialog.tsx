@@ -14,7 +14,7 @@ export function TalkDialog({ game, talk, onAnswer }: Props) {
   const able = canPay(game, talk)
   const color = `#${(game.nations[talk.from]?.color ?? 0).toString(16).padStart(6, '0')}`
   return (
-    <div className="dialog-backdrop">
+    <div className="dialog-backdrop talk-backdrop">
       <div className="panel dialog talk-dialog" role="alertdialog" aria-label={words.title}>
         <h2 className="panel-title">
           <span className="flag-dot" style={{ background: color }} aria-hidden="true" /> {words.title}

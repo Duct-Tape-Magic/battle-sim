@@ -605,16 +605,20 @@ const JET_FIGHTER = mirrored([
   '.cGGGGGGGGGaaGGGGk..',
 ])
 
+/**
+ * A heavy bomber of the first jet years, from above: a long thin body, wings swept far back and very wide, two pods
+ * of engines slung ahead of each wing, and a small swept tail.
+ */
 const JET_BOMBER = mirrored([
-  '....................',
-  '.....ww.............',
-  '......www...........',
-  '.......wwwGk........',
-  '........www.........',
-  'w........www........',
-  'ww.......wwwGk......',
-  '.ww.......wwww......',
-  '.cwwwwwwwwwwwwwwwaa.',
+  '......G.............',
+  '......GG............',
+  '.......GGgK.........',
+  '........GG..........',
+  '.........GG.........',
+  '..........GGgK......',
+  'GG........GGG.......',
+  '.GGG......GGGG......',
+  'gGGGGGGGGGGGGGGGaaG.',
 ])
 
 const MULTIROLE_FIGHTER = mirrored([

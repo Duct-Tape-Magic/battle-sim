@@ -118,6 +118,33 @@ export function seesUnit(ground: Ground, sight: Sight, unit: Unit): boolean {
 }
 
 /**
+ * The other sides' units a nation knows of, each as its id and the hex it
+ * was seen on. A unit once seen stays known where it stands until it moves
+ * (PLAN.md, decision 182): after that it is known only when seen again.
+ */
+export type Sightings = readonly (readonly [number, number])[]
+
+/**
+ * What a nation knows of the other sides' units now, from what it knew: the
+ * units it can see, the units named in `also` (one that attacked it out of
+ * the dark, one that walked into its empty city), and the units it knew of
+ * that still stand where it saw them. The list given is handed back when
+ * nothing has changed.
+ */
+export function sightingsOf(ground: Ground, game: GameState, nation: number, before: Sightings, also: readonly number[] = []): Sightings {
+  const sight = sightOf(ground, game, nation)
+  const was = new Map<number, number>()
+  for (const [id, hex] of before) was.set(id, hex)
+  const next: [number, number][] = []
+  for (const unit of game.units) {
+    if (unit.owner === nation) continue
+    if (was.get(unit.id) === unit.hex || also.includes(unit.id) || seesUnit(ground, sight, unit)) next.push([unit.id, unit.hex])
+  }
+  if (next.length === before.length && next.every(([id, hex], at) => before[at][0] === id && before[at][1] === hex)) return before
+  return next
+}
+
+/**
  * The land a side knows after a unit of its has stood on each of these
  * hexes: a new array if anything was added, or the same one if not.
  */

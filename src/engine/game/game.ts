@@ -180,6 +180,11 @@ export interface GameState {
   readonly peaceFrom?: readonly (readonly number[])[]
   /** What rivals have said to the player, not yet answered. */
   readonly talks: readonly Talk[]
+  /**
+   * The rivals' units the player knows of, as a saved game keeps them (see `Sightings` in sight.ts). The app
+   * keeps this as the game is played and writes it into every save; the rules never read it.
+   */
+  readonly sightings?: readonly (readonly [number, number])[]
   /** The difficulty level (see DIFFICULTIES in src/data/nations.ts). */
   readonly difficulty: number
   /** For each nation, which player the computer plays it as (see Grade): dealt by the level when the game starts. */
