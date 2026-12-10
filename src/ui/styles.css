@@ -1914,7 +1914,7 @@ select {
 
 /* The land is drawn as large as the screen has room for. */
 .city-column.is-land .land-map {
-  width: min(100%, calc((100vh - 480px) * 1.09));
+  width: min(100%, calc((100vh - 540px) * 1.09));
   min-width: 240px;
   margin: 0 auto;
 }
@@ -2148,18 +2148,53 @@ select {
   border-bottom-color: var(--accent);
 }
 
-.city-units {
+/* The city's units: a row of pictures for those in it, another for those out of it. */
+.city-unit-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px 16px;
+}
+
+.city-unit-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.city-unit-row {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 8px 0 0;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 0;
   padding: 0;
   list-style: none;
 }
 
-.city-units .button {
-  width: 100%;
-  justify-content: flex-start;
+.city-unit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 92px;
+  height: 100%;
+  padding: 6px 4px;
+  background: var(--field);
+  border: 2px solid var(--line);
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+}
+
+.city-unit:hover,
+.city-unit:focus-visible {
+  border-color: #1bc24c;
+}
+
+.city-unit-name {
+  overflow-wrap: anywhere;
 }
 
 /* On a narrow screen the three columns follow one another, and the whole screen scrolls. */

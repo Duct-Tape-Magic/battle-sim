@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { CITY_SIZES } from '../data/cities.ts'
-import { isAircraft, isLandUnit, isUnarmed, unitName } from '../engine/units/unit.ts'
+import { isAircraft, isLandUnit, isUnarmed, unitName, unitWeapon } from '../engine/units/unit.ts'
 import type { Unit } from '../engine/units/unit.ts'
+import { paintUnit } from '../render/unitArt.ts'
+import { Picture } from './UnitGallery.tsx'
 import { BuildChoices, Buildings, BuildNow, Citizens, FoodStore, LandMap, People, Resources, sizeOf } from './CityPanel.tsx'
 import type { CityProps } from './CityPanel.tsx'
 
@@ -9,11 +11,11 @@ interface Props extends CityProps {
   /** The city's name, and whether it is the nation's capital. */
   name: string
   capital: boolean
-  /** The player's units standing in the city. */
+  /** The player's units that the city built, wherever they are, and those of the player's that stand in it. */
   units: readonly Unit[]
   /** Why nothing may be ordered just now, in words, while the screen is locked. */
   lockedWhy?: string
-  /** Close the screen with one of those units selected, ready for orders. */
+  /** Close the screen with one of those units selected, ready for orders; the map goes to one that is away. */
   onSelectUnit: (id: number) => void
   /** Step to the player's previous or next city. Missing when this is the only one. */
   onPrevious?: () => void
@@ -25,8 +27,9 @@ interface Props extends CityProps {
  * The screen of a city of the player's own, opened by a double click on the city. It
  * covers the whole map. The citizens stand in a row across the top. Below
  * them, on the left, is what the city makes, how its people feel and its
- * store of Food; in the middle its land, and the units that stand in it;
- * on the right what it builds, and its buildings or what it could build
+ * store of Food; in the middle its land, and a picture of every unit it
+ * built, in the city or out of it, and of the units of other cities that
+ * stand in it; on the right what it builds, and its buildings or what it could build
  * instead (PLAN.md, section 0.3). Esc closes it, and the arrow keys step
  * through the player's cities.
  */
@@ -103,43 +106,12 @@ export function CityDialog(props: Props) {
           </div>
         </section>
 
-        <section className="city-column is-land" aria-label="The city's land and the units in it">
+        <section className="city-column is-land" aria-label="The city's land and its units">
           <div className="city-box">
             <LandMap {...props} />
           </div>
           <div className="city-box">
-            <h3 className="section-title">Units here</h3>
-            {units.length === 0 ? (
-              <p className="muted">No unit of yours stands in the city.</p>
-            ) : (
-              <ul className="city-units">
-                {units.map((unit) => (
-                  <li key={unit.id}>
-                    <button
-                      type="button"
-                      className="button is-quiet"
-                      onClick={() => onSelectUnit(unit.id)}
-                      title="Close the city with this unit selected"
-                    >
-                      {unitName(unit)}
-                      <span className="muted">
-                        {unit.fortified
-                          ? isLandUnit(unit) && !isUnarmed(unit)
-                            ? ' · fortified'
-                            : ' · on sentry'
-                          : isAircraft(unit)
-                            ? unit.movesLeft > 0
-                              ? ' · can fly'
-                              : ' · has flown'
-                            : unit.movesLeft > 0
-                              ? ' · can move'
-                              : ' · has moved'}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <CityUnits units={units} city={town.hex} color={props.game.nations[props.game.player].color} onSelect={onSelectUnit} />
           </div>
         </section>
 
@@ -154,5 +126,70 @@ export function CityDialog(props: Props) {
         </section>
       </div>
     </div>
+  )
+}
+
+/** What a unit is doing, in a word or two. */
+function unitState(unit: Unit): string {
+  if (unit.fortified) return isLandUnit(unit) && !isUnarmed(unit) ? 'fortified' : 'on sentry'
+  if (unit.job) return 'at work'
+  if (isAircraft(unit)) return unit.movesLeft > 0 ? 'can fly' : 'has flown'
+  return unit.movesLeft > 0 ? 'can move' : 'has moved'
+}
+
+/**
+ * The units of a city, each as its picture: those it built that stand in
+ * it, those it built that are out of it, and the units of other cities
+ * that stand in it. A click on one closes the city with it selected.
+ */
+function CityUnits({ units, city, color, onSelect }: { units: readonly Unit[]; city: number; color: number; onSelect: (id: number) => void }) {
+  const inside = units.filter((unit) => unit.home === city && unit.hex === city)
+  const away = units.filter((unit) => unit.home === city && unit.hex !== city)
+  const guests = units.filter((unit) => unit.home !== city && unit.hex === city)
+  const group = (title: string, list: readonly Unit[], none: string, where: string) => (
+    <div className="city-unit-group">
+      <h4 className="city-unit-title">
+        {title} <span className="muted">· {list.length}</span>
+      </h4>
+      {list.length === 0 ? (
+        <p className="muted">{none}</p>
+      ) : (
+        <ul className="city-unit-row">
+          {list.map((unit) => (
+            <li key={unit.id}>
+              <UnitTile unit={unit} color={color} where={where} onSelect={onSelect} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+  return (
+    <>
+      <h3 className="section-title">Units</h3>
+      <div className="city-unit-groups">
+        {group('Built here, in the city', inside, 'None.', 'built here, in the city')}
+        {group('Built here, out of the city', away, 'None.', 'built here, out of the city')}
+        {guests.length > 0 && group('Built elsewhere, in the city', guests, '', 'built elsewhere, in the city')}
+      </div>
+    </>
+  )
+}
+
+/** One unit as the picture it has on the map, with its name and what it is doing under it. */
+function UnitTile({ unit, color, where, onSelect }: { unit: Unit; color: number; where: string; onSelect: (id: number) => void }) {
+  const picture = useMemo(() => paintUnit(unit.soldier, unitWeapon(unit), color), [unit.soldier, unit.weapon, color])
+  const name = unitName(unit)
+  return (
+    <button
+      type="button"
+      className="city-unit"
+      onClick={() => onSelect(unit.id)}
+      title={`${name}, ${where}, ${unitState(unit)}. Click to close the city with this unit selected.`}
+    >
+      <Picture picture={picture} scale={2} label={`${name}, ${where}`} />
+      <span className="city-unit-name">{name}</span>
+      <span className="city-unit-state muted">{unitState(unit)}</span>
+    </button>
   )
 }

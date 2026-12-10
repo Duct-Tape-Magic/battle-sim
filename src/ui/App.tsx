@@ -1841,8 +1841,14 @@ export function App() {
                   ? 'Your rivals are moving: orders wait until they have finished.'
                   : undefined
             }
-            units={unitsHere.filter((one) => one.owner === game.player)}
+            units={game.units.filter((one) => one.owner === game.player && (one.hex === selected || one.home === selected))}
             onSelectUnit={(id) => {
+              // A unit out of the city is gone to on the map.
+              const hex = game.units.find((one) => one.id === id)?.hex ?? selected
+              if (hex !== selected) {
+                setSelected(hex)
+                view?.focus(hex)
+              }
               setUnitId(id)
               setCityOpen(false)
             }}
