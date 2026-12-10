@@ -390,7 +390,7 @@ function tally(
   science += wonder('science')
   const markets = has(town, Building.MarketHall) ? MARKET_PERCENT + (has(town, Building.Exchange) ? EXCHANGE_PERCENT : 0) : 0
   tax = Math.floor((tax * (100 + markets + wonder('taxPercent'))) / 100)
-  luxury = Math.floor((luxury * (100 + markets)) / 100)
+  luxury = Math.floor((luxury * (100 + markets + wonder('taxPercent'))) / 100)
   const libraries = has(town, Building.Library) ? LIBRARY_PERCENT + (has(town, Building.University) ? UNIVERSITY_PERCENT : 0) : 0
   science = Math.floor((science * (100 + libraries + wonder('sciencePercent'))) / 100)
   // A nation in the middle of a revolution makes no science.

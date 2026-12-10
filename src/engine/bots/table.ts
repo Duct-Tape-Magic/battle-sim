@@ -39,9 +39,25 @@ export interface GovernmentNumbers {
   readonly share6: number
   /** Points added to that share for each city the nation has lost in the last twenty turns. */
   readonly shareLost: number
-  /** The tax and the Luxury it sets, in percent; the rest is science. Tax goes up by itself while the nation cannot pay its way. */
+  /**
+   * The tax and the Luxury it sets, in percent, for each of the six ages,
+   * as the share goes: `tax` and `luxury` in the first, `tax2` and
+   * `luxury2` in the second and so on; what the two leave is science, so
+   * all three rates go by the age (PLAN.md, decision 193). Tax goes up by
+   * itself while the nation cannot pay its way.
+   */
   readonly tax: number
+  readonly tax2: number
+  readonly tax3: number
+  readonly tax4: number
+  readonly tax5: number
+  readonly tax6: number
   readonly luxury: number
+  readonly luxury2: number
+  readonly luxury3: number
+  readonly luxury4: number
+  readonly luxury5: number
+  readonly luxury6: number
   /** The Luxury it sets in place of `luxury` under a government whose cities celebrate We Love the President's Day (PLAN.md, decision 171). */
   readonly celebrate: number
   /** The highest government it will change to: 0 a chiefdom, 1 a kingdom, 2 a republic, 3 a democracy. */
@@ -177,7 +193,17 @@ export const FIRST_BOTS: BotTable = {
     share6: 50,
     shareLost: 0,
     tax: 30,
+    tax2: 30,
+    tax3: 30,
+    tax4: 30,
+    tax5: 30,
+    tax6: 30,
     luxury: 0,
+    luxury2: 0,
+    luxury3: 0,
+    luxury4: 0,
+    luxury5: 0,
+    luxury6: 0,
     celebrate: 0,
     rule: 1,
     warAt: 100,
@@ -244,7 +270,8 @@ export const FIRST_BOTS: BotTable = {
 /**
  * A table read from a file, with the first table's number for any it does
  * not name: a table from before a number was added. A table from before
- * the share went by the age has its one share in every age.
+ * the share went by the age has its one share in every age, and one from
+ * before the tax and the Luxury did has its one of each in every age.
  */
 /** How far from every other city a table founds its own: a table of a game saved before the number was (decision 178) has none, and is read as the first. */
 export function cityGapOf(table: BotTable): number {
@@ -253,7 +280,13 @@ export function cityGapOf(table: BotTable): number {
 
 export function wholeTable(table: BotTable): BotTable {
   const one = table.government?.share ?? FIRST_BOTS.government.share
-  const ages = { share2: one, share3: one, share4: one, share5: one, share6: one }
+  const tax = table.government?.tax ?? FIRST_BOTS.government.tax
+  const luxury = table.government?.luxury ?? FIRST_BOTS.government.luxury
+  const ages = {
+    ...{ share2: one, share3: one, share4: one, share5: one, share6: one },
+    ...{ tax2: tax, tax3: tax, tax4: tax, tax5: tax, tax6: tax },
+    ...{ luxury2: luxury, luxury3: luxury, luxury4: luxury, luxury5: luxury, luxury6: luxury },
+  }
   return {
     kind: 'bots',
     government: { ...FIRST_BOTS.government, ...ages, ...table.government },

@@ -5,6 +5,9 @@
  * - **By the age.** The table names a share for each of the six ages of
  *   the tree of discoveries. A nation is in the age of the newest
  *   discovery it has.
+ * - **The rates too.** The table names a tax and a Luxury for each age in
+ *   the same way (`taxInAge`, `luxuryInAge`); the government bot sets
+ *   them and puts the rest into science (government.ts).
  * - **While it is being taken.** For each city the nation has lost in the
  *   last twenty turns, taken or destroyed, so many points are added
  *   (`shareLost`).
@@ -27,6 +30,18 @@ export function ageOf(game: GameState, nation: number): number {
 export function shareInAge(table: BotTable, age: number): number {
   const rule = table.government
   return [rule.share, rule.share2, rule.share3, rule.share4, rule.share5, rule.share6][Math.max(1, Math.min(6, age)) - 1]
+}
+
+/** The tax its table names for an age, in percent. A table of a game saved before the tax went by the age (decision 193) has one tax, for every age. */
+export function taxInAge(table: BotTable, age: number): number {
+  const rule = table.government
+  return [rule.tax, rule.tax2, rule.tax3, rule.tax4, rule.tax5, rule.tax6][Math.max(1, Math.min(6, age)) - 1] ?? rule.tax
+}
+
+/** The Luxury its table names for an age, in percent, read as the tax is. */
+export function luxuryInAge(table: BotTable, age: number): number {
+  const rule = table.government
+  return [rule.luxury, rule.luxury2, rule.luxury3, rule.luxury4, rule.luxury5, rule.luxury6][Math.max(1, Math.min(6, age)) - 1] ?? rule.luxury
 }
 
 /** The share of its Production a nation gives its military this turn, in percent. */

@@ -3,9 +3,10 @@
  * section 0.3).
  *
  * There are 18, three for each age, and each comes with a discovery. A
- * city builds one like a building. Each does one thing, for the city it stands in or for every city
- * of the nation that holds that city. A wonder goes with its city: whoever
- * takes the city has the wonder.
+ * city builds one like a building. Each does one thing, for every city of
+ * the nation that holds the city it stands in (PLAN.md, decision 196: none
+ * works for its own city alone). A wonder goes with its city: whoever takes
+ * the city has the wonder.
  *
  * The names and effects are our own.
  *
@@ -21,11 +22,11 @@ export type WonderEffect =
   | 'trade'
   | 'tax'
   | 'science'
-  /** Percent added to a city's Production, tax or science. */
+  /** Percent added to a city's Production, to its tax and Luxury, or to its science. */
   | 'productionPercent'
   | 'taxPercent'
   | 'sciencePercent'
-  /** Trade from every water hex the city works. */
+  /** Trade from every water hex a city works. */
   | 'seaTrade'
   /** The city counts as having a Granary, or a Barracks. */
   | 'granary'
@@ -49,8 +50,6 @@ export interface WonderDef {
   readonly effect: WonderEffect
   /** How much of it: citizens, points or percent. 1 for an effect that is simply there. */
   readonly amount: number
-  /** Does it work for every city of the nation that holds it, or only for the city it stands in? */
-  readonly scope: 'city' | 'nation'
   /** What it does, in words. */
   readonly text: string
 }
@@ -64,35 +63,34 @@ const w = (
   cost: number,
   effect: WonderEffect,
   amount: number,
-  scope: 'city' | 'nation',
   text: string,
-): WonderDef => ({ id, key, name, age, discovery, cost, effect, amount, scope, text })
+): WonderDef => ({ id, key, name, age, discovery, cost, effect, amount, text })
 
 export const WONDERS: readonly WonderDef[] = [
   // 1. Stone and bronze
-  w(0, 'standing-stones', 'The Standing Stones', 1, 'rites', 120, 'content', 1, 'nation', '1 more content citizen in every city of yours'),
-  w(1, 'great-storehouse', 'The Great Storehouse', 1, 'masonry', 120, 'granary', 1, 'nation', 'Every city of yours keeps half its Food when it grows, as with a Granary'),
-  w(2, 'pilots-tower', "The Pilots' Tower", 1, 'oars', 100, 'seaTrade', 1, 'city', '+1 Trade from every water hex its city works'),
+  w(0, 'standing-stones', 'The Standing Stones', 1, 'rites', 120, 'content', 1, '1 more content citizen in every city of yours'),
+  w(1, 'great-storehouse', 'The Great Storehouse', 1, 'masonry', 120, 'granary', 1, 'Every city of yours keeps half its Food when it grows, as with a Granary'),
+  w(2, 'pilots-tower', "The Pilots' Tower", 1, 'oars', 100, 'seaTrade', 1, '+1 Trade from every water hex your cities work'),
   // 2. Iron
-  w(3, 'royal-road', 'The Royal Road', 2, 'trade', 180, 'trade', 2, 'nation', '+2 Trade in every city of yours'),
-  w(4, 'law-pillar', 'The Pillar of Laws', 2, 'laws', 180, 'tax', 2, 'nation', '+2 money a turn from every city of yours'),
-  w(5, 'iron-gate', 'The Iron Gate', 2, 'iron-working', 180, 'cityDefense', 25, 'nation', 'Units in your cities defend 25% better'),
+  w(3, 'royal-road', 'The Royal Road', 2, 'trade', 180, 'trade', 2, '+2 Trade in every city of yours'),
+  w(4, 'law-pillar', 'The Pillar of Laws', 2, 'laws', 180, 'tax', 2, '+2 money a turn from every city of yours'),
+  w(5, 'iron-gate', 'The Iron Gate', 2, 'iron-working', 180, 'cityDefense', 25, 'Units in your cities defend 25% better'),
   // 3. Castles
-  w(6, 'house-of-scholars', 'The House of Scholars', 3, 'scholarship', 260, 'sciencePercent', 50, 'city', '+50% science in its city'),
-  w(7, 'merchants-hall', "The Merchants' Hall", 4, 'economics', 260, 'taxPercent', 50, 'city', '+50% tax in its city'),
-  w(8, 'great-hospice', 'The Great Hospice', 3, 'medicine', 260, 'content', 3, 'city', '3 more content citizens in its city'),
+  w(6, 'house-of-scholars', 'The House of Scholars', 3, 'scholarship', 260, 'sciencePercent', 50, '+50% science in every city of yours'),
+  w(7, 'merchants-hall', "The Merchants' Hall", 4, 'economics', 260, 'taxPercent', 50, '+50% tax and Luxury in every city of yours'),
+  w(8, 'great-hospice', 'The Great Hospice', 3, 'medicine', 260, 'content', 2, '2 more content citizens in every city of yours'),
   // 4. Gunpowder
-  w(9, 'grand-arsenal', 'The Grand Arsenal', 4, 'cannon-founding', 340, 'barracks', 1, 'nation', 'Units built in any city of yours are Regulars, as with a Barracks'),
-  w(10, 'printing-house', 'The Printing House', 4, 'printing', 340, 'science', 2, 'nation', '+2 science in every city of yours'),
-  w(11, 'assembly-hall', 'The Assembly Hall', 4, 'parliament', 340, 'calmWar', 1, 'nation', 'A war makes none of your citizens unhappy, whatever your government'),
+  w(9, 'grand-arsenal', 'The Grand Arsenal', 4, 'cannon-founding', 340, 'barracks', 1, 'Units built in any city of yours are Regulars, as with a Barracks'),
+  w(10, 'printing-house', 'The Printing House', 4, 'printing', 340, 'science', 2, '+2 science in every city of yours'),
+  w(11, 'assembly-hall', 'The Assembly Hall', 4, 'parliament', 340, 'calmWar', 1, 'A war makes none of your citizens unhappy, whatever your government'),
   // 5. Steam and steel
-  w(12, 'great-ironworks', 'The Great Ironworks', 5, 'chemistry', 440, 'productionPercent', 50, 'city', '+50% Production in its city'),
-  w(13, 'great-exhibition', 'The Great Exhibition', 5, 'factory-system', 440, 'production', 2, 'nation', '+2 Production in every city of yours'),
-  w(14, 'power-station', 'The Grand Power Station', 5, 'electricity', 440, 'content', 1, 'nation', '1 more content citizen in every city of yours'),
+  w(12, 'great-ironworks', 'The Great Ironworks', 5, 'chemistry', 440, 'productionPercent', 25, '+25% Production in every city of yours'),
+  w(13, 'great-exhibition', 'The Great Exhibition', 5, 'factory-system', 440, 'production', 2, '+2 Production in every city of yours'),
+  w(14, 'power-station', 'The Grand Power Station', 5, 'electricity', 440, 'content', 1, '1 more content citizen in every city of yours'),
   // 6. Engines and flight
-  w(15, 'research-institute', 'The Research Institute', 6, 'electronics', 560, 'sciencePercent', 100, 'city', '+100% science in its city'),
-  w(16, 'broadcasting-house', 'Broadcasting House', 6, 'radio', 560, 'trade', 3, 'nation', '+3 Trade in every city of yours'),
-  w(17, 'proving-ground', 'The Proving Ground', 6, 'combined-arms', 560, 'attack', 10, 'nation', 'Your land units attack 10% better'),
+  w(15, 'research-institute', 'The Research Institute', 6, 'electronics', 560, 'sciencePercent', 100, '+100% science in every city of yours'),
+  w(16, 'broadcasting-house', 'Broadcasting House', 6, 'radio', 560, 'trade', 3, '+3 Trade in every city of yours'),
+  w(17, 'proving-ground', 'The Proving Ground', 6, 'combined-arms', 560, 'attack', 10, 'Your land units attack 10% better'),
 ]
 
 export function wonderDef(id: number): WonderDef {

@@ -55,9 +55,8 @@ const SETTLERS_SHY = 2
 const SITE_YIELD = 1 / 3
 /** What Settlers that improve the land bring a turn, over the years they are at it. */
 const IMPROVE_YIELD = 3
-/** A wonder for the whole nation is worth this for each of its cities, and one for its own city this much. */
+/** A wonder is worth this for each of the nation's cities: every one works for all of them (decision 196). */
 const WONDER_PER_CITY = 1
-const WONDER_ONE_CITY = 2
 
 /** What the city bot thinks of a building, for the government bot to weigh the discovery that brings it: its number for what the building gives. */
 export function buildingWorth(table: BotTable, building: number): number {
@@ -270,7 +269,7 @@ export function civicOrder(ground: Ground, game: GameState, nation: number, town
   }
   if (needs.wonders && numbers.wonder > 0) {
     for (const wonder of WONDERS) {
-      weigh({ kind: 'wonder', wonder: wonder.id }, numbers.wonder * (wonder.scope === 'nation' ? WONDER_PER_CITY * needs.cities : WONDER_ONE_CITY))
+      weigh({ kind: 'wonder', wonder: wonder.id }, numbers.wonder * WONDER_PER_CITY * needs.cities)
     }
   }
   return best

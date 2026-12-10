@@ -29,31 +29,30 @@ export function wondersOf(game: GameState, nation: number): WonderDef[] {
   return nation < 0 ? [] : WONDERS.filter((wonder) => wonderHolder(game, wonder.id) === nation)
 }
 
-/** The wonders that work for a city held by a nation: those that stand in it, and those of the nation that work for all its cities. */
-export function wondersFor(game: GameState, nation: number, hex: number): WonderDef[] {
+/** The wonders that work for a city held by a nation: every wonder the nation holds (decision 196). */
+export function wondersFor(game: GameState, nation: number, _hex: number): WonderDef[] {
   if (nation < 0 || !game.wonders) return []
   const list: WonderDef[] = []
   for (const wonder of WONDERS) {
     const at = game.wonders[wonder.id] ?? -1
     if (at < 0) continue
-    if (wonder.scope === 'city' ? at === hex : holderOf(game, at) === nation) list.push(wonder)
+    if (holderOf(game, at) === nation) list.push(wonder)
   }
   return list
 }
 
 /**
- * What the wonders add of one thing to a city held by a nation: those that
- * stand in the city, and those of the nation that work for all its cities.
- * For a nation as a whole, pass -1 for the city.
+ * What the wonders a nation holds add of one thing to each of its cities
+ * (decision 196: every wonder works for all of them).
  */
-export function wonderSum(game: GameState, nation: number, hex: number, effect: WonderEffect): number {
+export function wonderSum(game: GameState, nation: number, _hex: number, effect: WonderEffect): number {
   if (nation < 0 || !game.wonders) return 0
   let sum = 0
   for (const wonder of WONDERS) {
     if (wonder.effect !== effect) continue
     const at = wonderCity(game, wonder.id)
     if (at < 0) continue
-    if (wonder.scope === 'city' ? at === hex : holderOf(game, at) === nation) sum += wonder.amount
+    if (holderOf(game, at) === nation) sum += wonder.amount
   }
   return sum
 }

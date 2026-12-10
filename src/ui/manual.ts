@@ -284,7 +284,7 @@ export const MANUAL: readonly Chapter[] = [
     title: 'Governments and wonders',
     blocks: [
       text(`You start as a chiefdom. Kingdom, Republic and Democracy come with discoveries. Each sets how high tax and Luxury may go (science has no limit), how many military units your nation holds in peace outside its cities (its standing army), how many cities it rules well, and how your people take a war. Changing takes a revolution of ${REVOLUTION_TURNS} turns, and for those turns you are ruled as a chiefdom. The Government window (V) lists them all.`),
-      text('A wonder is built once in the whole world, by the first nation to finish it, and gives its owner one strong effect. Whoever holds the city holds the wonder. The same window lists the 18 wonders and who has them.'),
+      text('A wonder is built once in the whole world, by the first nation to finish it, and gives its owner one strong effect in every city they hold. Whoever holds its city holds the wonder. The same window lists the 18 wonders and who has them.'),
     ],
   },
   {

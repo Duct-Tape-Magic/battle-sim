@@ -7,9 +7,11 @@ import { campaignOf, needFor, planCampaign } from '../src/engine/bots/campaign.t
 import { bestSite, colonistsWaiting, colonyFor } from '../src/engine/bots/cities.ts'
 import { colonySite } from '../src/engine/bots/colonies.ts'
 import { craftOf, craftOrder } from '../src/engine/bots/fleet.ts'
-import { ageOf, shareInAge, shareNow } from '../src/engine/bots/share.ts'
+import { runRates } from '../src/engine/bots/government.ts'
+import { ageOf, luxuryInAge, shareInAge, shareNow, taxInAge } from '../src/engine/bots/share.ts'
 import { cityGapOf, FIRST_BOTS, wholeTable } from '../src/engine/bots/table.ts'
 import type { BotTable } from '../src/engine/bots/table.ts'
+import { ratesOf } from '../src/engine/city/city.ts'
 import { LOSS_MEMORY, lossesOf, razeCity, Relation, restSide, takeCity, townAt } from '../src/engine/game/game.ts'
 import type { GameState, Ground } from '../src/engine/game/game.ts'
 import { gridDistance } from '../src/engine/hex/grid.ts'
@@ -40,6 +42,32 @@ function twoRealms(...units: Unit[]): { ground: Ground; state: GameState } {
     state: { ...game(...units), player: -1, home: [WEST, EAST], cities: [[WEST, SOUTH], [EAST]], towns: [town(WEST), town(SOUTH), town(EAST)] },
   }
 }
+
+describe('the rates a table names', () => {
+  const ages = withGovernment({ tax: 10, tax2: 20, tax3: 30, tax4: 40, tax5: 50, tax6: 60, luxury: 30, luxury2: 20, luxury3: 10, luxury4: 0, luxury5: 10, luxury6: 40 })
+  const LUXURY = [30, 20, 10, 0, 10, 40]
+
+  it('go by the age of the newest discovery a nation has: tax, Luxury, and science as the rest', () => {
+    const { ground, state } = twoRealms()
+    expect([1, 2, 3, 4, 5, 6].map((age) => taxInAge(ages, age))).toEqual([10, 20, 30, 40, 50, 60])
+    expect([1, 2, 3, 4, 5, 6].map((age) => luxuryInAge(ages, age))).toEqual(LUXURY)
+    for (const age of [1, 2, 3, 4, 5, 6]) {
+      const now = knowing(state, firstOf(1), firstOf(age))
+      const luxury = LUXURY[age - 1]
+      expect(ratesOf(runRates(ground, now, 0, ages), 0)).toEqual({ tax: age * 10, luxury, science: 100 - age * 10 - luxury })
+    }
+  })
+
+  it('are the one tax and the one Luxury of a table from before the ages, in every age', () => {
+    const { tax2: _2, tax3: _3, tax4: _4, tax5: _5, tax6: _6, luxury2: _l2, luxury3: _l3, luxury4: _l4, luxury5: _l5, luxury6: _l6, ...old } = FIRST_BOTS.government
+    const saved = { ...FIRST_BOTS, government: { ...old, tax: 20, luxury: 10 } as BotTable['government'] }
+    // Read from a file, and as a game saved before the change carries it.
+    for (const table of [wholeTable(saved), saved]) {
+      expect([1, 2, 3, 4, 5, 6].map((age) => taxInAge(table, age))).toEqual([20, 20, 20, 20, 20, 20])
+      expect([1, 2, 3, 4, 5, 6].map((age) => luxuryInAge(table, age))).toEqual([10, 10, 10, 10, 10, 10])
+    }
+  })
+})
 
 describe("the military's share of Production", () => {
   const ages = withGovernment({ share: 10, share2: 20, share3: 30, share4: 40, share5: 50, share6: 60, shareLost: 15 })

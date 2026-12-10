@@ -4,8 +4,8 @@
  *
  * - **Government.** It changes to the best government it knows, up to the
  *   one its table names.
- * - **Rates.** It sets the tax and the Luxury its table names and puts the
- *   rest into science. While the nation cannot pay its way and has too
+ * - **Rates.** It sets the tax and the Luxury its table names for the age
+ *   the nation is in (share.ts), and puts the rest into science. While the nation cannot pay its way and has too
  *   little put by, tax goes up a step at a time, out of science first and
  *   Luxury after, as far as its government allows.
  * - **Science.** Every discovery has a worth: for a weapon that attacks or
@@ -44,6 +44,7 @@ import { openDiscoveries, scienceOf, setResearch } from '../science/science.ts'
 import { routeTo, regionsOf } from '../units/movement.ts'
 import { unitNumbers } from '../units/numbers.ts'
 import { buildingWorth, wonderWorth } from './cities.ts'
+import { ageOf, luxuryInAge, taxInAge } from './share.ts'
 import type { BotTable } from './table.ts'
 
 /** The discoveries that let Settlers improve the land. */
@@ -68,9 +69,10 @@ const LOSS_TURNS = 10
 
 /** Set the nation's rates for the turn. */
 export function runRates(ground: Ground, start: GameState, nation: number, table: BotTable): GameState {
-  const tax = whole(table.government.tax)
+  const age = ageOf(start, nation)
+  const tax = whole(taxInAge(table, age))
   // A government whose cities celebrate has a Luxury of its own.
-  const luxury = Math.min(whole(governmentOf(start, nation).celebrates ? table.government.celebrate : table.government.luxury), 100 - tax)
+  const luxury = Math.min(whole(governmentOf(start, nation).celebrates ? table.government.celebrate : luxuryInAge(table, age)), 100 - tax)
   let rates: Rates = { tax, luxury, science: 100 - tax - luxury }
   let game = setRates(start, nation, rates)
   const money = game.treasury[nation] ?? 0

@@ -278,12 +278,22 @@ describe('wonders', () => {
     // The Royal Road gives every city 2 Trade; the Great Exhibition 2 Production.
     expect(far(standing(state, 'royal-road', HOME)).trade).toBe(plain.trade + 2)
     expect(far(standing(state, 'great-exhibition', HOME)).production).toBe(plain.production + 2)
-    // The House of Scholars half as much science again, in its own city only.
+    // The House of Scholars half as much science again, wherever in the nation it stands (decision 196).
     const studious = { ...state, rates: [{ tax: 40, science: 60, luxury: 0 }, START_RATES] }
     const science = far(studious).science
     expect(science).toBeGreaterThan(0)
     expect(far(standing(studious, 'house-of-scholars', FAR)).science).toBe(Math.floor(science * 1.5))
-    expect(far(standing(studious, 'house-of-scholars', HOME)).science).toBe(science)
+    expect(far(standing(studious, 'house-of-scholars', HOME)).science).toBe(Math.floor(science * 1.5))
+    // The Merchants' Hall half as much tax and Luxury again, and the Great Ironworks a quarter more Production.
+    const trading = { ...state, rates: [{ tax: 60, science: 0, luxury: 40 }, START_RATES] }
+    const before = far(trading)
+    expect(before.tax).toBeGreaterThan(0)
+    const after = far(standing(trading, 'merchants-hall', HOME))
+    expect(after.tax).toBe(Math.floor(before.tax * 1.5))
+    expect(after.luxury).toBe(Math.floor(before.luxury * 1.5))
+    expect(far(standing(state, 'great-ironworks', HOME)).production).toBe(Math.floor(plain.production * 1.25))
+    // No wonder works for its own city alone.
+    expect(far(standing(sized(6), 'great-hospice', HOME)).mood.calmed).toContainEqual({ label: 'The Great Hospice', citizens: 2 })
     // Held by the other nation, a wonder does nothing for this one.
     expect(far(standing(state, 'royal-road', THEIRS)).trade).toBe(plain.trade)
   })
