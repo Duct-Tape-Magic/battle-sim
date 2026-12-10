@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { carries, carriesNoWeapon, crewFor, FIGHTERS_FOUR, Soldier, SOLDIERS, soldierDef } from '../src/data/soldiers.ts'
+import { carries, carriesNoWeapon, crewFor, FIGHTERS_FOUR, isSoldier, Soldier, SOLDIERS, soldierDef } from '../src/data/soldiers.ts'
 import { discoveryDef, startingDiscoveries } from '../src/data/discoveries.ts'
 import { WEAPON_KINDS, weaponByKey, WEAPONS } from '../src/data/weapons.ts'
+import { unitCost } from '../src/engine/city/build.ts'
 import { UNARMED, unitNumbers } from '../src/engine/units/numbers.ts'
 import { rgb } from '../src/render/palette.ts'
 import { HEX_H, HEX_W, inHex } from '../src/render/pixelHex.ts'
@@ -27,8 +28,8 @@ function differingPixels(a: Uint32Array, b: Uint32Array): number {
 }
 
 describe('the soldier and weapon tables', () => {
-  it('hold the four fighting types, two that carry no weapon, and 38 weapons, clubs to jet bombers', () => {
-    expect(SOLDIERS).toHaveLength(6)
+  it('hold the four fighting types, Militia, two that carry no weapon, and 38 weapons, clubs to jet bombers', () => {
+    expect(SOLDIERS).toHaveLength(7)
     expect(FIGHTERS_FOUR.map((type) => soldierDef(type).name)).toEqual(['Defenders', 'Attackers', 'Rangers', 'Operators'])
     expect(WEAPONS).toHaveLength(38)
     const perKind = WEAPON_KINDS.map((kind) => WEAPONS.filter((weapon) => weapon.kind === kind).length)
@@ -48,8 +49,32 @@ describe('the soldier and weapon tables', () => {
     ])
   })
 
+  it('have Militia: men for 3 Production who add nothing to their weapon, carry what Defenders carry, and cannot be trained', () => {
+    const militia = soldierDef(Soldier.Militia)
+    expect(militia).toMatchObject({ name: 'Militia', cost: 3, attackPercent: 0, defensePercent: 0, movement: 0, discovery: null })
+    expect(militia.carries).toEqual(soldierDef(Soldier.Defender).carries)
+    expect(FIGHTERS_FOUR.some((type) => type === Soldier.Militia)).toBe(false)
+    expect(carriesNoWeapon(Soldier.Militia)).toBe(false)
+    // The numbers of a unit of Militia are its weapon's, on foot, on a horse and at a gun.
+    for (const key of ['club', 'spear', 'pike', 'musket', 'rifle', 'lance', 'cannon']) {
+      const weapon = weaponByKey(key)
+      expect(unitNumbers(Soldier.Militia, weapon)).toEqual({ attack: weapon.attack, defense: weapon.defense, movement: weapon.movement })
+    }
+    // Men and weapon: 13 with a club and 19 with a spear, where Defenders cost 30 and 36.
+    expect(unitCost(Soldier.Militia, weaponByKey('club').id)).toBe(13)
+    expect(unitCost(Soldier.Militia, weaponByKey('spear').id)).toBe(19)
+    expect(unitCost(Soldier.Defender, weaponByKey('club').id)).toBe(30)
+    expect(unitCost(Soldier.Defender, weaponByKey('spear').id)).toBe(36)
+    // Militia with a spear defend as Defenders with a club do, and less well than Defenders with a spear.
+    expect(unitNumbers(Soldier.Militia, weaponByKey('spear')).defense).toBe(unitNumbers(Soldier.Defender, weaponByKey('club')).defense)
+    expect(unitNumbers(Soldier.Militia, weaponByKey('spear')).defense).toBeLessThan(unitNumbers(Soldier.Defender, weaponByKey('spear')).defense)
+  })
+
   it('number every row by its place and give every weapon its own key', () => {
-    SOLDIERS.forEach((soldier, index) => expect(soldier.id).toBe(index))
+    // Soldier types keep the numbers written into saved games: 6 was the Envoy, which is gone, and is never used again.
+    expect(SOLDIERS.map((soldier) => soldier.id)).toEqual([0, 1, 2, 3, 4, 5, 7])
+    for (const soldier of SOLDIERS) expect(soldierDef(soldier.id)).toBe(soldier)
+    expect(isSoldier(6)).toBe(false)
     WEAPONS.forEach((weapon, index) => expect(weapon.id).toBe(index))
     expect(new Set(WEAPONS.map((weapon) => weapon.key)).size).toBe(WEAPONS.length)
     expect(new Set(SOLDIERS.map((soldier) => soldier.key)).size).toBe(SOLDIERS.length)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Building, BUILDINGS, buildingDef, FORTRESS_PARTS, FORTRESS_PERCENT, partsOf } from '../src/data/buildings.ts'
-import { CATCH_UP_PERCENT, costOfDiscovery, DISCOVERIES, DISCOVERY_COST, discoveryDef, startingDiscoveries } from '../src/data/discoveries.ts'
+import { AGE_PRICES, CATCH_UP_PERCENT, DISCOVERIES, discoveryDef, priceOfDiscovery, startingDiscoveries } from '../src/data/discoveries.ts'
 import { CONTENT_CITIZENS, END_TURN, START_RATES, SUPERPOWER_SHARE, turnName, UNIT_SUPPORT, WATERWORKS_LIMIT } from '../src/data/economy.ts'
 import { CORRUPTION_MOST, corruptionOf, Government, GOVERNMENTS, governmentDef, UNREST_STEP, unrestOf } from '../src/data/governments.ts'
 import { Improvement } from '../src/data/improvements.ts'
@@ -1289,12 +1289,12 @@ describe('science', () => {
   /** The same game as it really starts: nothing discovered. */
   const fresh: GameState = { ...state, science: [startScience(), startScience()] }
 
-  it('starts every nation knowing nothing: clubs, the three types that carry them, Settlers, and no building', () => {
+  it('starts every nation knowing nothing: clubs, the four types that carry them, Settlers, and no building', () => {
     expect(startingDiscoveries()).toEqual([])
     expect(scienceOf(fresh, 0)).toEqual({ known: [], researching: null, beakers: 0 })
     expect(weaponsOf(fresh, 0).map((weapon) => weapon.key)).toEqual(['club'])
     // Operators need no discovery either, but there is no machine for them to run yet.
-    expect(soldiersOf(fresh, 0).map((soldier) => soldier.name)).toEqual(['Defenders', 'Attackers', 'Rangers', 'Operators', 'Settlers'])
+    expect(soldiersOf(fresh, 0).map((soldier) => soldier.name)).toEqual(['Defenders', 'Attackers', 'Rangers', 'Operators', 'Militia', 'Settlers'])
     expect(buildingsOf(fresh, 0)).toEqual([])
     // With the first three ages and the first firearms, as the nations of these tests have:
     expect(weaponsOf(state, 0).map((weapon) => weapon.key)).toEqual([
@@ -1315,7 +1315,7 @@ describe('science', () => {
       'galley',
       'sailing-ship',
     ])
-    expect(soldiersOf(state, 0).map((soldier) => soldier.name)).toEqual(['Defenders', 'Attackers', 'Rangers', 'Operators', 'Settlers'])
+    expect(soldiersOf(state, 0).map((soldier) => soldier.name)).toEqual(['Defenders', 'Attackers', 'Rangers', 'Operators', 'Militia', 'Settlers'])
   })
 
   it('has a tree in which everything a discovery needs comes before it, in the same age or an earlier one', () => {
@@ -1345,33 +1345,49 @@ describe('science', () => {
     expect(setResearch(state, 0, 'rifling')).toBe(state)
   })
 
-  it('costs more with every discovery made, by the square: 1, 3, 7, and 2,000 for the fiftieth', () => {
-    // 0.8 of the square of which discovery it is, to the nearest whole number, and never less than 1.
-    expect(DISCOVERY_COST).toBeCloseTo(0.8)
-    expect([0, 1, 2, 3, 9, 19, 49].map(costOfDiscovery)).toEqual([1, 3, 7, 13, 80, 320, 2000])
-    expect(discoveryCost(fresh, 0)).toBe(1)
+  it('has a fixed price by its age, whatever the nation knows and whatever it learns first', () => {
+    expect(AGE_PRICES).toEqual([40, 150, 400, 900, 1600, 2600])
+    for (const one of DISCOVERIES) expect(priceOfDiscovery(one.key)).toBe(AGE_PRICES[one.age - 1])
+    // Dearer age by age, and each step smaller than the last: 3.75, 2.67, 2.25, 1.78 and 1.63 times.
+    const steps = AGE_PRICES.slice(1).map((price, k) => price / AGE_PRICES[k])
+    steps.forEach((step, k) => {
+      expect(step).toBeGreaterThan(1.5)
+      if (k > 0) expect(step).toBeLessThan(steps[k - 1])
+    })
+    // The whole tree costs about what it did when the price went by how many a nation had made (62,025).
+    const whole = DISCOVERIES.reduce((sum, one) => sum + priceOfDiscovery(one.key), 0)
+    expect(whole).toBe(61450)
+    // Choosing one changes the price of no other: Writing costs the same before Farming and after it, and after forty more.
+    const toward = (state: GameState, key: string): number => discoveryCost(setResearch(state, 0, key), 0)
+    expect(toward(fresh, 'writing')).toBe(40)
     const one = learn(fresh, 0, 'farming')
-    expect(discoveryCost(one, 0)).toBe(3)
-    expect(discoveryCost(learn(one, 0, 'writing'), 0)).toBe(7)
-    // The fiftieth costs thousands of times the first: the last weapons come late.
-    const many = { ...fresh, science: [{ ...scienceOf(fresh, 0), known: DISCOVERIES.slice(0, 49).map((each) => each.key) }, startScience()] }
-    expect(discoveryCost(many, 0)).toBe(2000)
+    expect(toward(one, 'writing')).toBe(40)
+    expect(discoveryCost(one, 0, 'bronze-working')).toBe(40)
+    const many = { ...fresh, science: [{ ...scienceOf(fresh, 0), known: DISCOVERIES.filter((each) => each.key !== 'writing' && each.age < 5).map((each) => each.key) }, startScience()] }
+    expect(discoveryCost(many, 0, 'writing')).toBe(40)
+    expect(discoveryCost(many, 0, 'steam-engine')).toBe(1600)
+    expect(discoveryCost(fresh, 0, 'jet-engine')).toBe(2600)
+    // A nation that works toward nothing has nothing to pay.
+    expect(discoveryCost(fresh, 0)).toBe(0)
+    // The straight line to gunpowder, with the twelve it rests on, is no cheaper than they are: 3,010 (it was 655).
+    const line = ['rites', 'writing', 'bronze-working', 'mining', 'masonry', 'laws', 'kingship', 'iron-working', 'philosophy', 'mathematics', 'feudal-levy', 'scholarship', 'gunpowder']
+    expect(line.reduce((sum, key) => sum + priceOfDiscovery(key), 0)).toBe(5 * 40 + 5 * 150 + 2 * 400 + 900)
     // The same for a nation the computer plays, on every difficulty level.
     DIFFICULTIES.forEach((_, id) => {
-      expect(discoveryCost({ ...fresh, difficulty: id }, 1)).toBe(1)
-      expect(discoveryCost({ ...fresh, difficulty: id }, 0)).toBe(1)
+      expect(discoveryCost({ ...fresh, difficulty: id }, 1, 'farming')).toBe(40)
+      expect(discoveryCost({ ...fresh, difficulty: id }, 0, 'farming')).toBe(40)
     })
   })
 
   it('costs less for a discovery the nations it has met know: half when all of them do, in proportion when some do', () => {
     expect(CATCH_UP_PERCENT).toBe(50)
-    // Four nations. The first has made nine discoveries, so its tenth costs 80; it has met the second and the third,
+    // Four nations. The first works toward Coinage, which costs 150; it has met the second and the third,
     // one at war and one at peace, and never the fourth.
     const nine = ['farming', 'bronze-working', 'bowmaking', 'masonry', 'rites', 'writing', 'oars', 'riding', 'mining']
     const knowing = (...nations: number[]) => [0, 1, 2, 3].map((nation) =>
       nation === 0
-        ? { known: nine, researching: 'drill', beakers: 0 }
-        : { known: nations.includes(nation) ? ['bronze-working', 'drill'] : [], researching: null, beakers: 0 },
+        ? { known: nine, researching: 'coinage', beakers: 0 }
+        : { known: nations.includes(nation) ? ['bronze-working', 'coinage'] : [], researching: null, beakers: 0 },
     )
     const world = (...nations: number[]): GameState => ({
       ...fresh,
@@ -1384,27 +1400,26 @@ describe('science', () => {
         [0, 0, 0, 0],
       ],
     })
-    expect(costOfDiscovery(9)).toBe(80)
-    // Nobody it has met knows Drill: full price, whether it asks of Drill or of what it works toward.
-    expect(discoveryCost(world(), 0)).toBe(80)
-    expect(discoveryCost(world(), 0, 'drill')).toBe(80)
-    // Both it has met know it: half. One of the two: a quarter off.
-    expect(discoveryCost(world(1, 2), 0)).toBe(40)
-    expect(discoveryCost(world(1), 0)).toBe(60)
-    expect(discoveryCost(world(2), 0, 'drill')).toBe(60)
+    expect(priceOfDiscovery('coinage')).toBe(150)
+    // Nobody it has met knows Coinage: full price, whether it asks of Coinage or of what it works toward.
+    expect(discoveryCost(world(), 0)).toBe(150)
+    expect(discoveryCost(world(), 0, 'coinage')).toBe(150)
+    // Both it has met know it: half. One of the two: a quarter off, to the nearest whole number.
+    expect(discoveryCost(world(1, 2), 0)).toBe(75)
+    expect(discoveryCost(world(1), 0)).toBe(113)
+    expect(discoveryCost(world(2), 0, 'coinage')).toBe(113)
     // The nation it has never met counts for nothing, knowing or not.
-    expect(discoveryCost(world(3), 0)).toBe(80)
-    expect(discoveryCost(world(1, 2, 3), 0)).toBe(40)
-    // Another discovery nobody knows is full price; and with nothing chosen, so is the next.
-    expect(discoveryCost(world(1, 2), 0, 'coinage')).toBe(80)
-    expect(discoveryCost(world(1, 2), 0, null)).toBe(80)
+    expect(discoveryCost(world(3), 0)).toBe(150)
+    expect(discoveryCost(world(1, 2, 3), 0)).toBe(75)
+    // Another discovery nobody knows is full price.
+    expect(discoveryCost(world(1, 2), 0, 'drill')).toBe(150)
   })
 
   it('fills a store turn by turn, and a full store makes the discovery', () => {
-    // A nation with two discoveries made: its third costs seven times the first.
+    // Farming costs 40, whatever the nation has made.
     const working = setResearch(learn(learn(fresh, 0, 'writing'), 0, 'masonry'), 0, 'farming')
     const cost = discoveryCost(working, 0)
-    expect(cost).toBe(7)
+    expect(cost).toBe(40)
     const some = runScience(working, 0, cost - 4)
     expect(some.discovered).toBeNull()
     expect(scienceOf(some.game, 0)).toMatchObject({ researching: 'farming', beakers: cost - 4 })
@@ -1421,7 +1436,7 @@ describe('science', () => {
     const turn = startSide(ground, fresh, 0)
     expect(scienceOf(turn.game, 0).beakers).toBe(1)
     expect(turn.events).toContainEqual({ kind: 'choose' })
-    // Its first discovery costs 1 science, a turn's worth: the second, at 3, takes longer.
+    // A discovery of the first age costs 40 science: many turns' worth for one small city.
     const working = setResearch(learn(fresh, 0, 'farming'), 0, 'writing')
     expect(scienceOf(working, 0).researching).toBe('writing')
     expect(startSide(ground, working, 0).events).not.toContainEqual({ kind: 'choose' })

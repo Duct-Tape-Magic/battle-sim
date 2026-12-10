@@ -130,14 +130,20 @@ export function startingDiscoveries(): string[] {
 }
 
 /**
- * What a discovery costs in science, for each point of the square of which
- * discovery it is: a nation's tenth costs 100 times this. The early ones
- * come quickly and the late ones slowly. It was 2 until 8 December 2026,
- * then four thirds (PLAN.md, decision 144), and 0.8 since the tuning of
- * decisions 163 and 164, which measured about two games in five then
- * ending with bombers.
+ * What a discovery costs in science: one fixed price for every discovery of
+ * an age, whatever else the nation knows and whatever it learns first
+ * (PLAN.md, decision 186). Choosing one discovery changes the price of no
+ * other, and the straight line to a late weapon costs what its discoveries
+ * cost, however few they are.
+ *
+ * Until 10 December 2026 the price went by how many discoveries a nation
+ * had made: 0.8 of the square of which one it was, so that the first cost 1
+ * and the sixty-first 2,977. The whole tree cost 62,025 then and costs
+ * 61,450 now. The first age is dearer than its discoveries were (40 against
+ * a mean of 31) and the second and third cheaper (150 and 400 against 185
+ * and 508), so that the price climbs less steeply there, as the user asked.
  */
-export const DISCOVERY_COST = 0.8
+export const AGE_PRICES: readonly number[] = [40, 150, 400, 900, 1600, 2600]
 
 /**
  * A discovery the nations a nation has met already know costs it less: this
@@ -147,7 +153,7 @@ export const DISCOVERY_COST = 0.8
  */
 export const CATCH_UP_PERCENT = 50
 
-/** The science a nation's next discovery costs when it has made this many in play: 1, 5, 12, 21, 33 and so on, to the nearest whole number. */
-export function costOfDiscovery(made: number): number {
-  return Math.max(1, Math.round(DISCOVERY_COST * TUNING.discoveryCost * (made + 1) ** 2))
+/** The science a discovery costs, before anything is taken off for what the nations a nation has met know. */
+export function priceOfDiscovery(key: string): number {
+  return Math.max(1, Math.round(AGE_PRICES[discoveryDef(key).age - 1] * TUNING.discoveryCost))
 }

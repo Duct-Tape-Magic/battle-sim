@@ -15,22 +15,18 @@
  *   city done they move on to the nearest other city that has land left.
  */
 
-import { FOUNDING_CITIZENS } from '../../data/economy.ts'
-import { BUILDINGS } from '../../data/buildings.ts'
 import { Improvement, improvementDef } from '../../data/improvements.ts'
 import { CLEAR, CLEAR_DISCOVERY, IMPROVE_TURNS, IMPROVE_TURNS_USUAL, PLANT, PLANT_DISCOVERY, ROAD_TRADE_LAND } from '../../data/land.ts'
-import { NAME_STYLES } from '../../data/placeNames.ts'
 import { RAIL_TURNS } from '../../data/routes.ts'
-import { Terrain, TERRAIN, terrainDef } from '../../data/terrain.ts'
-import { Rng } from '../core/rng.ts'
+import { Terrain } from '../../data/terrain.ts'
+import { besideWater, nameFor, newTown, settle } from '../city/found.ts'
 import { groundAfter, unitById } from '../game/game.ts'
-import type { GameState, Ground, Town } from '../game/game.ts'
+import type { GameState, Ground } from '../game/game.ts'
 import { gridDistance } from '../hex/grid.ts'
 import { canTakeRail, canTakeRoad, cityBar, possibleImprovements } from '../map/development.ts'
 import { SPECIAL_RESOURCE } from '../map/types.ts'
 import { canImprove, canLayRail, knows, scienceOf } from '../science/science.ts'
 import type { LandChange } from '../map/development.ts'
-import { inventName } from '../map/placeNames.ts'
 import { landOf, yieldOf } from '../city/city.ts'
 import { marchToward, routeTo, SPENT } from './movement.ts'
 import { isSettlers } from './unit.ts'
@@ -217,58 +213,6 @@ export function foundBar(ground: Ground, unit: Unit): string {
 }
 
 /**
- * A name for a city a nation founds on a hex: in the nation's own style, by
- * the land around it, and not one already on the map.
- */
-export function nameFor(ground: Ground, hex: number, nation = 0): string {
-  const { map, development, neighbors } = ground
-  let woods = false
-  let coast = false
-  for (let d = 0; d < 6; d++) {
-    const other = neighbors[hex * 6 + d]
-    if (other < 0) continue
-    if (TERRAIN[map.terrain[other]].water) coast = true
-    if (map.terrain[other] === Terrain.Forest) woods = true
-  }
-  const style = NAME_STYLES[Math.max(0, nation) % NAME_STYLES.length]
-  const kind = { coast, river: map.rivers[hex] !== 0, high: map.terrain[hex] === Terrain.Hills, woods }
-  const taken = new Set(development.cities.map((city) => city.name))
-  const rng = new Rng(`${map.seed}/founded/${hex}/${development.cities.length}`)
-  for (let attempt = 0; attempt < 60; attempt++) {
-    const name = inventName(style, kind, rng)
-    if (!taken.has(name)) return name
-  }
-  return `New town ${development.cities.length + 1}`
-}
-
-/** Does a hex have water beside it? A city there is a port. */
-export function besideWater(ground: Ground, hex: number): boolean {
-  for (let d = 0; d < 6; d++) {
-    const other = ground.neighbors[hex * 6 + d]
-    if (other >= 0 && terrainDef(ground.map.terrain[other]).water) return true
-  }
-  return false
-}
-
-/** A town as it is on the day it is founded. */
-export function newTown(ground: Ground, hex: number): Town {
-  return {
-    hex,
-    citizens: FOUNDING_CITIZENS,
-    food: 0,
-    shields: 0,
-    build: null,
-    buildings: BUILDINGS.map(() => 0),
-    auto: true,
-    worked: [],
-    taxmen: 0,
-    scientists: 0,
-    port: besideWater(ground, hex),
-    routes: [],
-  }
-}
-
-/**
  * Found a city where the Settlers stand. They are used up, and a town of
  * one citizen appears that their nation holds. A nation's first city is its
  * capital, and its home from then on. The land changes, so the new ground
@@ -277,26 +221,7 @@ export function newTown(ground: Ground, hex: number): Town {
 export function foundCity(ground: Ground, game: GameState, unitId: number): { game: GameState; ground: Ground } | null {
   const unit = unitById(game, unitId)
   if (!unit || foundBar(ground, unit) !== '') return null
-  const nation = unit.owner
-  const first = (game.home[nation] ?? -1) < 0
-  const change: LandChange = {
-    kind: 'city',
-    hex: unit.hex,
-    name: nameFor(ground, unit.hex, nation),
-    ...(first ? { capital: true } : {}),
-    region: nation,
-  }
-  return {
-    game: {
-      ...game,
-      units: game.units.filter((other) => other.id !== unitId),
-      towns: [...game.towns, newTown(ground, unit.hex)],
-      cities: game.cities.map((held, owner) => (owner === nation ? [...held, unit.hex] : held)),
-      home: first ? game.home.map((hex, owner) => (owner === nation ? unit.hex : hex)) : game.home,
-      changes: [...game.changes, change],
-    },
-    ground: groundAfter(ground, change),
-  }
+  return settle(ground, { ...game, units: game.units.filter((other) => other.id !== unitId) }, unit.owner, unit.hex)
 }
 
 /**
@@ -403,3 +328,6 @@ export function autoSettle(
   }
   return move.game
 }
+
+// The making of a town is in city/found.ts, where a hut's tribe uses it too: the names it had here still work.
+export { besideWater, nameFor, newTown }

@@ -4,8 +4,8 @@
  *
  * The science of a nation's cities fills one store. When the store holds
  * the cost of the discovery the nation is working toward, the discovery is
- * made, and the nation chooses the next. Each discovery costs more than
- * the last.
+ * made, and the nation chooses the next. A discovery has a fixed price by
+ * its age.
  */
 
 import { GOVERNMENTS } from '../../data/governments.ts'
@@ -13,7 +13,7 @@ import { WONDERS } from '../../data/wonders.ts'
 import { BUILDINGS } from '../../data/buildings.ts'
 import type { BuildingDef } from '../../data/buildings.ts'
 import { IMPROVEMENTS, improvementDef } from '../../data/improvements.ts'
-import { CATCH_UP_PERCENT, costOfDiscovery, DISCOVERIES, discoveryDef, startingDiscoveries } from '../../data/discoveries.ts'
+import { CATCH_UP_PERCENT, DISCOVERIES, discoveryDef, priceOfDiscovery, startingDiscoveries } from '../../data/discoveries.ts'
 import type { DiscoveryDef } from '../../data/discoveries.ts'
 import { CLEAR_DISCOVERY, PLANT_DISCOVERY } from '../../data/land.ts'
 import { RAILROAD_DISCOVERY } from '../../data/routes.ts'
@@ -51,14 +51,13 @@ export function openDiscoveries(game: GameState, nation: number): DiscoveryDef[]
 
 /**
  * The science a discovery costs a nation (by default the one it works
- * toward): 1 for the first it makes in play, 5 for the second, 12 for the
- * third, and so on by the square; less for one that the nations it has met
- * already know (`CATCH_UP_PERCENT`).
+ * toward): the fixed price of its age (`AGE_PRICES`), less for one that the
+ * nations it has met already know (`CATCH_UP_PERCENT`). Nothing, for a
+ * nation that works toward nothing.
  */
 export function discoveryCost(game: GameState, nation: number, key: string | null = scienceOf(game, nation).researching): number {
-  const made = Math.max(0, scienceOf(game, nation).known.length - startingDiscoveries().length)
-  const full = costOfDiscovery(made)
-  if (key === null) return full
+  if (key === null) return 0
+  const full = priceOfDiscovery(key)
   let met = 0
   let knowing = 0
   for (let other = 0; other < game.nations.length; other++) {

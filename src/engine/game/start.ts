@@ -23,6 +23,7 @@ import { TRAINED_BOTS } from '../bots/trained.ts'
 import { startScience } from '../science/science.ts'
 import { gridDistance } from '../hex/grid.ts'
 import { forEachWithin, labelRegions } from '../hex/regions.ts'
+import { placeHuts } from '../units/huts.ts'
 import { FRESH, numbersOf } from '../units/unit.ts'
 import type { Unit } from '../units/unit.ts'
 import { allRelations, freshRule, Relation } from './game.ts'
@@ -183,6 +184,7 @@ export function startGame(ground: Ground, setup: GameSetup): GameState {
     rates: nations.map(() => START_RATES),
     science: nations.map(() => startScience()),
     changes: [],
+    huts: placeHuts(ground, sites.slice(0, nations.length)),
     nextId: units.length,
     drills: nations.map(() => Soldier.Defender),
     relations: allRelations(nations.length, setup.war ? Relation.War : Relation.Unmet),

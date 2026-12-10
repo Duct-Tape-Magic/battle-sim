@@ -12,7 +12,7 @@
 
 import { readFileSync } from 'node:fs'
 import { NATIONS, FIRST_DIFFICULTY } from '../src/data/nations.ts'
-import { Soldier, SOLDIERS } from '../src/data/soldiers.ts'
+import { Soldier, soldierDef } from '../src/data/soldiers.ts'
 import { DEFAULT_PLAYBOOK } from '../src/engine/ai/playbook.ts'
 import { LEVEL_PLAYBOOKS } from './old-levels.ts'
 import type { Playbook } from '../src/engine/ai/playbook.ts'
@@ -124,7 +124,7 @@ for (let at = 0; at < games; at++) {
 }
 
 const percent = (part: number, whole: number): string => (whole === 0 ? '  -' : `${Math.round((100 * part) / whole)}%`.padStart(4))
-const label = (type: number): string => SOLDIERS[TYPES[type]].name.padEnd(10)
+const label = (type: number): string => soldierDef(TYPES[type]).name.padEnd(10)
 const sum = (list: readonly number[]): number => list.reduce((total, one) => total + one, 0)
 const top = (map: Map<string, number>): string =>
   [...map.entries()]

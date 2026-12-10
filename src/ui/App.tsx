@@ -74,7 +74,7 @@ import { buildMapImage, repaintMapImage } from '../render/mapImage.ts'
 import type { MapImage } from '../render/mapImage.ts'
 import { DOUBLE_TIME } from '../render/mapView.ts'
 import type { MapLabel, MapUnit, MapView } from '../render/mapView.ts'
-import { citySprite, garrisonSprite, unitSprite } from '../render/unitSprites.ts'
+import { citySprite, garrisonSprite, hutSprite, unitSprite } from '../render/unitSprites.ts'
 import { NewsCard } from './NewsCard.tsx'
 import type { News } from './NewsCard.tsx'
 import { CityDialog } from './CityDialog.tsx'
@@ -299,8 +299,11 @@ export function App() {
   /** A nation the player has just met, whose ruler is about to speak: the view goes to where they met. */
   const greeting = useRef<Set<number>>(new Set())
   const met = useRef<readonly boolean[] | null>(null)
+  /** How many of the game's opened huts the player has been told of: what is in the next one of theirs is news. */
+  const hutsTold = useRef(opening.opened?.length ?? 0)
   if (gameOpening !== opening) {
     gameShown.current++
+    hutsTold.current = opening.opened?.length ?? 0
     seen.current = { game: null, list: opening.sightings ?? NO_SIGHTINGS }
     met.current = null
     greeting.current = new Set()
@@ -438,12 +441,18 @@ export function App() {
         })),
     [game.towns, explored, holders],
   )
+  // The huts nobody has opened, on the land the player has explored.
+  const hutBoxes = useMemo<readonly MapUnit[]>(
+    () => (game.huts ?? []).filter((hex) => explored[hex] === 1).map((hex) => ({ hex, picture: hutSprite() })),
+    [game.huts, explored],
+  )
   // One picture per occupied hex: the selected unit if it stands there, or else the first that is not fortified.
   // A fortified unit is greyed. Units fortified in a city are inside it: the city shows, with a mark for each.
   // The units come after the cities: a unit drawn on a city covers it.
   const mapUnits = useMemo<readonly MapUnit[]>(() => {
     const drawn = game.units.filter((one) => one.id !== marching && knows(one))
     return [
+      ...hutBoxes,
       ...cityBoxes,
       ...drawnStacks(ground, drawn, unitId).map(({ hex, top, count, faded, aloft }) => ({
         hex,
@@ -451,7 +460,7 @@ export function App() {
         raised: aloft,
       })),
     ]
-  }, [ground, game, knows, unitId, marching, cityBoxes])
+  }, [ground, game, knows, unitId, marching, cityBoxes, hutBoxes])
   /** How many of the player's units still wait for orders this turn. */
   const waiting = useMemo(() => (over ? 0 : waitingUnits(game, passed).length), [game, passed, over])
 
@@ -1332,6 +1341,7 @@ export function App() {
     seen.current = { game: null, list: NO_SIGHTINGS }
     met.current = null
     greeting.current = new Set()
+    hutsTold.current = 0
     forgetAutosaves(world)
     setGame(fresh)
     setSelected(-1)
@@ -1379,6 +1389,21 @@ export function App() {
     selected >= 0 && explored[selected] === 1 && development.cityAt[selected] >= 0 ? townAt(game, selected) : null
   const townMine = selectedTown !== null && ownsCity(game, game.player, selected)
   /** The window of the player's city is showing: nothing else answers the keyboard meanwhile. */
+  // What the player's units find in a hut is news, however they came to walk onto it (decision 185).
+  useEffect(() => {
+    const opened = game.opened ?? []
+    const fresh = opened.slice(hutsTold.current).filter((find) => find.nation === game.player)
+    hutsTold.current = opened.length
+    if (fresh.length === 0) return
+    const told = fresh.map((find): News => {
+      if (find.kind === 'tribe') return { text: `Your unit found a hut: an advanced tribe joins you, and founds the city of ${find.city ?? 'a new city'}.`, good: true }
+      if (find.kind === 'discovery' && find.key !== null) return { text: `Your unit found a hut: its people taught you ${discoveryDef(find.key).name}.`, good: true }
+      return { text: `Your unit found a hut: it held ${find.money} money.`, good: true }
+    })
+    setNews((list) => [...list, ...told])
+    const last = fresh[fresh.length - 1]
+    playSound(last.kind === 'tribe' ? 'found' : last.kind === 'discovery' ? 'discover' : 'celebrate')
+  }, [game.opened, game.player])
   // A nation the player has only now met: when its ruler speaks, the view goes to where the two met, and the units
   // met there are seen (they may stand beside a city of the player's with nobody in it). Later words show nothing.
   const [, setGlance] = useState(0)
@@ -1744,6 +1769,7 @@ export function App() {
           development={development}
           index={selected}
           known={selected < 0 || explored[selected] === 1}
+          hut={selected >= 0 && explored[selected] === 1 && (game.huts ?? []).includes(selected)}
           cityPanel={
             selectedTown && (
               <CityPanel

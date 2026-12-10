@@ -1035,6 +1035,16 @@ const DRESS: Readonly<Record<SoldierId, Dress>> = {
     eye: SKIN_SHADE,
     hats: [hat(PADDED, 0xe8ecf1), hat(PADDED, 0xe8ecf1), hat(PADDED, 0xe8ecf1), hat(PADDED, 0xe8ecf1)],
   },
+  // Militia wear their own clothes: undyed cloth, a rope belt, no trim, and a cap.
+  [Soldier.Militia]: {
+    coat: 0x8f8672,
+    strap: 0x6b6250,
+    belt: 0x6b5a3c,
+    trousers: 0x6b5a3c,
+    boots: 0x3a2c22,
+    eye: SKIN_SHADE,
+    hats: [hat(PADDED, 0x6b5a3c), hat(FLOPPY, 0x6b5a3c), hat(BERET, 0x4a4436), hat(BERET, 0x4a4436)],
+  },
 }
 
 /**

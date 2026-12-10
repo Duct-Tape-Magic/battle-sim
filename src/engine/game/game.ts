@@ -23,6 +23,7 @@ import { changeLand, mapAfter } from '../map/development.ts'
 import type { Development, LandChange } from '../map/development.ts'
 import type { GameMap } from '../map/types.ts'
 import { airTurns, attacksLeft, carriesOf, hangarOf, homeLimit, isAircraft, isAloft, isLandUnit, isShip, landed, numbersOf, unitWeapon } from '../units/unit.ts'
+import type { HutFind } from '../units/huts.ts'
 import type { Unit } from '../units/unit.ts'
 import type { Playbook } from '../ai/playbook.ts'
 import type { Campaign } from '../bots/campaign.ts'
@@ -185,6 +186,10 @@ export interface GameState {
    * keeps this as the game is played and writes it into every save; the rules never read it.
    */
   readonly sightings?: readonly (readonly [number, number])[]
+  /** The hexes of the huts nobody has opened yet (units/huts.ts). A game from before there were huts has none. */
+  readonly huts?: readonly number[]
+  /** What was found in every hut opened so far, in order: a handful in a whole game. */
+  readonly opened?: readonly HutFind[]
   /** The difficulty level (see DIFFICULTIES in src/data/nations.ts). */
   readonly difficulty: number
   /** For each nation, which player the computer plays it as (see Grade): dealt by the level when the game starts. */

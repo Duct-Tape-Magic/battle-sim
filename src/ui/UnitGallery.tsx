@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { discoveryDef } from '../data/discoveries.ts'
-import { Soldier, SOLDIERS, SOLDIERS_NOW, carries, carriesNoWeapon, crewFor } from '../data/soldiers.ts'
+import { Soldier, SOLDIERS_NOW, carries, carriesNoWeapon, crewFor, soldierDef } from '../data/soldiers.ts'
 import type { SoldierDef, SoldierId } from '../data/soldiers.ts'
 import { REFUEL_MONEY } from '../data/economy.ts'
 import { airTurnsOf, attacksOf, TRAVEL_LABELS, WEAPON_KIND_LABELS, WEAPON_KINDS, WEAPONS } from '../data/weapons.ts'
@@ -45,7 +45,7 @@ export function UnitGallery({ onClose }: Props) {
   const fitting = WEAPONS.filter((def) => carries(soldier, def.kind))
   const weapon = carriesNoWeapon(soldier) ? null : (fitting.find((def) => def.id === weaponId) ?? fitting[0])
   const numbers = unitNumbers(soldier, weapon)
-  const soldierInfo = SOLDIERS[soldier]
+  const soldierInfo = soldierDef(soldier)
 
   return (
     <div className="gallery panel" role="dialog" aria-label="Units">
@@ -149,8 +149,8 @@ function WeaponSection({ kind, tile }: { kind: WeaponKind; tile: number }) {
     <>
       <h3 className="section-title">{WEAPON_KIND_LABELS[kind]}</h3>
       <p className="muted gallery-note">
-        Shown with {SOLDIERS[crew].name}.{' '}
-        {crew === Soldier.Operator ? 'Only Operators run these.' : 'Defenders, Attackers and Rangers can all be given these.'}
+        Shown with {soldierDef(crew).name}.{' '}
+        {crew === Soldier.Operator ? 'Only Operators run these.' : 'Defenders, Attackers, Rangers and Militia can all be given these.'}
       </p>
       <div className="cards">
         {WEAPONS.filter((def) => def.kind === kind).map((def) => (

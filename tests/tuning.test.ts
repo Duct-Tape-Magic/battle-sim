@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { costOfDiscovery, DISCOVERY_COST } from '../src/data/discoveries.ts'
+import { AGE_PRICES, priceOfDiscovery } from '../src/data/discoveries.ts'
 import { FARM_FOOD, TERRAIN_YIELD } from '../src/data/land.ts'
 import { Terrain } from '../src/data/terrain.ts'
 import { NO_TUNING, TUNING, tunedNumber } from '../src/data/tuning.ts'
@@ -11,7 +11,7 @@ describe('the tuning of the game', () => {
     expect(weaponByKey('musket')).toMatchObject({ attack: 5, defense: 13 })
     expect(FARM_FOOD[Terrain.Grassland]).toBe(2)
     expect(TERRAIN_YIELD[Terrain.Grassland].food).toBe(2)
-    expect(costOfDiscovery(9)).toBe(Math.round(DISCOVERY_COST * 100))
+    expect(priceOfDiscovery('gunpowder')).toBe(AGE_PRICES[3])
   })
 
   it('keeps a weapon a whole number, and never brings one to nothing', () => {

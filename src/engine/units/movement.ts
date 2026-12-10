@@ -64,6 +64,7 @@ import type { GameState, Ground } from '../game/game.ts'
 import { routeAt } from '../map/development.ts'
 import { explore, seesHex, seesUnit, sightOf } from '../game/sight.ts'
 import type { Sight } from '../game/sight.ts'
+import { openHut } from './huts.ts'
 import { carriesOf, hangarOf, isAircraft, isAloft, isLandUnit, isShip, landed, mobilityOf, numbersOf, standsAs } from './unit.ts'
 import type { Mobility, Unit } from './unit.ts'
 
@@ -715,7 +716,7 @@ export interface Move {
   readonly captured: readonly number[]
   /** The hexes of the cities of one citizen it took on the way: they are gone from the map. */
   readonly razed: readonly number[]
-  /** The land as it is after: changed only when a city is gone. */
+  /** The land as it is after: changed only when a city is gone, or a hut's tribe has made one. */
   readonly ground: Ground
   /** The money its nation paid to refuel it where it landed: an aircraft that came down at a base with no attacks left. 0 otherwise. */
   readonly refuel: number
@@ -848,6 +849,14 @@ function moveOnce(ground: Ground, game: GameState, unitId: number, hex: number):
       after = gone.game
       land = gone.ground
       razed.push(path[k])
+    }
+  }
+  // A land unit that walks onto a hut has what is in it (decision 185). A tribe's city changes the land.
+  if (isLandUnit(unit) && after.huts !== undefined && after.huts.length > 0) {
+    for (let k = 1; k < path.length; k++) {
+      const found = openHut(land, after, unit.owner, path[k])
+      after = found.game
+      land = found.ground
     }
   }
 

@@ -31,6 +31,10 @@ describe('the training switch', () => {
     expect(drillOf(state, 0)).toBe(Soldier.Defender)
     for (const type of FIGHTERS_FOUR) expect(drillOf(setDrill(state, 0, type), 0)).toBe(type)
     expect(setDrill(state, 0, Soldier.Settlers)).toBe(state)
+    // Militia cannot be trained: the switch does not turn to them, and no turns of training raise them.
+    expect(setDrill(state, 0, Soldier.Militia)).toBe(state)
+    const raw = game({ ...unit(0, 0, MIDDLE, Soldier.Militia, 'spear'), training: Training.Conscript })
+    expect(train(raw, 0, TRAIN_TURNS * 3).units[0].training).toBe(Training.Conscript)
     expect(setDrill(state, 0, Soldier.Defender)).toBe(state)
     // One nation's switch leaves the other's alone.
     expect(drillOf(setDrill(state, 0, Soldier.Ranger), 1)).toBe(Soldier.Defender)

@@ -24,7 +24,7 @@
  */
 
 import { BUILDINGS } from '../../data/buildings.ts'
-import { costOfDiscovery, DISCOVERIES, discoveryDef, startingDiscoveries } from '../../data/discoveries.ts'
+import { DISCOVERIES, discoveryDef, priceOfDiscovery } from '../../data/discoveries.ts'
 import type { DiscoveryDef } from '../../data/discoveries.ts'
 import { RATE_STEP } from '../../data/economy.ts'
 import type { Rates } from '../../data/economy.ts'
@@ -200,7 +200,6 @@ function researchFor(game: GameState, nation: number, table: BotTable, bySea: bo
   const numbers = table.government
   const science = scienceOf(game, nation)
   const known = new Set(science.known)
-  const made = Math.max(0, science.known.length - startingDiscoveries().length)
   const worth = worths(game, nation, table, bySea)
   const own = (key: string): number => numbers.learnAttack * (worth.attack.get(key) ?? 0) + numbers.learnDefense * (worth.defense.get(key) ?? 0) + (worth.rest.get(key) ?? 0)
   let best: readonly string[] = []
@@ -212,11 +211,11 @@ function researchFor(game: GameState, nation: number, table: BotTable, bySea: bo
     let defense = 0
     let rest = 0
     let cost = 0
-    way.forEach((key, at) => {
+    way.forEach((key) => {
       attack = Math.max(attack, worth.attack.get(key) ?? 0)
       defense = Math.max(defense, worth.defense.get(key) ?? 0)
       rest += worth.rest.get(key) ?? 0
-      cost += costOfDiscovery(made + at)
+      cost += priceOfDiscovery(key)
     })
     const each = (numbers.learnAttack * attack + numbers.learnDefense * defense + rest) / cost
     if (each > most) {

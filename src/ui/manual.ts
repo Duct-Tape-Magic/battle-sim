@@ -6,8 +6,9 @@
  * Numbers that the rules keep in one place are read from there.
  */
 
+import { HUT_MONEY, HUTS_STANDARD } from '../engine/units/huts.ts'
 import { FORTRESS_PARTS, FORTRESS_PERCENT } from '../data/buildings.ts'
-import { CATCH_UP_PERCENT, costOfDiscovery, DISCOVERIES } from '../data/discoveries.ts'
+import { AGE_PRICES, AGES, CATCH_UP_PERCENT, DISCOVERIES } from '../data/discoveries.ts'
 import { DIFFICULTIES } from '../data/nations.ts'
 import { CELEBRATE_FROM, CONTENT_CITIZENS, END_TURN, REFUEL_MONEY, SCIENTIST_YIELD, SETTLERS_FOOD, SPECIALIST_YIELD, START_TREASURY, UNIT_SUPPORT, WINS_PER_PROMOTION } from '../data/economy.ts'
 import { CORRUPTION_MOST, GOVERNMENTS, REVOLUTION_TURNS, UNREST_STEP } from '../data/governments.ts'
@@ -181,7 +182,7 @@ export const MANUAL: readonly Chapter[] = [
     title: 'Science',
     blocks: [
       text(
-        `The science of all your cities adds up toward one discovery you have chosen in the Science window (L). Each discovery needs one or two earlier ones. The cost goes by the square of how many you have made: ${costOfDiscovery(0)} science for your first, ${costOfDiscovery(9).toLocaleString('en-US')} for your tenth, ${costOfDiscovery(19).toLocaleString('en-US')} for your twentieth, ${costOfDiscovery(49).toLocaleString('en-US')} for your fiftieth. The early ones come quickly and the last ones take the whole game. A discovery that the nations you have met already know costs less: ${CATCH_UP_PERCENT}% less when every one of them knows it, and less in proportion when some do, so a nation that falls behind catches up.`,
+        `The science of all your cities adds up toward one discovery you have chosen in the Science window (L). Each discovery needs one or two earlier ones. Every discovery has a fixed price by its age, whatever you learn first, so choosing one changes the price of no other: ${AGE_PRICES.map((price, age) => `${price.toLocaleString('en-US')} science in the age of ${AGES[age].name.toLowerCase()}`).join(', ')}. The early ones come quickly and the last ones take the whole game; the straight line to a late weapon is no cheaper than its discoveries are. A discovery that the nations you have met already know costs less: ${CATCH_UP_PERCENT}% less when every one of them knows it, and less in proportion when some do, so a nation that falls behind catches up.`,
       ),
       text(`There are ${DISCOVERIES.length} discoveries in six ages, from Farming to the jet engine. A discovery brings weapons, buildings, wonders, governments or things Settlers can build. The window says what each one brings and what it leads to.`),
       text('Libraries and Universities raise a city\'s science. So do citizens set to study.'),
@@ -191,15 +192,16 @@ export const MANUAL: readonly Chapter[] = [
     key: 'units',
     title: 'Units',
     blocks: [
-      text('A unit is soldiers plus a weapon. A city builds it for the Production cost of the two together. The Units window (U) shows the four types of soldier and every weapon with its numbers.'),
+      text('A unit is soldiers plus a weapon. A city builds it for the Production cost of the two together. The Units window (U) shows the types of soldier and every weapon with its numbers.'),
       points(
         'Defenders have Defense +50%. Attackers have Attack +50%. Both carry anything held in the hand, ride any horse and serve any gun.',
+        `Militia carry the same weapons and add nothing to them: no Attack, no Defense, no Movement, and your nation cannot train them. Their men cost ${soldierDef(Soldier.Militia).cost} Production, where Defenders and Attackers cost ${soldierDef(Soldier.Defender).cost}: Militia with a spear cost ${soldierDef(Soldier.Militia).cost + weaponByKey('spear').cost}, Defenders with one ${soldierDef(Soldier.Defender).cost + weaponByKey('spear').cost}. Like every unit they cost their city 1 Production a turn.`,
         `Rangers carry the same weapons and have 1 more Movement. Attacking from hills their Attack is +${RANGER_HILLS_PERCENT}%, and from a mountain +${RANGER_MOUNTAIN_PERCENT}%. Their men cost ${soldierDef(Soldier.Ranger).cost} Production, where Defenders and Attackers cost ${soldierDef(Soldier.Defender).cost}.`,
         'Operators run the machines: chariots, armored cars and tanks, every ship and every aircraft. Nobody else can, and Operators carry nothing else. They have no bonus.',
         'Attack and Defense come from the weapon, changed by the soldiers who carry it. Movement is how far it goes in a turn.',
         'A unit is raised as Conscripts (80% of its numbers), as Regulars (100%) in a city with a Barracks and as Veterans (120%) in a city with an Academy.',
         `Every ${WINS_PER_PROMOTION} wins, attacking or defending, a unit goes up a level, as far as Elite (140%). A unit that attacks a stack and destroys it counts a win for every unit of the stack.`,
-        `Training raises it too. In the Training window (T) you choose one of the four types: every unit of that type goes up a level after ${TRAIN_TURNS} turns of training. A unit keeps the turns it has trained when you turn to another type. Training costs nothing.`,
+        `Training raises it too. In the Training window (T) you choose one of the four types that can be trained (Defenders, Attackers, Rangers, Operators; not Militia): every unit of that type goes up a level after ${TRAIN_TURNS} turns of training. A unit keeps the turns it has trained when you turn to another type. Training costs nothing.`,
         'A unit standing in a city of yours can be re-armed with a newer weapon for money. It keeps its soldiers, its training and its wins.',
         'Armored cars and tanks must stand in a city of yours again within so many turns, or they are lost: their card counts the turns.',
         'Any number of units share a hex. Outside a city or a fort, a stack that loses its fight is lost whole.',
@@ -303,6 +305,7 @@ export const MANUAL: readonly Chapter[] = [
     blocks: [
       text(`New world lets you choose your nation, how many rivals you face, the size of the world and the difficulty: ${DIFFICULTIES.map((one) => one.name).join(', ')}. A rival is one of three players: an easy one that plays a plain game, a medium one from the middle of training, and a hard one, the best that training found. A Recruit's rivals are all easy, a Captain's all medium, a Marshal's all hard. A Sergeant meets two easy rivals in three and one medium, a Colonel two medium in three and one hard; which rival is the odd one changes with the world, and you are not told. No level gives them more income or lower prices than you have.`),
       text('A world is made from its seed: the same seed and size always give the same world. The page address holds both, so a link opens the same world.'),
+      text(`A few huts stand about every world: ${HUTS_STANDARD} on a standard one, fewer on a small one and more on a large one, far apart and away from where the nations start. The first land unit of any nation to walk onto a hut finds one of three things, each as likely as the others: an advanced tribe that joins the nation as a new city on that hex, ${HUT_MONEY} money, or a discovery it could have worked toward. Nothing bad is ever in a hut, and once opened it is gone.`),
       text('There are three sizes of world: small, standard, and large, which has half as much land again as the standard one. Every nation starts at a place drawn by lot from all the land of the world, yours too. Some games you start beside a rival; some games you start alone on a continent, and meet nobody until you have ships.'),
       text('The game saves itself at the start of every turn, in this browser, and carries on from there when you come back. The Game button saves under a name, loads, and saves to a file you can keep or move to another device.'),
     ],

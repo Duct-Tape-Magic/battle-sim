@@ -1,3 +1,4 @@
+import { HUT_MONEY } from '../engine/units/huts.ts'
 import { useEffect, useMemo, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { CITY_SIZES } from '../data/cities.ts'
@@ -28,13 +29,15 @@ interface Props {
   units?: ReactNode
   /** Has the player seen the selected hex? If not, nothing about it is told. */
   known?: boolean
+  /** A hut nobody has opened stands on the selected hex. */
+  hut?: boolean
   /** Everything about the city on the selected hex, if there is one. */
   cityPanel?: ReactNode
   onClose: () => void
 }
 
 /** The panel that explains the selected hex. Nothing is shown when no hex is selected. */
-export function Inspector({ map, image, development, index, units, known = true, cityPanel, onClose }: Props) {
+export function Inspector({ map, image, development, index, units, known = true, hut = false, cityPanel, onClose }: Props) {
   const neighbors = useMemo(() => buildNeighborTable(map), [map])
   if (index < 0 || index >= map.terrain.length) {
     return null
@@ -89,6 +92,7 @@ export function Inspector({ map, image, development, index, units, known = true,
           <p className="inspector-notes">
             {city ? `Stands on ${def.name.toLowerCase()}. ${def.notes}` : def.notes}
           </p>
+          {hut && <p className="inspector-notes">A hut stands here. Walk a land unit onto it to find what is in it: a tribe that joins you as a new city, {HUT_MONEY} money, or a discovery.</p>}
         </div>
         <button type="button" className="button square close" onClick={onClose} aria-label="Close">
           ×

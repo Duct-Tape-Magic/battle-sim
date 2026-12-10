@@ -16,7 +16,7 @@
 import { BUILDINGS } from '../src/data/buildings.ts'
 import { DISCOVERIES, startingDiscoveries } from '../src/data/discoveries.ts'
 import { DIFFICULTIES, FIRST_DIFFICULTY, NATIONS, PERSONALITIES } from '../src/data/nations.ts'
-import { FIGHTERS_FOUR, Soldier, SOLDIERS, Training } from '../src/data/soldiers.ts'
+import { FIGHTERS_FOUR, Soldier, soldierDef, SOLDIERS, Training } from '../src/data/soldiers.ts'
 import { GOVERNMENTS } from '../src/data/governments.ts'
 import { WONDERS } from '../src/data/wonders.ts'
 import { landsOf } from '../src/engine/ai/navy.ts'
@@ -530,7 +530,7 @@ out.push('')
 out.push('TRAINING')
 out.push('  Levels risen by training       a nation a game')
 FIGHTERS_FOUR.forEach((soldier, at) => {
-  out.push(`    ${SOLDIERS[soldier].name.padEnd(28)} ${average(trainedUp[at], nationsPlayed).padStart(6)}`)
+  out.push(`    ${soldierDef(soldier).name.padEnd(28)} ${average(trainedUp[at], nationsPlayed).padStart(6)}`)
 })
 out.push(`  Rangers attacked ${average(rangerFights, played)} times a game: ${percent(rangerStrikes, rangerFights).trim()} of those from hills or a mountain, where they won ${percent(rangerStrikesWon, rangerStrikes).trim()}; from level ground they won ${percent(rangerLevelWon, rangerFights - rangerStrikes).trim()}.`)
 out.push('')

@@ -11,7 +11,7 @@
 
 import { BUILDINGS } from '../../data/buildings.ts'
 import { Government, GOVERNMENTS } from '../../data/governments.ts'
-import { isShelved, SOLDIERS } from '../../data/soldiers.ts'
+import { isShelved, isSoldier } from '../../data/soldiers.ts'
 import type { GameState } from './game.ts'
 
 /** The party state, a government and a discovery the game no longer has: a save may still hold them. */
@@ -117,7 +117,7 @@ export function loadGame(saved: unknown, hexes?: number): GameState | null {
   if (hexes !== undefined && explored.some((seen) => seen.length !== hexes)) return null
   // A save from before units fortified: the rivals' units that stood still had done what fortifying is now.
   // A save from when there were envoys and caravans: those units are gone, and a city that was building one has no order.
-  const noMore = (soldier: number): boolean => SOLDIERS[soldier] === undefined || isShelved(soldier)
+  const noMore = (soldier: number): boolean => !isSoldier(soldier) || isShelved(soldier)
   const units = game.units
     .filter((unit) => !noMore(unit.soldier))
     .map((unit) => (typeof unit.fortified === 'boolean' ? unit : { ...unit, fortified: unit.dugIn && unit.owner !== game.player }))
@@ -147,5 +147,8 @@ export function loadGame(saved: unknown, hexes?: number): GameState | null {
   const sightings = Array.isArray(game.sightings)
     ? game.sightings.filter((one) => Array.isArray(one) && one.length === 2 && typeof one[0] === 'number' && typeof one[1] === 'number')
     : undefined
-  return { ...game, units, explored, government, revolution, science, towns, sightings }
+  // Huts: a save from before there were any has none, and a list that is not hexes and finds is dropped.
+  const huts = Array.isArray(game.huts) ? game.huts.filter((hex) => typeof hex === 'number') : undefined
+  const opened = Array.isArray(game.opened) ? game.opened.filter((find) => typeof find === 'object' && find !== null && typeof find.hex === 'number') : undefined
+  return { ...game, units, explored, government, revolution, science, towns, sightings, huts, opened }
 }

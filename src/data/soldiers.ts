@@ -4,10 +4,16 @@
  * A unit is soldiers plus a weapon. The weapon sets the unit's Attack,
  * Defense and Movement; the soldier type shifts them, and decides which
  * kinds of weapon the unit can be given (PLAN.md, section 3.3). There are
- * four types that fight: Defenders, Attackers and Rangers carry what is
- * held in the hand, ridden or served as a gun; Operators run every machine:
- * vehicles, ships and aircraft. Nobody is given a weapon of the other sort,
- * so no unit is ever worse for what it carries.
+ * four types that fight and that a nation can train: Defenders, Attackers
+ * and Rangers carry what is held in the hand, ridden or served as a gun;
+ * Operators run every machine: vehicles, ships and aircraft. Nobody is
+ * given a weapon of the other sort, so no unit is ever worse for what it
+ * carries.
+ *
+ * Militia are a fifth type that fights (PLAN.md, decision 187): they carry
+ * what Defenders carry, their men cost 3 Production, and the type gives
+ * nothing: no Attack, no Defense, no Movement, and a nation cannot choose
+ * them for its training.
  *
  * This is a data table. Values are starting points to be tuned by playtesting.
  */
@@ -21,11 +27,13 @@ export const Soldier = {
   Operator: 3,
   Settlers: 4,
   Caravan: 5,
+  /** The numbers are written into saved games. 6 was the Envoy, which is gone: a save that holds one drops it, so 6 is never used again. */
+  Militia: 7,
 } as const
 
 export type SoldierId = (typeof Soldier)[keyof typeof Soldier]
 
-/** The four types that fight, in the order they are listed. */
+/** The four types that fight and that a nation can train, in the order they are listed. Militia fight too, and are not among them. */
 export const FIGHTERS_FOUR: readonly SoldierId[] = [Soldier.Defender, Soldier.Attacker, Soldier.Ranger, Soldier.Operator]
 
 /** Soldier types that carry no weapon: a unit of them is its men alone, and does not fight. */
@@ -218,13 +226,36 @@ export const SOLDIERS: readonly SoldierDef[] = [
     discovery: 'trade',
     special: 'Carries no weapon: Attack 0, Defense 1, Movement 2 on foot. Adds its Production to a wonder, or opens a trade route.',
   },
+  {
+    id: Soldier.Militia,
+    key: 'militia',
+    name: 'Militia',
+    goodAt: 'Being cheap',
+    attackPercent: 0,
+    defensePercent: 0,
+    movement: 0,
+    carries: BY_HAND,
+    cost: 3,
+    discovery: null,
+    special: 'Add nothing to what their weapon gives, and your nation cannot train them.',
+  },
 ]
 
-/** The soldier types the game has now: every one but the shelved. */
-export const SOLDIERS_NOW: readonly SoldierDef[] = SOLDIERS.filter((def) => !isShelved(def.id))
+const BY_ID = new Map<number, SoldierDef>(SOLDIERS.map((def) => [def.id, def]))
+
+/** Is this the number of a soldier type the game has, shelved or not? */
+export function isSoldier(id: number): boolean {
+  return BY_ID.has(id)
+}
+
+/** The order the types are listed in: those that fight, then the rest. */
+const LISTED: readonly SoldierId[] = [Soldier.Defender, Soldier.Attacker, Soldier.Ranger, Soldier.Operator, Soldier.Militia, Soldier.Settlers, Soldier.Caravan]
+
+/** The soldier types the game has now: every one but the shelved, in the order they are listed. */
+export const SOLDIERS_NOW: readonly SoldierDef[] = LISTED.map((id) => soldierDef(id)).filter((def) => !isShelved(def.id))
 
 export function soldierDef(id: number): SoldierDef {
-  const def = SOLDIERS[id]
+  const def = BY_ID.get(id)
   if (!def) throw new Error(`Unknown soldier type ${id}`)
   return def
 }

@@ -254,6 +254,42 @@ export function cityPixels(citizens: number, color: number | null, walls = 0): U
   return pixels
 }
 
+/** A hut, from the side: a thatched roof over wooden walls and a dark door. One letter a colour. */
+const HUT_ROWS: readonly string[] = [
+  '......kk......',
+  '.....kYYk.....',
+  '....kYyYYk....',
+  '...kYYyYyYk...',
+  '..kYyYYYyYYk..',
+  '.kYYYyYYyYyYk.',
+  'kkkkkkkkkkkkkk',
+  '.kbbbbBBbbbbk.',
+  '.kbbbBkkBbbbk.',
+  '.kbbbBkkBbbbk.',
+  '.kkkkkkkkkkkk.',
+]
+const HUT_INK: Readonly<Record<string, number>> = {
+  k: rgb(0x15161c),
+  Y: rgb(0xf2dc8a),
+  y: rgb(0xd8b048),
+  b: rgb(0x8a5a2e),
+  B: rgb(0x573618),
+}
+
+/** A hut nobody has opened, in the middle of its hex: the land shows all round it. */
+export function hutPixels(): Uint32Array {
+  const pixels = new Uint32Array(UNIT_W * UNIT_H)
+  const left = Math.floor((UNIT_W - HUT_ROWS[0].length) / 2)
+  const top = Math.floor((UNIT_H - HUT_ROWS.length) / 2)
+  HUT_ROWS.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) {
+      const ink = HUT_INK[row[x]]
+      if (ink !== undefined) pixels[(top + y) * UNIT_W + left + x] = ink
+    }
+  })
+  return pixels
+}
+
 const cache = new Map<string, HTMLCanvasElement>()
 
 /** The picture of a unit, or of the stack it tops, as something a canvas can draw. Greyed if it is fortified. */
@@ -287,6 +323,16 @@ export function citySprite(citizens: number, color: number | null, walls = 0): H
   if (!sprite) {
     sprite = pixelsToCanvas(cityPixels(citizens, color, walls), UNIT_W, UNIT_H)
     cache.set(key, sprite)
+  }
+  return sprite
+}
+
+/** A hut, as something a canvas can draw. */
+export function hutSprite(): HTMLCanvasElement {
+  let sprite = cache.get('hut')
+  if (!sprite) {
+    sprite = pixelsToCanvas(hutPixels(), UNIT_W, UNIT_H)
+    cache.set('hut', sprite)
   }
   return sprite
 }
