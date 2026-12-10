@@ -7,7 +7,8 @@ import { emptyDevelopment } from '../src/engine/map/development.ts'
 import { generateMap, mapSettings } from '../src/engine/map/generator.ts'
 import { terrainDef } from '../src/data/terrain.ts'
 import { FIRST_CHAPTER, MANUAL } from '../src/ui/manual.ts'
-import { SOUNDS } from '../src/ui/sound.ts'
+import { weaponByKey } from '../src/data/weapons.ts'
+import { fightSound, moveSound, SOUNDS } from '../src/ui/sound.ts'
 
 describe('starting places', () => {
   const worlds = ['lot-1', 'lot-2', 'lot-3', 'lot-4', 'lot-5', 'lot-6', 'lot-7', 'lot-8'].map((seed) => {
@@ -73,5 +74,22 @@ describe('the sounds', () => {
         if (one.to !== undefined) expect(one.to).toBeGreaterThan(20)
       }
     }
+  })
+
+  it('of a move go by how the unit travels', () => {
+    expect(moveSound(null)).toBe('march')
+    expect(moveSound(weaponByKey('spear'))).toBe('march')
+    expect(moveSound(weaponByKey('lance'))).toBe('ride')
+    expect(moveSound(weaponByKey('chariot'))).toBe('roll')
+    expect(moveSound(weaponByKey('tank'))).toBe('roll')
+    expect(moveSound(weaponByKey('frigate'))).toBe('sail')
+    expect(moveSound(weaponByKey('bomber'))).toBe('fly')
+  })
+
+  it('of a fight go by the weapon that attacks', () => {
+    for (const key of ['club', 'bow', 'sword', 'lance', 'chariot', 'galley']) expect(fightSound(weaponByKey(key)), key).toBe('blades')
+    for (const key of ['musket', 'rifle', 'sabre-and-pistol', 'armored-car', 'assault-rifle']) expect(fightSound(weaponByKey(key)), key).toBe('shot')
+    for (const key of ['catapult', 'cannon', 'howitzer', 'tank', 'frigate', 'battleship']) expect(fightSound(weaponByKey(key)), key).toBe('cannon')
+    for (const key of ['biplane', 'jet-bomber']) expect(fightSound(weaponByKey(key)), key).toBe('strafe')
   })
 })

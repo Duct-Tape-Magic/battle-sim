@@ -65,7 +65,7 @@ import {
 } from '../engine/units/settlers.ts'
 import type { Work } from '../engine/units/settlers.ts'
 import { drillOf, setDrill } from '../engine/units/training.ts'
-import { isAircraft, isAloft, isCaravan, isSettlers, unitName } from '../engine/units/unit.ts'
+import { isAircraft, isAloft, isCaravan, isSettlers, unitName, unitWeapon } from '../engine/units/unit.ts'
 import { flightNews, fuelWords } from './battleText.ts'
 import type { Build, Unit } from '../engine/units/unit.ts'
 import { wreck, wreckTarget } from '../engine/units/wreck.ts'
@@ -91,7 +91,7 @@ import { readSetup, setupFor, writeSetup } from './setup.ts'
 import type { SetupChoice } from './setup.ts'
 import { TalkDialog } from './TalkDialog.tsx'
 import { autosave, forgetAutosaves, latestAutosave, resume, worldOf } from './saves.ts'
-import { play as playSound, setSoundOn, soundOn } from './sound.ts'
+import { fightSound, moveSound, play as playSound, setSoundOn, soundOn } from './sound.ts'
 import { HelpDialog } from './HelpDialog.tsx'
 import { FIRST_CHAPTER } from './manual.ts'
 import { guideShown, markGuideShown } from './firstVisit.ts'
@@ -475,7 +475,8 @@ export function App() {
       if (!move) return false
       // An enemy nobody had seen barred the very first step: the unit stays, and the click is spent.
       if (move.path.length < 2) return true
-      playSound('move')
+      // Taking a city has its own sound; any other move sounds as the unit travels.
+      playSound(move.captured.length + move.razed.length > 0 ? 'taken' : moveSound(unitWeapon(unit)))
       // Coming up beside a nation the player had not met, the player meets it: its ruler speaks at once.
       setGame(settleMeetings(ground, move.game))
       clearReport()
@@ -512,7 +513,7 @@ export function App() {
       const spared = !result.won && !fell
       const finish = (): void => {
         fighting.current = false
-        playSound(result.won ? 'won' : 'lost')
+        playSound(result.won ? 'won' : fell ? 'killed' : 'lost')
         setGame((current) => (current === before ? battle.game : current))
         setMarching((current) => (current === unit.id ? -1 : current))
         setSeek(1)
@@ -529,7 +530,7 @@ export function App() {
         if (!next) setSelected(-1)
       }
       clearReport()
-      playSound('clash')
+      playSound(fightSound(unitWeapon(unit)))
       if (!view) {
         finish()
         return true
@@ -703,8 +704,9 @@ export function App() {
       clearReport()
       setSeek(1)
       setNews([{ text, good: report.won }])
-      playSound('clash')
-      window.setTimeout(() => playSound(report.won ? 'won' : 'lost'), 220)
+      // The bomb falls and bursts; then how it went.
+      playSound('bomb')
+      window.setTimeout(() => playSound(report.won ? 'won' : shotDown ? 'killed' : 'lost'), 760)
       if (shotDown) {
         const rest = allAt(bombing.game, unit.hex).filter((one) => one.owner === unit.owner)
         const next = rest.find((one) => one.movesLeft > 0) ?? rest[0]
@@ -1077,8 +1079,14 @@ export function App() {
           })
         }
         if (told.length > 0) setNews((list) => [...list, ...told])
-        if (end.events.some((event) => event.kind === 'discovered')) playSound('discover')
-        else if (end.events.some((event) => event.kind === 'completed')) playSound('build')
+        // One sound for the turn's news: the worst first, then the best.
+        const happened = (kind: string): boolean => end.events.some((event) => event.kind === kind)
+        if (end.events.some((event) => event.kind === 'disorder' && event.on)) playSound('disorder')
+        else if (happened('starved') || happened('unpaid') || happened('hungry') || happened('homeless')) playSound('bad')
+        else if (happened('discovered')) playSound('discover')
+        else if (happened('celebrated')) playSound('celebrate')
+        else if (happened('completed')) playSound('build')
+        else if (happened('grew')) playSound('grew')
         // Nothing is chosen to work toward: the Science window comes up, so that the choice is made.
         if (end.events.some((event) => event.kind === 'choose') && openDiscoveries(end.game, player).length > 0) {
           setCityOpen(false)
@@ -1128,10 +1136,11 @@ export function App() {
             }
           }
           const taken = cityNews(step.captured, step.razed, step.unit.owner, shown)
+          const fromPlayer = [...step.captured, ...step.razed].some((hex) => holderOf(shown, hex) === player)
           show(step.game)
           if (taken.length > 0) {
             setNews((list) => [...list, ...taken])
-            playSound('bad')
+            playSound(fromPlayer ? 'cityLost' : 'bad')
           }
           if (stretch.length < 2) {
             play(index + 1)
@@ -1169,7 +1178,8 @@ export function App() {
                 ? `${who(raid.unit.owner)} tried to bomb ${name}, and its aircraft was shot down.`
                 : `${who(raid.unit.owner)} tried to bomb ${name}, and its aircraft was driven off.`
             setNews((list) => [...list, { text, good: !raid.won }])
-            if (raid.won) playSound('bad')
+            playSound('bomb')
+            if (raid.won) window.setTimeout(() => playSound('bad'), 760)
           }
           play(index + 1)
           return
@@ -1187,7 +1197,7 @@ export function App() {
         view.panTo(hex, () => {
           if (gameShown.current !== mine) return
           setMarching(result.attacker.id)
-          playSound('clash')
+          playSound(fightSound(unitWeapon(result.attacker)))
           view.playClash(
             picture(result.attacker),
             isAloft(result.defender) || result.stack.length === 0 ? picture(result.defender) : picture(result.stack[0], result.stack.length),
@@ -1198,7 +1208,10 @@ export function App() {
             () => {
               show(step.game)
               setMarching(-1)
-              playSound((result.attacker.owner === player) === result.won ? 'won' : 'lost')
+              // The player's unit attacked (a fighter that came up, say): won, shot down, or driven off. Or it was attacked: it held, or it fell.
+              const fell = result.destroyed.some((one) => one.id === result.attacker.id)
+              if (result.attacker.owner === player) playSound(result.won ? 'won' : fell ? 'killed' : 'lost')
+              else playSound(result.won ? 'killed' : 'held')
               play(index + 1)
             },
             !result.won && !result.destroyed.some((one) => one.id === result.attacker.id),
