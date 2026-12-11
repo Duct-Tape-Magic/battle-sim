@@ -13,6 +13,7 @@ import { canAttack } from '../src/engine/units/battle.ts'
 import { moveUnit } from '../src/engine/units/movement.ts'
 import { cargoOf, isAloft, isFighter, seatsOf, withCargo } from '../src/engine/units/unit.ts'
 import type { Unit } from '../src/engine/units/unit.ts'
+import { flightNews } from '../src/ui/battleText.ts'
 import { at, field, game, KNOWN, settle, town, unit } from './field.ts'
 
 const WEST = at(0, 4)
@@ -53,6 +54,11 @@ describe('a support plane', () => {
     const { ground, state } = realm(field(), support(0, WEST), unit(1, 1, at(1, 4)))
     expect(refuelSide(state, 0)).toMatchObject({ paid: 0, units: 0 })
     expect(moveUnit(ground, state, 0, NEAR)!.refuel).toBe(0)
+    // Landing at its base, there is nothing to tell of fuel: it once said it waited for 0 money.
+    const out = moveUnit(ground, state, 0, NEAR)!
+    const back = moveUnit(ground, out.game, 0, WEST)!
+    expect(isAloft(unitById(back.game, 0)!)).toBe(false)
+    expect(flightNews(ground, back.game, unitById(out.game, 0)!, back.refuel)).toEqual([])
     expect(canAttack(ground, state, state.units[0], at(1, 4))).toBe(false)
     // Six hexes every way, where any other unit sees one.
     const alone = { ...game(plane), explored: [new Uint8Array(81), new Uint8Array(81)] }

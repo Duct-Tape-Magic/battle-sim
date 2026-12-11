@@ -65,7 +65,8 @@ export function flightNews(ground: Ground, game: GameState, before: Unit, paid: 
   if (!now || !isAircraft(now)) return []
   if (paid > 0) return [{ text: `Your ${unitName(now)} landed and was refuelled for ${paid} money.`, good: true }]
   if (!isAloft(now)) {
-    if (attacksLeft(now) > 0) return []
+    // A support plane makes no attacks and is never refuelled: of its landing there is nothing to tell.
+    if (!countsAttacks(now) || attacksLeft(now) > 0) return []
     return [{ text: `Your ${unitName(now)} landed with no attacks left: it waits until you have ${refuelPrice(now)} money to refuel it.`, good: false }]
   }
   if (getsHome(ground, game, now, now.hex, now.movesLeft)) return []
