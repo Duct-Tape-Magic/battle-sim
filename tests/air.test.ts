@@ -411,7 +411,7 @@ describe('an air attack', () => {
     expect(attacksLeft(unitById(one.game, 9)!)).toBe(0)
     // The turn itself does it, and says so.
     const turn = startSide(ground, { ...waiting, treasury: [5000, 0] }, 0)
-    expect(turn.events).toContainEqual({ kind: 'refuelled', units: 1, paid: 160 })
+    expect(turn.events).toContainEqual({ kind: 'refuelled', units: 1, vehicles: 0, paid: 160 })
     expect(attacksLeft(unitById(turn.game, 0)!)).toBe(3)
   })
 
@@ -532,11 +532,15 @@ describe('an aircraft carrier', () => {
     // Beside a ship built to carry soldiers, the land units that ship has room for take no place on the carrier.
     const beside = port(ship(0, 0, OFFSHORE), ship(10, 0, OFFSHORE, 'transport'), ...five)
     expect(roomToLand(beside, 0, OFFSHORE)).toBe(8)
-    // A tank aboard is resupplied as in a city; aboard another ship its turns from home count on.
-    const onCarrier = port(ship(0, 0, OFFSHORE), { ...tank(1, OFFSHORE), away: 4 })
-    expect(unitById(restSide(onCarrier, 0), 1)!.away).toBe(0)
-    const onTransport = port(ship(0, 0, OFFSHORE, 'transport'), { ...tank(1, OFFSHORE), away: 4 })
-    expect(unitById(restSide(onTransport, 0), 1)!.away).toBe(5)
+    // A tank aboard with no attacks left is refilled as in a city (decision 203); aboard another ship it is not.
+    const onCarrier = { ...port(ship(0, 0, OFFSHORE), { ...tank(1, OFFSHORE), fired: 4 }), treasury: [100, 0] }
+    expect(refuelSide(onCarrier, 0)).toMatchObject({ paid: 40, units: 1, vehicles: 1 })
+    const onTransport = { ...port(ship(0, 0, OFFSHORE, 'transport'), { ...tank(1, OFFSHORE), fired: 4 }), treasury: [100, 0] }
+    expect(refuelSide(onTransport, 0)).toMatchObject({ paid: 0, units: 0 })
+    // Thirty turns aboard a transport and it is still there: no count of turns runs against it.
+    let atSea: GameState = onTransport
+    for (let turn = 0; turn < 30; turn++) atSea = restSide(atSea, 0)
+    expect(unitById(atSea, 1)).toBeDefined()
     // It carries them over the water, and they are lost with it.
     expect(adrift(ground, [ship(0, 0, OFFSHORE), unit(1, 0, OFFSHORE), plane(2, 0, OFFSHORE)], new Set())).toEqual([])
     expect(adrift(ground, [ship(0, 0, OFFSHORE), unit(1, 0, OFFSHORE), plane(2, 0, OFFSHORE)], new Set([0])).map((one) => one.id)).toEqual([1, 2])

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { carries, carriesNoWeapon, crewFor, FIGHTERS_FOUR, isSoldier, Soldier, SOLDIERS, soldierDef } from '../src/data/soldiers.ts'
 import { discoveryDef, startingDiscoveries } from '../src/data/discoveries.ts'
-import { GONE_WEAPON, WEAPON_KINDS, weaponByKey, WEAPONS } from '../src/data/weapons.ts'
+import { attacksOf, GONE_WEAPON, WEAPON_KINDS, weaponByKey, WEAPONS } from '../src/data/weapons.ts'
 import { unitCost } from '../src/engine/city/build.ts'
 import { UNARMED, unitNumbers } from '../src/engine/units/numbers.ts'
 import { rgb } from '../src/render/palette.ts'
@@ -108,10 +108,10 @@ describe('the soldier and weapon tables', () => {
     expect(WEAPONS.filter((weapon) => weapon.discovery === null).map((weapon) => weapon.key)).toEqual(['club'])
   })
 
-  it('give land weapons, ships and aircraft no supply, and engine-driven vehicles a count of turns', () => {
+  it('give no weapon a count of turns from home: engine-driven vehicles count their attacks', () => {
     for (const weapon of WEAPONS) {
-      if (weapon.kind === 'vehicle' && weapon.key !== 'chariot') expect(weapon.supply.kind).toBe('home')
-      else expect(weapon.supply.kind).toBe('none')
+      expect(weapon.supply.kind).toBe('none')
+      if (weapon.kind !== 'aircraft') expect(attacksOf(weapon) > 0).toBe(weapon.kind === 'vehicle' && weapon.key !== 'chariot')
     }
     expect(weaponByKey('aircraft-carrier').defense).toBe(600)
   })

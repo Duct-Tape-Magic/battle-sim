@@ -4,7 +4,7 @@ import { trainingDef } from '../data/soldiers.ts'
 import { DUG_IN_PERCENT } from '../data/terrain.ts'
 import { airTurnsOf, attacksOf } from '../data/weapons.ts'
 import { rearmBar, rearmPrice, rehomeBar } from '../engine/city/build.ts'
-import { ownsCity, refuelPrice, runsOut, turnsFromLoss } from '../engine/game/game.ts'
+import { atBase, ownsCity, refuelPrice, runsOut, turnsFromLoss } from '../engine/game/game.ts'
 import type { GameState } from '../engine/game/game.ts'
 import { weaponsOf } from '../engine/science/science.ts'
 import { workPhrase } from '../engine/units/settlers.ts'
@@ -136,6 +136,7 @@ export function UnitCards({
           key={unit.id}
           unit={unit}
           supply={mine ? supplyLine(game, unit) : null}
+          empty={emptyLine(game, unit)}
           training={mine ? trainingLine(game, unit) : ''}
           sea={seaLine(game, unit, units)}
           color={owner.color}
@@ -402,19 +403,22 @@ function trainingLine(game: GameState, unit: Unit): string {
   return `In training: ${trainingDef(unit.training + 1).name} in ${left === 1 ? '1 turn' : `${left} turns`}`
 }
 
-/** What a vehicle's card says about getting home, or null for a unit that needs no supply. */
+/** What an aircraft's card says about getting back to a base, or null for a unit that is not in the air. */
 function supplyLine(game: GameState, unit: Unit): { text: string; urgent: boolean } | null {
   // An aircraft in the air must be back at a base in the turns it has.
-  if (isAloft(unit)) {
-    if (runsOut(game, unit)) return { text: 'In the air: must land at a base this turn or it is lost', urgent: true }
-    const left = turnsFromLoss(unit) ?? 1
-    return { text: `In the air: must land at a base within ${left} turns`, urgent: left <= 2 }
-  }
-  const turns = turnsFromLoss(unit)
-  if (turns === null) return null
-  if (ownsCity(game, unit.owner, unit.hex)) return { text: 'In your city: supplied', urgent: false }
-  if (runsOut(game, unit)) return { text: 'Must reach your city this turn or it is lost', urgent: true }
-  return { text: `Must reach your city within ${turns} turns`, urgent: turns <= 3 }
+  if (!isAloft(unit)) return null
+  if (runsOut(game, unit)) return { text: 'In the air: must land at a base this turn or it is lost', urgent: true }
+  const left = turnsFromLoss(unit) ?? 1
+  return { text: `In the air: must land at a base within ${left} turns`, urgent: left <= 2 }
+}
+
+/** What the card of a unit with no attacks left says of getting them back. */
+function emptyLine(game: GameState, unit: Unit): string {
+  const price = refuelPrice(unit)
+  if (isAircraft(unit)) return isAloft(unit) ? `No attacks left: refuelled at a base for ${price} money` : `No attacks left: needs ${price} money to refuel`
+  return atBase(game, unit)
+    ? `No attacks left: needs ${price} money to be refilled`
+    : `No attacks left: refilled in a city of yours or aboard an aircraft carrier for ${price} money`
 }
 
 /** Give the selected unit, which stands in a city of yours, another weapon the nation knows how to make. */
@@ -475,8 +479,11 @@ function UnitCard({
   selected,
   onSelect,
   held,
+  empty,
 }: {
   unit: Unit
+  /** What the card says when the unit has no attacks left. */
+  empty: string
   /** It is fortified inside a city of the player's: it is woken from the city's screen. */
   held: boolean
   /** What the card says of a ship's load, or of soldiers aboard one, or '' for neither. */
@@ -506,13 +513,9 @@ function UnitCard({
             {cargoOf(unit).length} of {seatsOf(unit)} land units aboard
           </span>
         )}
-        {isAircraft(unit) && attacksOf(unitWeapon(unit)) > 0 && (
+        {attacksOf(unitWeapon(unit)) > 0 && (
           <span className={attacksLeft(unit) > 0 ? 'unit-card-line' : 'unit-card-line muted'}>
-            {attacksLeft(unit) > 0
-              ? `Attacks left: ${attacksLeft(unit)} of ${attacksOf(unitWeapon(unit))}`
-              : isAloft(unit)
-                ? `No attacks left: refuelled at a base for ${refuelPrice(unit)} money`
-                : `No attacks left: needs ${refuelPrice(unit)} money to refuel`}
+            {attacksLeft(unit) > 0 ? `Attacks left: ${attacksLeft(unit)} of ${attacksOf(unitWeapon(unit))}` : empty}
           </span>
         )}
         {training !== '' && <span className="unit-card-line training">{training}</span>}

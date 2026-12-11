@@ -46,11 +46,12 @@ export const TRAVEL_LABELS: Readonly<Record<Travel, string>> = {
 }
 
 /**
- * What the weapon needs to keep going.
- * - none: nothing.
- * - home: it must reach a city of its owner within this many turns or it is destroyed.
+ * What the weapon needs to keep going: nothing, for every weapon there is.
+ * Engine-driven vehicles once had to be home within a count of turns; they
+ * count their attacks now, as aircraft do (see `VEHICLE_ATTACKS`; PLAN.md,
+ * decision 203).
  */
-export type Supply = { readonly kind: 'none' } | { readonly kind: 'home'; readonly turns: number }
+export type Supply = { readonly kind: 'none' }
 
 export type WeaponAge = 0 | 1 | 2 | 3
 
@@ -358,7 +359,7 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     defense: 12,
     movement: 6,
     travel: 'wheeled',
-    supply: { kind: 'home', turns: 12 },
+    supply: { kind: 'none' },
     cost: 100,
     carries: 0,
     deepWater: false,
@@ -376,7 +377,7 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     defense: 24,
     movement: 4,
     travel: 'tracked',
-    supply: { kind: 'home', turns: 10 },
+    supply: { kind: 'none' },
     cost: 160,
     carries: 0,
     deepWater: false,
@@ -394,7 +395,7 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     defense: 30,
     movement: 4,
     travel: 'tracked',
-    supply: { kind: 'home', turns: 10 },
+    supply: { kind: 'none' },
     cost: 200,
     carries: 0,
     deepWater: false,
@@ -859,9 +860,29 @@ export const AIRCRAFT_REFUEL: Readonly<Record<string, number>> = {
   'support-plane': 0,
 }
 
-/** The money it costs to refuel an aircraft of this weapon. 0 for a weapon that is no aircraft. */
+/**
+ * The attacks an engine-driven vehicle makes before it must be refilled in
+ * a city of its nation or aboard one of its aircraft carriers (PLAN.md,
+ * decision 203; the user's numbers). It takes the place of the count of
+ * turns a vehicle could be away from home.
+ */
+export const VEHICLE_ATTACKS: Readonly<Record<string, number>> = {
+  'armored-car': 3,
+  tank: 4,
+  'modern-tank': 5,
+}
+
+/** What it costs to refill such a vehicle, in money (decision 203; the user's numbers). */
+export const VEHICLE_REFILL: Readonly<Record<string, number>> = {
+  'armored-car': 30,
+  tank: 40,
+  'modern-tank': 100,
+}
+
+/** The money it costs to refuel an aircraft of this weapon, or to refill a vehicle that counts its attacks. 0 for any other weapon. */
 export function refuelOf(weapon: WeaponDef | null): number {
-  return weapon && weapon.travel === 'air' ? (AIRCRAFT_REFUEL[weapon.key] ?? 0) : 0
+  if (!weapon) return 0
+  return weapon.travel === 'air' ? (AIRCRAFT_REFUEL[weapon.key] ?? 0) : (VEHICLE_REFILL[weapon.key] ?? 0)
 }
 
 const WEAPONS_NOW: readonly WeaponDef[] = WEAPONS.filter((weapon) => weapon.discovery !== GONE_WEAPON)
@@ -876,9 +897,14 @@ export function airTurnsOf(weapon: WeaponDef | null): number {
   return weapon && weapon.travel === 'air' ? (AIRCRAFT_TURNS[weapon.key] ?? 1) : 0
 }
 
-/** The attacks an aircraft of this weapon makes between refuels. 0 for a weapon that is no aircraft: nothing else is counted. */
+/**
+ * The attacks a unit of this weapon makes between refuels: an aircraft's, or
+ * an engine-driven vehicle's. 0 for a weapon whose attacks are not counted
+ * (and for the support plane, which makes none).
+ */
 export function attacksOf(weapon: WeaponDef | null): number {
-  return weapon && weapon.travel === 'air' ? (AIRCRAFT_ATTACKS[weapon.key] ?? 1) : 0
+  if (!weapon) return 0
+  return weapon.travel === 'air' ? (AIRCRAFT_ATTACKS[weapon.key] ?? 1) : (VEHICLE_ATTACKS[weapon.key] ?? 0)
 }
 
 /**

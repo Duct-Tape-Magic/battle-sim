@@ -544,7 +544,15 @@ export function App() {
       // Coming up beside a nation the player had not met, the player meets it: its ruler speaks at once.
       setGame(settleMeetings(ground, move.game))
       clearReport()
-      setNews(isAircraft(unit) ? flightNews(ground, move.game, unit, move.refuel) : cityNews(move.captured, move.razed, unit.owner, game))
+      setNews(
+        isAircraft(unit)
+          ? flightNews(ground, move.game, unit, move.refuel)
+          : [
+              ...cityNews(move.captured, move.razed, unit.owner, game),
+              // A vehicle that came in with no attacks left was refilled on the spot.
+              ...(move.refuel > 0 ? [{ text: `Your ${unitName(unit)} was refilled for ${move.refuel} money.`, good: true }] : []),
+            ],
+      )
       // It may have stopped short of where it was sent, on meeting an enemy it had not seen.
       setSelected(move.path[move.path.length - 1])
       // Once it has arrived with nothing left to do, the game goes to the next unit that waits.
@@ -581,7 +589,7 @@ export function App() {
         setGame((current) => (current === before ? battle.game : current))
         setMarching((current) => (current === unit.id ? -1 : current))
         setSeek(1)
-        // Of an aircraft there is something to tell: that nothing came of the attack, and what its fuel cost.
+        // Of an aircraft, or a vehicle that counts its attacks, there is something to tell: that nothing came of the attack, and what its fuel cost.
         const fuel = fell ? '' : fuelWords(unit, result.refuel).trim()
         if (spared) {
           setNews([{ text: `Your ${unitName(unit)} was driven off by ${unitName(result.defender)}: nothing was lost on either side.${fuel === '' ? '' : ` ${fuel}`}`, good: false }])
@@ -1031,8 +1039,11 @@ export function App() {
             const level = event.units === 1 ? '1 unit' : `${event.units} units`
             return { text: `Training: ${level} of your ${soldierDef(event.soldier).name} rose a level.`, good: true }
           }
-          case 'refuelled':
-            return { text: `${event.units === 1 ? '1 aircraft was' : `${event.units} aircraft were`} refuelled for ${event.paid} money.`, good: true }
+          case 'refuelled': {
+            const planes = event.units - event.vehicles
+            const what = [planes > 0 ? `${planes} aircraft` : '', event.vehicles > 0 ? (event.vehicles === 1 ? '1 vehicle' : `${event.vehicles} vehicles`) : ''].filter((part) => part !== '').join(' and ')
+            return { text: `${what} ${event.units === 1 ? 'was' : 'were'} refuelled for ${event.paid} money.`, good: true }
+          }
         }
       }
     },

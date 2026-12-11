@@ -18,8 +18,8 @@
  *   halts on the way as soon as an enemy unit comes into sight. A hunter
  *   stays in any city of its side that has fewer units than its personality
  *   keeps in each (two for a Fortress-builder, one for the others). A
- *   vehicle that is about to be lost for want of supply turns for the
- *   nearest city of its side. Beside an enemy unit, it
+ *   vehicle that has no attacks left turns for the nearest city of its
+ *   side, to be refilled. Beside an enemy unit, it
  *   attacks for certain at an even chance or better (an Aggressor at four
  *   chances in ten, a Fortress-builder at six). At a worse chance it may
  *   still attack: the worse the chance, the less likely (see `attackWill`).
@@ -66,7 +66,6 @@ import {
   restSide,
   roomAboard,
   townAt,
-  turnsFromLoss,
   unitById,
   winnerOf,
 } from '../game/game.ts'
@@ -80,6 +79,8 @@ import { attackHex, fallenIn, oddsAgainst, targetsOf } from '../units/battle.ts'
 import type { BattleReport, Odds } from '../units/battle.ts'
 import { isWater, knowledgeOf, moveUnit, pathTo, reachBriefly, routeTo, SPENT } from '../units/movement.ts'
 import {
+  attacksLeft,
+  countsAttacks,
   hangarOf,
   isAircraft,
   isAloft,
@@ -1287,13 +1288,11 @@ export function playSide(land: Ground, start: GameState, nation: number, will: W
         }
       }
 
-      // A vehicle that will soon be lost for want of supply turns for home.
-      const left = turnsFromLoss(unit)
-      if (left !== null && !afloat && !ownsCity(game, nation, unit.hex)) {
+      // A vehicle with no attacks left turns for home, to be refilled: it did the same when its supply ran short (decision 203).
+      if (countsAttacks(unit) && attacksLeft(unit) <= 0 && !afloat) {
+        if (ownsCity(game, nation, unit.hex)) break
         const quarters = quartersFor(unit)
-        const mobility = mobilityOf(unit)
-        const far = quarters >= 0 && mobility !== null ? costTo(quarters, mobility).at(unit.hex) / Math.max(1, numbersOf(unit).movement) : Infinity
-        if (quarters >= 0 && left <= Math.ceil(far) + 1) {
+        if (quarters >= 0) {
           approach(unit, quarters, false)
           break
         }

@@ -204,7 +204,7 @@ export const MANUAL: readonly Chapter[] = [
         `Every ${WINS_PER_PROMOTION} wins, attacking or defending, a unit goes up a level, as far as Elite (140%). A unit that attacks a stack and destroys it counts a win for every unit of the stack.`,
         `Training raises it too. In the Training window (T) you choose one of the four types that can be trained (Defenders, Attackers, Rangers, Operators; not Militia): every unit of that type goes up a level after ${TRAIN_TURNS} turns of training. A unit keeps the turns it has trained when you turn to another type. Training costs nothing.`,
         'A unit standing in a city of yours can be re-armed with a newer weapon for money. It keeps its soldiers, its training and its wins.',
-        'Armored cars and tanks must stand in a city of yours again within so many turns, or they are lost: their card counts the turns.',
+        `Armored cars and tanks make only so many attacks before they must be refilled: ${weaponsNow().filter((weapon) => weapon.travel !== 'air' && attacksOf(weapon) > 0).map((weapon) => `the ${weapon.name.toLowerCase()} ${attacksOf(weapon)}, for ${refuelOf(weapon)} money`).join('; ')}. A vehicle with none left still moves and defends, and is never lost for it. It is refilled in a city of yours, or aboard an aircraft carrier of yours, as soon as you have the money: when it comes in, or at the start of a turn. One that still has an attack left is not refilled.`,
         'Any number of units share a hex. Outside a city or a fort, a stack that loses its fight is lost whole.',
       ),
       text('Settlers carry no weapon and cannot fight.'),
@@ -278,7 +278,7 @@ export const MANUAL: readonly Chapter[] = [
         'A fighter\'s Attack and Defense are doubled against another aircraft. A fighter at a base within its Movement of a hex that is attacked from the air comes up to meet the attacker, if it defends better than anything on the hex; so does one in the air over it.',
         `An aircraft makes only so many attacks before it must be refuelled: ${weaponsNow().filter((weapon) => weapon.travel === 'air' && attacksOf(weapon) > 0).map((weapon) => `the ${weapon.name.toLowerCase()} ${attacksOf(weapon)}`).join(', ')}. Bombing a city is one of them. When it is at a base with none left it is refuelled by itself for money, each aircraft at its own price: ${weaponsNow().filter((weapon) => weapon.travel === 'air' && attacksOf(weapon) > 0).map((weapon) => `the ${weapon.name.toLowerCase()} ${refuelOf(weapon)}`).join(', ')}. If you do not have the money it waits there, and is refuelled at the start of the first turn you do.`,
         'An aircraft carrier takes its aircraft where it goes. If it is sunk they are lost.',
-        `An aircraft carrier also carries land units: ${HANGAR} places in all, for land units and aircraft in any mix. A tank or an armored car aboard is resupplied there as in a city of yours.`,
+        `An aircraft carrier also carries land units: ${HANGAR} places in all, for land units and aircraft in any mix. A tank or an armored car aboard with no attacks left is refilled there as in a city of yours.`,
       ),
       points(
         `The support plane makes no attacks and is never refuelled. It sees ${weaponByKey('support-plane').sight} hexes every way, where other units see 1, and carries ${weaponByKey('support-plane').seats} land units of any kind.`,

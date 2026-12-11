@@ -21,8 +21,8 @@ import { buildNeighborTable } from '../hex/grid.ts'
 import { changeLand, mapAfter } from '../map/development.ts'
 import type { Development, LandChange } from '../map/development.ts'
 import type { GameMap } from '../map/types.ts'
-import { attacksOf, refuelOf } from '../../data/weapons.ts'
-import { airTurns, attacksLeft, carriesOf, hangarOf, homeLimit, isAircraft, isAloft, isLandUnit, isShip, landed, numbersOf, unitWeapon } from '../units/unit.ts'
+import { refuelOf } from '../../data/weapons.ts'
+import { airTurns, attacksLeft, carriesOf, countsAttacks, hangarOf, isAircraft, isAloft, isLandUnit, isShip, landed, numbersOf, unitWeapon } from '../units/unit.ts'
 import type { HutFind } from '../units/huts.ts'
 import type { Unit } from '../units/unit.ts'
 import type { Playbook } from '../ai/playbook.ts'
@@ -513,29 +513,24 @@ export function razeCity(ground: Ground, game: GameState, hex: number): { game: 
 }
 
 /**
- * How many turns a vehicle has left to get home, or null for a unit that
- * needs no supply. At 1 it must stand in a city of its own when this turn
- * ends.
+ * How many turns an aircraft in the air has left to land, or null for any
+ * other unit. At 1 it must be at a base when this turn ends.
  */
 export function turnsFromLoss(unit: Unit): number | null {
-  // An aircraft in the air counts the turns it may still end there.
-  if (unit.aloft !== undefined) return Math.max(1, airTurns(unit) - unit.aloft)
-  const limit = homeLimit(unit)
-  return limit === null ? null : Math.max(1, limit - unit.away)
+  return unit.aloft === undefined ? null : Math.max(1, airTurns(unit) - unit.aloft)
 }
 
 /**
- * Will the unit be lost if its side's turn ends now? A vehicle for want of
- * supply, and an aircraft that ends the last of its turns in the air away
- * from a base (PLAN.md, decision 176).
+ * Will the unit be lost if its side's turn ends now? An aircraft that ends
+ * the last of its turns in the air away from a base (PLAN.md, decision 176).
+ * Nothing else is lost for want of supply: a vehicle with no attacks left
+ * only cannot attack (decision 203).
  */
 export function runsOut(game: GameState, unit: Unit): boolean {
-  if (unit.aloft !== undefined) return unit.aloft + 1 >= airTurns(unit) && roomToLand(game, unit.owner, unit.hex) <= 0
-  const limit = homeLimit(unit)
-  return limit !== null && !ownsCity(game, unit.owner, unit.hex) && unit.away + 1 >= limit
+  return unit.aloft !== undefined && unit.aloft + 1 >= airTurns(unit) && roomToLand(game, unit.owner, unit.hex) <= 0
 }
 
-/** The units a side will lose for want of supply if its turn ends now. */
+/** The aircraft a side will lose if its turn ends now. */
 export function strandedOf(game: GameState, nation: number): Unit[] {
   return game.units.filter((unit) => unit.owner === nation && runsOut(game, unit))
 }
@@ -545,11 +540,7 @@ export function strandedOf(game: GameState, nation: number): Unit[] {
  * Movement, so neither moved nor attacked, defends better from now on, and
  * every unit gets its Movement back for the next turn.
  *
- * This is also when a vehicle's turns away from home are counted. Standing
- * in a city of its own, it starts again from nothing; anywhere else it has
- * been away one turn more, and when that reaches its limit it is destroyed.
- *
- * And an aircraft's turns in the air: one that ends its turn in the air has
+ * This is also when an aircraft's turns in the air are counted: one that ends its turn in the air has
  * been there a turn more, and one that ends the last of its turns there is
  * lost. One in the air over a base with room for it, a city founded or a
  * carrier come under it, lands there.
@@ -561,9 +552,6 @@ export function restSide(before: GameState, nation: number): GameState {
     if (unit.owner !== nation || unit.aloft === undefined || roomToLand(game, nation, unit.hex) <= 0) continue
     game = { ...game, units: game.units.map((other) => (other.id === unit.id ? landed(other) : other)) }
   }
-  // The hexes its aircraft carriers stand on.
-  const carriers = new Set<number>()
-  for (const unit of game.units) if (unit.owner === nation && hangarOf(unit) > 0) carriers.add(unit.hex)
   const units: Unit[] = []
   for (const unit of game.units) {
     if (unit.owner !== nation) {
@@ -572,26 +560,30 @@ export function restSide(before: GameState, nation: number): GameState {
     }
     if (runsOut(game, unit)) continue
     const movement = numbersOf(unit).movement
-    // A vehicle in a city of its own is resupplied, and so is one aboard an aircraft carrier (decision 200).
-    const away = homeLimit(unit) === null || ownsCity(game, nation, unit.hex) || carriers.has(unit.hex) ? 0 : unit.away + 1
-    const rested = { ...unit, movesLeft: movement, dugIn: unit.fortified && unit.movesLeft >= movement && isLandUnit(unit), away }
+    const rested = { ...unit, movesLeft: movement, dugIn: unit.fortified && unit.movesLeft >= movement && isLandUnit(unit) }
     units.push(unit.aloft === undefined ? rested : { ...rested, aloft: unit.aloft + 1 })
   }
   return { ...game, units }
 }
 
 /**
- * What it costs to refuel an aircraft, in money: the number its weapon has
- * for it (`AIRCRAFT_REFUEL`; PLAN.md, decisions 175 and 198). 0 for a unit
- * that is no aircraft.
+ * What it costs to refuel an aircraft, or to refill a vehicle that counts
+ * its attacks, in money: the number its weapon has for it (PLAN.md,
+ * decisions 175, 198 and 203). 0 for any other unit.
  */
 export function refuelPrice(unit: Unit): number {
-  return isAircraft(unit) ? refuelOf(unitWeapon(unit)) : 0
+  return refuelOf(unitWeapon(unit))
 }
 
-/** Does this aircraft make attacks at all? A support plane makes none, and so is never refuelled. */
-function everAttacks(unit: Unit): boolean {
-  return attacksOf(unitWeapon(unit)) > 0
+/**
+ * Is the unit where it can be refuelled? An aircraft at its base, which is
+ * anywhere it is not in the air; a vehicle in a city of its nation, or on a
+ * hex where one of its nation's aircraft carriers stands (decision 203).
+ */
+export function atBase(game: GameState, unit: Unit): boolean {
+  if (isAircraft(unit)) return !isAloft(unit)
+  if (ownsCity(game, unit.owner, unit.hex)) return true
+  return (unitsByHex(game.units).get(unit.hex) ?? []).some((other) => other.owner === unit.owner && hangarOf(other) > 0)
 }
 
 /**
@@ -608,14 +600,15 @@ export function setDown(game: GameState, planeId: number): GameState {
 }
 
 /**
- * An aircraft is at its base with no attacks left: if its nation has the
- * money it is refuelled there and then, and can attack again; if not, it
- * waits (see `refuelSide`). `paid` is what it cost: 0 if nothing was done.
- * Nothing is done for an aircraft in the air.
+ * A unit that counts its attacks is at its base with none left: if its
+ * nation has the money it is refuelled there and then, and can attack again;
+ * if not, it waits (see `refuelSide`). `paid` is what it cost: 0 if nothing
+ * was done. Nothing is done for an aircraft in the air, or for a vehicle
+ * away from its nation's cities and carriers.
  */
 export function refuelled(game: GameState, unitId: number): { game: GameState; paid: number } {
   const unit = game.units.find((other) => other.id === unitId)
-  if (!unit || !isAircraft(unit) || isAloft(unit) || attacksLeft(unit) > 0 || !everAttacks(unit)) return { game, paid: 0 }
+  if (!unit || !countsAttacks(unit) || attacksLeft(unit) > 0 || !atBase(game, unit)) return { game, paid: 0 }
   const price = refuelPrice(unit)
   if ((game.treasury[unit.owner] ?? 0) < price) return { game, paid: 0 }
   return {
@@ -629,23 +622,26 @@ export function refuelled(game: GameState, unitId: number): { game: GameState; p
 }
 
 /**
- * At the start of a nation's turn its aircraft that wait at a base with no
- * attacks left are refuelled, the oldest first, each as its nation's money
- * allows.
+ * At the start of a nation's turn its aircraft and vehicles that wait at a
+ * base with no attacks left are refuelled, the oldest first, each as its
+ * nation's money allows.
  */
-export function refuelSide(before: GameState, nation: number): { game: GameState; paid: number; units: number } {
+export function refuelSide(before: GameState, nation: number): { game: GameState; paid: number; units: number; vehicles: number } {
   let game = before
   let paid = 0
   let units = 0
+  // How many of them are vehicles, and not aircraft.
+  let vehicles = 0
   for (const unit of before.units) {
-    if (unit.owner !== nation || !isAircraft(unit) || isAloft(unit) || attacksLeft(unit) > 0 || !everAttacks(unit)) continue
+    if (unit.owner !== nation || !countsAttacks(unit) || attacksLeft(unit) > 0 || !atBase(game, unit)) continue
     const done = refuelled(game, unit.id)
     if (done.paid <= 0 && refuelPrice(unit) > 0) continue
     game = done.game
     paid += done.paid
     units += 1
+    if (!isAircraft(unit)) vehicles += 1
   }
-  return { game, paid, units }
+  return { game, paid, units, vehicles }
 }
 
 /** End the turn for everyone at once: every side rests, and the count of turns goes up by one. */

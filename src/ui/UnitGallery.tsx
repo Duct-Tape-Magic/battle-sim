@@ -215,12 +215,9 @@ function supplyNote(weapon: WeaponDef): string {
     const air = `In the air ${turns === 1 ? '1 turn' : `${turns} turns`}, then must be back at a base.`
     return attacks > 0 ? `${air} Makes ${attacks === 1 ? '1 attack' : `${attacks} attacks`}, then is refuelled for ${refuelOf(weapon)} money.` : air
   }
-  switch (weapon.supply.kind) {
-    case 'home':
-      return `Home every ${weapon.supply.turns} turns.`
-    default:
-      return ''
-  }
+  // A vehicle that counts its attacks.
+  if (attacks > 0) return `Makes ${attacks} attacks, then is refilled in a city of yours or aboard an aircraft carrier for ${refuelOf(weapon)} money.`
+  return ''
 }
 
 function weaponNote(weapon: WeaponDef): string {

@@ -152,10 +152,12 @@ describe('walking into a city', () => {
     expect(walk.game.cities[1]).not.toContain(FREE)
   })
 
-  it('starts a vehicle’s count again in a city it has just taken', () => {
-    const car = { ...unit(0, 0, toward(ground, FREE, 3), Soldier.Operator, 'armored-car'), away: 7 }
-    const move = moveUnit(ground, war(car, unit(1, 1, at(8, 8))), 0, FREE)!
-    expect(unitById(move.game, 0)!.away).toBe(0)
+  it('refills a vehicle with no attacks left in a city it has just taken', () => {
+    const car = { ...unit(0, 0, toward(ground, FREE, 3), Soldier.Operator, 'armored-car'), fired: 3 }
+    const move = moveUnit(ground, { ...war(car, unit(1, 1, at(8, 8))), treasury: [100, 0] }, 0, FREE)!
+    expect(move.refuel).toBe(30)
+    expect(move.game.treasury[0]).toBe(70)
+    expect(unitById(move.game, 0)!.fired).toBe(0)
   })
 })
 

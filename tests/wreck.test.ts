@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { Improvement } from '../src/data/improvements.ts'
 import { Soldier } from '../src/data/soldiers.ts'
-import { endTurn, restSide, runsOut, strandedOf, turnsFromLoss, unitById } from '../src/engine/game/game.ts'
+import { VEHICLE_ATTACKS, VEHICLE_REFILL } from '../src/data/weapons.ts'
+import { startSide } from '../src/engine/city/turn.ts'
+import { seedFromString } from '../src/engine/core/rng.ts'
+import { endTurn, refuelPrice, refuelSide, restSide, runsOut, strandedOf, turnsFromLoss, unitById } from '../src/engine/game/game.ts'
 import type { GameState, Ground } from '../src/engine/game/game.ts'
 import { joinRoutes, landAfter, wreckableAt, wreckAt } from '../src/engine/map/development.ts'
-import { oddsBetween } from '../src/engine/units/battle.ts'
+import { attackHex, canAttack, oddsAgainst, oddsBetween } from '../src/engine/units/battle.ts'
+import type { Battle } from '../src/engine/units/battle.ts'
 import { moveUnit, stepCost } from '../src/engine/units/movement.ts'
-import { homeLimit } from '../src/engine/units/unit.ts'
+import { attacksLeft, countsAttacks } from '../src/engine/units/unit.ts'
+import type { Unit } from '../src/engine/units/unit.ts'
+import { battleText } from '../src/ui/battleText.ts'
 import { wreck, wreckTarget } from '../src/engine/units/wreck.ts'
 import { at, field, game, MIDDLE, toward, unit } from './field.ts'
 
@@ -185,75 +191,102 @@ describe('a Wreck order', () => {
   })
 })
 
-describe('a vehicle away from home', () => {
+describe('a vehicle’s attacks', () => {
   const HOME = at(1, 4)
-  const car = (hex: number, away = 0) => ({ ...unit(0, 0, hex, Soldier.Operator, 'armored-car'), away })
-  const from = (...units: ReturnType<typeof car>[]): GameState => ({ ...game(...units), home: [HOME, -1], cities: [[HOME], []] })
-
-  it('is the only kind of unit with a limit', () => {
-    expect(homeLimit(unit(0, 0, MIDDLE))).toBeNull()
-    expect(homeLimit(unit(0, 0, MIDDLE, Soldier.Attacker, 'cannon'))).toBeNull()
-    expect(homeLimit(car(MIDDLE))).toBe(12)
-    expect(homeLimit(unit(0, 0, MIDDLE, Soldier.Operator, 'tank'))).toBe(10)
-    expect(turnsFromLoss(unit(0, 0, MIDDLE))).toBeNull()
-  })
-
-  it('counts a turn for every turn it ends away, and none in its own city', () => {
-    let state = from(car(MIDDLE))
-    state = restSide(state, 0)
-    expect(unitById(state, 0)!.away).toBe(1)
-    state = restSide(state, 0)
-    expect(unitById(state, 0)!.away).toBe(2)
-    expect(turnsFromLoss(unitById(state, 0)!)).toBe(10)
-    // The other side's turn ending does not count against it.
-    expect(unitById(restSide(state, 1), 0)!.away).toBe(2)
-
-    const home = restSide(from(car(HOME, 5)), 0)
-    expect(unitById(home, 0)!.away).toBe(0)
-  })
-
-  it('is destroyed at the end of the turn its limit runs out', () => {
-    let state = from(car(MIDDLE))
-    for (let turn = 1; turn < 12; turn++) {
-      expect(runsOut(state, unitById(state, 0)!)).toBe(false)
-      state = restSide(state, 0)
-      expect(unitById(state, 0)!.away).toBe(turn)
+  const tank = (hex: number, fired = 0, weapon = 'tank'): Unit => ({ ...unit(0, 0, hex, Soldier.Operator, weapon), fired })
+  const from = (...units: Unit[]): GameState => ({ ...game(...units), home: [HOME, -1], cities: [[HOME], []], treasury: [1000, 0] })
+  /** The tank attacks a fresh enemy on the east hex with all its Movement, with luck until it wins. */
+  function attack(ground: Ground, state: GameState): Battle {
+    const fresh = { ...state, units: [...state.units.filter((one) => one.owner === 0).map((one) => ({ ...one, movesLeft: 4 })), unit(9, 1, EAST)] }
+    for (let k = 0; k < 500; k++) {
+      const battle = attackHex(ground, { ...fresh, rng: seedFromString(`luck ${k}`) }, 0, EAST)
+      if (!battle) throw new Error('the attack was refused')
+      if (battle.report.won) return battle
     }
-    expect(turnsFromLoss(unitById(state, 0)!)).toBe(1)
-    expect(runsOut(state, unitById(state, 0)!)).toBe(true)
-    expect(strandedOf(state, 0).map((one) => one.id)).toEqual([0])
-    expect(strandedOf(state, 1)).toEqual([])
-    state = restSide(state, 0)
-    expect(state.units).toHaveLength(0)
+    throw new Error('the tank never won')
+  }
+
+  it('are counted for the engine-driven vehicles alone: 3, 4 and 5, refilled for 30, 40 and 100 money', () => {
+    expect(VEHICLE_ATTACKS).toEqual({ 'armored-car': 3, tank: 4, 'modern-tank': 5 })
+    expect(VEHICLE_REFILL).toEqual({ 'armored-car': 30, tank: 40, 'modern-tank': 100 })
+    expect(['armored-car', 'tank', 'modern-tank'].map((key) => attacksLeft(tank(MIDDLE, 0, key)))).toEqual([3, 4, 5])
+    expect(['armored-car', 'tank', 'modern-tank'].map((key) => refuelPrice(tank(MIDDLE, 0, key)))).toEqual([30, 40, 100])
+    expect(countsAttacks(tank(MIDDLE))).toBe(true)
+    // Nothing else on land counts them: soldiers, guns and the chariot attack as often as they like.
+    expect(countsAttacks(unit(0, 0, MIDDLE))).toBe(false)
+    expect(countsAttacks(unit(0, 0, MIDDLE, Soldier.Attacker, 'cannon'))).toBe(false)
+    expect(countsAttacks(unit(0, 0, MIDDLE, Soldier.Operator, 'chariot'))).toBe(false)
+    expect(refuelPrice(unit(0, 0, MIDDLE))).toBe(0)
   })
 
-  it('is saved by standing in its own city on the last turn', () => {
-    const state = from(car(HOME, 11))
-    expect(runsOut(state, unitById(state, 0)!)).toBe(false)
-    expect(unitById(restSide(state, 0), 0)!.away).toBe(0)
-  })
-
-  it('starts its count again on entering its own city, even on the way through', () => {
+  it('run out in the field, where it still moves and defends and is never lost; home, it is refilled for money', () => {
     const ground = field()
-    // From one side of the city to the other: the straight way runs through it.
-    const start = from(car(at(0, 4), 9))
-    const move = moveUnit(ground, start, 0, at(2, 4))
-    expect(move!.path).toContain(HOME)
-    expect(unitById(move!.game, 0)!.away).toBe(0)
-
-    const elsewhere = moveUnit(ground, from(car(MIDDLE, 9)), 0, EAST)
-    expect(unitById(elsewhere!.game, 0)!.away).toBe(9)
+    let state = from(tank(MIDDLE))
+    for (let made = 1; made <= 4; made++) {
+      const battle = attack(ground, state)
+      // In the field nothing is paid.
+      expect(battle.report.refuel).toBe(0)
+      expect(attacksLeft(unitById(battle.game, 0)!)).toBe(4 - made)
+      state = battle.game
+    }
+    expect(state.treasury).toEqual([1000, 0])
+    expect(battleText(attack(ground, from(tank(MIDDLE, 3))).report, 0, 'field').outcome).toContain(
+      'It has no attacks left: it is refilled in a city of yours or aboard an aircraft carrier, for 40 money.',
+    )
+    // With none left it attacks nothing, whatever stands beside it.
+    const beside = { ...state, units: [...state.units.map((one) => ({ ...one, movesLeft: 4 })), unit(9, 1, EAST)] }
+    expect(canAttack(ground, beside, unitById(beside, 0)!, EAST)).toBe(false)
+    expect(attackHex(ground, beside, 0, EAST)).toBeNull()
+    // It is attacked like any unit, and defends.
+    expect(oddsAgainst(ground, beside, unitById(beside, 9)!, MIDDLE)?.defender.id).toBe(0)
+    // No count of turns runs against it: thirty turns in the field and it is still there, and still empty.
+    let waiting = state
+    for (let turn = 0; turn < 30; turn++) {
+      expect(runsOut(waiting, unitById(waiting, 0)!)).toBe(false)
+      waiting = restSide(waiting, 0)
+    }
+    expect(strandedOf(waiting, 0)).toEqual([])
+    expect(attacksLeft(unitById(waiting, 0)!)).toBe(0)
+    expect(turnsFromLoss(unitById(waiting, 0)!)).toBeNull()
+    // The start of a turn refills nothing in the field.
+    expect(refuelSide(waiting, 0)).toMatchObject({ paid: 0, units: 0 })
+    // It moves as ever, and coming into a city of its nation it is refilled, and its nation pays.
+    const near = { ...waiting, units: waiting.units.map((one) => ({ ...one, hex: at(2, 4) })) }
+    const home = moveUnit(ground, near, 0, HOME)!
+    expect(home.refuel).toBe(40)
+    expect(home.game.treasury).toEqual([960, 0])
+    expect(attacksLeft(unitById(home.game, 0)!)).toBe(4)
   })
 
-  it('is not held to another nation’s city', () => {
-    const state: GameState = { ...game(car(HOME, 11)), home: [-1, HOME], cities: [[], [HOME]] }
-    expect(runsOut(state, unitById(state, 0)!)).toBe(true)
-  })
-
-  it('never counts for a unit that needs no supply', () => {
-    let state = from()
-    state = { ...state, units: [unit(3, 0, MIDDLE)] }
-    for (let turn = 0; turn < 30; turn++) state = restSide(state, 0)
-    expect(unitById(state, 3)!.away).toBe(0)
+  it('are given back only when none are left, in a city of its own nation, and when the money is there', () => {
+    const ground = field()
+    // One attack left: nothing is done, on the way in or at the start of a turn.
+    const some = moveUnit(ground, from(tank(at(2, 4), 3)), 0, HOME)!
+    expect(some.refuel).toBe(0)
+    expect(attacksLeft(unitById(some.game, 0)!)).toBe(1)
+    expect(refuelSide(some.game, 0)).toMatchObject({ paid: 0, units: 0 })
+    // Too little money: it waits in the city until the start of the first turn there is enough.
+    const poor = { ...from(tank(at(2, 4), 4)), treasury: [39, 0] }
+    const waits = moveUnit(ground, poor, 0, HOME)!
+    expect(waits.refuel).toBe(0)
+    expect(refuelSide(waits.game, 0)).toMatchObject({ paid: 0, units: 0 })
+    const paid = refuelSide({ ...waits.game, treasury: [40, 0] }, 0)
+    expect(paid).toMatchObject({ paid: 40, units: 1, vehicles: 1 })
+    expect(paid.game.treasury).toEqual([0, 0])
+    expect(attacksLeft(unitById(paid.game, 0)!)).toBe(4)
+    // The turn itself does it, and says so.
+    const turn = startSide(ground, { ...waits.game, treasury: [5000, 0] }, 0)
+    expect(turn.events).toContainEqual({ kind: 'refuelled', units: 1, vehicles: 1, paid: 40 })
+    // Another nation's city is no base.
+    const theirs: GameState = { ...game(tank(HOME, 4)), home: [-1, HOME], cities: [[], [HOME]], treasury: [1000, 0] }
+    expect(refuelSide(theirs, 0)).toMatchObject({ paid: 0, units: 0 })
+    // One that makes its last attack from its own city is refilled there and then.
+    const based = attack(ground, from(tank(MIDDLE, 3)))
+    expect(based.report.refuel).toBe(0)
+    const inCity: GameState = { ...from(tank(MIDDLE, 3)), home: [MIDDLE, -1], cities: [[MIDDLE], []] }
+    const fromCity = attack(ground, inCity)
+    expect(fromCity.report.refuel).toBe(40)
+    expect(attacksLeft(unitById(fromCity.game, 0)!)).toBe(4)
+    expect(battleText(fromCity.report, 0, 'field').outcome).toContain('It had no attacks left and was refilled for 40 money.')
   })
 })

@@ -45,7 +45,7 @@ import type { Strike } from '../ai/sortie.ts'
 import { buy, buyPrice, orderBar, rearm, rearmBar, unitCost } from '../city/build.ts'
 import { townsOf } from '../city/city.ts'
 import { talkFrom } from '../diplomacy/diplomacy.ts'
-import { atWar, groundAfter, holderOf, inPlay, ownsCity, peacefulCities, Relation, relationOf, roomAboard, turnsFromLoss, unitById, unitsByHex, winnerOf } from '../game/game.ts'
+import { atWar, groundAfter, holderOf, inPlay, ownsCity, peacefulCities, Relation, relationOf, roomAboard, unitById, unitsByHex, winnerOf } from '../game/game.ts'
 import type { BuildOrder, GameState, Ground, Town } from '../game/game.ts'
 import { seesHex, seesUnit, sightOf } from '../game/sight.ts'
 import { gridDistance } from '../hex/grid.ts'
@@ -58,7 +58,7 @@ import type { Odds } from '../units/battle.ts'
 import { closedKey, isWater, knowledgeOf, moveUnit, reachBriefly, routeTo, SPENT } from '../units/movement.ts'
 import { unitNumbers } from '../units/numbers.ts'
 import { setDrill } from '../units/training.ts'
-import { carriesOf, isAircraft, isAloft, isLandUnit, isSettlers, isShip, isUnarmed, mobilityOf, numbersOf, unitWeapon } from '../units/unit.ts'
+import { attacksLeft, carriesOf, countsAttacks, isAircraft, isAloft, isLandUnit, isSettlers, isShip, isUnarmed, mobilityOf, numbersOf, unitWeapon } from '../units/unit.ts'
 import type { Mobility, Unit } from '../units/unit.ts'
 import { wreck } from '../units/wreck.ts'
 import { campaignOf, planCampaign, wallsAt, withCampaign } from './campaign.ts'
@@ -1036,13 +1036,11 @@ export function moveArmy(land: Ground, start: GameState, nation: number, table: 
         if (!ownsCity(game, nation, post) || !advance(unit, post)) break
         continue
       }
-      // A vehicle that will soon be lost for want of supply turns for home.
-      const left = turnsFromLoss(unit)
-      if (left !== null && !afloat && !ownsCity(game, nation, unit.hex)) {
+      // A vehicle with no attacks left turns for home, to be refilled: it did the same when its supply ran short (decision 203).
+      if (countsAttacks(unit) && attacksLeft(unit) <= 0 && !afloat) {
+        if (ownsCity(game, nation, unit.hex)) break
         const home = homeFor(unit.hex)
-        const mobility = mobilityOf(unit)
-        const far = home >= 0 && mobility !== null ? costTo(home, mobility).at(unit.hex) / Math.max(1, numbersOf(unit).movement) : Infinity
-        if (home >= 0 && left <= Math.ceil(far) + 1) {
+        if (home >= 0) {
           advance(unit, home)
           break
         }

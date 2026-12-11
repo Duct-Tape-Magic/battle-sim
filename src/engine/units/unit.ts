@@ -35,8 +35,6 @@ export interface Unit {
    * another order.
    */
   readonly dugIn: boolean
-  /** Turns it has ended away from home since it last stood in a city of its own. Only vehicles are held to it. */
-  readonly away: number
   /** How well trained its men are: Conscript, Regular, Veteran or Elite (see TRAININGS). */
   readonly training: number
   /** Fights won since it was last promoted. */
@@ -51,8 +49,9 @@ export interface Unit {
   readonly served?: number
   readonly beaten?: number
   /**
-   * For an aircraft: the attacks it has made since it was last refuelled
-   * (see `attacksLeft`). Absent means none.
+   * For an aircraft, or a vehicle that counts its attacks: the attacks it
+   * has made since it was last refuelled (see `attacksLeft`). Absent means
+   * none.
    */
   readonly fired?: number
   /**
@@ -99,7 +98,6 @@ export interface Job {
 export const FRESH = {
   fortified: false,
   dugIn: false,
-  away: 0,
   training: Training.Regular,
   wins: 0,
   drilled: 0,
@@ -115,16 +113,6 @@ export function unitWeapon(unit: Unit): WeaponDef | null {
 /** The unit's Attack, Defense and Movement. */
 export function numbersOf(unit: Unit): UnitNumbers {
   return unitNumbers(unit.soldier, unitWeapon(unit), unit.training)
-}
-
-/**
- * How many turns the unit may stay away from home, or null for a unit that
- * needs no supply. Engine-driven vehicles are the ones that have a limit
- * (PLAN.md, section 3.5).
- */
-export function homeLimit(unit: Unit): number | null {
-  const supply = unitWeapon(unit)?.supply
-  return supply && supply.kind === 'home' ? supply.turns : null
 }
 
 /** "Infantry with musket", "Veteran Cavalry with sabre and pistol", "Settlers". Regulars go unmarked. */
@@ -172,10 +160,19 @@ export function isAircraft(unit: Unit): boolean {
 }
 
 /**
- * The attacks an aircraft can still make before it must be refuelled (PLAN.md,
- * decision 175). With none it neither attacks nor bombs, and a fighter does
- * not come up to meet an attacker. 0 for a unit that is no aircraft: nothing
- * else is counted.
+ * Are this unit's attacks counted? An aircraft's that makes any, and an
+ * engine-driven vehicle's (PLAN.md, decisions 175 and 203).
+ */
+export function countsAttacks(unit: Unit): boolean {
+  return attacksOf(unitWeapon(unit)) > 0
+}
+
+/**
+ * The attacks a unit that counts them can still make before it must be
+ * refuelled. With none it does not attack (it still moves and defends), an
+ * aircraft does not bomb, and a fighter does not come up to meet an
+ * attacker. 0 for a unit whose attacks are not counted: ask `countsAttacks`
+ * first.
  */
 export function attacksLeft(unit: Unit): number {
   return Math.max(0, attacksOf(unitWeapon(unit)) - (unit.fired ?? 0))

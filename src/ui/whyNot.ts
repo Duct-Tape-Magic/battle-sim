@@ -9,11 +9,11 @@
  * themselves. Anything else stays unexplained, as before.
  */
 
-import { atWar, holderOf, ownsCity, unitsAt } from '../engine/game/game.ts'
+import { atWar, holderOf, ownsCity, refuelPrice, unitsAt } from '../engine/game/game.ts'
 import type { GameState, Ground } from '../engine/game/game.ts'
 import { seesUnit, sightOf } from '../engine/game/sight.ts'
 import { isWater, SPENT } from '../engine/units/movement.ts'
-import { isAircraft, isLandUnit, isShip, numbersOf, unitName } from '../engine/units/unit.ts'
+import { attacksLeft, countsAttacks, isAircraft, isLandUnit, isShip, numbersOf, unitName } from '../engine/units/unit.ts'
 import type { Unit } from '../engine/units/unit.ts'
 
 /** Is one hex beside another? */
@@ -43,6 +43,9 @@ export function whyNot(ground: Ground, game: GameState, unit: Unit, hex: number)
   // An enemy stands there.
   if (others.length > 0) {
     if (numbersOf(unit).attack <= 0) return `${unitName(unit)} cannot attack.`
+    if (countsAttacks(unit) && attacksLeft(unit) <= 0) {
+      return `${unitName(unit)} has no attacks left. It is refilled in a city of yours or aboard an aircraft carrier, for ${refuelPrice(unit)} money; until then it moves and defends.`
+    }
     if (!near) return 'A unit attacks only the hex beside it. Move next to the enemy first, and attack from there.'
     if (unit.movesLeft < SPENT) return 'This unit has no Movement left this turn. It can attack next turn.'
     if (!isShip(unit) && isWater(ground, unit.hex)) return 'Soldiers aboard a ship cannot attack. Land them first.'

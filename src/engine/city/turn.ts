@@ -75,7 +75,7 @@ export type TurnEvent =
   /** So many units of the type the nation trains rose a level this turn. */
   | { readonly kind: 'trained'; readonly soldier: number; readonly units: number }
   /** So many aircraft that waited with no attacks left were refuelled, for so much money. */
-  | { readonly kind: 'refuelled'; readonly units: number; readonly paid: number }
+  | { readonly kind: 'refuelled'; readonly units: number; readonly vehicles: number; readonly paid: number }
 
 export interface SideStart {
   readonly game: GameState
@@ -255,10 +255,10 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
     }
   }
   game = { ...game, treasury: game.treasury.map((had, owner) => (owner === nation ? money : had)) }
-  // Aircraft that wait with no attacks left are refuelled, as far as the money goes.
+  // Aircraft and vehicles that wait with no attacks left are refuelled, as far as the money goes.
   const fuel = refuelSide(game, nation)
   game = fuel.game
-  if (fuel.units > 0) events.push({ kind: 'refuelled', units: fuel.units, paid: fuel.paid })
+  if (fuel.units > 0) events.push({ kind: 'refuelled', units: fuel.units, vehicles: fuel.vehicles, paid: fuel.paid })
   // Land units left on the water with no ship under them (their ship was lost or disbanded) are lost.
   const lost = adrift(ground, game.units, new Set())
   if (lost.length > 0) game = { ...game, units: game.units.filter((unit) => !lost.includes(unit)) }

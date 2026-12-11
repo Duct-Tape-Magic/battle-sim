@@ -46,7 +46,7 @@ import { gridDistance } from '../hex/grid.ts'
 import { seesUnit, sightOf } from '../game/sight.ts'
 import type { Sight } from '../game/sight.ts'
 import { isWater, SPENT } from './movement.ts'
-import { attacksLeft, carriesOf, fliesAway, hangarOf, isAircraft, isAloft, isFighter, isLandUnit, isShip, numbersOf, strikesAir, unitWeapon } from './unit.ts'
+import { attacksLeft, carriesOf, countsAttacks, fliesAway, hangarOf, isAircraft, isAloft, isFighter, isLandUnit, isShip, numbersOf, strikesAir, unitWeapon } from './unit.ts'
 import type { Unit } from './unit.ts'
 
 /** The Movement an attack costs. */
@@ -201,7 +201,8 @@ export function canAttack(ground: Ground, game: GameState, unit: Unit, hex: numb
   if (directionTo(ground, unit.hex, hex) < 0) return false
   const foe = (other: Unit): boolean => other.owner !== unit.owner && atWar(game, unit.owner, other.owner)
   const plane = isAircraft(unit)
-  if (plane && attacksLeft(unit) <= 0) return false
+  // An aircraft or a vehicle with no attacks left makes none until it is refuelled.
+  if (countsAttacks(unit) && attacksLeft(unit) <= 0) return false
   if (strikesAir(unit) && (plane || !isWater(ground, unit.hex)) && (aloftByHex(game.units).get(hex) ?? []).some(foe)) return true
   const there = unitsByHex(game.units).get(hex) ?? []
   if (plane) {
@@ -425,8 +426,8 @@ export function attackHex(ground: Ground, game: GameState, unitId: number, hex: 
   const sheltered = shelters(ground, hex)
   const destroyed = fallenIn(ground, game, odds, hex, won)
   const gone = new Set(destroyed.map((other) => other.id))
-  // Each attack an aircraft makes is one of those it has before it must be refuelled.
-  const plane = isAircraft(unit)
+  // Each attack an aircraft or a vehicle makes is one of those it has before it must be refuelled.
+  const counted = countsAttacks(unit)
   const left = unit.movesLeft - ATTACK_COST
   // An aircraft that flies away from a lost attack has lost nothing, and the unit it attacked has won nothing.
   const winner = won ? unit.id : fliesAway(unit, odds.defender) ? -1 : odds.defender.id
@@ -435,7 +436,7 @@ export function attackHex(ground: Ground, game: GameState, unitId: number, hex: 
   for (const other of game.units) {
     if (gone.has(other.id)) continue
     let now = other.id === unit.id ? { ...other, movesLeft: left < SPENT ? 0 : left, fortified: false, dugIn: false } : other
-    if (plane && other.id === unit.id) now = { ...now, fired: (other.fired ?? 0) + 1 }
+    if (counted && other.id === unit.id) now = { ...now, fired: (other.fired ?? 0) + 1 }
     if (other.id === winner) {
       // The attacker that beats a stack has beaten every unit of it.
       now = afterWin(now, won ? Math.max(1, destroyed.filter((lost) => lost.owner !== unit.owner).length) : 1)
@@ -448,7 +449,8 @@ export function attackHex(ground: Ground, game: GameState, unitId: number, hex: 
   // Each attack won against a city kills one of its citizens, as in Civilization: never the last.
   const citizen = won && ground.development.cityAt[hex] >= 0 && (townAt(game, hex)?.citizens ?? 0) > 1
   if (citizen) after = loseCitizen(after, hex)
-  // An aircraft that attacked from its base and has no attacks left is refuelled there if its nation can pay. One in the air must land first.
-  const landing = plane ? refuelled(after, unit.id) : { game: after, paid: 0 }
+  // One that attacked from its base and has no attacks left is refuelled there if its nation can pay. An aircraft in the air must land first,
+  // and a vehicle in the field must get to a city of its nation or aboard a carrier.
+  const landing = counted ? refuelled(after, unit.id) : { game: after, paid: 0 }
   return { game: landing.game, report: { ...odds, hex, won, roll, destroyed, stack, sheltered, intercepted, promoted, citizen, refuel: landing.paid } }
 }

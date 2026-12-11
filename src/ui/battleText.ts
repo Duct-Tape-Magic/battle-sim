@@ -9,7 +9,7 @@ import type { BattleReport, Bonus } from '../engine/units/battle.ts'
 import { refuelPrice, unitById } from '../engine/game/game.ts'
 import type { GameState, Ground } from '../engine/game/game.ts'
 import { getsHome } from '../engine/units/air.ts'
-import { attacksLeft, isAircraft, isAloft, unitName } from '../engine/units/unit.ts'
+import { attacksLeft, countsAttacks, isAircraft, isAloft, unitName } from '../engine/units/unit.ts'
 import type { Unit } from '../engine/units/unit.ts'
 
 export interface BattleText {
@@ -45,8 +45,10 @@ function bonusText(bonus: Bonus): string {
  * aircraft as it was before the attack, and `paid` what its nation paid.
  */
 export function fuelWords(unit: Unit, paid: number): string {
-  if (!isAircraft(unit) || attacksLeft(unit) > 1) return ''
-  if (paid > 0) return ` It had no attacks left and was refuelled for ${paid} money.`
+  if (!countsAttacks(unit) || attacksLeft(unit) > 1) return ''
+  if (paid > 0) return ` It had no attacks left and was ${isAircraft(unit) ? 'refuelled' : 'refilled'} for ${paid} money.`
+  // A vehicle: it is refilled in a city of its nation or aboard a carrier, and until then it moves and defends but does not attack.
+  if (!isAircraft(unit)) return ` It has no attacks left: it is refilled in a city of yours or aboard an aircraft carrier, for ${refuelPrice(unit)} money.`
   if (isAloft(unit)) return ` It has no attacks left: it must land at a base, where it is refuelled for ${refuelPrice(unit)} money.`
   return ` It has no attacks left: it waits at its base until you have ${refuelPrice(unit)} money to refuel it.`
 }

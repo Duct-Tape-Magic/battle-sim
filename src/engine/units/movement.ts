@@ -872,8 +872,6 @@ function moveOnce(ground: Ground, game: GameState, unitId: number, hex: number):
     dugIn: false,
     // Settlers that march off leave their work unfinished.
     job: null,
-    // Entering a city of its own, even on the way through, starts a vehicle's count again.
-    away: path.some((step) => ownsCity(after, unit.owner, step)) ? 0 : unit.away,
   }
   // A ship that sails from water takes the land units there with it, as many as it carries,
   // and a carrier the aircraft, as many as it is a base for.
@@ -903,15 +901,17 @@ function moveOnce(ground: Ground, game: GameState, unitId: number, hex: number):
         ? after.explored
         : after.explored.map((known, nation) => (nation === unit.owner ? seen : known)),
   }
+  // A vehicle with no attacks left that comes into a city of its nation, or aboard a carrier, is refilled if its nation can pay (decision 203).
+  const filled = refuelled(went, unitId)
   return {
     // A city it took sees the land round it for its new holder.
-    game: went.cities[unit.owner] === game.cities[unit.owner] ? went : exploreCities(land, went, unit.owner),
+    game: filled.game.cities[unit.owner] === game.cities[unit.owner] ? filled.game : exploreCities(land, filled.game, unit.owner),
     path,
     stoppedShort,
     captured,
     razed,
     ground: land,
-    refuel: 0,
+    refuel: filled.paid,
   }
 }
 
