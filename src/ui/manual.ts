@@ -244,7 +244,7 @@ export const MANUAL: readonly Chapter[] = [
       ),
       text(`Settlers eat ${SETTLERS_FOOD} Food a turn from the city that built them, for as long as they are in the field, and cost it ${UNIT_SUPPORT} Production like any unit. A city with no Food left in its store loses its Settlers before it loses a citizen, and if the city is taken or razed its Settlers are lost with it. The Settlers you start with eat nothing.`),
       text('A special resource stays with its hex when the land changes, and becomes the resource of the new land: clear a forest with Game and you have plains with Horses.'),
-      text('Tick Auto on a unit of Settlers in a city and they improve that city\'s land by themselves. When it is done they go on to your nearest other city with land left to improve, and come off Auto only when there is none. An enemy unit can wreck what stands on a hex.'),
+      text('Tick Auto on a unit of Settlers in a city and they improve that city\'s land by themselves, the hexes its citizens work first. When it is done they go on to your nearest other city with land left to improve, and come off Auto only when there is none. An enemy unit can wreck what stands on a hex.'),
     ],
   },
   {
@@ -282,7 +282,7 @@ export const MANUAL: readonly Chapter[] = [
       ),
       points(
         `The support plane makes no attacks and is never refuelled. It sees ${weaponByKey('support-plane').sight} hexes every way, where other units see 1, and carries ${weaponByKey('support-plane').seats} land units of any kind.`,
-        'A unit goes aboard in a city of yours where the plane stands: select the unit and choose Board the support plane. Aboard, it is on no hex: it defends nothing, and it is lost if the plane is.',
+        'A unit goes aboard a plane that is where the unit is: in a city of yours where the plane stands, or out in the field with the plane in the air over it. Select the unit and choose Board the support plane, or select the plane and choose Pick up. Aboard, it is on no hex: it defends nothing, and it is lost if the plane is. A unit fortified in a city is woken there first.',
         'It gets off on the land the plane is over (the buttons on the plane\'s card), if no unit or city of another nation is there and it is land the unit can cross. All aboard get off when the plane lands in a city of yours. A unit that gets off moves no more that turn.',
       ),
     ],

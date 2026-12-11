@@ -151,3 +151,11 @@ export const CITY_FOOD = 1
 export const POOR_RULE_FROM = 3
 /** Under a government with `richTrade`, a hex that gives this much Trade or more gives that much more again. */
 export const RICH_TRADE_FROM = 3
+
+/**
+ * Settlers on auto improve the land their citizens work before land nobody
+ * works: a hex nobody works counts as this much Movement further off than
+ * it is (PLAN.md, the night of 11 December 2026). The rivals' tables have
+ * their own number for it (`workedFirst`).
+ */
+export const WORKED_FIRST = 4

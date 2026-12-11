@@ -16,18 +16,18 @@
  */
 
 import { Improvement, improvementDef } from '../../data/improvements.ts'
-import { CLEAR, CLEAR_DISCOVERY, IMPROVE_TURNS, IMPROVE_TURNS_USUAL, PLANT, PLANT_DISCOVERY, ROAD_TRADE_LAND } from '../../data/land.ts'
+import { CLEAR, CLEAR_DISCOVERY, IMPROVE_TURNS, IMPROVE_TURNS_USUAL, PLANT, PLANT_DISCOVERY, ROAD_TRADE_LAND, WORKED_FIRST } from '../../data/land.ts'
 import { RAIL_TURNS } from '../../data/routes.ts'
 import { Terrain } from '../../data/terrain.ts'
 import { besideWater, nameFor, newTown, settle } from '../city/found.ts'
-import { groundAfter, unitById } from '../game/game.ts'
+import { groundAfter, townAt, unitById } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
 import { gridDistance } from '../hex/grid.ts'
 import { canTakeRail, canTakeRoad, cityBar, possibleImprovements } from '../map/development.ts'
 import { SPECIAL_RESOURCE } from '../map/types.ts'
 import { canImprove, canLayRail, knows, scienceOf } from '../science/science.ts'
 import type { LandChange } from '../map/development.ts'
-import { landOf, yieldOf } from '../city/city.ts'
+import { landOf, outputOf, yieldOf } from '../city/city.ts'
 import { marchToward, routeTo, SPENT } from './movement.ts'
 import { isSettlers } from './unit.ts'
 import type { Build, Unit } from './unit.ts'
@@ -281,19 +281,34 @@ function autoBuildNow(ground: Ground, game: GameState, nation: number, hex: numb
  * they walk toward the nearest such hex that no other Settlers are on. With
  * nothing left to improve they stay put. `cities` are the cities whose land
  * they look after: the one they tend, unless the caller names others.
+ *
+ * A hex a citizen works comes first: one nobody works counts as `prefer`
+ * Movement further off than it is, the hex they stand on too. At 0 they
+ * take the nearest, and the one they stand on before any other.
  */
 export function autoSettle(
   ground: Ground,
   game: GameState,
   unitId: number,
   cities?: readonly number[],
+  prefer: number = WORKED_FIRST,
 ): GameState {
   const unit = unitById(game, unitId)
   if (!unit || !isSettlers(unit) || unit.job || unit.movesLeft < SPENT) return game
   const mine = new Set<number>()
-  for (const hex of cities ?? (unit.tends >= 0 ? [unit.tends] : [])) for (const land of landOf(ground, hex)) mine.add(land)
+  const tended = cities ?? (unit.tends >= 0 ? [unit.tends] : [])
+  for (const hex of tended) for (const land of landOf(ground, hex)) mine.add(land)
   const wanted = (hex: number): boolean => mine.has(hex) && autoBuild(ground, game, unit.owner, hex) !== null
-  if (wanted(unit.hex)) {
+  // What a hex nobody works counts as further off.
+  const worked = new Set<number>()
+  if (prefer > 0) {
+    for (const hex of tended) {
+      const town = townAt(game, hex)
+      if (town) for (const one of outputOf(ground, game, town).worked) worked.add(one)
+    }
+  }
+  const extra = (hex: number): number => (prefer > 0 && !worked.has(hex) ? prefer : 0)
+  if (wanted(unit.hex) && extra(unit.hex) === 0) {
     return orderWork(ground, game, unitId, autoBuild(ground, game, unit.owner, unit.hex) as Build) ?? game
   }
   // With no hex left to improve there is nowhere to go, whoever stands where.
@@ -314,9 +329,14 @@ export function autoSettle(
   // Only the land of its cities is asked about, so the search need go no further than that (see `Spread`).
   const from = routeTo(ground, 'foot', unit.hex)
   let target = -1
+  const far = (hex: number): number => from.at(hex) + extra(hex)
   for (const hex of mine) {
     if (!wanted(hex) || taken.has(hex) || closed.has(hex) || from.at(hex) === Infinity) continue
-    if (target < 0 || from.at(hex) < from.at(target) || (from.at(hex) === from.at(target) && hex < target)) target = hex
+    if (target < 0 || far(hex) < far(target) || (far(hex) === far(target) && hex < target)) target = hex
+  }
+  // The hex they stand on, if nobody works it: taken unless a worked one is near enough.
+  if (wanted(unit.hex) && (target < 0 || extra(unit.hex) <= far(target))) {
+    return orderWork(ground, game, unitId, autoBuild(ground, game, unit.owner, unit.hex) as Build) ?? game
   }
   if (target < 0) return game
   const move = marchToward(ground, game, unit, target)

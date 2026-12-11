@@ -827,7 +827,7 @@ export function runSettlers(start: Ground, before: GameState, nation: number): {
       continue
     }
     if (id === colonist || isWater(ground, unit.hex)) continue
-    const worked = autoSettle(ground, game, id, game.cities[nation] ?? [])
+    const worked = autoSettle(ground, game, id, game.cities[nation] ?? [], 0)
     if (worked !== game) {
       ground = groundSince(ground, game, worked)
       game = worked

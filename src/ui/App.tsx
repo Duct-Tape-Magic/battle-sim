@@ -66,8 +66,8 @@ import {
 } from '../engine/units/settlers.ts'
 import type { Work } from '../engine/units/settlers.ts'
 import { drillOf, setDrill } from '../engine/units/training.ts'
-import { board, getOff, getOffBar, planesToBoard } from '../engine/units/airlift.ts'
-import { cargoOf, isAircraft, isAloft, isCaravan, isSettlers, unitName, unitWeapon } from '../engine/units/unit.ts'
+import { board, getOff, getOffBar, planesToBoard, unitsToPickUp } from '../engine/units/airlift.ts'
+import { cargoOf, isAircraft, isAloft, isCaravan, isSettlers, seatsOf, unitName, unitWeapon } from '../engine/units/unit.ts'
 import { flightNews, fuelWords } from './battleText.ts'
 import type { Build, Unit } from '../engine/units/unit.ts'
 import { wreck, wreckTarget } from '../engine/units/wreck.ts'
@@ -837,7 +837,24 @@ export function App() {
     [ground, game, unit],
   )
 
-  /** Put the selected unit aboard a support plane in the city: the plane is selected in its place. */
+  /** The land units the selected support plane could pick up where it is. Not those fortified inside a city: they are woken there first. */
+  const under = useMemo(
+    () => (unit && !over && seatsOf(unit) > 0 ? unitsToPickUp(game, unit).filter((one) => !heldInCity(game, one)) : NO_PLANES),
+    [game, unit, over],
+  )
+
+  /** Take a unit under the selected support plane aboard it. */
+  const handlePickUp = useCallback(
+    (unitId: number) => {
+      if (!unit || !free()) return
+      const next = board(game, unitId, unit.id)
+      if (next) setGame(next)
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [game, unit, over],
+  )
+
+  /** Put the selected unit aboard a support plane where it stands: the plane is selected in its place. */
   const handleBoard = useCallback(
     (planeId: number) => {
       if (!unit || !free()) return
@@ -1883,6 +1900,8 @@ export function App() {
                 onBoard={handleBoard}
                 cargo={cargo}
                 onGetOff={handleGetOff}
+                under={under}
+                onPickUp={handlePickUp}
                 onFortify={handleFortify}
                 onSkip={handleSkip}
                 onWait={handleWait}

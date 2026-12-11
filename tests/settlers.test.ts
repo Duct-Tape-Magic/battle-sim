@@ -541,9 +541,15 @@ describe('Settlers on auto', () => {
     expect(autoBuild(prized, KNOWING, 0, wetland)).toBeNull()
     // Nothing on the city's own hex.
     expect(autoBuild(mixed, KNOWING, 0, HOME)).toBeNull()
-    // On auto they set about it: a mine in hills takes 10 turns, clearing jungle 15.
-    expect(unitById(autoSettle(mixed, realm(tending(0, hills)), 0), 0)).toMatchObject({ hex: hills, job: { build: Improvement.Mine, left: 10 } })
-    expect(unitById(autoSettle(mixed, realm(tending(0, jungle)), 0), 0)).toMatchObject({ hex: jungle, job: { build: 'clear', left: 15 } })
+    // On auto they set about it: a mine in hills takes 10 turns, clearing jungle 15. (With nothing counted for who works the hex.)
+    expect(unitById(autoSettle(mixed, realm(tending(0, hills)), 0, undefined, 0), 0)).toMatchObject({ hex: hills, job: { build: Improvement.Mine, left: 10 } })
+    expect(unitById(autoSettle(mixed, realm(tending(0, jungle)), 0, undefined, 0), 0)).toMatchObject({ hex: jungle, job: { build: 'clear', left: 15 } })
+    // The land a citizen works comes first: from hills nobody works they go to the hex the city's one citizen works, beside them.
+    const first = unitById(autoSettle(mixed, realm(tending(0, hills)), 0), 0)!
+    const town = townAt(realm(tending(0, hills)), HOME)!
+    expect(outputOf(mixed, realm(tending(0, hills)), town).worked).toContain(first.hex)
+    expect(first.hex).not.toBe(hills)
+    expect(first.job).toMatchObject({ build: Improvement.Farmland, left: 5 })
     // In the forest they start nothing, and walk off to land that could give more.
     const walked = unitById(autoSettle(mixed, realm(tending(0, forest)), 0), 0)!
     expect(walked.hex).not.toBe(forest)

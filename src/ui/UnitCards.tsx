@@ -56,6 +56,9 @@ interface Props {
   /** The units aboard the selected support plane, each with why it cannot get off where the plane is, or ''. */
   cargo: readonly { readonly unit: Unit; readonly bar: string }[]
   onGetOff: (unit: number) => void
+  /** The land units the selected support plane could pick up where it is. */
+  under: readonly Unit[]
+  onPickUp: (unit: number) => void
   /** Fortify the selected unit, or wake it. */
   onFortify: () => void
   /** The selected unit gets no orders this turn. */
@@ -113,6 +116,8 @@ export function UnitCards({
   onBomb,
   planes,
   onBoard,
+  under,
+  onPickUp,
   cargo,
   onGetOff,
   onFortify,
@@ -271,10 +276,27 @@ export function UnitCards({
               ))}
             </div>
           )}
+          {under.length > 0 && (
+            <div className="order-buttons">
+              {under.map((one) => (
+                <button
+                  key={one.id}
+                  type="button"
+                  className="button"
+                  disabled={locked}
+                  title="Take this unit aboard. It moves no more this turn"
+                  onClick={() => onPickUp(one.id)}
+                >
+                  Pick up {unitName(one)}
+                </button>
+              ))}
+            </div>
+          )}
           <span className="muted">
-            A support plane carries {seatsOf(chosen)} land units of any kind. A unit goes aboard in a city of yours where the plane
-            stands: select the unit there and choose Board. It gets off on open land under the plane, where no unit or city of
-            another nation is, and all aboard get off when the plane lands in a city of yours. If the plane is lost, so are they.
+            A support plane carries {seatsOf(chosen)} land units of any kind. It picks up a unit of yours that is where the plane
+            is: in a city where it stands, or out in the field with the plane in the air over the unit. It gets off on open land
+            under the plane, where no unit or city of another nation is, and all aboard get off when the plane lands in a city of
+            yours. If the plane is lost, so are they.
           </span>
         </div>
       )}

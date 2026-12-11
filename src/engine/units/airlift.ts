@@ -2,8 +2,9 @@
  * The support plane's cargo (PLAN.md, decision 199).
  *
  * A support plane carries up to three land units, of any kind. A unit goes
- * aboard in a city of its nation where the plane stands on the ground. From
- * then on it is in the plane's own list (`Unit.cargo`) and in no other: it
+ * aboard a plane of its nation that is where the unit is: on the ground in
+ * a city, or in the air over it out in the field (decision 204). From then
+ * on it is in the plane's own list (`Unit.cargo`) and in no other: it
  * stands on no hex, sees nothing, fights nothing, and is lost if the plane
  * is. It gets off onto the land the plane is over, if no unit and no city
  * of another nation is there and it is land the unit can stand on; and a
@@ -17,12 +18,16 @@ import type { GameState, Ground } from '../game/game.ts'
 import { cargoOf, isAloft, isLandUnit, mobilityOf, seatsOf } from './unit.ts'
 import type { Unit } from './unit.ts'
 
-/** The support planes of its nation a land unit could go aboard where it stands: on the ground, in a city of theirs, with a place left. */
+/** The support planes of its nation a land unit could go aboard where it stands: those on its hex, on the ground or in the air over it, with a place left. */
 export function planesToBoard(game: GameState, unit: Unit): Unit[] {
-  if (!isLandUnit(unit) || !ownsCity(game, unit.owner, unit.hex)) return []
-  return game.units.filter(
-    (plane) => plane.owner === unit.owner && plane.hex === unit.hex && !isAloft(plane) && seatsOf(plane) > cargoOf(plane).length,
-  )
+  if (!isLandUnit(unit)) return []
+  return game.units.filter((plane) => plane.owner === unit.owner && plane.hex === unit.hex && seatsOf(plane) > cargoOf(plane).length)
+}
+
+/** The land units of its nation a support plane could pick up where it is: those on its hex, if it has a place left. */
+export function unitsToPickUp(game: GameState, plane: Unit): Unit[] {
+  if (seatsOf(plane) <= cargoOf(plane).length) return []
+  return game.units.filter((unit) => unit.owner === plane.owner && unit.hex === plane.hex && unit.id !== plane.id && isLandUnit(unit))
 }
 
 /** Why a unit may not go aboard a plane, or '' if it may. */
@@ -32,7 +37,7 @@ export function boardBar(game: GameState, unitId: number, planeId: number): stri
   if (!unit || !plane || unit.owner !== plane.owner) return 'no such unit'
   if (seatsOf(plane) <= 0) return 'only a support plane carries units'
   if (!isLandUnit(unit)) return 'a support plane carries land units only'
-  if (unit.hex !== plane.hex || isAloft(plane) || !ownsCity(game, unit.owner, unit.hex)) return 'units go aboard in a city of yours where the plane stands'
+  if (unit.hex !== plane.hex) return 'the plane must be where the unit is'
   if (cargoOf(plane).length >= seatsOf(plane)) return 'the plane is full'
   return ''
 }

@@ -8,7 +8,7 @@ import { refuelPrice, refuelSide, restSide, unitById, unitsAt } from '../src/eng
 import type { GameState, Ground } from '../src/engine/game/game.ts'
 import { loadGame, saveGame } from '../src/engine/game/save.ts'
 import { sightOf } from '../src/engine/game/sight.ts'
-import { board, boardBar, getOff, getOffBar, planesToBoard } from '../src/engine/units/airlift.ts'
+import { board, boardBar, getOff, getOffBar, planesToBoard, unitsToPickUp } from '../src/engine/units/airlift.ts'
 import { canAttack } from '../src/engine/units/battle.ts'
 import { moveUnit } from '../src/engine/units/movement.ts'
 import { cargoOf, isAloft, isFighter, seatsOf, withCargo } from '../src/engine/units/unit.ts'
@@ -78,7 +78,7 @@ describe('a support plane', () => {
     expect(planesToBoard(state, state.units[1]).map((one) => one.id)).toEqual([0])
     expect(boardBar(state, 1, 0)).toBe('')
     expect(boardBar(state, 2, 0)).toBe('')
-    expect(boardBar(state, 3, 0)).toBe('units go aboard in a city of yours where the plane stands')
+    expect(boardBar(state, 3, 0)).toBe('the plane must be where the unit is')
     expect(boardBar(state, 4, 0)).toBe('a support plane carries land units only')
     expect(boardBar(state, 1, 4)).toBe('only a support plane carries units')
     expect(planesToBoard(state, state.units[3])).toEqual([])
@@ -124,6 +124,30 @@ describe('a support plane', () => {
     const over = moveUnit(peak.ground, peak.state, 0, OUT)!.game
     expect(getOffBar(peak.ground, over, 0, 2)).toBe('it cannot stand on this land')
     expect(getOffBar(peak.ground, over, 0, 1)).toBe('')
+  })
+
+  it('picks a unit up out of the field, from the air over it, and carries it on (decision 204)', () => {
+    // A tank and a rifle unit stand in the open; the plane flies out from its city and stops over them.
+    const { ground, state } = realm(field(), support(0, WEST), tank(1, OUT), unit(2, 0, OUT), unit(3, 1, at(7, 4)), unit(4, 0, OUT, Soldier.Operator, 'bomber'))
+    // While the plane is in its city it is not where they are.
+    expect(planesToBoard(state, unitById(state, 1)!)).toEqual([])
+    expect(unitsToPickUp(state, unitById(state, 0)!)).toEqual([])
+    const over = moveUnit(ground, state, 0, OUT)!.game
+    expect(isAloft(unitById(over, 0)!)).toBe(true)
+    expect(planesToBoard(over, unitById(over, 1)!).map((one) => one.id)).toEqual([0])
+    // The land units under it, and nothing else: not an aircraft, and not a unit of another nation.
+    expect(unitsToPickUp(over, unitById(over, 0)!).map((one) => one.id)).toEqual([1, 2])
+    expect(boardBar(over, 1, 0)).toBe('')
+    expect(boardBar(over, 4, 0)).toBe('a support plane carries land units only')
+    const up = board(over, 1, 0)!
+    expect(unitById(up, 1)).toBeNull()
+    expect(cargoOf(unitById(up, 0)!).map((carried) => carried.id)).toEqual([1])
+    expect(unitsAt(up, OUT).map((here) => here.id)).toEqual([2, 4])
+    // It flies on with the Movement it has left, and the tank lands with it in a city of its nation.
+    const home = moveUnit(ground, up, 0, NEAR)!.game
+    expect(unitById(home, 1)).toMatchObject({ hex: NEAR, movesLeft: 0 })
+    // A unit just set down can be taken up again; a full plane picks up nothing.
+    expect(unitsToPickUp(loaded().state, unitById(loaded().state, 0)!)).toEqual([])
   })
 
   it('sets all of them down when it lands in a city of its nation, and loses them when it is lost', () => {
