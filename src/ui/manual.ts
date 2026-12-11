@@ -115,7 +115,7 @@ export const MANUAL: readonly Chapter[] = [
     key: 'cities',
     title: 'Cities',
     blocks: [
-      text('Each citizen works one hex within two hexes of the city. A hex gives Food, Production and Trade, by its land and by what Settlers have built on it (see The land). The city hex itself is worked for nothing, as if it had farmland and a road; it gives 1 more Food than the land would, and always at least 1 Production.'),
+      text('Each citizen works one hex within two hexes of the city. A hex is worked by one city at a time: where two cities reach the same hex, either may put a citizen on it while the other has none there, and it is free again the moment that city takes its citizen off. In the city screen a hex another city is working is shown faintly. A hex gives Food, Production and Trade, by its land and by what Settlers have built on it (see The land). The city hex itself is worked for nothing, as if it had farmland and a road; it gives 1 more Food than the land would, and always at least 1 Production.'),
       points(
         'Food feeds the citizens, 2 each. What is left over fills the store, and a full store adds a citizen. A city needs a Waterworks to grow past 10.',
         'Production goes into the one thing the city is building: a unit, a building or a wonder.',

@@ -31,12 +31,13 @@ import {
   complete,
   growthNeed,
   has,
-  landOf,
+  reachOf,
   outputOf,
   partsBuilt,
   richGrass,
   routeTrade,
   ruledYield,
+  workBar,
   specialAt,
   yieldFor,
 } from '../engine/city/city.ts'
@@ -453,7 +454,8 @@ export function LandMap({ ground, game, image, town, locked, onAuto, onToggleWor
       y: 2 * ROW_STEP + cell.r * ROW_STEP,
     }))
   }, [ground.neighbors, town.hex])
-  const land = useMemo(() => landOf(ground, town.hex), [ground, town.hex])
+  // Every hex within the city's reach, with why it cannot put a citizen there: '' for a hex it can work, its own or one another city has and is not working.
+  const reach = useMemo(() => new Map(reachOf(ground, town.hex).map((hex) => [hex, workBar(ground, game, town.hex, hex)])), [ground, game, town.hex])
   const worked = outputOf(ground, game, town).worked
   // What each hex gives is shown as the city gets it, under its nation's government.
   const rule = governmentOf(game, game.player)
@@ -473,12 +475,12 @@ export function LandMap({ ground, game, image, town, locked, onAuto, onToggleWor
       const data = pen.createImageData(HEX_W, HEX_H)
       data.data.set(new Uint8ClampedArray(hexPixels(image, col, row).buffer))
       pen.putImageData(data, 0, 0)
-      // Land that belongs to another city, or to none, is shown faintly.
-      ctx.globalAlpha = cell.hex === town.hex || land.includes(cell.hex) ? 1 : 0.3
+      // Land the city cannot work now is shown faintly: another city's own hex, or a hex another city has a citizen on.
+      ctx.globalAlpha = cell.hex === town.hex || reach.get(cell.hex) === '' ? 1 : 0.3
       ctx.drawImage(scratch, cell.x, cell.y)
     }
     ctx.globalAlpha = 1
-  }, [cells, ground.map.width, image, land, town.hex, width, height])
+  }, [cells, ground.map.width, image, reach, town.hex, width, height])
 
   return (
     <>
@@ -486,18 +488,19 @@ export function LandMap({ ground, game, image, town, locked, onAuto, onToggleWor
         <canvas ref={canvasRef} width={width} height={height} />
         <svg viewBox={`0 0 ${width} ${height}`} aria-label="The land this city works">
           {cells
-            .filter((cell) => cell.hex === town.hex || land.includes(cell.hex))
+            .filter((cell) => cell.hex === town.hex || reach.has(cell.hex))
             .map((cell) => {
               const own = cell.hex === town.hex
               const gives = ruledYield(own ? centerYield(ground, cell.hex) : yieldFor(ground, town, cell.hex), rule)
               const on = own || worked.includes(cell.hex)
+              const bar = own ? '' : (reach.get(cell.hex) ?? '')
               const cx = cell.x + HEX_W / 2
               const cy = cell.y + HEX_H / 2
               return (
                 <g
                   key={cell.hex}
-                  className={own ? 'land-hex is-city' : on ? 'land-hex is-worked' : 'land-hex'}
-                  onClick={locked || own ? undefined : () => onToggleWork(cell.hex)}
+                  className={own ? 'land-hex is-city' : bar !== '' ? 'land-hex is-taken' : on ? 'land-hex is-worked' : 'land-hex'}
+                  onClick={locked || own || bar !== '' ? undefined : () => onToggleWork(cell.hex)}
                 >
                   <path
                     d={`M${cx} ${cell.y + 1} ${cell.x + HEX_W - 1} ${cell.y + 8} ${cell.x + HEX_W - 1} ${cell.y + 23} ${cx} ${cell.y + HEX_H - 2} ${cell.x + 1} ${cell.y + 23} ${cell.x + 1} ${cell.y + 8}Z`}
@@ -515,7 +518,7 @@ export function LandMap({ ground, game, image, town, locked, onAuto, onToggleWor
                       </tspan>
                     </text>
                   )}
-                  <title>{landTitle(ground, cell.hex, own, on, gives)}</title>
+                  <title>{bar !== '' ? `${landTitle(ground, cell.hex, own, on, gives)} ${bar}.` : landTitle(ground, cell.hex, own, on, gives)}</title>
                 </g>
               )
             })}
@@ -524,7 +527,8 @@ export function LandMap({ ground, game, image, town, locked, onAuto, onToggleWor
       <p className="muted land-key">
         A worked hex shows a mark for each <span className="key-food">Food</span>,{' '}
         <span className="key-production">Production</span> and <span className="key-trade">Trade</span> it gives, and the others
-        show the same as numbers. Click a hex to put a citizen on it or take one off.
+        show the same as numbers. Click a hex to put a citizen on it or take one off. A hex shown faintly has a citizen of
+        another city on it: it is free again as soon as that city takes its citizen off.
       </p>
       <label className="check">
         <input type="checkbox" checked={town.auto} disabled={locked} onChange={(e) => onAuto(e.target.checked)} />

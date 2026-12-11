@@ -31,7 +31,7 @@ import { holderOf, ownsCity, townAt, unitById, withTown } from '../game/game.ts'
 import type { BuildOrder, GameState, Ground, Town } from '../game/game.ts'
 import { hasWeapon, knows } from '../science/science.ts'
 import { isAircraft, isShip, isUnarmed } from '../units/unit.ts'
-import { complete, has, landOf, outputOf } from './city.ts'
+import { complete, has, landClaims, landOf, outputOf, workBar } from './city.ts'
 import { wonderCity, wonderSum } from './wonders.ts'
 
 /** The Production a unit takes: its soldiers and its weapon. */
@@ -179,27 +179,52 @@ export function setRates(game: GameState, nation: number, rates: Rates): GameSta
   return { ...game, rates: game.nations.map((_, owner) => (owner === nation ? rates : (game.rates[owner] ?? rates))) }
 }
 
-/** Put a city on auto or take it off. Off auto it starts from where the city had its citizens. */
+/**
+ * Put a city on auto or take it off. Off auto it starts from where the
+ * city had its citizens. On auto it takes at once the hexes within its
+ * reach that it would work and no other city is working (`claimLand`).
+ */
 export function setAuto(ground: Ground, game: GameState, nation: number, hex: number, auto: boolean): GameState {
   const town = townAt(game, hex)
   if (!town || !ownsCity(game, nation, hex) || town.auto === auto) return game
-  if (auto) return withTown(game, { ...town, auto: true, worked: [], taxmen: 0, scientists: 0 })
+  if (auto) return claimLand(ground, withTown(game, { ...town, auto: true, worked: [], taxmen: 0, scientists: 0 }), hex)
   return withTown(game, { ...town, auto: false, worked: outputOf(ground, game, town).worked, taxmen: 0, scientists: 0 })
 }
 
-/** Put a citizen on a hex of the city's land, or take the one there off it. Takes the city off auto. */
+/**
+ * The game after a city on auto has taken the hexes it would work from the
+ * cities that have them and are not working them: the land's change is
+ * added to the game's (`groundSince` brings a ground up to date with it).
+ * The same game if it takes none.
+ */
+export function claimLand(ground: Ground, game: GameState, hex: number): GameState {
+  const town = townAt(game, hex)
+  const hexes = town ? landClaims(ground, game, town) : []
+  return hexes.length > 0 ? { ...game, changes: [...game.changes, { kind: 'land', city: hex, hexes }] } : game
+}
+
+/**
+ * Put a citizen on a hex within the city's reach, or take the one there
+ * off it. Takes the city off auto. A hex another city has and is not
+ * working goes to this city (the land's change is added to the game's); a
+ * hex another city has a citizen on cannot be taken (`workBar`).
+ */
 export function toggleWork(ground: Ground, game: GameState, nation: number, hex: number, land: number): GameState {
   const town = townAt(game, hex)
-  if (!town || !ownsCity(game, nation, hex) || !landOf(ground, hex).includes(land)) return game
+  if (!town || !ownsCity(game, nation, hex)) return game
   const worked = [...outputOf(ground, game, town).worked]
   const at = worked.indexOf(land)
+  let changes = game.changes
   if (at >= 0) worked.splice(at, 1)
-  else if (worked.length < town.citizens) worked.push(land)
-  else return game
+  else {
+    if (worked.length >= town.citizens || workBar(ground, game, hex, land) !== '') return game
+    if (!landOf(ground, hex).includes(land)) changes = [...changes, { kind: 'land', city: hex, hexes: [land] }]
+    worked.push(land)
+  }
   const idle = town.citizens - worked.length
   const taxmen = town.auto ? 0 : Math.min(town.taxmen, idle)
   const scientists = town.auto ? 0 : Math.min(town.scientists, idle - taxmen)
-  return withTown(game, { ...town, auto: false, worked, taxmen, scientists })
+  return withTown(changes === game.changes ? game : { ...game, changes }, { ...town, auto: false, worked, taxmen, scientists })
 }
 
 export type Trade = 'entertainer' | 'taxman' | 'scientist'

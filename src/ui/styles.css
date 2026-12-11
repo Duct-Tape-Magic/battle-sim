@@ -1034,6 +1034,18 @@ select {
   color: #8fd3ff;
 }
 
+.land-hex.is-taken {
+  cursor: default;
+}
+
+.land-hex.is-taken:hover path {
+  fill: transparent;
+}
+
+.land-hex.is-taken text {
+  opacity: 0.55;
+}
+
 .land-hex.is-city {
   cursor: default;
 }

@@ -34,7 +34,7 @@ import { adrift } from '../units/battle.ts'
 import { autoSettle, landLeft, nextAutoCity, workOn } from '../units/settlers.ts'
 import { FRESH, isSettlers, numbersOf } from '../units/unit.ts'
 import type { Build, Unit } from '../units/unit.ts'
-import { canSendSettlers, orderCost, trainingAt } from './build.ts'
+import { canSendSettlers, claimLand, orderCost, trainingAt } from './build.ts'
 import { canGrow, complete, growthNeed, has, inDisorder, outputOf, partsBuilt, supportedBy, townsOf } from './city.ts'
 import { runRevolution } from './government.ts'
 import { newAsks } from './asks.ts'
@@ -134,6 +134,14 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
   let ground = start
   // Its cities look about them: this is where a game saved before cities could see finds the land round them.
   let game = exploreCities(start, before, nation)
+  // Its cities on auto take the land in their reach that they would work and no other city is working.
+  for (const town of townsOf(game, nation)) {
+    if (!town.auto) continue
+    const claimed = claimLand(ground, game, town.hex)
+    if (claimed === game) continue
+    ground = groundSince(ground, game, claimed)
+    game = claimed
+  }
   const events: TurnEvent[] = []
   const turned = runRevolution(game, nation)
   game = turned.game

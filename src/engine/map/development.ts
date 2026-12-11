@@ -186,6 +186,12 @@ export type LandChange =
   | { readonly kind: 'raze'; readonly hex: number }
   /** Settlers changed the land itself: cleared it, drained it or planted a forest. */
   | { readonly kind: 'terrain'; readonly hex: number; readonly terrain: number }
+  /**
+   * Hexes go to the city on `city`, which puts citizens on them: hexes
+   * within its reach that another city had and was not working (see
+   * `workBar` in city/city.ts for when a city may take one).
+   */
+  | { readonly kind: 'land'; readonly city: number; readonly hexes: readonly number[] }
   | {
       readonly kind: 'city'
       readonly hex: number
@@ -248,19 +254,26 @@ export function railAt(development: Development, neighbors: Int32Array, hex: num
 
 /**
  * The world with the city on a hex gone from the map. Its roads stay. The
- * cities that are left are numbered afresh, and the land is shared out among
- * them as if the lost city had never stood.
+ * cities that are left are numbered afresh and keep the land they have; the
+ * lost city's land, its own hex too, goes to the nearest city that reaches
+ * it, the older of two as near.
  */
 export function razeAt(map: GameMap, development: Development, neighbors: Int32Array, hex: number): Development {
   const gone = development.cityAt[hex]
   if (gone < 0) return development
-  const cities = development.cities.filter((city) => city.id !== gone).map((city, id) => ({ ...city, id }))
+  const left = development.cities.filter((city) => city.id !== gone)
+  const numbered = new Map(left.map((city, id) => [city.id, id]))
+  const cities = left.map((city, id) => ({ ...city, id }))
   const cityAt = new Int16Array(development.cityAt.length).fill(-1)
   for (const city of cities) cityAt[city.hex] = city.id
   const workedBy = new Int16Array(development.workedBy.length).fill(-1)
+  for (let j = 0; j < workedBy.length; j++) {
+    const had = development.workedBy[j]
+    if (had >= 0 && had !== gone) workedBy[j] = numbered.get(had) ?? -1
+  }
   for (const city of cities) {
     forEachWithin(neighbors, city.hex, CITY_WORK_RADIUS, (j, distance) => {
-      if (cityAt[j] >= 0 && j !== city.hex) return
+      if (development.workedBy[j] !== gone) return
       const worker = cities[workedBy[j]]
       if (!worker || distance < gridDistance(map, j, worker.hex)) workedBy[j] = city.id
     })
@@ -400,6 +413,17 @@ export function changeLand(
       const improvements = development.improvements.slice()
       improvements[change.hex] = Improvement.None
       return { ...development, improvements }
+    }
+    case 'land': {
+      const id = development.cityAt[change.city]
+      if (id < 0) return development
+      let workedBy: Int16Array | null = null
+      for (const hex of change.hexes) {
+        if (development.cityAt[hex] >= 0 || development.workedBy[hex] === id || gridDistance(map, hex, change.city) > CITY_WORK_RADIUS) continue
+        workedBy ??= development.workedBy.slice()
+        workedBy[hex] = id
+      }
+      return workedBy ? { ...development, workedBy } : development
     }
     case 'city':
       return development.cityAt[change.hex] >= 0

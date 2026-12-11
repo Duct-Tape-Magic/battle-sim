@@ -6,6 +6,9 @@
  * - A citizen works one hex of the city's land, which gives Food,
  *   Production and Trade, or works none as a specialist: an entertainer, a
  *   tax collector or a scientist. The city's own hex is worked for nothing.
+ * - A hex is worked by one city at a time. A city may put a citizen on any
+ *   hex within its reach that no other city has a citizen on: the hex then
+ *   goes to it (`workBar`, `landClaims`).
  * - Food feeds the citizens and what is left grows the city. Production
  *   goes into what the city is building. Trade is split, at the rates its
  *   nation has set, into tax, science and Luxury.
@@ -75,6 +78,7 @@ import type { WonderEffect } from '../../data/wonders.ts'
 import { Terrain, terrainDef } from '../../data/terrain.ts'
 import { holderOf, Relation, relationOf } from '../game/game.ts'
 import type { GameState, Ground, Town } from '../game/game.ts'
+import { gridDistance } from '../hex/grid.ts'
 import { forEachWithin } from '../hex/regions.ts'
 import { improvedAs, SPECIAL_SHIELD, specialOf } from '../map/types.ts'
 import type { GameMap } from '../map/types.ts'
@@ -124,6 +128,54 @@ export function landOf(ground: Ground, hex: number): number[] {
 
 /** The land of each city asked about, by the sharing-out of the land it was read from. */
 const LANDS = new WeakMap<Int16Array, { readonly cityAt: Int16Array; readonly neighbors: Int32Array; readonly lands: Map<number, number[]> }>()
+
+/**
+ * The hexes within a city's reach, nearest first: every hex its citizens
+ * could work, whichever city has it now. Not its own hex, and not a hex
+ * another city stands on.
+ */
+export function reachOf(ground: Ground, hex: number): number[] {
+  const { development, neighbors } = ground
+  const reach: number[] = []
+  if (development.cityAt[hex] < 0) return reach
+  forEachWithin(neighbors, hex, CITY_WORK_RADIUS, (other) => {
+    if (other !== hex && development.cityAt[other] < 0) reach.push(other)
+  })
+  return reach
+}
+
+/** The cities of a game by their hex, for the list of them it holds. */
+const TOWNS_AT = new WeakMap<readonly Town[], Map<number, Town>>()
+function townOn(game: GameState, hex: number): Town | undefined {
+  let at = TOWNS_AT.get(game.towns)
+  if (!at) {
+    at = new Map(game.towns.map((town) => [town.hex, town]))
+    TOWNS_AT.set(game.towns, at)
+  }
+  return at.get(hex)
+}
+
+/** Has the city that has a hex a citizen on it now? */
+export function isWorked(ground: Ground, game: GameState, hex: number): boolean {
+  const { development } = ground
+  const city = development.cities[development.workedBy[hex]]
+  const town = city ? townOn(game, city.hex) : undefined
+  return town ? outputOf(ground, game, town).worked.includes(hex) : false
+}
+
+/**
+ * Why a city cannot put a citizen on a hex, in a few words, or '' if it
+ * can: the hex is out of its reach, or another city has a citizen on it. A
+ * hex another city has and does not work is free to take.
+ */
+export function workBar(ground: Ground, game: GameState, city: number, hex: number): string {
+  const { development, map } = ground
+  const id = development.cityAt[city]
+  if (id < 0 || hex === city || development.cityAt[hex] >= 0 || gridDistance(map, hex, city) > CITY_WORK_RADIUS) return 'Out of this city\'s reach'
+  if (development.workedBy[hex] === id) return ''
+  const other = development.cities[development.workedBy[hex]]
+  return other && isWorked(ground, game, hex) ? `${other.name} has a citizen on this hex` : ''
+}
 
 /** The special resource a hex holds, by the land it is on now, or null. */
 export function specialAt(map: GameMap, hex: number): SpecialDef | null {
@@ -479,19 +531,24 @@ function picksFor(ground: Ground, town: Town, foodWeight: number): number[] {
   const world = worldKept(ground.neighbors)
   let kept = world.picks.get(town.hex)
   if (!kept || kept.map !== ground.map || kept.citizens !== town.citizens || kept.harbor !== harbor || !sameLand(kept, ground, town.hex)) {
-    kept = { development: ground.development, map: ground.map, marks: landMarks(ground, town.hex), citizens: town.citizens, harbor, picks: new Map() }
+    kept = { development: ground.development, map: ground.map, land: landOf(ground, town.hex), marks: landMarks(ground, town.hex), citizens: town.citizens, harbor, picks: new Map() }
     world.picks.set(town.hex, kept)
   }
   const known = kept.picks.get(foodWeight)
   if (known) return known
-  const land = landOf(ground, town.hex).map((hex, order) => ({ hex, order, ...yieldFor(ground, town, hex) }))
+  const picked = bestOf(ground, town, landOf(ground, town.hex), foodWeight)
+  kept.picks.set(foodWeight, picked)
+  return picked
+}
+
+/** Of some hexes, nearest first, the ones a city on auto would put its citizens on, best first, with Food weighed so. */
+function bestOf(ground: Ground, town: Town, hexes: readonly number[], foodWeight: number): number[] {
+  const land = hexes.map((hex, order) => ({ hex, order, ...yieldFor(ground, town, hex) }))
   const worth = (one: Yield): number => one.food * foodWeight + one.production * 2 + one.trade
-  const picked = land
+  return land
     .sort((a, b) => worth(b) - worth(a) || a.order - b.order)
     .slice(0, town.citizens)
     .map((one) => one.hex)
-  kept.picks.set(foodWeight, picked)
-  return picked
 }
 interface KeptPicks extends KeptLand {
   readonly map: Ground['map']
@@ -521,28 +578,33 @@ function landMarks(ground: Ground, hex: number): Uint8Array {
   return marks
 }
 
-/** What was worked out from a city's land: the development it was read from, and its marks then. */
+/** What was worked out from a city's land: the development it was read from, the city's land then, and its marks. */
 interface KeptLand {
   development: Ground['development']
+  readonly land: readonly number[]
   readonly marks: Uint8Array
 }
 
 /**
  * Is a city's land now as it was when something was worked out from it?
- * The same development, or one in which the land is shared out the same
- * and every hex of the city's holds what it held. The newer development
- * is then noted, so the next look is a quick one.
+ * The same development, or one with the same cities in which the city has
+ * the same hexes and every one of them holds what it held. (Land that
+ * went from one city to another elsewhere changes nothing here.) The
+ * newer development is then noted, so the next look is a quick one.
  */
 function sameLand(kept: KeptLand, ground: Ground, hex: number): boolean {
   const now = ground.development
   const before = kept.development
   if (before === now) return true
-  if (before.cityAt !== now.cityAt || before.workedBy !== now.workedBy) return false
+  if (before.cityAt !== now.cityAt) return false
   const { improvements, roads, rails } = now
   const { marks } = kept
   if (marks[0] !== improvements[hex] || (marks[1] !== 0) !== (roads[hex] !== 0) || (marks[2] !== 0) !== (rails[hex] !== 0)) return false
   const land = landOf(ground, hex)
   if (marks.length !== (land.length + 1) * 3) return false
+  if (before.workedBy !== now.workedBy && land !== kept.land) {
+    for (let k = 0; k < land.length; k++) if (land[k] !== kept.land[k]) return false
+  }
   let k = 3
   for (const at of land) {
     if (marks[k] !== improvements[at] || (marks[k + 1] !== 0) !== (roads[at] !== 0) || (marks[k + 2] !== 0) !== (rails[at] !== 0)) return false
@@ -573,13 +635,24 @@ function worldKept(neighbors: Int32Array): WorldKept {
  * entertainers that the city stays in order.
  */
 function autoPlaced(ground: Ground, game: GameState, town: Town): Output {
-  const pick = (foodWeight: number): number[] => [...picksFor(ground, town, foodWeight)]
-  let worked = pick(3)
+  return autoWith(ground, game, town, (foodWeight) => picksFor(ground, town, foodWeight)).output
+}
+
+/** The weights a city on auto gives Food as it looks for land that feeds it. */
+const AUTO_WEIGHTS = [3, 5, 8]
+
+/** A city on auto placed by the hexes `pick` gives for each weight of Food, and the lists it asked for. */
+function autoWith(ground: Ground, game: GameState, town: Town, pick: (foodWeight: number) => readonly number[]): { output: Output; asked: (readonly number[])[] } {
+  const first = pick(AUTO_WEIGHTS[0])
+  const asked = [first]
+  let worked = [...first]
   let output = tally(ground, game, town, worked, 0, 0)
   // A city that is not growing puts the land that feeds first: a little, and if it is still short of Food, a lot.
-  for (const weight of [5, 8]) {
+  for (const weight of AUTO_WEIGHTS.slice(1)) {
     if (output.surplus >= (canGrow(town) ? AUTO_SURPLUS : 0)) break
-    const fed = tally(ground, game, town, pick(weight), 0, 0)
+    const picked = pick(weight)
+    asked.push(picked)
+    const fed = tally(ground, game, town, [...picked], 0, 0)
     if (fed.surplus > output.surplus) {
       worked = [...fed.worked]
       output = fed
@@ -589,7 +662,37 @@ function autoPlaced(ground: Ground, game: GameState, town: Town): Output {
     worked = worked.slice(0, -1)
     output = tally(ground, game, town, worked, 0, 0)
   }
-  return output
+  return { output, asked }
+}
+
+/**
+ * The hexes a city on auto takes from other cities: those within its reach
+ * that no other city has a citizen on and that it would put its own on,
+ * were they its land. Empty for a city placed by hand, and for one that
+ * would work its own land anyway.
+ */
+export function landClaims(ground: Ground, game: GameState, town: Town): number[] {
+  if (!town.auto) return []
+  const { development } = ground
+  const id = development.cityAt[town.hex]
+  if (id < 0) return []
+  const open: number[] = []
+  let free = 0
+  for (const hex of reachOf(ground, town.hex)) {
+    if (development.workedBy[hex] !== id) {
+      if (isWorked(ground, game, hex)) continue
+      free++
+    }
+    open.push(hex)
+  }
+  if (free === 0) return []
+  const picks = AUTO_WEIGHTS.map((weight) => bestOf(ground, town, open, weight))
+  const mine = (hex: number): boolean => development.workedBy[hex] === id
+  if (picks.every((list) => list.every(mine))) return []
+  const { asked } = autoWith(ground, game, town, (foodWeight) => picks[AUTO_WEIGHTS.indexOf(foodWeight)])
+  const claims: number[] = []
+  for (const list of asked) for (const hex of list) if (!mine(hex) && !claims.includes(hex)) claims.push(hex)
+  return claims
 }
 
 /**
@@ -701,6 +804,7 @@ export function outputOf(ground: Ground, game: GameState, town: Town): Output {
     map: ground.map,
     neighbors: ground.neighbors,
     development: ground.development,
+    land: landOf(ground, town.hex),
     marks: landMarks(ground, town.hex),
     tax: rates.tax,
     science: rates.science,
