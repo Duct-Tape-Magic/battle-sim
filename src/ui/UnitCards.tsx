@@ -93,7 +93,25 @@ export interface ErrandLine {
 }
 
 /** The units on the selected hex, one card each. Click one of your own to select it. */
-export function UnitCards({
+/**
+ * The units on a hex, a list for each nation that has some there, the
+ * player's first: an aircraft in the air is over the hex whoever stands on
+ * it, so two nations can be on one hex.
+ */
+export function UnitCards(props: Props) {
+  const { game, units } = props
+  const owners = [...new Set(units.map((unit) => unit.owner))].sort((a, b) => Number(b === game.player) - Number(a === game.player))
+  return (
+    <>
+      {owners.map((owner) => (
+        <NationCards key={owner} {...props} units={units.filter((unit) => unit.owner === owner)} />
+      ))}
+    </>
+  )
+}
+
+/** The units of one nation on a hex. */
+function NationCards({
   game,
   units,
   selectedId,
