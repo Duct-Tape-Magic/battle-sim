@@ -571,7 +571,7 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     discovery: 'naval-gunnery',
     age: 1,
     attack: 43,
-    defense: 12,
+    defense: 22,
     movement: 6,
     travel: 'sea',
     supply: { kind: 'none' },
@@ -589,14 +589,14 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     discovery: 'steam-engine',
     age: 2,
     attack: 0,
-    defense: 16,
+    defense: 30,
     movement: 6,
     travel: 'sea',
     supply: { kind: 'none' },
-    cost: 100,
-    carries: 4,
+    cost: 200,
+    carries: 8,
     deepWater: true,
-    special: 'Carries 4 land units',
+    special: 'Carries 8 land units',
   },
   {
     id: 28,
@@ -607,7 +607,7 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     discovery: 'ironclads',
     age: 2,
     attack: 72,
-    defense: 30,
+    defense: 36,
     movement: 4,
     travel: 'sea',
     supply: { kind: 'none' },
@@ -625,7 +625,7 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     discovery: 'steel-hulls',
     age: 2,
     attack: 55,
-    defense: 20,
+    defense: 28,
     movement: 8,
     travel: 'sea',
     supply: { kind: 'none' },
@@ -643,14 +643,15 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     discovery: 'steel-hulls',
     age: 2,
     attack: 180,
-    defense: 40,
+    defense: 90,
     movement: 6,
     travel: 'sea',
     supply: { kind: 'none' },
-    cost: 240,
+    cost: 360,
     carries: 0,
     deepWater: true,
-    special: '',
+    special: 'Sees 2 hexes',
+    sight: 2,
   },
   {
     id: 31,
@@ -661,7 +662,7 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     discovery: 'submarines',
     age: 2,
     attack: 90,
-    defense: 8,
+    defense: 45,
     movement: 5,
     travel: 'sea',
     supply: { kind: 'none' },
@@ -679,14 +680,15 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     discovery: 'naval-aviation',
     age: 2,
     attack: 12,
-    defense: 40,
+    defense: 600,
     movement: 7,
     travel: 'sea',
     supply: { kind: 'none' },
-    cost: 360,
+    cost: 1000,
     carries: 0,
     deepWater: true,
-    special: 'A base for 3 aircraft, which go where it goes',
+    special: 'Carries 8 in all, land units and aircraft, and is the base of the aircraft. Tanks and armored cars aboard are resupplied. Sees 3 hexes',
+    sight: 3,
   },
   {
     id: 33,
@@ -879,8 +881,11 @@ export function attacksOf(weapon: WeaponDef | null): number {
   return weapon && weapon.travel === 'air' ? (AIRCRAFT_ATTACKS[weapon.key] ?? 1) : 0
 }
 
-/** The aircraft a carrier is a base for, and the aircraft a city is. */
-export const HANGAR = 3
+/**
+ * The places aboard an aircraft carrier: land units and aircraft share them,
+ * in any mix (PLAN.md, decision 200).
+ */
+export const HANGAR = 8
 
 export function weaponDef(id: number): WeaponDef {
   const def = WEAPONS[id]

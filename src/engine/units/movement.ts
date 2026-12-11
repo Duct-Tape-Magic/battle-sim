@@ -65,7 +65,7 @@ import { routeAt } from '../map/development.ts'
 import { explore, exploreCities, seesHex, seesUnit, sightOf } from '../game/sight.ts'
 import type { Sight } from '../game/sight.ts'
 import { openHut } from './huts.ts'
-import { carriesOf, hangarOf, isAircraft, isAloft, isLandUnit, isShip, landed, mobilityOf, numbersOf, standsAs, unitWeapon } from './unit.ts'
+import { hangarOf, holdOf, isAircraft, isAloft, isLandUnit, isShip, landed, mobilityOf, numbersOf, standsAs, unitWeapon } from './unit.ts'
 import type { Mobility, Unit } from './unit.ts'
 
 /** Movement smaller than this counts as none: road costs do not add up to round numbers. */
@@ -392,8 +392,9 @@ function standingFor(ground: Ground, game: GameState, unit: Unit, known?: Knowle
     dirty.push(other.hex)
     if (other.owner === unit.owner) {
       const as = standsAs(other)
-      if (as === 'ship') room[other.hex] += carriesOf(other)
-      else if (as !== 'aircraft') room[other.hex]--
+      // An aircraft on the ground at sea is aboard a carrier, in a place a land unit could have had.
+      if (as === 'ship') room[other.hex] += holdOf(other)
+      else room[other.hex]--
       if (other.id !== unit.id && as === kind) friends[other.hex]++
       continue
     }
@@ -878,12 +879,16 @@ function moveOnce(ground: Ground, game: GameState, unitId: number, hex: number):
   // and a carrier the aircraft, as many as it is a base for.
   const aboard = new Set<number>()
   if (ship && isWater(ground, unit.hex)) {
-    let soldiers = carriesOf(unit)
+    // A carrier's places are shared: land units and aircraft, as many as it has places between them.
+    let places = holdOf(unit)
     let planes = hangarOf(unit)
     for (const other of game.units) {
       // The aircraft in the air over it stay where they are.
       if (other.owner !== unit.owner || other.hex !== unit.hex || isShip(other) || isAloft(other)) continue
-      if (isAircraft(other) ? planes-- > 0 : soldiers-- > 0) aboard.add(other.id)
+      if (places <= 0 || (isAircraft(other) && planes <= 0)) continue
+      places--
+      if (isAircraft(other)) planes--
+      aboard.add(other.id)
     }
   }
   // What the unit saw on its way, on top of what its nation knew (a tribe's new city has looked about it already).

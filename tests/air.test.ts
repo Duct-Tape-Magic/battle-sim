@@ -14,6 +14,7 @@ import { seedFromString } from '../src/engine/core/rng.ts'
 import { startSide } from '../src/engine/city/turn.ts'
 import { allAt, aloftAt, groundAfter, holderOf, refuelPrice, refuelSide, restSide, roomToLand, runsOut, strandedOf, townAt, turnsFromLoss, unitById, unitsAt } from '../src/engine/game/game.ts'
 import type { GameState, Ground } from '../src/engine/game/game.ts'
+import { sightOf } from '../src/engine/game/sight.ts'
 import { canTakeRail, routeAt, wreckableAt } from '../src/engine/map/development.ts'
 import { bringsOf, learn } from '../src/engine/science/science.ts'
 import { baseDistance, basesFor, basesOf, bombCity, bombTargets, canFly, getsHome, mayBomb, razeCity } from '../src/engine/units/air.ts'
@@ -475,17 +476,18 @@ describe('an aircraft carrier', () => {
   const FURTHER = at(7, 4)
   const port = (...units: Unit[]): GameState => ({ ...game(...units), home: [MIDDLE, -1], cities: [[MIDDLE], []], towns: [{ ...town(MIDDLE), port: true }] })
 
-  it('is a base for three aircraft at sea, and takes them where it goes', () => {
+  it('is a base for eight aircraft at sea, and takes them where it goes', () => {
     const ground = shore()
     const state = port(ship(0, 0, OFFSHORE), plane(1, 0, MIDDLE), plane(2, 0, MIDDLE))
     expect(hangarOf(state.units[0])).toBe(HANGAR)
     expect(hangarOf(ship(9, 0, OFFSHORE, 'battleship'))).toBe(0)
-    expect(roomToLand(state, 0, OFFSHORE)).toBe(3)
+    expect(HANGAR).toBe(8)
+    expect(roomToLand(state, 0, OFFSHORE)).toBe(8)
     expect(basesFor(ground, state, state.units[1])).toEqual([OFFSHORE])
     expect(basesOf(state, 0)).toEqual([MIDDLE, OFFSHORE])
     const aboard = moveUnit(ground, state, 1, OFFSHORE)!.game
     expect(isAloft(unitById(aboard, 1)!)).toBe(false)
-    expect(roomToLand(aboard, 0, OFFSHORE)).toBe(2)
+    expect(roomToLand(aboard, 0, OFFSHORE)).toBe(7)
     // It sails, and the aircraft with it; the land units' room aboard is not theirs.
     const sailed = moveUnit(ground, restSide(aboard, 0), 0, FURTHER)!
     expect(unitById(sailed.game, 1)!.hex).toBe(FURTHER)
@@ -495,18 +497,59 @@ describe('an aircraft carrier', () => {
     expect(targetsOf(ground, restSide(foe, 0), unitById(restSide(foe, 0), 1)!)).toEqual([at(8, 4)])
   })
 
-  it('has no room for a fourth: that one is in the air over it, and stays behind when the carrier sails', () => {
+  it('has no room for a ninth: that one is in the air over it, and stays behind when the carrier sails', () => {
     const ground = shore()
-    const state = port(ship(0, 0, OFFSHORE), plane(1, 0, OFFSHORE), plane(2, 0, OFFSHORE), plane(3, 0, OFFSHORE), plane(4, 0, MIDDLE))
+    const eight = [1, 2, 3, 4, 5, 6, 7, 8]
+    const state = port(ship(0, 0, OFFSHORE), ...eight.map((id) => plane(id, 0, OFFSHORE)), plane(9, 0, MIDDLE))
     expect(roomToLand(state, 0, OFFSHORE)).toBe(0)
     expect(basesOf(state, 0)).toEqual([MIDDLE])
-    const over = moveUnit(ground, state, 4, OFFSHORE)!.game
-    expect(unitById(over, 4)).toMatchObject({ hex: OFFSHORE, aloft: 0 })
+    const over = moveUnit(ground, state, 9, OFFSHORE)!.game
+    expect(unitById(over, 9)).toMatchObject({ hex: OFFSHORE, aloft: 0 })
     const sailed = moveUnit(ground, over, 0, FURTHER)!.game
-    expect([1, 2, 3, 4].map((id) => unitById(sailed, id)!.hex)).toEqual([FURTHER, FURTHER, FURTHER, OFFSHORE])
+    expect([...eight, 9].map((id) => unitById(sailed, id)!.hex)).toEqual([...eight.map(() => FURTHER), OFFSHORE])
     // When a place comes free under it, it lands there at the end of the turn.
     const freed = { ...over, units: over.units.filter((one) => one.id !== 1) }
-    expect(isAloft(unitById(restSide(freed, 0), 4)!)).toBe(false)
+    expect(isAloft(unitById(restSide(freed, 0), 9)!)).toBe(false)
+  })
+
+  it('shares its eight places between land units and aircraft, takes them all where it goes, and resupplies the vehicles aboard', () => {
+    const ground = shore()
+    const tank = (id: number, hex: number): Unit => unit(id, 0, hex, Soldier.Operator, 'tank')
+    const five = [1, 2, 3, 4, 5].map((id) => unit(id, 0, OFFSHORE))
+    const state = port(ship(0, 0, OFFSHORE), ...five, plane(6, 0, OFFSHORE), plane(7, 0, OFFSHORE), unit(8, 0, MIDDLE), plane(9, 0, MIDDLE))
+    // Seven aboard: one place left, for a land unit or an aircraft.
+    expect(roomToLand(state, 0, OFFSHORE)).toBe(1)
+    expect(reachOf(ground, state, state.units[8]).canStop[OFFSHORE]).toBe(1)
+    const full = moveUnit(ground, state, 8, OFFSHORE)!.game
+    expect(roomToLand(full, 0, OFFSHORE)).toBe(0)
+    expect(basesOf(full, 0)).toEqual([MIDDLE])
+    const flown = moveUnit(ground, state, 9, OFFSHORE)!.game
+    expect(isAloft(unitById(flown, 9)!)).toBe(false)
+    expect(reachOf(ground, flown, unitById(flown, 8)!).canStop[OFFSHORE]).toBe(0)
+    // It sails with all eight.
+    const sailed = moveUnit(ground, full, 0, FURTHER)!.game
+    expect([1, 2, 3, 4, 5, 6, 7, 8].map((id) => unitById(sailed, id)!.hex)).toEqual([1, 2, 3, 4, 5, 6, 7, 8].map(() => FURTHER))
+    // Beside a ship built to carry soldiers, the land units that ship has room for take no place on the carrier.
+    const beside = port(ship(0, 0, OFFSHORE), ship(10, 0, OFFSHORE, 'transport'), ...five)
+    expect(roomToLand(beside, 0, OFFSHORE)).toBe(8)
+    // A tank aboard is resupplied as in a city; aboard another ship its turns from home count on.
+    const onCarrier = port(ship(0, 0, OFFSHORE), { ...tank(1, OFFSHORE), away: 4 })
+    expect(unitById(restSide(onCarrier, 0), 1)!.away).toBe(0)
+    const onTransport = port(ship(0, 0, OFFSHORE, 'transport'), { ...tank(1, OFFSHORE), away: 4 })
+    expect(unitById(restSide(onTransport, 0), 1)!.away).toBe(5)
+    // It carries them over the water, and they are lost with it.
+    expect(adrift(ground, [ship(0, 0, OFFSHORE), unit(1, 0, OFFSHORE), plane(2, 0, OFFSHORE)], new Set())).toEqual([])
+    expect(adrift(ground, [ship(0, 0, OFFSHORE), unit(1, 0, OFFSHORE), plane(2, 0, OFFSHORE)], new Set([0])).map((one) => one.id)).toEqual([1, 2])
+  })
+
+  it('is very hard to sink, costs a great deal, and sees three hexes; a battleship sees two', () => {
+    expect(weaponByKey('aircraft-carrier')).toMatchObject({ attack: 12, defense: 600, cost: 1000, sight: 3 })
+    expect(weaponByKey('battleship')).toMatchObject({ attack: 180, defense: 90, cost: 360, sight: 2 })
+    const sea = field((map) => map.terrain.fill(Terrain.Ocean))
+    const sees = (key: string, col: number): number => sightOf(sea, game(ship(0, 0, at(0, 0), key)), 0).visible[at(col, 0)]
+    expect([sees('aircraft-carrier', 3), sees('aircraft-carrier', 4)]).toEqual([1, 0])
+    expect([sees('battleship', 2), sees('battleship', 3)]).toEqual([1, 0])
+    expect([sees('destroyer', 1), sees('destroyer', 2)]).toEqual([1, 0])
   })
 
   it('goes down with its aircraft, and an aircraft based at sea with no carrier under it is lost', () => {

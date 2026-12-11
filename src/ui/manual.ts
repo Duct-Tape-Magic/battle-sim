@@ -256,6 +256,7 @@ export const MANUAL: readonly Chapter[] = [
         'Units aboard a ship stand on sentry: the game does not come to them for orders. To land one, click the ship\'s hex until that unit is selected, then send it ashore.',
         'A ship attacks a ship beside it, or the land units on a shore hex beside it. When a ship is sunk, everything on its hex goes down with it.',
         'A submarine attacks ships only, and is seen only from the next hex. A destroyer\'s Attack is doubled against one.',
+        `A battleship sees ${weaponByKey('battleship').sight} hexes every way and an aircraft carrier ${weaponByKey('aircraft-carrier').sight}, where other units see 1. A submarine is still seen only from the next hex.`,
         'A Harbor gives a city 1 more Food from every water hex it works.',
       ),
     ],
@@ -264,7 +265,7 @@ export const MANUAL: readonly Chapter[] = [
     key: 'aircraft',
     title: 'Aircraft',
     blocks: [
-      text(`Aircrew fly aircraft. An aircraft flies over the map like any unit, over land and sea alike, a hex for each point of its Movement, and over whatever stands there. Its base is a city of yours, any number of them, or an aircraft carrier, ${HANGAR} to a carrier: ending its move there it lands. Anywhere else it is in the air.`),
+      text(`Aircrew fly aircraft. An aircraft flies over the map like any unit, over land and sea alike, a hex for each point of its Movement, and over whatever stands there. Its base is a city of yours, any number of them, or an aircraft carrier, which has ${HANGAR} places that its aircraft share with the land units aboard: ending its move there it lands. Anywhere else it is in the air.`),
       points(
         `An aircraft may be in the air only so many turns: ${weaponsNow().filter((weapon) => weapon.travel === 'air').map((weapon) => `the ${weapon.name.toLowerCase()} ${airTurnsOf(weapon)}`).join(', ')}. At 1 it must land in the turn it takes off; at 3 it may end two turns in the air and must land in the third. One that ends the last of its turns away from a base is lost. The hexes marked for a selected aircraft are those it can fly to and still get home from, and its bases are ringed in green.`,
         'It attacks an enemy on the hex beside it, ringed in red, on land or at sea. Each attack takes a point of Movement, and it may make several in a turn. It is one roll, as in any fight. If it wins, what it attacked is destroyed. If a ground unit or a ship beats it, nothing happens: the aircraft is unharmed.',
@@ -276,6 +277,7 @@ export const MANUAL: readonly Chapter[] = [
         'A fighter\'s Attack and Defense are doubled against another aircraft. A fighter at a base within its Movement of a hex that is attacked from the air comes up to meet the attacker, if it defends better than anything on the hex; so does one in the air over it.',
         `An aircraft makes only so many attacks before it must be refuelled: ${weaponsNow().filter((weapon) => weapon.travel === 'air' && attacksOf(weapon) > 0).map((weapon) => `the ${weapon.name.toLowerCase()} ${attacksOf(weapon)}`).join(', ')}. Bombing a city is one of them. When it is at a base with none left it is refuelled by itself for money, each aircraft at its own price: ${weaponsNow().filter((weapon) => weapon.travel === 'air' && attacksOf(weapon) > 0).map((weapon) => `the ${weapon.name.toLowerCase()} ${refuelOf(weapon)}`).join(', ')}. If you do not have the money it waits there, and is refuelled at the start of the first turn you do.`,
         'An aircraft carrier takes its aircraft where it goes. If it is sunk they are lost.',
+        `An aircraft carrier also carries land units: ${HANGAR} places in all, for land units and aircraft in any mix. A tank or an armored car aboard is resupplied there as in a city of yours.`,
       ),
       points(
         `The support plane makes no attacks and is never refuelled. It sees ${weaponByKey('support-plane').sight} hexes every way, where other units see 1, and carries ${weaponByKey('support-plane').seats} land units of any kind.`,

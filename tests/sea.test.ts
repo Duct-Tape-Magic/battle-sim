@@ -55,7 +55,7 @@ describe('a ship', () => {
     expect(isShip(unit(0, 0, MIDDLE))).toBe(false)
     expect(carriesOf(ship(0, 0, OFFSHORE, 'galley'))).toBe(2)
     expect(carriesOf(ship(0, 0, OFFSHORE, 'sailing-ship'))).toBe(3)
-    expect(carriesOf(ship(0, 0, OFFSHORE, 'transport'))).toBe(4)
+    expect(carriesOf(ship(0, 0, OFFSHORE, 'transport'))).toBe(8)
     expect(carriesOf(ship(0, 0, OFFSHORE, 'frigate'))).toBe(0)
     expect(carriesOf(unit(0, 0, MIDDLE))).toBe(0)
   })

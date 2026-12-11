@@ -222,7 +222,7 @@ export function isFighter(unit: Unit): boolean {
   return weapon !== null && FIGHTERS.includes(weapon.key)
 }
 
-/** How many aircraft this unit is a base for: none, unless it is an aircraft carrier. */
+/** How many places this unit has for aircraft: none, unless it is an aircraft carrier, whose places land units share. */
 export function hangarOf(unit: Unit): number {
   return unitWeapon(unit)?.key === 'aircraft-carrier' ? HANGAR : 0
 }
@@ -258,9 +258,14 @@ export function withCargo(units: readonly Unit[]): readonly Unit[] {
   return units.flatMap((unit) => (unit.cargo && unit.cargo.length > 0 ? [unit, ...unit.cargo] : [unit]))
 }
 
-/** How many land units this unit carries: none, unless it is a ship built to. */
+/** How many land units this unit carries and nothing else: none, unless it is a ship built to. An aircraft carrier's places are not counted here (see `holdOf`). */
 export function carriesOf(unit: Unit): number {
   return unitWeapon(unit)?.carries ?? 0
+}
+
+/** How many land units a ship can have aboard: what it carries, or an aircraft carrier's places, which its aircraft share. */
+export function holdOf(unit: Unit): number {
+  return carriesOf(unit) + hangarOf(unit)
 }
 
 /**

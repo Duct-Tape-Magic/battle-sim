@@ -361,10 +361,11 @@ export function adrift(ground: Ground, all: readonly Unit[], gone: ReadonlySet<n
   for (const unit of all) {
     // An aircraft in the air needs nothing under it.
     if (gone.has(unit.id) || isShip(unit) || isAloft(unit) || !isWater(ground, unit.hex)) continue
-    // Soldiers need a ship that carries them, aircraft a carrier.
-    const places = isAircraft(unit) ? hangar : room
-    const left = places.get(key(unit)) ?? 0
-    if (left > 0) places.set(key(unit), left - 1)
+    // Aircraft need a place on a carrier. Soldiers need a ship that carries them, or a place on a carrier.
+    const at = key(unit)
+    const first = isAircraft(unit) ? hangar : room
+    if ((first.get(at) ?? 0) > 0) first.set(at, (first.get(at) ?? 0) - 1)
+    else if (!isAircraft(unit) && (hangar.get(at) ?? 0) > 0) hangar.set(at, (hangar.get(at) ?? 0) - 1)
     else lost.push(unit)
   }
   return lost

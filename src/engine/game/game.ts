@@ -384,6 +384,7 @@ export function roomAboard(game: GameState, nation: number, hex: number): number
   for (const unit of game.units) {
     if (unit.hex !== hex || unit.owner !== nation) continue
     if (isAircraft(unit)) continue
+    // An aircraft carrier's places are not counted: this is the room on the ships built to carry soldiers, which is what the rivals' ferries ask.
     room += isShip(unit) ? carriesOf(unit) : -1
   }
   return room
@@ -398,11 +399,18 @@ export function roomAboard(game: GameState, nation: number, hex: number): number
 export function roomToLand(game: GameState, nation: number, hex: number): number {
   if (ownsCity(game, nation, hex)) return Infinity
   let room = 0
+  let carried = 0
+  let soldiers = 0
   for (const unit of unitsByHex(game.units).get(hex) ?? []) {
     if (unit.owner !== nation) continue
-    room += isAircraft(unit) ? -1 : hangarOf(unit)
+    if (isAircraft(unit)) room--
+    else if (isShip(unit)) {
+      room += hangarOf(unit)
+      carried += carriesOf(unit)
+    } else soldiers++
   }
-  return room
+  // Land units aboard that the other ships there cannot carry are on the carrier, in places an aircraft could have had.
+  return room - Math.max(0, soldiers - carried)
 }
 
 /** Is this hex a city the nation holds? */
@@ -553,6 +561,9 @@ export function restSide(before: GameState, nation: number): GameState {
     if (unit.owner !== nation || unit.aloft === undefined || roomToLand(game, nation, unit.hex) <= 0) continue
     game = { ...game, units: game.units.map((other) => (other.id === unit.id ? landed(other) : other)) }
   }
+  // The hexes its aircraft carriers stand on.
+  const carriers = new Set<number>()
+  for (const unit of game.units) if (unit.owner === nation && hangarOf(unit) > 0) carriers.add(unit.hex)
   const units: Unit[] = []
   for (const unit of game.units) {
     if (unit.owner !== nation) {
@@ -561,7 +572,8 @@ export function restSide(before: GameState, nation: number): GameState {
     }
     if (runsOut(game, unit)) continue
     const movement = numbersOf(unit).movement
-    const away = homeLimit(unit) === null || ownsCity(game, nation, unit.hex) ? 0 : unit.away + 1
+    // A vehicle in a city of its own is resupplied, and so is one aboard an aircraft carrier (decision 200).
+    const away = homeLimit(unit) === null || ownsCity(game, nation, unit.hex) || carriers.has(unit.hex) ? 0 : unit.away + 1
     const rested = { ...unit, movesLeft: movement, dugIn: unit.fortified && unit.movesLeft >= movement && isLandUnit(unit), away }
     units.push(unit.aloft === undefined ? rested : { ...rested, aloft: unit.aloft + 1 })
   }

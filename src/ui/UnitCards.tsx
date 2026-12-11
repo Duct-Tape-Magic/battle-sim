@@ -366,8 +366,10 @@ function seaLine(game: GameState, unit: Unit, here: readonly Unit[]): string {
   if (isAircraft(unit)) return atSea && !isAloft(unit) ? 'On an aircraft carrier: goes where it goes' : ''
   if (!isShip(unit)) return atSea ? 'Aboard a ship: steps off onto land beside it' : ''
   if (hangarOf(unit) > 0) {
-    const based = here.filter(isAircraft).length
-    return atSea ? `A base for ${hangarOf(unit)} aircraft · ${based} here` : `A base for ${hangarOf(unit)} aircraft at sea`
+    const aboard = here.filter((one) => !isShip(one) && !isAloft(one)).length
+    return atSea
+      ? `Carries ${hangarOf(unit)} in all, land units and aircraft · ${aboard} aboard here`
+      : `Carries ${hangarOf(unit)} in all at sea, land units and aircraft`
   }
   const carries = carriesOf(unit)
   if (carries === 0) return ''
