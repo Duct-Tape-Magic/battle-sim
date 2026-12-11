@@ -13,7 +13,7 @@ import { COUNTER, inCounter, paintUnit, UNIT_H, UNIT_W } from '../src/render/uni
 import { cityInk, cityPixels, cityShades, fadedPixels, FREE_CITY, garrisonPixels, inWall, stackPixels } from '../src/render/unitSprites.ts'
 import { actionOf, KEY_ACTIONS, keyHint, keyLabel, keyName, readBindings, rebind, usualBindings, withKey } from '../src/ui/keys.ts'
 import { drawnStacks, shipTaken, tapOrder } from '../src/ui/stacks.ts'
-import { awaitsOrders, nextWaiting, waitingUnits } from '../src/ui/waiting.ts'
+import { awaitsOrders, heldInCity, nextWaiting, waitingUnits } from '../src/ui/waiting.ts'
 import { at, field, game, MIDDLE, settle, settlers, toward, unit } from './field.ts'
 
 const NOBODY: ReadonlySet<number> = new Set()
@@ -35,6 +35,15 @@ describe('the units that wait for orders', () => {
     // Only the player's own, and not the one told "no orders this turn".
     expect(waitingUnits(state, NOBODY).map((one) => one.id)).toEqual([0, 5])
     expect(waitingUnits(state, new Set([5])).map((one) => one.id)).toEqual([0])
+  })
+
+  it('do not count a unit fortified inside a city of its nation, which is woken from the city screen alone', () => {
+    const city = at(2, 3)
+    const start = { ...game(unit(0, 0, city), unit(1, 0, city), unit(2, 0, at(5, 5)), unit(3, 1, at(8, 8))), cities: [[city], [at(8, 8)]] }
+    const state = setFortified(setFortified(setFortified(start, 0, true), 2, true), 3, true)
+    // Fortified in its own city it is held; one that is not fortified, or is fortified in the field, is not.
+    expect(state.units.map((one) => heldInCity(state, one))).toEqual([true, false, false, true])
+    expect(heldInCity(setFortified(state, 0, false), unitById(setFortified(state, 0, false), 0)!)).toBe(false)
   })
 
   it('are gone to nearest first, and those told to wait after all the others', () => {

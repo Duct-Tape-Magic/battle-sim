@@ -188,7 +188,7 @@ function UnitTile({ unit, color, where, state, onSelect }: { unit: Unit; color: 
       type="button"
       className="city-unit"
       onClick={() => onSelect(unit.id)}
-      title={`${name}, ${where}, ${state}. Click to close the city with this unit selected.`}
+      title={`${name}, ${where}, ${state}. ${state === 'fortified' || state === 'on sentry' ? 'Click to wake it and close the city with it selected.' : 'Click to close the city with this unit selected.'}`}
     >
       <Picture picture={picture} scale={2} label={`${name}, ${where}`} />
       <span className="city-unit-name">{name}</span>

@@ -62,7 +62,7 @@ export const KEY_ACTIONS: readonly KeyAction[] = [
   { id: 'nations', group: 'Windows', label: 'Nations', keys: ['N'] },
   { id: 'power', group: 'Windows', label: 'Power: the graph of every nation', keys: ['Shift+G'] },
   { id: 'government', group: 'Windows', label: 'Government and wonders', keys: ['V'] },
-  { id: 'units', group: 'Windows', label: 'Units: every soldier type and weapon', keys: ['U'] },
+  { id: 'units', group: 'Windows', label: 'Encyclopedia: units, discoveries, wonders, city improvements and land', keys: ['U'] },
   { id: 'game', group: 'Windows', label: 'Game: save and load', keys: ['Shift+S'] },
   { id: 'help', group: 'Windows', label: 'Help', keys: ['H', '?'] },
   { id: 'keys', group: 'Windows', label: 'Keys: this window', keys: ['Shift+K'] },

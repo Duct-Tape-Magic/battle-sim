@@ -101,14 +101,14 @@ import { TopBar } from './TopBar.tsx'
 import { TrainingDialog } from './TrainingDialog.tsx'
 import { runTurn } from './turnWorker.ts'
 import { UnitCards } from './UnitCards.tsx'
-import { UnitGallery } from './UnitGallery.tsx'
+import { Encyclopedia } from './Encyclopedia.tsx'
 import { randomSeed, readWorldFromUrl, writeWorldToUrl } from './world.ts'
 import type { WorldChoice } from './world.ts'
 import { actionOf, keyHint, keyName, readBindings, writeBindings } from './keys.ts'
 import type { Bindings } from './keys.ts'
 import { KeysDialog } from './KeysDialog.tsx'
 import { drawnStacks, shipTaken, tapOrder } from './stacks.ts'
-import { awaitsOrders, nextWaiting, waitingUnits } from './waiting.ts'
+import { awaitsOrders, heldInCity, nextWaiting, waitingUnits } from './waiting.ts'
 import { whyNot } from './whyNot.ts'
 
 const NO_HEXES: readonly number[] = []
@@ -424,7 +424,8 @@ export function App() {
 
   const unit = useMemo(() => {
     const found = unitId >= 0 ? unitById(game, unitId) : null
-    return found && found.hex === selected && found.owner === game.player ? found : null
+    // A unit fortified in a city of yours is inside it: it is woken from the city's screen, and not selected here.
+    return found && found.hex === selected && found.owner === game.player && !heldInCity(game, found) ? found : null
   }, [game, unitId, selected])
   const reach = useMemo(
     () => (unit && !over ? reachOf(ground, game, unit, { explored, sight }) : null),
@@ -1052,6 +1053,8 @@ export function App() {
       cityTap.current = 0
       if (fighting.current) return
       const mine = index >= 0 ? tapOrder(ground, index, allAt(game, index).filter((one) => one.owner === game.player)) : []
+      // Those of them a click can select: not the ones fortified inside a city.
+      const pickable = mine.filter((one) => !heldInCity(game, one))
       // A click on an empty city of your own would send the selected unit there. It waits a moment first:
       // a second click makes it a double click, which opens the city and sends nobody.
       if (!sure && mine.length === 0 && unit && unit.hex !== index && index >= 0 && ownsCity(game, game.player, index)) {
@@ -1067,7 +1070,7 @@ export function App() {
       if (index === selected) {
         // The same hex again: the next unit of the stack, and after the last one, let go.
         // With the hex selected and no unit of it (a city just looked into), the first unit there.
-        const next = unit ? mine[mine.findIndex((one) => one.id === unit.id) + 1] : mine[0]
+        const next = unit ? pickable[pickable.findIndex((one) => one.id === unit.id) + 1] : pickable[0]
         if (next) {
           setUnitId(next.id)
         } else {
@@ -1079,8 +1082,8 @@ export function App() {
       setSelected(index)
       // At sea the ship is taken, always: its soldiers come after it. Anywhere else the unit taken is one that
       // waits for orders, if there is one; or else one with Movement left; or else the first.
-      const ship = shipTaken(ground, index, mine)
-      const taken = ship ?? mine.find((one) => awaitsOrders(one) && !passed.has(one.id)) ?? mine.find((one) => one.movesLeft > 0) ?? mine[0]
+      const ship = shipTaken(ground, index, pickable)
+      const taken = ship ?? pickable.find((one) => awaitsOrders(one) && !passed.has(one.id)) ?? pickable.find((one) => one.movesLeft > 0) ?? pickable[0]
       setUnitId(taken?.id ?? -1)
       if (mine.length > 0) playSound('select')
     },
@@ -1907,7 +1910,10 @@ export function App() {
               // One aboard a support plane is gone to as its plane.
               const carrier = game.units.find((one) => cargoOf(one).some((carried) => carried.id === id))
               const target = carrier ? carrier.id : id
-              const hex = game.units.find((one) => one.id === target)?.hex ?? selected
+              const picked = game.units.find((one) => one.id === target)
+              const hex = picked?.hex ?? selected
+              // A unit fortified in a city is woken here, and nowhere else.
+              if (picked && heldInCity(game, picked) && !enemyMoving && !over) setGame(setFortified(game, picked.id, false))
               if (hex !== selected) {
                 setSelected(hex)
                 view?.focus(hex)
@@ -1928,7 +1934,13 @@ export function App() {
         {dialog && (
           <NewGameDialog key={`${dialog.seed}/${dialog.size}`} world={dialog} setup={setup} onCreate={newGame} onClose={() => setDialog(null)} />
         )}
-        {unitsOpen && <UnitGallery onClose={closeUnits} />}
+        {unitsOpen && (
+          <Encyclopedia
+            known={scienceOf(game, game.player).known}
+            researching={scienceOf(game, game.player).researching}
+            onClose={closeUnits}
+          />
+        )}
         {trainingOpen && <TrainingDialog game={game} locked={enemyMoving || over} onTrain={handleTrain} onClose={closeTraining} />}
         {scienceOpen && !cityShown && talk === null && (
           <ScienceDialog

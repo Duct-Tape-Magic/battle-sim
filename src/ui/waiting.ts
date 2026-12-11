@@ -8,9 +8,20 @@
  */
 
 import { gridDistance } from '../engine/hex/grid.ts'
+import { ownsCity } from '../engine/game/game.ts'
 import type { GameState, Ground } from '../engine/game/game.ts'
 import { SPENT } from '../engine/units/movement.ts'
 import type { Unit } from '../engine/units/unit.ts'
+
+/**
+ * Is this unit fortified (or on sentry) inside a city of its nation? Such a
+ * unit is inside the city: it is not selected or given orders from the map.
+ * To wake it the player opens the city and clicks it there (PLAN.md,
+ * decision 202).
+ */
+export function heldInCity(game: GameState, unit: Unit): boolean {
+  return unit.fortified && ownsCity(game, unit.owner, unit.hex)
+}
 
 /** Would this unit be gone to for orders, if it has not been passed over this turn? */
 export function awaitsOrders(unit: Unit): boolean {

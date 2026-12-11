@@ -9,10 +9,6 @@ import { css } from '../render/palette.ts'
 import { ERA_LABELS, paintSoldier, paintUnit, UNIT_H, UNIT_W } from '../render/unitArt.ts'
 import type { Era, UnitPicture } from '../render/unitArt.ts'
 
-interface Props {
-  onClose: () => void
-}
-
 /** Colours to try the pictures on. Nations get their real colours in a later milestone. */
 const TILE_COLORS: readonly { name: string; color: number }[] = [
   { name: 'Red', color: 0xc0392b },
@@ -27,18 +23,11 @@ const TILE_COLORS: readonly { name: string; color: number }[] = [
 
 const ERAS: readonly Era[] = [0, 1, 2, 3]
 
-export function UnitGallery({ onClose }: Props) {
+/** The units page of the encyclopedia: a pairing to try, every soldier type, and every weapon. */
+export function UnitsPage() {
   const [tile, setTile] = useState(TILE_COLORS[0].color)
   const [soldier, setSoldier] = useState<SoldierId>(Soldier.Attacker)
   const [weaponId, setWeaponId] = useState(0)
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
 
   // Soldiers are shown only with what they can be given: machines for Operators, the rest for the others.
   const fitting = weaponsNow().filter((def) => carries(soldier, def.kind))
@@ -47,9 +36,8 @@ export function UnitGallery({ onClose }: Props) {
   const soldierInfo = soldierDef(soldier)
 
   return (
-    <div className="gallery panel" role="dialog" aria-label="Units">
-      <header className="gallery-head">
-        <h2 className="panel-title">Units</h2>
+    <>
+      <div className="pedia-lead">
         <p className="muted gallery-lead">
           A unit is soldiers plus a weapon. Its picture is put together from the same two parts, on a hexagon of
           its nation's color.
@@ -68,77 +56,71 @@ export function UnitGallery({ onClose }: Props) {
             />
           ))}
         </div>
-        <button type="button" className="button square close" onClick={onClose} aria-label="Close" title="Close (Esc)">
-          ×
-        </button>
-      </header>
-
-      <div className="gallery-body">
-        <h3 className="section-title">Try a pairing</h3>
-        <div className="pairing">
-          <Picture picture={paintUnit(soldier, weapon, tile)} scale={8} label={pairingName(soldierInfo, weapon)} />
-          <div className="pairing-side">
-            <div className="pairing-fields">
-              <label className="field">
-                <span className="field-label">Soldiers</span>
-                <select value={soldier} onChange={(e) => setSoldier(Number(e.target.value) as SoldierId)}>
-                  {SOLDIERS_NOW.map((def) => (
-                    <option key={def.id} value={def.id}>
-                      {def.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                <span className="field-label">Weapon</span>
-                <select
-                  value={weapon?.id ?? weaponId}
-                  disabled={carriesNoWeapon(soldier)}
-                  onChange={(e) => setWeaponId(Number(e.target.value))}
-                >
-                  {WEAPON_KINDS.filter((kind) => carriesNoWeapon(soldier) || carries(soldier, kind)).map((kind) => (
-                    <optgroup key={kind} label={WEAPON_KIND_LABELS[kind]}>
-                      {weaponsNow().filter((def) => def.kind === kind).map((def) => (
-                        <option key={def.id} value={def.id}>
-                          {def.name}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <dl className="numbers">
-              <Stat name="Attack" value={trim(numbers.attack)} />
-              <Stat name="Defense" value={trim(numbers.defense)} />
-              <Stat name="Movement" value={trim(numbers.movement)} />
-            </dl>
-            <p className="muted">{pairingNote(soldierInfo, weapon)}</p>
-          </div>
-        </div>
-
-        <h3 className="section-title">Soldiers</h3>
-        <p className="muted gallery-note">Each type is shown in its four kinds of dress: with {ERA_LABELS.join(', ')}.</p>
-        <div className="cards wide">
-          {SOLDIERS_NOW.map((def) => (
-            <article key={def.id} className="card">
-              <div className="card-pictures">
-                {ERAS.map((era) => (
-                  <Picture key={era} picture={paintSoldier(def.id, era, tile)} scale={3} label={`${def.name}, ${ERA_LABELS[era]}`} />
+      </div>
+      <h3 className="section-title">Try a pairing</h3>
+      <div className="pairing">
+        <Picture picture={paintUnit(soldier, weapon, tile)} scale={8} label={pairingName(soldierInfo, weapon)} />
+        <div className="pairing-side">
+          <div className="pairing-fields">
+            <label className="field">
+              <span className="field-label">Soldiers</span>
+              <select value={soldier} onChange={(e) => setSoldier(Number(e.target.value) as SoldierId)}>
+                {SOLDIERS_NOW.map((def) => (
+                  <option key={def.id} value={def.id}>
+                    {def.name}
+                  </option>
                 ))}
-              </div>
-              <h4 className="card-name">{def.name}</h4>
-              <p className="card-line">{def.goodAt}</p>
-              <p className="card-line muted">{soldierNumbers(def)}</p>
-            </article>
-          ))}
+              </select>
+            </label>
+            <label className="field">
+              <span className="field-label">Weapon</span>
+              <select
+                value={weapon?.id ?? weaponId}
+                disabled={carriesNoWeapon(soldier)}
+                onChange={(e) => setWeaponId(Number(e.target.value))}
+              >
+                {WEAPON_KINDS.filter((kind) => carriesNoWeapon(soldier) || carries(soldier, kind)).map((kind) => (
+                  <optgroup key={kind} label={WEAPON_KIND_LABELS[kind]}>
+                    {weaponsNow().filter((def) => def.kind === kind).map((def) => (
+                      <option key={def.id} value={def.id}>
+                        {def.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </label>
+          </div>
+          <dl className="numbers">
+            <Stat name="Attack" value={trim(numbers.attack)} />
+            <Stat name="Defense" value={trim(numbers.defense)} />
+            <Stat name="Movement" value={trim(numbers.movement)} />
+          </dl>
+          <p className="muted">{pairingNote(soldierInfo, weapon)}</p>
         </div>
+      </div>
 
-        {WEAPON_KINDS.map((kind) => (
-          <WeaponSection key={kind} kind={kind} tile={tile} />
+      <h3 className="section-title">Soldiers</h3>
+      <p className="muted gallery-note">Each type is shown in its four kinds of dress: with {ERA_LABELS.join(', ')}.</p>
+      <div className="cards wide">
+        {SOLDIERS_NOW.map((def) => (
+          <article key={def.id} className="card">
+            <div className="card-pictures">
+              {ERAS.map((era) => (
+                <Picture key={era} picture={paintSoldier(def.id, era, tile)} scale={3} label={`${def.name}, ${ERA_LABELS[era]}`} />
+              ))}
+            </div>
+            <h4 className="card-name">{def.name}</h4>
+            <p className="card-line">{def.goodAt}</p>
+            <p className="card-line muted">{soldierNumbers(def)}</p>
+          </article>
         ))}
       </div>
-    </div>
+
+      {WEAPON_KINDS.map((kind) => (
+        <WeaponSection key={kind} kind={kind} tile={tile} />
+      ))}
+    </>
   )
 }
 

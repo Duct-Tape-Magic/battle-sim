@@ -11,6 +11,7 @@ import { workPhrase } from '../engine/units/settlers.ts'
 import { drillLeft, drillOf } from '../engine/units/training.ts'
 import type { Work } from '../engine/units/settlers.ts'
 import type { Errand } from '../engine/units/errands.ts'
+import { heldInCity } from './waiting.ts'
 import { attacksLeft, cargoOf, carriesOf, hangarOf, isAircraft, isAloft, isCaravan, isLandUnit, isShip, isUnarmed, numbersOf, seatsOf, unitName, unitWeapon } from '../engine/units/unit.ts'
 import type { Build, Unit } from '../engine/units/unit.ts'
 import { paintUnit } from '../render/unitArt.ts'
@@ -139,7 +140,8 @@ export function UnitCards({
           sea={seaLine(game, unit, units)}
           color={owner.color}
           selected={unit.id === selectedId}
-          onSelect={mine ? onSelect : null}
+          onSelect={mine && !heldInCity(game, unit) ? onSelect : null}
+          held={mine && heldInCity(game, unit)}
         />
       ))}
       {chosen && (
@@ -472,8 +474,11 @@ function UnitCard({
   color,
   selected,
   onSelect,
+  held,
 }: {
   unit: Unit
+  /** It is fortified inside a city of the player's: it is woken from the city's screen. */
+  held: boolean
   /** What the card says of a ship's load, or of soldiers aboard one, or '' for neither. */
   sea: string
   supply: { text: string; urgent: boolean } | null
@@ -513,6 +518,7 @@ function UnitCard({
         {training !== '' && <span className="unit-card-line training">{training}</span>}
         {sea !== '' && <span className="unit-card-line dug-in">{sea}</span>}
         {unit.fortified && <span className="unit-card-line dug-in">{fortifiedLine(unit, numbers.movement)}</span>}
+        {held && <span className="unit-card-line muted">Inside the city: open the city and click it there to wake it</span>}
         {unit.job && (
           <span className="unit-card-line dug-in">
             At work on {workPhrase(unit.job.build)}: {unit.job.left === 1 ? '1 turn' : `${unit.job.left} turns`} left

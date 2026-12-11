@@ -255,9 +255,9 @@ export function TopBar(props: Props) {
         type="button"
         className="button second-row"
         onClick={props.onOpenUnits}
-        title={`See every soldier type and weapon${props.keyOf('units')}`}
+        title={`The encyclopedia: every unit, discovery, wonder, city improvement and kind of land, and what each does${props.keyOf('units')}`}
       >
-        Units
+        Encyclopedia
       </button>
 
       <button type="button" className="button second-row" onClick={props.onOpenHelp} title={`How to play${props.keyOf('help')}`}>

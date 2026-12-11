@@ -106,7 +106,7 @@ export const MANUAL: readonly Chapter[] = [
         'A unit is a counter in its nation\'s colour, with the land showing round it. Dots above it count the units on the hex. A fortified unit is greyed. Units fortified in a city are inside it: the city shows, with a dot for each of them. A city is a box in its nation\'s colour, grey if nobody holds it, and the number on it is how many citizens it has. A unit drawn on a city covers it.',
         `You see only the land you have explored and the units your own units and cities can see. A unit sees the hexes next to it, and further from hills and mountains. A city sees ${CITY_SIGHT} hexes every way, with or without anybody in it, so a rival coming for it is seen on the way. Forest and jungle hide the units in them from all but the next hex. A rival's unit you have seen stays on the map where it stands until it moves: one that attacked you, bombed you or walked into your city is seen too. When you first meet a nation, the map goes to where you met.`,
       ),
-      text('Keys: Enter ends the turn. S opens Science, T the Training, N the Nations, Shift+G the Power, V the Government and wonders, U the Units, H this Help. G shows the grid, Shift+N the city names, Shift+M turns the sound on or off. Esc closes a window.'),
+      text('Keys: Enter ends the turn. S opens Science, T the Training, N the Nations, Shift+G the Power, V the Government and wonders, U the Encyclopedia, H this Help. G shows the grid, Shift+N the city names, Shift+M turns the sound on or off. Esc closes a window.'),
       text('Settlers: B founds a city, R builds a road or a railroad, I lays farmland, M digs a mine, L builds a lumber camp, Shift+F a fort, K clears the land, P plants a forest, Shift+A puts them on auto or takes them off it. Shift+P wrecks what a unit stands on, Shift+H makes the city it stands in its home, and Shift+D disbands it.'),
       text('Every one of these keys can be changed. Open Keys in the top bar (Shift+K), click a key and press the one you want.'),
     ],
@@ -193,7 +193,7 @@ export const MANUAL: readonly Chapter[] = [
     key: 'units',
     title: 'Units',
     blocks: [
-      text('A unit is soldiers plus a weapon. A city builds it for the Production cost of the two together. The Units window (U) shows the types of soldier and every weapon with its numbers.'),
+      text('A unit is soldiers plus a weapon. A city builds it for the Production cost of the two together. The Encyclopedia (U) shows the types of soldier and every weapon with its numbers.'),
       points(
         'Defenders have Defense +50%. Attackers have Attack +50%. Both carry anything held in the hand, ride any horse and serve any gun.',
         `Militia carry the same weapons and add nothing to them: no Attack, no Defense, no Movement, and your nation cannot train them. Their men cost ${soldierDef(Soldier.Militia).cost} Production, where Defenders and Attackers cost ${soldierDef(Soldier.Defender).cost}: Militia with a spear cost ${soldierDef(Soldier.Militia).cost + weaponByKey('spear').cost}, Defenders with one ${soldierDef(Soldier.Defender).cost + weaponByKey('spear').cost}. Like every unit they cost their city 1 Production a turn.`,
@@ -219,6 +219,7 @@ export const MANUAL: readonly Chapter[] = [
         'The defender is the unit on the hex with the best Defense.',
         `The land helps the defender: forest, hills and mountains most. So does a fort, a Fortress in a city (+${FORTRESS_PERCENT}% for each of its ${FORTRESS_PARTS} parts, which show as wall round the city), and being fortified. A river makes no difference.`,
         `Fortify is an order (F). The unit stays where it is until you give it another order, and the game no longer comes to it for orders. Once it has stood a whole turn without moving or attacking it defends at +${DUG_IN_PERCENT}%. A unit that only stands still, without the order, gets nothing. A ship, an aircraft or an unarmed unit given the same order stands on sentry: it waits, and gets nothing for it.`,
+        'A unit fortified or on sentry in a city of yours is inside the city: a click on the map does not select it. To wake it, open the city (double-click it, or O) and click the unit under Units: it is woken, and the city closes with it selected.',
         'If the defender is destroyed, every unit on its hex is destroyed with it, unless the hex is a city or a fort: there only the defender is lost.',
         'A unit may not step from one hex beside an enemy unit straight to another hex beside one.',
         'Each attack won against a unit in a city kills one of the city\'s citizens, but never its last.',
