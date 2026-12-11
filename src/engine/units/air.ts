@@ -26,8 +26,8 @@
  * there.
  *
  * An aircraft makes only so many attacks, bombing runs among them, before
- * it must be refuelled (`AIRCRAFT_ATTACKS`). Refuelling costs its weapon's
- * price in money, and is done by itself when it is at a base with none
+ * it must be refuelled (`AIRCRAFT_ATTACKS`). Refuelling costs the money its
+ * weapon names (`AIRCRAFT_REFUEL`), and is done by itself when it is at a base with none
  * left: as it lands, or at the start of the first turn its nation can pay.
  *
  * An aircraft at its base in a city is defended like anything else there,

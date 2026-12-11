@@ -67,8 +67,6 @@ export const BUY_WONDER = 4
 export const BUY_FROM_NOTHING_TIMES = 2
 /** Giving a unit a new weapon costs this much money for each point of the weapon's cost. */
 export const REARM_MONEY = 2
-/** What refuelling an aircraft costs, in money for each point of its weapon's cost (PLAN.md, decision 175). */
-export const REFUEL_MONEY = 1
 
 /** A city must have this many citizens to send out Settlers, who take one with them. */
 export const SETTLERS_MIN_CITIZENS = 2

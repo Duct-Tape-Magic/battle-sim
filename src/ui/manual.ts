@@ -11,13 +11,13 @@ import { HUT_MONEY, HUTS_STANDARD } from '../engine/units/huts.ts'
 import { FORTRESS_PARTS, FORTRESS_PERCENT } from '../data/buildings.ts'
 import { AGE_PRICES, AGES, CATCH_UP_PERCENT, DISCOVERIES } from '../data/discoveries.ts'
 import { DIFFICULTIES } from '../data/nations.ts'
-import { CELEBRATE_FROM, CONTENT_CITIZENS, END_TURN, REFUEL_MONEY, SCIENTIST_YIELD, SETTLERS_FOOD, SPECIALIST_YIELD, START_TREASURY, UNIT_SUPPORT, WINS_PER_PROMOTION } from '../data/economy.ts'
+import { CELEBRATE_FROM, CONTENT_CITIZENS, END_TURN, SCIENTIST_YIELD, SETTLERS_FOOD, SPECIALIST_YIELD, START_TREASURY, UNIT_SUPPORT, WINS_PER_PROMOTION } from '../data/economy.ts'
 import { CORRUPTION_MOST, GOVERNMENTS, REVOLUTION_TURNS, UNREST_STEP } from '../data/governments.ts'
 import { CLEAR, GOLD, IMPROVE_TURNS, IMPROVE_TURNS_USUAL, MINE_PRODUCTION, PLANT, POOR_RULE_FROM, RAIL_PERCENT, RICH_TRADE_FROM, SPECIALS, TERRAIN_YIELD } from '../data/land.ts'
 import { DUG_IN_PERCENT, Terrain, terrainDef } from '../data/terrain.ts'
 import { RAIL_TURNS } from '../data/routes.ts'
 import { RANGER_HILLS_PERCENT, RANGER_MOUNTAIN_PERCENT, Soldier, soldierDef, TRAIN_TURNS } from '../data/soldiers.ts'
-import { airTurnsOf, attacksOf, HANGAR, WEAPONS, weaponByKey } from '../data/weapons.ts'
+import { airTurnsOf, attacksOf, HANGAR, refuelOf, weaponByKey, weaponsNow } from '../data/weapons.ts'
 
 /** A stretch of a chapter: a paragraph, a list of points, or numbered steps. */
 export type Block =
@@ -266,7 +266,7 @@ export const MANUAL: readonly Chapter[] = [
     blocks: [
       text(`Aircrew fly aircraft. An aircraft flies over the map like any unit, over land and sea alike, a hex for each point of its Movement, and over whatever stands there. Its base is a city of yours, any number of them, or an aircraft carrier, ${HANGAR} to a carrier: ending its move there it lands. Anywhere else it is in the air.`),
       points(
-        `An aircraft may be in the air only so many turns: ${WEAPONS.filter((weapon) => weapon.travel === 'air').map((weapon) => `the ${weapon.name.toLowerCase()} ${airTurnsOf(weapon)}`).join(', ')}. At 1 it must land in the turn it takes off; at 3 it may end two turns in the air and must land in the third. One that ends the last of its turns away from a base is lost. The hexes marked for a selected aircraft are those it can fly to and still get home from, and its bases are ringed in green.`,
+        `An aircraft may be in the air only so many turns: ${weaponsNow().filter((weapon) => weapon.travel === 'air').map((weapon) => `the ${weapon.name.toLowerCase()} ${airTurnsOf(weapon)}`).join(', ')}. At 1 it must land in the turn it takes off; at 3 it may end two turns in the air and must land in the third. One that ends the last of its turns away from a base is lost. The hexes marked for a selected aircraft are those it can fly to and still get home from, and its bases are ringed in green.`,
         'It attacks an enemy on the hex beside it, ringed in red, on land or at sea. Each attack takes a point of Movement, and it may make several in a turn. It is one roll, as in any fight. If it wins, what it attacked is destroyed. If a ground unit or a ship beats it, nothing happens: the aircraft is unharmed.',
         'It bombs a city beside it of a nation you are at war with (the buttons on its card). It fights the city\'s best defender. A win takes one citizen from the city, and a city with one citizen is gone from the map. A loss does nothing.',
         'An aircraft in the air stands on no hex. Other units move and fight under it as if it were not there, and it may not end its move over a unit or a city of another nation.',
@@ -274,8 +274,13 @@ export const MANUAL: readonly Chapter[] = [
       points(
         'Only two things shoot an aircraft down: an anti-aircraft gun, whose Attack and Defense are tripled against it, and another aircraft. And only a fighter or an anti-aircraft gun can attack an aircraft that is in the air: when one attacks a hex with enemy aircraft over it, it fights the best of those, and not what stands under them.',
         'A fighter\'s Attack and Defense are doubled against another aircraft. A fighter at a base within its Movement of a hex that is attacked from the air comes up to meet the attacker, if it defends better than anything on the hex; so does one in the air over it.',
-        `An aircraft makes only so many attacks before it must be refuelled: ${WEAPONS.filter((weapon) => weapon.travel === 'air').map((weapon) => `the ${weapon.name.toLowerCase()} ${attacksOf(weapon)}`).join(', ')}. Bombing a city is one of them. When it is at a base with none left it is refuelled by itself for its weapon's price in money (a bomber ${weaponByKey('bomber').cost * REFUEL_MONEY}). If you do not have the money it waits there, and is refuelled at the start of the first turn you do.`,
+        `An aircraft makes only so many attacks before it must be refuelled: ${weaponsNow().filter((weapon) => weapon.travel === 'air' && attacksOf(weapon) > 0).map((weapon) => `the ${weapon.name.toLowerCase()} ${attacksOf(weapon)}`).join(', ')}. Bombing a city is one of them. When it is at a base with none left it is refuelled by itself for money, each aircraft at its own price: ${weaponsNow().filter((weapon) => weapon.travel === 'air' && attacksOf(weapon) > 0).map((weapon) => `the ${weapon.name.toLowerCase()} ${refuelOf(weapon)}`).join(', ')}. If you do not have the money it waits there, and is refuelled at the start of the first turn you do.`,
         'An aircraft carrier takes its aircraft where it goes. If it is sunk they are lost.',
+      ),
+      points(
+        `The support plane makes no attacks and is never refuelled. It sees ${weaponByKey('support-plane').sight} hexes every way, where other units see 1, and carries ${weaponByKey('support-plane').seats} land units of any kind.`,
+        'A unit goes aboard in a city of yours where the plane stands: select the unit and choose Board the support plane. Aboard, it is on no hex: it defends nothing, and it is lost if the plane is.',
+        'It gets off on the land the plane is over (the buttons on the plane\'s card), if no unit or city of another nation is there and it is land the unit can cross. All aboard get off when the plane lands in a city of yours. A unit that gets off moves no more that turn.',
       ),
     ],
   },

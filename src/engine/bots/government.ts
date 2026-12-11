@@ -30,7 +30,7 @@ import { RATE_STEP } from '../../data/economy.ts'
 import type { Rates } from '../../data/economy.ts'
 import { GOVERNMENTS } from '../../data/governments.ts'
 import { Soldier } from '../../data/soldiers.ts'
-import { WEAPONS } from '../../data/weapons.ts'
+import { weaponsNow } from '../../data/weapons.ts'
 import type { WeaponDef } from '../../data/weapons.ts'
 import { WONDERS } from '../../data/wonders.ts'
 import { setRates } from '../city/build.ts'
@@ -143,7 +143,7 @@ function worths(game: GameState, nation: number, table: BotTable, bySea: boolean
   // The best it can make now, to attack with and to hold a city with.
   let attackNow = 0
   let defenseNow = 0
-  for (const weapon of WEAPONS) {
+  for (const weapon of weaponsNow()) {
     if (!forLand(weapon) || !has(weapon.discovery)) continue
     attackNow = Math.max(attackNow, fieldWorth(crewOf(weapon), weapon, table.military.speed))
     if (weapon.kind === 'hand') defenseNow = Math.max(defenseNow, unitNumbers(Soldier.Defender, weapon).defense)
@@ -158,7 +158,7 @@ function worths(game: GameState, nation: number, table: BotTable, bySea: boolean
   const add = (key: string | null, more: number): void => {
     if (key !== null && more > 0) rest.set(key, (rest.get(key) ?? 0) + more)
   }
-  for (const weapon of WEAPONS) {
+  for (const weapon of weaponsNow()) {
     if (has(weapon.discovery)) continue
     // An aircraft is a weapon to attack with for a nation that keeps aircraft; a ship is worth what its table says to one with a port on open sea.
     if (weapon.travel === 'air' && table.military.aircraft > 0) most(attack, weapon.discovery, weapon.attack / Math.max(0.1, attackNow) - 1)

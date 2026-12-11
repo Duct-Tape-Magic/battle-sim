@@ -78,7 +78,7 @@ import type { GameState, Ground, Town } from '../game/game.ts'
 import { forEachWithin } from '../hex/regions.ts'
 import { improvedAs, SPECIAL_SHIELD, specialOf } from '../map/types.ts'
 import type { GameMap } from '../map/types.ts'
-import { isMilitary, numbersOf } from '../units/unit.ts'
+import { isMilitary, numbersOf, withCargo } from '../units/unit.ts'
 import type { Unit } from '../units/unit.ts'
 import { atWarNow, governmentOf, revolutionOf } from './government.ts'
 import { wondersFor } from './wonders.ts'
@@ -303,9 +303,11 @@ function unitIndex(game: GameState): UnitIndex {
   const settlers = new Map<number, number>()
   const afield = new Map<number, number>()
   let owners = 0
-  for (const unit of game.units) {
+  // The units aboard a support plane are counted for their home city, which pays for each as for any unit; they stand nowhere.
+  const onMap = new Set<Unit>(game.units)
+  for (const unit of withCargo(game.units)) {
     owners |= 1 << unit.owner
-    const attack = numbersOf(unit).attack > 0
+    const attack = onMap.has(unit) && numbersOf(unit).attack > 0
     if (attack) {
       const at = placeKey(unit.hex, unit.owner)
       armed.set(at, (armed.get(at) ?? 0) + 1)

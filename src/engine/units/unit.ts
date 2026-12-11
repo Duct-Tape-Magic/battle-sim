@@ -56,6 +56,12 @@ export interface Unit {
    */
   readonly fired?: number
   /**
+   * For a support plane: the land units aboard it (PLAN.md, decision 199).
+   * A unit aboard is in no other list: it stands on no hex, sees nothing,
+   * fights nothing, and is lost if the plane is. Absent means none.
+   */
+  readonly cargo?: readonly Unit[]
+  /**
    * For an aircraft in the air: the turns it has ended there since it left
    * its base, 0 in the turn it took off (PLAN.md, decision 176). Absent for
    * one at its base, a city of its nation or an aircraft carrier, and for
@@ -233,6 +239,23 @@ export function standsAs(unit: Unit): 'land' | 'ship' | 'aircraft' {
 /** Does the unit march over land: neither a ship nor an aircraft? */
 export function isLandUnit(unit: Unit): boolean {
   return standsAs(unit) === 'land'
+}
+
+/** How many land units this aircraft carries: none, unless it is a support plane. */
+export function seatsOf(unit: Unit): number {
+  return unitWeapon(unit)?.seats ?? 0
+}
+
+/** The land units aboard a support plane. */
+export function cargoOf(unit: Unit): readonly Unit[] {
+  return unit.cargo ?? NO_CARGO
+}
+const NO_CARGO: readonly Unit[] = []
+
+/** Every unit in a list and every unit aboard one of them: what a nation has, on the map and off it. */
+export function withCargo(units: readonly Unit[]): readonly Unit[] {
+  if (!units.some((unit) => unit.cargo !== undefined && unit.cargo.length > 0)) return units
+  return units.flatMap((unit) => (unit.cargo && unit.cargo.length > 0 ? [unit, ...unit.cargo] : [unit]))
 }
 
 /** How many land units this unit carries: none, unless it is a ship built to. */

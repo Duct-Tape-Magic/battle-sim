@@ -111,8 +111,11 @@ export function sightOf(ground: Ground, game: GameState, nation: number): Sight 
   const near = fromCities ? fromCities.near.slice() : new Uint8Array(n)
   const done = new Uint8Array(n)
   for (const unit of game.units) {
-    if (unit.owner !== nation || done[unit.hex] === 1) continue
-    done[unit.hex] = 1
+    if (unit.owner !== nation) continue
+    // From hills or a mountain it sees further, and a few units see further than the rest wherever they are.
+    const far = Math.max(sightFrom(ground, unit.hex), unitWeapon(unit)?.sight ?? 0)
+    if (done[unit.hex] >= far) continue
+    done[unit.hex] = far
     // The hex and the six beside it, which every unit sees.
     visible[unit.hex] = 1
     near[unit.hex] = 1
@@ -122,8 +125,6 @@ export function sightOf(ground: Ground, game: GameState, nation: number): Sight 
       visible[beside] = 1
       near[beside] = 1
     }
-    // From hills or a mountain it sees further.
-    const far = sightFrom(ground, unit.hex)
     if (far > 1) {
       eachHexWithin(ground, unit.hex, far, (hex) => {
         visible[hex] = 1
@@ -181,10 +182,10 @@ export function sightingsOf(ground: Ground, game: GameState, nation: number, bef
  * The land a side knows after a unit of its has stood on each of these
  * hexes: a new array if anything was added, or the same one if not.
  */
-export function explore(ground: Ground, explored: Uint8Array, hexes: readonly number[]): Uint8Array {
+export function explore(ground: Ground, explored: Uint8Array, hexes: readonly number[], sight = 0): Uint8Array {
   let next = explored
   for (const from of hexes) {
-    eachHexWithin(ground, from, sightFrom(ground, from), (hex) => {
+    eachHexWithin(ground, from, Math.max(sightFrom(ground, from), sight), (hex) => {
       if (next[hex] === 1) return
       if (next === explored) next = explored.slice()
       next[hex] = 1

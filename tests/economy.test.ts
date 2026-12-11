@@ -1527,7 +1527,7 @@ describe('a Fortress', () => {
     const defender = unit(1, 0, HOME)
     const full = realm(walls(4), defender)
     const bare = realm(town(HOME), defender)
-    for (const key of ['biplane', 'fighter', 'bomber', 'jet-fighter', 'jet-bomber']) {
+    for (const key of ['fighter', 'bomber', 'jet-fighter', 'jet-bomber']) {
       const plane = unit(0, 1, toward(ground, HOME, 0), Soldier.Operator, key)
       expect(breaksWalls(plane), key).toBe(true)
       const odds = oddsBetween(ground, plane, defender, full)

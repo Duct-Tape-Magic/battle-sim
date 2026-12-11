@@ -621,6 +621,21 @@ const JET_BOMBER = mirrored([
   'gGGGGGGGGGGGGGGGaaG.',
 ])
 
+/**
+ * A support plane, from above: a broad body, a straight wing set across it with two engines a side, and a wide tail.
+ */
+const SUPPORT_PLANE = mirrored([
+  '..........ooo.......',
+  '..........ooo.......',
+  '..........oooOk.....',
+  '..........ooo.......',
+  '..........ooo.......',
+  '.oo.......oooOk.....',
+  '.ooo......ooo.......',
+  '.Ooooooooooooooooo..',
+  'OoooooohhooooooooaaO',
+])
+
 const MULTIROLE_FIGHTER = mirrored([
   '....................',
   '....................',
@@ -693,6 +708,7 @@ const MACHINES: Readonly<Record<string, Sprite>> = {
   'heavy-bomber': HEAVY_BOMBER,
   'jet-fighter': JET_FIGHTER,
   'jet-bomber': JET_BOMBER,
+  'support-plane': SUPPORT_PLANE,
   'attack-helicopter': ATTACK_HELICOPTER,
   'multirole-fighter': MULTIROLE_FIGHTER,
   'stealth-bomber': STEALTH_BOMBER,

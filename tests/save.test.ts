@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { BUILDINGS } from '../src/data/buildings.ts'
 import { Government } from '../src/data/governments.ts'
 import { Soldier } from '../src/data/soldiers.ts'
+import { weaponByKey } from '../src/data/weapons.ts'
 import { loadGame, pack, SAVE_VERSION, saveGame, unpack } from '../src/engine/game/save.ts'
 import type { GameState } from '../src/engine/game/game.ts'
 import { at, game, MIDDLE, settlers, SIZE, town, unit } from './field.ts'
@@ -87,6 +88,22 @@ describe('a saved game', () => {
     expect(loaded?.science[1]).toEqual({ ...state.science[1], researching: null, beakers: 5 })
     // A save without them comes back as it went.
     expect(loadGame(JSON.parse(JSON.stringify(saveGame(state, 'free-4', 'small'))))?.science).toEqual(state.science)
+  })
+
+  it('turns the biplanes of an old save into fighters, and a city that was building one builds a fighter', () => {
+    const state = played()
+    expect(state.towns.length).toBeGreaterThan(0)
+    const biplane = weaponByKey('biplane').id
+    const fighter = weaponByKey('fighter').id
+    const old = {
+      ...state,
+      units: state.units.map((unit, at) => (at === 0 ? { ...unit, soldier: Soldier.Operator, weapon: biplane } : unit)),
+      towns: state.towns.map((town, at) => (at === 0 ? { ...town, build: { kind: 'unit' as const, soldier: Soldier.Operator, weapon: biplane } } : town)),
+    }
+    const loaded = loadGame(JSON.parse(JSON.stringify(saveGame(old, 'free-4', 'small'))))
+    expect(loaded?.units[0]).toMatchObject({ soldier: Soldier.Operator, weapon: fighter })
+    expect(loaded?.units.slice(1)).toEqual(state.units.slice(1))
+    expect(loaded?.towns[0].build).toEqual({ kind: 'unit', soldier: Soldier.Operator, weapon: fighter })
   })
 
   it('gives the cities of a save from before the Courthouse a place for one', () => {

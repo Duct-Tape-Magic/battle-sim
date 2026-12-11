@@ -105,6 +105,6 @@ describe('the sounds', () => {
     for (const key of ['club', 'bow', 'sword', 'lance', 'chariot', 'galley']) expect(fightSound(weaponByKey(key)), key).toBe('blades')
     for (const key of ['musket', 'rifle', 'sabre-and-pistol', 'armored-car', 'assault-rifle']) expect(fightSound(weaponByKey(key)), key).toBe('shot')
     for (const key of ['catapult', 'cannon', 'howitzer', 'tank', 'frigate', 'battleship']) expect(fightSound(weaponByKey(key)), key).toBe('cannon')
-    for (const key of ['biplane', 'jet-bomber']) expect(fightSound(weaponByKey(key)), key).toBe('strafe')
+    for (const key of ['fighter', 'jet-bomber']) expect(fightSound(weaponByKey(key)), key).toBe('strafe')
   })
 })

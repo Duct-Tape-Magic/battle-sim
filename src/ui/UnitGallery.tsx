@@ -2,8 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { discoveryDef } from '../data/discoveries.ts'
 import { Soldier, SOLDIERS_NOW, carries, carriesNoWeapon, crewFor, soldierDef } from '../data/soldiers.ts'
 import type { SoldierDef, SoldierId } from '../data/soldiers.ts'
-import { REFUEL_MONEY } from '../data/economy.ts'
-import { airTurnsOf, attacksOf, TRAVEL_LABELS, WEAPON_KIND_LABELS, WEAPON_KINDS, WEAPONS } from '../data/weapons.ts'
+import { airTurnsOf, attacksOf, refuelOf, TRAVEL_LABELS, WEAPON_KIND_LABELS, WEAPON_KINDS, weaponsNow } from '../data/weapons.ts'
 import type { WeaponDef, WeaponKind } from '../data/weapons.ts'
 import { unitNumbers } from '../engine/units/numbers.ts'
 import { css } from '../render/palette.ts'
@@ -42,7 +41,7 @@ export function UnitGallery({ onClose }: Props) {
   }, [onClose])
 
   // Soldiers are shown only with what they can be given: machines for Operators, the rest for the others.
-  const fitting = WEAPONS.filter((def) => carries(soldier, def.kind))
+  const fitting = weaponsNow().filter((def) => carries(soldier, def.kind))
   const weapon = carriesNoWeapon(soldier) ? null : (fitting.find((def) => def.id === weaponId) ?? fitting[0])
   const numbers = unitNumbers(soldier, weapon)
   const soldierInfo = soldierDef(soldier)
@@ -99,7 +98,7 @@ export function UnitGallery({ onClose }: Props) {
                 >
                   {WEAPON_KINDS.filter((kind) => carriesNoWeapon(soldier) || carries(soldier, kind)).map((kind) => (
                     <optgroup key={kind} label={WEAPON_KIND_LABELS[kind]}>
-                      {WEAPONS.filter((def) => def.kind === kind).map((def) => (
+                      {weaponsNow().filter((def) => def.kind === kind).map((def) => (
                         <option key={def.id} value={def.id}>
                           {def.name}
                         </option>
@@ -153,7 +152,7 @@ function WeaponSection({ kind, tile }: { kind: WeaponKind; tile: number }) {
         {crew === Soldier.Operator ? 'Only Operators run these.' : 'Defenders, Attackers, Rangers and Militia can all be given these.'}
       </p>
       <div className="cards">
-        {WEAPONS.filter((def) => def.kind === kind).map((def) => (
+        {weaponsNow().filter((def) => def.kind === kind).map((def) => (
           <article key={def.id} className="card">
             <div className="card-pictures">
               <Picture picture={paintUnit(crew, def, tile)} scale={4} label={def.name} />
@@ -229,9 +228,10 @@ function pairingNote(soldier: SoldierDef, weapon: WeaponDef | null): string {
 
 function supplyNote(weapon: WeaponDef): string {
   const attacks = attacksOf(weapon)
-  if (attacks > 0) {
-    const turns = airTurnsOf(weapon)
-    return `In the air ${turns === 1 ? '1 turn' : `${turns} turns`}, then must be back at a base. Makes ${attacks} attacks, then is refuelled for ${weapon.cost * REFUEL_MONEY} money.`
+  const turns = airTurnsOf(weapon)
+  if (turns > 0) {
+    const air = `In the air ${turns === 1 ? '1 turn' : `${turns} turns`}, then must be back at a base.`
+    return attacks > 0 ? `${air} Makes ${attacks === 1 ? '1 attack' : `${attacks} attacks`}, then is refuelled for ${refuelOf(weapon)} money.` : air
   }
   switch (weapon.supply.kind) {
     case 'home':

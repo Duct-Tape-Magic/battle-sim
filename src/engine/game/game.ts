@@ -9,7 +9,6 @@
 import { WONDERS } from '../../data/wonders.ts'
 import {
   END_TURN,
-  REFUEL_MONEY,
   SCORE_PER_CITIZEN,
   SCORE_PER_DISCOVERY,
   SCORE_PER_UNIT,
@@ -22,6 +21,7 @@ import { buildNeighborTable } from '../hex/grid.ts'
 import { changeLand, mapAfter } from '../map/development.ts'
 import type { Development, LandChange } from '../map/development.ts'
 import type { GameMap } from '../map/types.ts'
+import { attacksOf, refuelOf } from '../../data/weapons.ts'
 import { airTurns, attacksLeft, carriesOf, hangarOf, homeLimit, isAircraft, isAloft, isLandUnit, isShip, landed, numbersOf, unitWeapon } from '../units/unit.ts'
 import type { HutFind } from '../units/huts.ts'
 import type { Unit } from '../units/unit.ts'
@@ -569,11 +569,30 @@ export function restSide(before: GameState, nation: number): GameState {
 }
 
 /**
- * What it costs to refuel an aircraft: its weapon's price, in money (PLAN.md,
- * decision 175). 0 for a unit that is no aircraft.
+ * What it costs to refuel an aircraft, in money: the number its weapon has
+ * for it (`AIRCRAFT_REFUEL`; PLAN.md, decisions 175 and 198). 0 for a unit
+ * that is no aircraft.
  */
 export function refuelPrice(unit: Unit): number {
-  return isAircraft(unit) ? (unitWeapon(unit)?.cost ?? 0) * REFUEL_MONEY : 0
+  return isAircraft(unit) ? refuelOf(unitWeapon(unit)) : 0
+}
+
+/** Does this aircraft make attacks at all? A support plane makes none, and so is never refuelled. */
+function everAttacks(unit: Unit): boolean {
+  return attacksOf(unitWeapon(unit)) > 0
+}
+
+/**
+ * A support plane standing in a city of its nation sets down the units
+ * aboard it: they are in the city, and move no more that turn (PLAN.md,
+ * decision 199). The same game comes back for anything else.
+ */
+export function setDown(game: GameState, planeId: number): GameState {
+  const plane = game.units.find((other) => other.id === planeId)
+  if (!plane || !plane.cargo || plane.cargo.length === 0 || isAloft(plane) || !ownsCity(game, plane.owner, plane.hex)) return game
+  const { cargo, ...empty } = plane
+  const down = cargo.map((unit): Unit => ({ ...unit, hex: plane.hex, movesLeft: 0, fortified: false, dugIn: false }))
+  return { ...game, units: [...game.units.map((other) => (other.id === planeId ? empty : other)), ...down] }
 }
 
 /**
@@ -584,7 +603,7 @@ export function refuelPrice(unit: Unit): number {
  */
 export function refuelled(game: GameState, unitId: number): { game: GameState; paid: number } {
   const unit = game.units.find((other) => other.id === unitId)
-  if (!unit || !isAircraft(unit) || isAloft(unit) || attacksLeft(unit) > 0) return { game, paid: 0 }
+  if (!unit || !isAircraft(unit) || isAloft(unit) || attacksLeft(unit) > 0 || !everAttacks(unit)) return { game, paid: 0 }
   const price = refuelPrice(unit)
   if ((game.treasury[unit.owner] ?? 0) < price) return { game, paid: 0 }
   return {
@@ -607,7 +626,7 @@ export function refuelSide(before: GameState, nation: number): { game: GameState
   let paid = 0
   let units = 0
   for (const unit of before.units) {
-    if (unit.owner !== nation || !isAircraft(unit) || isAloft(unit) || attacksLeft(unit) > 0) continue
+    if (unit.owner !== nation || !isAircraft(unit) || isAloft(unit) || attacksLeft(unit) > 0 || !everAttacks(unit)) continue
     const done = refuelled(game, unit.id)
     if (done.paid <= 0 && refuelPrice(unit) > 0) continue
     game = done.game

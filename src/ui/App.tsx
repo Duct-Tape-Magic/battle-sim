@@ -66,7 +66,8 @@ import {
 } from '../engine/units/settlers.ts'
 import type { Work } from '../engine/units/settlers.ts'
 import { drillOf, setDrill } from '../engine/units/training.ts'
-import { isAircraft, isAloft, isCaravan, isSettlers, unitName, unitWeapon } from '../engine/units/unit.ts'
+import { board, getOff, getOffBar, planesToBoard } from '../engine/units/airlift.ts'
+import { cargoOf, isAircraft, isAloft, isCaravan, isSettlers, unitName, unitWeapon } from '../engine/units/unit.ts'
 import { flightNews, fuelWords } from './battleText.ts'
 import type { Build, Unit } from '../engine/units/unit.ts'
 import { wreck, wreckTarget } from '../engine/units/wreck.ts'
@@ -116,6 +117,8 @@ const NO_UNITS: readonly number[] = []
 /** How long the view stays on a city of the player's that a rival has just taken, in milliseconds. */
 const CITY_LOST_PAUSE = 1100
 const NO_WORKS: readonly Work[] = []
+const NO_PLANES: readonly Unit[] = []
+const NO_CARGO: readonly { readonly unit: Unit; readonly bar: string }[] = []
 const NO_IDS: ReadonlySet<number> = new Set()
 /** The direction each movement key steps in: a place in the table of a hex's six neighbors. */
 const STEPS: Readonly<Record<string, number>> = { 'move-e': 0, 'move-ne': 1, 'move-nw': 2, 'move-w': 3, 'move-sw': 4, 'move-se': 5 }
@@ -138,6 +141,26 @@ const PANS: Readonly<Record<string, readonly [number, number]>> = {
 }
 
 /** The world to open with: the one in the page address, or the one of the last game played here, or a new one. */
+/**
+ * The units the city screen shows: the player's that stand in the city, and
+ * those it built wherever they are. One aboard a support plane is listed
+ * with the id of the plane that carries it.
+ */
+function cityUnits(units: readonly Unit[], player: number, city: number): { units: Unit[]; aboard: Map<number, number> } {
+  const list: Unit[] = []
+  const aboard = new Map<number, number>()
+  for (const one of units) {
+    if (one.owner !== player) continue
+    if (one.hex === city || one.home === city) list.push(one)
+    for (const carried of cargoOf(one)) {
+      if (carried.home !== city) continue
+      list.push(carried)
+      aboard.set(carried.id, one.id)
+    }
+  }
+  return { units: list, aboard }
+}
+
 function firstWorld(): WorldChoice {
   const named = readWorldFromUrl()
   if (named) return named
@@ -795,6 +818,39 @@ export function App() {
     if (!unit.fortified) setSeek(1)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game, unit, over])
+
+  /** The support planes the selected unit could go aboard where it stands. */
+  const planes = useMemo(() => (unit && !over ? planesToBoard(game, unit) : NO_PLANES), [game, unit, over])
+
+  /** The units aboard the selected support plane, each with why it cannot get off here, or ''. */
+  const cargo = useMemo(
+    () => (unit ? cargoOf(unit).map((one) => ({ unit: one, bar: getOffBar(ground, game, unit.id, one.id) })) : NO_CARGO),
+    [ground, game, unit],
+  )
+
+  /** Put the selected unit aboard a support plane in the city: the plane is selected in its place. */
+  const handleBoard = useCallback(
+    (planeId: number) => {
+      if (!unit || !free()) return
+      const next = board(game, unit.id, planeId)
+      if (!next) return
+      setGame(next)
+      setUnitId(planeId)
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [game, unit, over],
+  )
+
+  /** Set a unit down from the selected support plane onto the land it is over. */
+  const handleGetOff = useCallback(
+    (unitId: number) => {
+      if (!unit || !free()) return
+      const next = getOff(ground, game, unit.id, unitId)
+      if (next) setGame(next)
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ground, game, unit, over],
+  )
 
   /** The selected unit gets no orders this turn: the game goes on to the next that waits. */
   const handleSkip = useCallback(() => {
@@ -1809,6 +1865,10 @@ export function App() {
                 onErrand={handleErrand}
                 bombs={bombs}
                 onBomb={handleBomb}
+                planes={planes}
+                onBoard={handleBoard}
+                cargo={cargo}
+                onGetOff={handleGetOff}
                 onFortify={handleFortify}
                 onSkip={handleSkip}
                 onWait={handleWait}
@@ -1841,15 +1901,18 @@ export function App() {
                   ? 'Your rivals are moving: orders wait until they have finished.'
                   : undefined
             }
-            units={game.units.filter((one) => one.owner === game.player && (one.hex === selected || one.home === selected))}
+            {...cityUnits(game.units, game.player, selected)}
             onSelectUnit={(id) => {
               // A unit out of the city is gone to on the map.
-              const hex = game.units.find((one) => one.id === id)?.hex ?? selected
+              // One aboard a support plane is gone to as its plane.
+              const carrier = game.units.find((one) => cargoOf(one).some((carried) => carried.id === id))
+              const target = carrier ? carrier.id : id
+              const hex = game.units.find((one) => one.id === target)?.hex ?? selected
               if (hex !== selected) {
                 setSelected(hex)
                 view?.focus(hex)
               }
-              setUnitId(id)
+              setUnitId(target)
               setCityOpen(false)
             }}
             onPrevious={myCities.length > 1 ? () => stepCity(-1) : undefined}

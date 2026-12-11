@@ -152,7 +152,9 @@ describe("the military bot's aircraft", () => {
     // With no aircraft in its table it builds none; and none before it can.
     expect(craftOrder(ground, knowing, 0, west, withMilitary({ aircraft: 0 }), craftOf(ground, knowing, 0), 9)).toBeNull()
     expect(craftOrder(ground, state, 0, west, FIRST_BOTS, craftOf(ground, state, 0), 9)).toBeNull()
-    expect(betterCraft(one, 0, plane(21, 0, WEST, 'biplane'), FIRST_BOTS)?.key).toBe('fighter')
+    const jets = { ...one, science: [{ ...AIR, known: [...AIR.known, 'jet-engine'] }, KNOWN] }
+    expect(betterCraft(jets, 0, plane(21, 0, WEST, 'fighter'), FIRST_BOTS)?.key).toBe('jet-fighter')
+    expect(betterCraft(one, 0, plane(21, 0, WEST, 'fighter'), FIRST_BOTS)).toBeNull()
   })
 
   it('are met with an anti-aircraft gun in a city an enemy aircraft can reach', () => {

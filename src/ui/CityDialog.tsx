@@ -13,6 +13,8 @@ interface Props extends CityProps {
   capital: boolean
   /** The player's units that the city built, wherever they are, and those of the player's that stand in it. */
   units: readonly Unit[]
+  /** Of those units, the ones aboard a support plane: each with the id of its plane. */
+  aboard: ReadonlyMap<number, number>
   /** Why nothing may be ordered just now, in words, while the screen is locked. */
   lockedWhy?: string
   /** Close the screen with one of those units selected, ready for orders; the map goes to one that is away. */
@@ -111,7 +113,7 @@ export function CityDialog(props: Props) {
             <LandMap {...props} />
           </div>
           <div className="city-box">
-            <CityUnits units={units} city={town.hex} color={props.game.nations[props.game.player].color} onSelect={onSelectUnit} />
+            <CityUnits units={units} aboard={props.aboard} city={town.hex} color={props.game.nations[props.game.player].color} onSelect={onSelectUnit} />
           </div>
         </section>
 
@@ -142,9 +144,10 @@ function unitState(unit: Unit): string {
  * it, those it built that are out of it, and the units of other cities
  * that stand in it. A click on one closes the city with it selected.
  */
-function CityUnits({ units, city, color, onSelect }: { units: readonly Unit[]; city: number; color: number; onSelect: (id: number) => void }) {
-  const inside = units.filter((unit) => unit.home === city && unit.hex === city)
-  const away = units.filter((unit) => unit.home === city && unit.hex !== city)
+function CityUnits({ units, aboard, city, color, onSelect }: { units: readonly Unit[]; aboard: ReadonlyMap<number, number>; city: number; color: number; onSelect: (id: number) => void }) {
+  // A unit aboard a support plane is out of the city, wherever the plane is.
+  const inside = units.filter((unit) => unit.home === city && unit.hex === city && !aboard.has(unit.id))
+  const away = units.filter((unit) => unit.home === city && (unit.hex !== city || aboard.has(unit.id)))
   const guests = units.filter((unit) => unit.home !== city && unit.hex === city)
   const group = (title: string, list: readonly Unit[], none: string, where: string) => (
     <div className="city-unit-group">
@@ -157,7 +160,7 @@ function CityUnits({ units, city, color, onSelect }: { units: readonly Unit[]; c
         <ul className="city-unit-row">
           {list.map((unit) => (
             <li key={unit.id}>
-              <UnitTile unit={unit} color={color} where={where} onSelect={onSelect} />
+              <UnitTile unit={unit} color={color} where={where} state={aboard.has(unit.id) ? 'aboard a plane' : unitState(unit)} onSelect={onSelect} />
             </li>
           ))}
         </ul>
@@ -177,7 +180,7 @@ function CityUnits({ units, city, color, onSelect }: { units: readonly Unit[]; c
 }
 
 /** One unit as the picture it has on the map, with its name and what it is doing under it. */
-function UnitTile({ unit, color, where, onSelect }: { unit: Unit; color: number; where: string; onSelect: (id: number) => void }) {
+function UnitTile({ unit, color, where, state, onSelect }: { unit: Unit; color: number; where: string; state: string; onSelect: (id: number) => void }) {
   const picture = useMemo(() => paintUnit(unit.soldier, unitWeapon(unit), color), [unit.soldier, unit.weapon, color])
   const name = unitName(unit)
   return (
@@ -185,11 +188,11 @@ function UnitTile({ unit, color, where, onSelect }: { unit: Unit; color: number;
       type="button"
       className="city-unit"
       onClick={() => onSelect(unit.id)}
-      title={`${name}, ${where}, ${unitState(unit)}. Click to close the city with this unit selected.`}
+      title={`${name}, ${where}, ${state}. Click to close the city with this unit selected.`}
     >
       <Picture picture={picture} scale={2} label={`${name}, ${where}`} />
       <span className="city-unit-name">{name}</span>
-      <span className="city-unit-state muted">{unitState(unit)}</span>
+      <span className="city-unit-state muted">{state}</span>
     </button>
   )
 }

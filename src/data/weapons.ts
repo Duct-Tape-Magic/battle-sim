@@ -79,7 +79,19 @@ export interface WeaponDef {
   readonly deepWater: boolean
   /** A rule in words, or '' for none. */
   readonly special: string
+  /** How far it sees, in hexes, where that is further than any unit sees. Absent for all but a few. */
+  readonly sight?: number
+  /** How many land units an aircraft carries: only the support plane carries any. Absent for the rest. */
+  readonly seats?: number
 }
+
+/**
+ * The discovery of a weapon that is out of the game: no nation ever has it,
+ * so nothing can be armed with the weapon and no list offers it. The weapon
+ * keeps its place in the table so that the numbers of the others stay what
+ * saved games hold (PLAN.md, decision 198: the biplane).
+ */
+export const GONE_WEAPON = 'no longer made'
 
 const PLAIN_WEAPONS: readonly WeaponDef[] = [
   {
@@ -682,14 +694,14 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     name: 'Biplane',
     kind: 'aircraft',
     art: 'biplane-fighter',
-    discovery: 'flight',
+    discovery: GONE_WEAPON,
     age: 2,
     attack: 49,
     defense: 20,
     movement: 6,
     travel: 'air',
     supply: { kind: 'none' },
-    cost: 80,
+    cost: 240,
     carries: 0,
     deepWater: false,
     special: 'Fighter: Attack and Defense doubled against aircraft',
@@ -700,14 +712,14 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     name: 'Fighter',
     kind: 'aircraft',
     art: 'monoplane-fighter',
-    discovery: 'metal-aircraft',
+    discovery: 'flight',
     age: 2,
-    attack: 78,
+    attack: 40,
     defense: 40,
     movement: 8,
     travel: 'air',
     supply: { kind: 'none' },
-    cost: 140,
+    cost: 150,
     carries: 0,
     deepWater: false,
     special: 'Fighter: Attack and Defense doubled against aircraft',
@@ -720,12 +732,12 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     art: 'heavy-bomber',
     discovery: 'metal-aircraft',
     age: 2,
-    attack: 225,
-    defense: 25,
+    attack: 60,
+    defense: 30,
     movement: 8,
     travel: 'air',
     supply: { kind: 'none' },
-    cost: 220,
+    cost: 250,
     carries: 0,
     deepWater: false,
     special: '',
@@ -733,17 +745,17 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
   {
     id: 36,
     key: 'jet-fighter',
-    name: 'Jet fighter',
+    name: 'Modern fighter',
     kind: 'aircraft',
     art: 'jet-fighter',
     discovery: 'jet-engine',
     age: 3,
-    attack: 146,
-    defense: 45,
+    attack: 80,
+    defense: 50,
     movement: 14,
     travel: 'air',
     supply: { kind: 'none' },
-    cost: 240,
+    cost: 400,
     carries: 0,
     deepWater: false,
     special: 'Fighter: Attack and Defense doubled against aircraft',
@@ -751,20 +763,40 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
   {
     id: 37,
     key: 'jet-bomber',
-    name: 'Jet bomber',
+    name: 'Modern bomber',
     kind: 'aircraft',
     art: 'jet-bomber',
     discovery: 'jet-engine',
     age: 3,
-    attack: 263,
-    defense: 35,
+    attack: 120,
+    defense: 60,
     movement: 10,
     travel: 'air',
     supply: { kind: 'none' },
-    cost: 260,
+    cost: 800,
     carries: 0,
     deepWater: false,
     special: '',
+  },
+  {
+    id: 38,
+    key: 'support-plane',
+    name: 'Support plane',
+    kind: 'aircraft',
+    art: 'support-plane',
+    discovery: 'metal-aircraft',
+    age: 2,
+    attack: 0,
+    defense: 40,
+    movement: 8,
+    travel: 'air',
+    supply: { kind: 'none' },
+    cost: 300,
+    carries: 0,
+    deepWater: false,
+    special: 'Carries 3 land units and sets them down on open land. Sees 6 hexes. Never attacks, and is never refuelled',
+    sight: 6,
+    seats: 3,
   },
 ]
 
@@ -779,7 +811,7 @@ export const WEAPONS: readonly WeaponDef[] = PLAIN_WEAPONS.map((weapon) => {
 })
 
 /** The aircraft that are fighters: their Attack and Defense are doubled against other aircraft. */
-export const FIGHTERS: readonly string[] = ['biplane', 'fighter', 'jet-fighter']
+export const FIGHTERS: readonly string[] = ['fighter', 'jet-fighter']
 
 /** What an anti-aircraft gun adds to its Attack and Defense against an aircraft, in percent, and what a fighter adds to its Attack and Defense against one. */
 export const ANTI_AIRCRAFT_PERCENT = 200
@@ -787,29 +819,54 @@ export const FIGHTER_PERCENT = 100
 
 /**
  * How many attacks an aircraft makes before it must be refuelled (PLAN.md,
- * decision 175). Bombing a city is one of them. Starting values, to be tuned.
+ * decisions 175 and 198; the user's numbers). Bombing a city is one of them.
  */
 export const AIRCRAFT_ATTACKS: Readonly<Record<string, number>> = {
-  biplane: 2,
-  fighter: 2,
+  fighter: 1,
   bomber: 3,
-  'jet-fighter': 3,
+  'jet-fighter': 2,
   'jet-bomber': 4,
+  'support-plane': 0,
 }
 
 /**
  * How many turns an aircraft may be in the air before it must be back at a
- * base, a city of its nation or an aircraft carrier (PLAN.md, decision 176;
- * the user's numbers). At 1 it must land in the turn it takes off; at 3 it
- * may end two turns in the air and must land in the third. One that ends its
- * last turn in the air is lost.
+ * base, a city of its nation or an aircraft carrier (PLAN.md, decisions 176
+ * and 198; the user's numbers). At 1 it must land in the turn it takes off;
+ * at 3 it may end two turns in the air and must land in the third. One that
+ * ends its last turn in the air is lost.
  */
 export const AIRCRAFT_TURNS: Readonly<Record<string, number>> = {
-  biplane: 1,
-  fighter: 2,
-  bomber: 3,
+  fighter: 1,
+  bomber: 2,
   'jet-fighter': 2,
-  'jet-bomber': 4,
+  'jet-bomber': 3,
+  'support-plane': 4,
+}
+
+/**
+ * What it costs to refuel an aircraft, in money: a number of its own for
+ * each, not a share of what it costs to build (PLAN.md, decision 198; the
+ * user's numbers).
+ */
+export const AIRCRAFT_REFUEL: Readonly<Record<string, number>> = {
+  fighter: 70,
+  bomber: 160,
+  'jet-fighter': 160,
+  'jet-bomber': 200,
+  'support-plane': 0,
+}
+
+/** The money it costs to refuel an aircraft of this weapon. 0 for a weapon that is no aircraft. */
+export function refuelOf(weapon: WeaponDef | null): number {
+  return weapon && weapon.travel === 'air' ? (AIRCRAFT_REFUEL[weapon.key] ?? 0) : 0
+}
+
+const WEAPONS_NOW: readonly WeaponDef[] = WEAPONS.filter((weapon) => weapon.discovery !== GONE_WEAPON)
+
+/** The weapons the game has now: every one but those no longer made. */
+export function weaponsNow(): readonly WeaponDef[] {
+  return WEAPONS_NOW
 }
 
 /** The turns an aircraft of this weapon may be in the air. 0 for a weapon that is no aircraft. */

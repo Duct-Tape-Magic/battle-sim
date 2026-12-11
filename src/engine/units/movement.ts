@@ -59,13 +59,13 @@ import { Route, routeDef } from '../../data/routes.ts'
 import { Terrain, terrainDef } from '../../data/terrain.ts'
 import { MinHeap } from '../core/heap.ts'
 import { Spread } from '../hex/path.ts'
-import { atWar, holderOf, loseCitizen, ownsCity, peacefulCities, razeCity, refuelled, roomToLand, takeCity, townAt, unitById } from '../game/game.ts'
+import { atWar, holderOf, loseCitizen, ownsCity, peacefulCities, razeCity, refuelled, roomToLand, setDown, takeCity, townAt, unitById } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
 import { routeAt } from '../map/development.ts'
 import { explore, exploreCities, seesHex, seesUnit, sightOf } from '../game/sight.ts'
 import type { Sight } from '../game/sight.ts'
 import { openHut } from './huts.ts'
-import { carriesOf, hangarOf, isAircraft, isAloft, isLandUnit, isShip, landed, mobilityOf, numbersOf, standsAs } from './unit.ts'
+import { carriesOf, hangarOf, isAircraft, isAloft, isLandUnit, isShip, landed, mobilityOf, numbersOf, standsAs, unitWeapon } from './unit.ts'
 import type { Mobility, Unit } from './unit.ts'
 
 /** Movement smaller than this counts as none: road costs do not add up to round numbers. */
@@ -677,13 +677,14 @@ function flyOnce(ground: Ground, game: GameState, unit: Unit, hex: number): Move
   const remaining = plan.left[at]
   const flown: Unit = { ...unit, hex: at, movesLeft: remaining < SPENT ? 0 : remaining, fortified: false, dugIn: false, job: null }
   const moved: Unit = roomToLand(game, unit.owner, at) > 0 ? landed(flown) : { ...flown, aloft: unit.aloft ?? 0 }
-  const seen = explore(ground, game.explored[unit.owner], path)
+  const seen = explore(ground, game.explored[unit.owner], path, unitWeapon(unit)?.sight ?? 0)
   const after: GameState = {
     ...game,
     units: game.units.map((other) => (other.id === unit.id ? moved : other)),
     explored: seen === game.explored[unit.owner] ? game.explored : game.explored.map((was, nation) => (nation === unit.owner ? seen : was)),
   }
-  const landing = refuelled(after, unit.id)
+  // A support plane that lands in a city of its own sets down the units it carries (decision 199).
+  const landing = refuelled(setDown(after, unit.id), unit.id)
   return { game: landing.game, path, stoppedShort, captured: [], razed: [], ground, refuel: landing.paid }
 }
 

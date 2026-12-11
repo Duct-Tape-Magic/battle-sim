@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { carries, carriesNoWeapon, crewFor, FIGHTERS_FOUR, isSoldier, Soldier, SOLDIERS, soldierDef } from '../src/data/soldiers.ts'
 import { discoveryDef, startingDiscoveries } from '../src/data/discoveries.ts'
-import { WEAPON_KINDS, weaponByKey, WEAPONS } from '../src/data/weapons.ts'
+import { GONE_WEAPON, WEAPON_KINDS, weaponByKey, WEAPONS } from '../src/data/weapons.ts'
 import { unitCost } from '../src/engine/city/build.ts'
 import { UNARMED, unitNumbers } from '../src/engine/units/numbers.ts'
 import { rgb } from '../src/render/palette.ts'
@@ -28,12 +28,12 @@ function differingPixels(a: Uint32Array, b: Uint32Array): number {
 }
 
 describe('the soldier and weapon tables', () => {
-  it('hold the four fighting types, Militia, two that carry no weapon, and 38 weapons, clubs to jet bombers', () => {
+  it('hold the four fighting types, Militia, two that carry no weapon, and 39 weapons, clubs to the support plane', () => {
     expect(SOLDIERS).toHaveLength(7)
     expect(FIGHTERS_FOUR.map((type) => soldierDef(type).name)).toEqual(['Defenders', 'Attackers', 'Rangers', 'Operators'])
-    expect(WEAPONS).toHaveLength(38)
+    expect(WEAPONS).toHaveLength(39)
     const perKind = WEAPON_KINDS.map((kind) => WEAPONS.filter((weapon) => weapon.kind === kind).length)
-    expect(perKind).toEqual([10, 3, 7, 4, 9, 5])
+    expect(perKind).toEqual([10, 3, 7, 4, 9, 6])
     // 24 of them fight on land, nine are ships and five are aircraft.
     expect(WEAPONS.filter((weapon) => weapon.travel !== 'sea' && weapon.travel !== 'air')).toHaveLength(24)
     expect(WEAPONS.filter((weapon) => weapon.travel === 'sea').map((weapon) => weapon.key)).toEqual([
@@ -84,7 +84,7 @@ describe('the soldier and weapon tables', () => {
   it('give every weapon a discovery, a cost and a picture of its own, and no dates', () => {
     for (const weapon of WEAPONS) {
       expect(weapon).not.toHaveProperty('year')
-      if (weapon.discovery !== null) expect(() => discoveryDef(weapon.discovery as string), weapon.key).not.toThrow()
+      if (weapon.discovery !== null && weapon.discovery !== GONE_WEAPON) expect(() => discoveryDef(weapon.discovery as string), weapon.key).not.toThrow()
       expect(weapon.cost, weapon.key).toBeGreaterThan(0)
     }
     expect(new Set(WEAPONS.map((weapon) => weapon.art)).size).toBe(WEAPONS.length)

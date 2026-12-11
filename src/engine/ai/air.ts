@@ -75,7 +75,8 @@ export function airPlan(game: GameState, nation: number): AirPlan {
 export function aircraftFor(game: GameState, nation: number, fighter: boolean): WeaponDef | null {
   let best: WeaponDef | null = null
   for (const weapon of weaponsOf(game, nation)) {
-    if (weapon.travel !== 'air' || FIGHTERS.includes(weapon.key) !== fighter) continue
+    // One that never attacks, the support plane, is neither.
+    if (weapon.travel !== 'air' || weapon.attack <= 0 || FIGHTERS.includes(weapon.key) !== fighter) continue
     if (!best || weapon.attack > best.attack) best = weapon
   }
   return best

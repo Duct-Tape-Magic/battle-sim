@@ -12,6 +12,7 @@
 import { BUILDINGS } from '../../data/buildings.ts'
 import { Government, GOVERNMENTS } from '../../data/governments.ts'
 import { isShelved, isSoldier } from '../../data/soldiers.ts'
+import { GONE_WEAPON, weaponByKey, WEAPONS } from '../../data/weapons.ts'
 import type { GameState } from './game.ts'
 
 /** The party state, a government and a discovery the game no longer has: a save may still hold them. */
@@ -118,9 +119,12 @@ export function loadGame(saved: unknown, hexes?: number): GameState | null {
   // A save from before units fortified: the rivals' units that stood still had done what fortifying is now.
   // A save from when there were envoys and caravans: those units are gone, and a city that was building one has no order.
   const noMore = (soldier: number): boolean => !isSoldier(soldier) || isShelved(soldier)
+  // A save from when there were biplanes (decision 198): each is a fighter now, and a city that was building one builds a fighter.
+  const made = (weapon: number | null): number | null => (weapon !== null && WEAPONS[weapon]?.discovery === GONE_WEAPON ? weaponByKey('fighter').id : weapon)
   const units = game.units
     .filter((unit) => !noMore(unit.soldier))
     .map((unit) => (typeof unit.fortified === 'boolean' ? unit : { ...unit, fortified: unit.dugIn && unit.owner !== game.player }))
+    .map((unit) => (made(unit.weapon) === unit.weapon ? unit : { ...unit, weapon: made(unit.weapon) }))
   // A save from when there was a party state: the nation it ruled is a kingdom, a revolution toward it is called
   // off, and nobody knows or works on its discovery any more.
   const gone = (id: number): boolean => GOVERNMENTS[id] === undefined
@@ -143,6 +147,7 @@ export function loadGame(saved: unknown, hexes?: number): GameState | null {
         : town,
     )
     .map((town) => (town.build?.kind === 'unit' && noMore(town.build.soldier) ? { ...town, build: null } : town))
+    .map((town) => (town.build?.kind === 'unit' && made(town.build.weapon) !== town.build.weapon ? { ...town, build: { ...town.build, weapon: made(town.build.weapon) } } : town))
   // What the player knew of the rivals' units, if the save says: anything that is not a pair of numbers is dropped.
   const sightings = Array.isArray(game.sightings)
     ? game.sightings.filter((one) => Array.isArray(one) && one.length === 2 && typeof one[0] === 'number' && typeof one[1] === 'number')

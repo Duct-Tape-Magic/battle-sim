@@ -11,7 +11,7 @@ import { workPhrase } from '../engine/units/settlers.ts'
 import { drillLeft, drillOf } from '../engine/units/training.ts'
 import type { Work } from '../engine/units/settlers.ts'
 import type { Errand } from '../engine/units/errands.ts'
-import { attacksLeft, carriesOf, hangarOf, isAircraft, isAloft, isCaravan, isLandUnit, isShip, isUnarmed, numbersOf, unitName, unitWeapon } from '../engine/units/unit.ts'
+import { attacksLeft, cargoOf, carriesOf, hangarOf, isAircraft, isAloft, isCaravan, isLandUnit, isShip, isUnarmed, numbersOf, seatsOf, unitName, unitWeapon } from '../engine/units/unit.ts'
 import type { Build, Unit } from '../engine/units/unit.ts'
 import { paintUnit } from '../render/unitArt.ts'
 import { trim } from './battleText.ts'
@@ -49,6 +49,12 @@ interface Props {
   /** The cities the selected aircraft could bomb now, each with its name. */
   bombs: readonly { readonly city: number; readonly name: string }[]
   onBomb: (city: number) => void
+  /** The support planes the selected unit could go aboard where it stands. */
+  planes: readonly Unit[]
+  onBoard: (plane: number) => void
+  /** The units aboard the selected support plane, each with why it cannot get off where the plane is, or ''. */
+  cargo: readonly { readonly unit: Unit; readonly bar: string }[]
+  onGetOff: (unit: number) => void
   /** Fortify the selected unit, or wake it. */
   onFortify: () => void
   /** The selected unit gets no orders this turn. */
@@ -104,6 +110,10 @@ export function UnitCards({
   onErrand,
   bombs,
   onBomb,
+  planes,
+  onBoard,
+  cargo,
+  onGetOff,
   onFortify,
   onSkip,
   onWait,
@@ -227,6 +237,44 @@ export function UnitCards({
           </span>
         </div>
       )}
+      {chosen && planes.length > 0 && (
+        <div className="unit-order">
+          <div className="order-buttons">
+            <button type="button" className="button" disabled={locked} onClick={() => onBoard(planes[0].id)}>
+              Board the support plane
+            </button>
+          </div>
+          <span className="muted">
+            The plane carries it wherever it flies, and it is lost if the plane is. Aboard, it defends nothing. It gets off on open
+            land under the plane, or when the plane lands in a city of yours, and moves no more that turn.
+          </span>
+        </div>
+      )}
+      {chosen && seatsOf(chosen) > 0 && (
+        <div className="unit-order">
+          {cargo.length > 0 && (
+            <div className="order-buttons">
+              {cargo.map((one) => (
+                <button
+                  key={one.unit.id}
+                  type="button"
+                  className="button"
+                  disabled={locked || one.bar !== ''}
+                  title={one.bar !== '' ? `Cannot get off here: ${one.bar}` : 'Set this unit down on the hex the plane is over. It moves no more this turn'}
+                  onClick={() => onGetOff(one.unit.id)}
+                >
+                  Set down {unitName(one.unit)}
+                </button>
+              ))}
+            </div>
+          )}
+          <span className="muted">
+            A support plane carries {seatsOf(chosen)} land units of any kind. A unit goes aboard in a city of yours where the plane
+            stands: select the unit there and choose Board. It gets off on open land under the plane, where no unit or city of
+            another nation is, and all aboard get off when the plane lands in a city of yours. If the plane is lost, so are they.
+          </span>
+        </div>
+      )}
       {chosen && isAircraft(chosen) && (
         <div className="unit-order">
           {bombs.length > 0 && (
@@ -244,8 +292,10 @@ export function UnitCards({
             yours, ringed in green: right-click one where your own units stand to land there. It may be in the air {airTurnsOf(unitWeapon(chosen)) === 1 ? '1 turn: it must land in the turn it takes off' : `${airTurnsOf(unitWeapon(chosen))} turns`}, and
             is lost if it ends the last of them away from a base: the hexes marked are those it can still get home from. Click an
             enemy beside it, ringed in red, to attack: each attack takes a point of Movement. If a ground unit or a ship beats
-            it, nothing happens: only another aircraft or an anti-aircraft gun shoots it down. It makes{' '}
-            {attacksOf(unitWeapon(chosen))} attacks, and is then refuelled at a base for {refuelPrice(chosen)} money, as soon as you have it.
+            it, nothing happens: only another aircraft or an anti-aircraft gun shoots it down.{' '}
+            {attacksOf(unitWeapon(chosen)) > 0
+              ? `It makes ${attacksOf(unitWeapon(chosen))} ${attacksOf(unitWeapon(chosen)) === 1 ? 'attack' : 'attacks'}, and is then refuelled at a base for ${refuelPrice(chosen)} money, as soon as you have it.`
+              : 'It makes no attacks, and is never refuelled.'}
             {bombs.length > 0 ? ' Bombing a city is the same fight against its best defender: a win takes one citizen from the city, and a city with one citizen is gone from the map.' : ''}
           </span>
         </div>
@@ -444,7 +494,12 @@ function UnitCard({
         <span className={unit.movesLeft > 0 ? 'unit-card-line' : 'unit-card-line muted'}>
           {unit.movesLeft > 0 ? `Movement ${trim(unit.movesLeft)} of ${numbers.movement} left` : 'No Movement left'}
         </span>
-        {isAircraft(unit) && (
+        {seatsOf(unit) > 0 && (
+          <span className="unit-card-line">
+            {cargoOf(unit).length} of {seatsOf(unit)} land units aboard
+          </span>
+        )}
+        {isAircraft(unit) && attacksOf(unitWeapon(unit)) > 0 && (
           <span className={attacksLeft(unit) > 0 ? 'unit-card-line' : 'unit-card-line muted'}>
             {attacksLeft(unit) > 0
               ? `Attacks left: ${attacksLeft(unit)} of ${attacksOf(unitWeapon(unit))}`
