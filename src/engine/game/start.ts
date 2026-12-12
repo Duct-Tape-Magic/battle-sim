@@ -145,14 +145,14 @@ export function startGame(ground: Ground, setup: GameSetup): GameState {
   const nations = sites.length >= 2 ? setup.nations.slice(0, sites.length) : setup.nations.slice(0, 2)
   const units: Unit[] = []
   sites.slice(0, nations.length).forEach((hex, owner) => {
-    const settlers: Unit = { ...FRESH, id: units.length, owner, hex, soldier: Soldier.Settlers, weapon: null, movesLeft: 0 }
+    const settlers: Unit = { ...FRESH, id: units.length, owner, hex, soldier: Soldier.Settlers, weapon: null, movesLeft: 0, made: 0 }
     units.push({ ...settlers, movesLeft: numbersOf(settlers).movement })
   })
   // Its Defenders come after every nation's Settlers, so that the Settlers keep the numbers they always had.
   const club = weaponByKey('club').id
   sites.slice(0, nations.length).forEach((hex, owner) => {
     for (let count = 0; count < START_DEFENDERS; count++) {
-      const defender: Unit = { ...FRESH, id: units.length, owner, hex, soldier: Soldier.Defender, weapon: club, movesLeft: 0 }
+      const defender: Unit = { ...FRESH, id: units.length, owner, hex, soldier: Soldier.Defender, weapon: club, movesLeft: 0, made: 0 }
       units.push({ ...defender, movesLeft: numbersOf(defender).movement })
     }
   })

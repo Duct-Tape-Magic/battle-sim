@@ -48,6 +48,10 @@ export interface Unit {
    */
   readonly served?: number
   readonly beaten?: number
+  /** The turn it was made, counted as the game counts them (the first is 0). Absent for a unit of a game saved before this was kept. */
+  readonly made?: number
+  /** The units it has destroyed in all its life, attacking or defending (a stack that falls counts unit by unit). Absent means none. */
+  readonly kills?: number
   /**
    * For an aircraft, or a vehicle that counts its attacks: the attacks it
    * has made since it was last refuelled (see `attacksLeft`). Absent means

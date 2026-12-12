@@ -1216,6 +1216,8 @@ describe('the start of a turn', () => {
     expect(townAt(second.game, HOME)).toMatchObject({ shields: 0, build: INFANTRY })
     const made = second.game.units[0]
     expect(made).toMatchObject({ owner: 0, hex: HOME, soldier: Soldier.Attacker, weapon: MUSKET, training: Training.Conscript, movesLeft: 2 })
+    // It keeps the turn it was made.
+    expect(made.made).toBe(first.game.turn)
     expect(second.events).toContainEqual({ kind: 'completed', hex: HOME, order: INFANTRY, unit: made })
     expect(second.game.nextId).toBe(1)
   })
@@ -1593,7 +1595,8 @@ describe('training', () => {
     expect(once).toMatchObject({ training: Training.Regular, wins: 1 })
     expect(afterWin(once)).toMatchObject({ training: Training.Veteran, wins: 0 })
     const elite = { ...fresh, training: Training.Elite }
-    expect(afterWin(elite)).toBe(elite)
+    // An Elite unit rises no further: the win adds only to its kills.
+    expect(afterWin(elite)).toEqual({ ...elite, kills: 1 })
     // Beating a stack is a win for each unit of it.
     expect(afterWin(fresh, 2)).toMatchObject({ training: Training.Veteran, wins: 0 })
     expect(afterWin(fresh, 3)).toMatchObject({ training: Training.Veteran, wins: 1 })

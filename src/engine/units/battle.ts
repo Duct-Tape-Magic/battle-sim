@@ -375,11 +375,13 @@ export function adrift(ground: Ground, all: readonly Unit[], gone: ReadonlySet<n
 /**
  * A unit after a fight it won: one more win to its name for each unit it
  * beat (a whole stack that falls counts unit by unit), and promoted each
- * time that makes enough.
+ * time that makes enough. `kills` is how many units the win destroyed: as
+ * many as it beat, but none for bombs that fell on a city.
  */
-export function afterWin(unit: Unit, beaten = 1): Unit {
+export function afterWin(unit: Unit, beaten = 1, kills = beaten): Unit {
   // Operators count every unit they beat toward Special Ops as well, Elite or not.
   let now: Unit = unit.soldier === Soldier.Operator && unit.training < Training.SpecialOps ? { ...unit, beaten: (unit.beaten ?? 0) + beaten } : unit
+  if (kills > 0) now = { ...now, kills: (now.kills ?? 0) + kills }
   for (let k = 0; k < beaten && now.training < Training.Elite; k++) {
     now = now.wins + 1 >= WINS_PER_PROMOTION ? { ...now, training: now.training + 1, wins: 0 } : { ...now, wins: now.wins + 1 }
   }

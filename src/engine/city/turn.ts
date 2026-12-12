@@ -233,6 +233,7 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
               training: trainingAt(game, town),
               movesLeft: 0,
               home: hex,
+              made: game.turn,
             }
             const unit = { ...made, movesLeft: numbersOf(made).movement }
             game = { ...game, units: [...game.units, unit], nextId: game.nextId + 1 }

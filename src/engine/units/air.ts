@@ -162,7 +162,8 @@ export function bombCity(ground: Ground, game: GameState, unitId: number, hex: n
     const landing = refuelled({ ...game, rng, units: game.units.map((other) => (other.id === unitId ? after(other) : other)) }, unitId)
     return { game: landing.game, ground, report: { unit, city: hex, odds, roll, won, razed: false, destroyed: [], refuel: landing.paid } }
   }
-  const flown = game.units.map((other) => (other.id === unitId ? after(afterWin(other)) : other))
+  // The bombs fell on the city: a win to the aircraft's name, and no unit destroyed.
+  const flown = game.units.map((other) => (other.id === unitId ? after(afterWin(other, 1, 0)) : other))
   let next: GameState = { ...game, rng, units: flown }
   if (town.citizens > 1) {
     next = { ...next, towns: next.towns.map((other) => (other.hex === hex ? { ...other, citizens: other.citizens - 1 } : other)) }

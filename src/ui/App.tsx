@@ -1966,6 +1966,7 @@ export function App() {
         )}
         {unitsOpen && (
           <Encyclopedia
+            game={game}
             known={scienceOf(game, game.player).known}
             researching={scienceOf(game, game.player).researching}
             onClose={closeUnits}

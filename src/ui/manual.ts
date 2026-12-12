@@ -193,7 +193,7 @@ export const MANUAL: readonly Chapter[] = [
     key: 'units',
     title: 'Units',
     blocks: [
-      text('A unit is soldiers plus a weapon. A city builds it for the Production cost of the two together. The Encyclopedia (U) shows the types of soldier and every weapon with its numbers.'),
+      text('A unit is soldiers plus a weapon. A city builds it for the Production cost of the two together. The Encyclopedia (U) opens on Your units, a count of the units you have and how well trained they are; its Units page shows the types of soldier and every weapon with its numbers. Click a unit of yours on the map and its card says the turn it was made and the units it has destroyed.'),
       points(
         'Defenders have Defense +50%. Attackers have Attack +50%. Both carry anything held in the hand, ride any horse and serve any gun.',
         `Militia carry the same weapons and add nothing to them: no Attack, no Defense, no Movement, and your nation cannot train them. Their men cost ${soldierDef(Soldier.Militia).cost} Production, where Defenders and Attackers cost ${soldierDef(Soldier.Defender).cost}: Militia with a spear cost ${soldierDef(Soldier.Militia).cost + weaponByKey('spear').cost}, Defenders with one ${soldierDef(Soldier.Defender).cost + weaponByKey('spear').cost}. Like every unit they cost their city 1 Production a turn.`,

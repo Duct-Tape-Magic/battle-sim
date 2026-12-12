@@ -161,6 +161,7 @@ function NationCards({
           supply={mine ? supplyLine(game, unit) : null}
           empty={emptyLine(game, unit)}
           training={mine ? trainingLine(game, unit) : ''}
+          record={mine ? recordLine(unit) : ''}
           sea={seaLine(game, unit, units)}
           color={owner.color}
           selected={unit.id === selectedId}
@@ -436,6 +437,19 @@ function fortifiedLine(unit: Unit, movement: number): string {
     : `Fortifying: Defense +${DUG_IN_PERCENT}% from your next turn`
 }
 
+/**
+ * What a unit's card says of its life: the turn it was made, as the top bar
+ * counts turns, and the units it has destroyed. A unit of a game saved
+ * before the turn was kept says only its kills since; one that carries no
+ * weapon says only its turn.
+ */
+export function recordLine(unit: Unit): string {
+  const kills = unit.kills ?? 0
+  const made = unit.made === undefined ? '' : `Made on turn ${unit.made + 1}`
+  const killed = isUnarmed(unit) ? '' : kills === 1 ? '1 kill' : `${kills} kills`
+  return [made, killed].filter(Boolean).join(' · ')
+}
+
 /** What a unit's card says of its training: the turns until it rises a level, for a unit of the type its nation trains. */
 function trainingLine(game: GameState, unit: Unit): string {
   const left = drillLeft(unit)
@@ -514,6 +528,7 @@ function UnitCard({
   unit,
   supply,
   training,
+  record,
   sea,
   color,
   selected,
@@ -531,6 +546,8 @@ function UnitCard({
   supply: { text: string; urgent: boolean } | null
   /** How far its training has come, or '' for a unit its nation is not training. */
   training: string
+  /** The turn it was made and its kills, or '' for a unit that is not the player's. */
+  record: string
   color: number
   selected: boolean
   onSelect: ((id: number) => void) | null
@@ -568,6 +585,7 @@ function UnitCard({
           </span>
         )}
         {unit.tends >= 0 && !unit.job && <span className="unit-card-line muted">On auto</span>}
+        {record !== '' && <span className="unit-card-line muted">{record}</span>}
         {supply && <span className={supply.urgent ? 'unit-card-line supply is-urgent' : 'unit-card-line supply'}>{supply.text}</span>}
       </span>
     </>

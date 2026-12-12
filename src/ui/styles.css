@@ -2390,3 +2390,19 @@ select {
 .pedia-table .nowrap {
   white-space: nowrap;
 }
+
+.pedia-table.roster {
+  width: auto;
+  min-width: 60%;
+}
+
+.pedia-table tfoot th,
+.pedia-table tfoot td {
+  background: var(--panel-raised);
+  font-weight: 600;
+}
+
+.pedia-table .special-ops {
+  color: var(--accent);
+  font-weight: 600;
+}

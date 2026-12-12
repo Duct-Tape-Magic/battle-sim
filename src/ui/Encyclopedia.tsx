@@ -26,11 +26,14 @@ import type { Yield } from '../data/land.ts'
 import { RAILROAD_DISCOVERY, Route, routeDef } from '../data/routes.ts'
 import { MOBILITY_CLASSES, MOBILITY_LABELS, TERRAIN, Terrain, terrainDef } from '../data/terrain.ts'
 import { WONDERS } from '../data/wonders.ts'
+import type { GameState } from '../engine/game/game.ts'
 import { bringsOf, leadsTo } from '../engine/science/science.ts'
 import { UnitsPage } from './UnitGallery.tsx'
+import { YourUnitsPage } from './YourUnits.tsx'
 
 /** The pages of the encyclopedia, in the order of their tabs. */
 const PAGES = [
+  { key: 'yours', name: 'Your units' },
   { key: 'units', name: 'Units' },
   { key: 'discoveries', name: 'Discoveries' },
   { key: 'wonders', name: 'Wonders' },
@@ -41,6 +44,8 @@ const PAGES = [
 type PageKey = (typeof PAGES)[number]['key']
 
 interface Props {
+  /** The game as it stands: the first page counts the player's units. */
+  game: GameState
   /** What the player's nation has discovered, and what it works toward: both are marked in the tree. */
   known: readonly string[]
   researching: string | null
@@ -50,10 +55,11 @@ interface Props {
 /**
  * The encyclopedia: everything in the game and what it does, in one window
  * (PLAN.md, decision 201). Its pages are read from the game's own tables, so
- * none of them can say something the rules do not.
+ * none of them can say something the rules do not. The first page is the
+ * one that is about the game being played: the units the player has.
  */
-export function Encyclopedia({ known, researching, onClose }: Props) {
-  const [page, setPage] = useState<PageKey>('units')
+export function Encyclopedia({ game, known, researching, onClose }: Props) {
+  const [page, setPage] = useState<PageKey>('yours')
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -86,6 +92,7 @@ export function Encyclopedia({ known, researching, onClose }: Props) {
         </button>
       </header>
       <div className="gallery-body" role="tabpanel" aria-label={PAGES.find((one) => one.key === page)?.name}>
+        {page === 'yours' && <YourUnitsPage game={game} />}
         {page === 'units' && <UnitsPage />}
         {page === 'discoveries' && <DiscoveriesPage known={known} researching={researching} />}
         {page === 'wonders' && <WondersPage />}
