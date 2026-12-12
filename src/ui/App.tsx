@@ -10,7 +10,7 @@ import type { ErrandLine } from './UnitCards.tsx'
 import { governmentDef } from '../data/governments.ts'
 import { soldierDef } from '../data/soldiers.ts'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { END_TURN, END_WARNINGS } from '../data/economy.ts'
+import { END_TURN, END_WARNINGS, REVOLT_TURNS } from '../data/economy.ts'
 import type { Rates } from '../data/economy.ts'
 import { discoveryDef } from '../data/discoveries.ts'
 import { Improvement, improvementDef } from '../data/improvements.ts'
@@ -983,7 +983,7 @@ export function App() {
 
   /** What happened as the player's turn began, in words. */
   const turnNews = useCallback(
-    (events: readonly TurnEvent[], built: Development): News[] => {
+    (events: readonly TurnEvent[], built: Development, who: (nation: number) => string): News[] => {
       const named = (hex: number): string => built.cities[built.cityAt[hex]]?.name ?? 'A city'
       return events.flatMap((event): News[] => [wordsOf(event)].filter((one): one is News => one !== null))
       /** One event in words, or null for one that is shown and not told. */
@@ -1012,6 +1012,20 @@ export function App() {
             return event.on
               ? { text: `${named(event.hex)} is in disorder: it makes no Production and no Trade.`, good: false }
               : { text: `Order is back in ${named(event.hex)}.`, good: true }
+          case 'riots': {
+            const turns = event.turns === 1 ? '1 turn' : `${event.turns} turns`
+            return {
+              text:
+                event.turns < REVOLT_TURNS
+                  ? `${named(event.hex)} has been in disorder for ${turns}. After ${REVOLT_TURNS} in a row it goes over to a nation you are at war with.`
+                  : `${named(event.hex)} has been in disorder for ${turns}. It goes over to a nation the moment you are at war with one.`,
+              good: false,
+            }
+          }
+          case 'revolt': {
+            const units = event.units === 0 ? '' : event.units === 1 ? ', and 1 unit of yours went with it' : `, and ${event.units} units of yours went with it`
+            return { text: `${named(event.hex)} has revolted after ${REVOLT_TURNS} turns of disorder and joined ${who(event.to)}${units}.`, good: false }
+          }
           case 'completed':
             return event.order.kind === 'building'
               ? {
@@ -1181,7 +1195,7 @@ export function App() {
       if (gameShown.current !== mine) return
       /** The player's next turn has begun: say what happened as it did, and save the game. */
       const begin = (): void => {
-        const told = turnNews(end.events, end.ground.development)
+        const told = turnNews(end.events, end.ground.development, who)
         // The aircraft that ended the last of their turns in the air away from a base.
         for (const one of before.units) {
           if (one.owner === player && isAloft(one) && runsOut(before, one)) {
@@ -1213,7 +1227,8 @@ export function App() {
         if (told.length > 0) setNews((list) => [...list, ...told])
         // One sound for the turn's news: the worst first, then the best.
         const happened = (kind: string): boolean => end.events.some((event) => event.kind === kind)
-        if (end.events.some((event) => event.kind === 'disorder' && event.on)) playSound('disorder')
+        if (happened('revolt')) playSound('cityLost')
+        else if (end.events.some((event) => (event.kind === 'disorder' && event.on) || event.kind === 'riots')) playSound('disorder')
         else if (happened('starved') || happened('unpaid') || happened('hungry') || happened('homeless')) playSound('bad')
         else if (happened('discovered')) playSound('discover')
         else if (happened('celebrated')) playSound('celebrate')

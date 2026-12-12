@@ -27,7 +27,7 @@ import { carries, carriesNoWeapon, isShelved, Soldier, soldierDef, Training } fr
 import { wonderDef, WONDERS } from '../../data/wonders.ts'
 import { weaponDef } from '../../data/weapons.ts'
 import { TUNING } from '../../data/tuning.ts'
-import { holderOf, ownsCity, townAt, unitById, withTown } from '../game/game.ts'
+import { groundSince, holderOf, ownsCity, townAt, unitById, withTown } from '../game/game.ts'
 import type { BuildOrder, GameState, Ground, Town } from '../game/game.ts'
 import { hasWeapon, knows, rivalKnows } from '../science/science.ts'
 import { isAircraft, isShip, isUnarmed } from '../units/unit.ts'
@@ -191,6 +191,25 @@ export function setAuto(ground: Ground, game: GameState, nation: number, hex: nu
   if (!town || !ownsCity(game, nation, hex) || town.auto === auto) return game
   if (auto) return claimLand(ground, withTown(game, { ...town, auto: true, worked: [], taxmen: 0, scientists: 0 }), hex)
   return withTown(game, { ...town, auto: false, worked: outputOf(ground, game, town).worked, taxmen: 0, scientists: 0 })
+}
+
+/**
+ * Every city of a nation put on auto. A city on auto keeps enough citizens
+ * entertaining that it is never in disorder, so it never revolts
+ * (src/engine/city/revolt.ts). The rivals do this at the start of every
+ * turn of theirs: a city they took from a player who placed its citizens
+ * by hand comes to them off auto.
+ */
+export function allOnAuto(land: Ground, start: GameState, nation: number): { game: GameState; ground: Ground } {
+  let game = start
+  let ground = land
+  for (const hex of start.cities[nation] ?? []) {
+    const set = setAuto(ground, game, nation, hex, true)
+    if (set === game) continue
+    ground = groundSince(ground, game, set)
+    game = set
+  }
+  return { game, ground }
 }
 
 /**

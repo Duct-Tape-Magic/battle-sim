@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Building, BUILDINGS, buildingDef, partsOf } from '../data/buildings.ts'
 import { CITY_SIZES, CitySize } from '../data/cities.ts'
-import { SCIENTIST_YIELD, SETTLERS_FOOD, SPECIALIST_YIELD, UNIT_SUPPORT, WATERWORKS_LIMIT } from '../data/economy.ts'
+import { REVOLT_TURNS, SCIENTIST_YIELD, SETTLERS_FOOD, SPECIALIST_YIELD, UNIT_SUPPORT, WATERWORKS_LIMIT } from '../data/economy.ts'
 import { UNREST_STEP, unrestOf } from '../data/governments.ts'
 import { Improvement, improvementDef } from '../data/improvements.ts'
 import { POOR_RULE_FROM } from '../data/land.ts'
@@ -281,6 +281,9 @@ export function People({ ground, game, town }: Props) {
         <p className="city-disorder">
           In disorder: more citizens are unhappy than happy. The city makes no Production and no Trade until order is
           back. Raise the Luxury rate, take citizens off the land to entertain,{rule.calmPerUnit > 0 ? ' station units here,' : ''} or build a Temple.
+          {' '}
+          {(town.riots ?? 0) > 0 && `Your turn has found it in disorder ${town.riots === 1 ? '1 time' : `${town.riots} times`} in a row. `}
+          A city found in disorder {REVOLT_TURNS} turns in a row goes over to a nation you are at war with, with your units in it and the units it built.
         </p>
       )}
       {mood.celebrating && (

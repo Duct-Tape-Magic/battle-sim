@@ -74,6 +74,9 @@ export const SETTLERS_MIN_CITIZENS = 2
 /** A unit is promoted one training level each time it has won this many fights. */
 export const WINS_PER_PROMOTION = 2
 
+/** A city found in disorder this many turns in a row goes over to a nation its own is at war with (src/engine/city/revolt.ts). */
+export const REVOLT_TURNS = 3
+
 /** A nation whose cities hold this share of all the citizens in the world has won. (0.95 until 12 December 2026.) */
 export const SUPERPOWER_SHARE = 0.85
 

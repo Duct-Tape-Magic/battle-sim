@@ -108,6 +108,8 @@ export interface Town {
   readonly port: boolean
   /** The hexes of the cities it has a trade route with. */
   readonly routes: readonly number[]
+  /** The turns in a row its nation's turn has found it in disorder (src/engine/city/revolt.ts). Absent means none. */
+  readonly riots?: number
   /** The buildings the city has asked its nation for and still lacks, so that it asks for each once (the player's cities only). */
   readonly asked?: readonly number[]
 }

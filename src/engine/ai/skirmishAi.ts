@@ -51,7 +51,7 @@ import { Improvement } from '../../data/improvements.ts'
 import { Soldier } from '../../data/soldiers.ts'
 import { Terrain, terrainDef } from '../../data/terrain.ts'
 import { nextUint32 } from '../core/rng.ts'
-import { disband, unitCost } from '../city/build.ts'
+import { allOnAuto, disband, unitCost } from '../city/build.ts'
 import { townsOf } from '../city/city.ts'
 import { startSide } from '../city/turn.ts'
 import type { TurnEvent } from '../city/turn.ts'
@@ -263,7 +263,9 @@ export function guardsOf(game: GameState, nation: number): number[] {
  * Play one side's whole turn. `will` says how likely a hunter is to attack at
  * a given chance to win; the simulator passes other rules to try them out.
  */
-export function playSide(land: Ground, start: GameState, nation: number, will: Will = attackWill): SideTurn {
+export function playSide(given: Ground, begun: GameState, nation: number, will: Will = attackWill): SideTurn {
+  // A rival leaves the placing of citizens to its cities, every one of them: such a city is never in disorder, so none of its cities revolts.
+  const { game: start, ground: land } = allOnAuto(given, begun, nation)
   // A nation its three bots play (src/engine/bots) has its turn from them.
   const bots = botsOf(start, nation)
   if (bots) return playBots(land, start, nation, bots)

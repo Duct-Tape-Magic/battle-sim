@@ -38,6 +38,8 @@ import type { Build, Unit } from '../units/unit.ts'
 import { canSendSettlers, claimLand, orderCost, trainingAt } from './build.ts'
 import { canGrow, complete, growthNeed, has, inDisorder, outputOf, partsBuilt, supportedBy, townsOf } from './city.ts'
 import { runRevolution } from './government.ts'
+import { runRevolts } from './revolt.ts'
+import type { RevoltEvent } from './revolt.ts'
 import { newAsks } from './asks.ts'
 import type { Need } from './asks.ts'
 import { wonderCity, wonderSum } from './wonders.ts'
@@ -59,6 +61,8 @@ export type TurnEvent =
   | { readonly kind: 'celebrated'; readonly hex: number; readonly citizens: number }
   /** A city has fallen into disorder, or come back to order. */
   | { readonly kind: 'disorder'; readonly hex: number; readonly on: boolean }
+  /** A city has been in disorder so many turns in a row; or it has gone over to a nation its own is at war with. */
+  | RevoltEvent
   /** A city has finished what it was building. `unit` is the unit, for a unit. */
   | { readonly kind: 'completed'; readonly hex: number; readonly order: BuildOrder; readonly unit: Unit | null }
   /** The revolution is over: a new government begins. */
@@ -153,6 +157,10 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
     game = { ...game, units: game.units.filter((unit) => !homeless.includes(unit)) }
     for (const unit of homeless) events.push({ kind: 'homeless', unit, hex: unit.home })
   }
+  // A city found in disorder for the third turn in a row goes over to a nation this one is at war with.
+  const revolts = runRevolts(ground, game, nation)
+  game = revolts.game
+  events.push(...revolts.events)
   const troubled = new Map(townsOf(game, nation).map((town) => [town.hex, inDisorder(ground, game, town)]))
 
   // 1. Cities. What each makes is reckoned on the game as the turn found it.

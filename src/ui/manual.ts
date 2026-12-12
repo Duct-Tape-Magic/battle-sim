@@ -11,7 +11,7 @@ import { HUT_MONEY, HUTS_STANDARD } from '../engine/units/huts.ts'
 import { FORTRESS_PARTS, FORTRESS_PERCENT } from '../data/buildings.ts'
 import { AGE_PRICES, AGES, CATCH_UP_PERCENT, DISCOVERIES } from '../data/discoveries.ts'
 import { DIFFICULTIES } from '../data/nations.ts'
-import { CELEBRATE_FROM, CONTENT_CITIZENS, END_TURN, SCIENTIST_YIELD, SETTLERS_FOOD, SPECIALIST_YIELD, START_TREASURY, SUPERPOWER_SHARE, UNIT_SUPPORT, WINS_PER_PROMOTION } from '../data/economy.ts'
+import { CELEBRATE_FROM, CONTENT_CITIZENS, END_TURN, REVOLT_TURNS, SCIENTIST_YIELD, SETTLERS_FOOD, SPECIALIST_YIELD, START_TREASURY, SUPERPOWER_SHARE, UNIT_SUPPORT, WINS_PER_PROMOTION } from '../data/economy.ts'
 import { CORRUPTION_MOST, GOVERNMENTS, REVOLUTION_TURNS, UNREST_STEP } from '../data/governments.ts'
 import { CLEAR, FARM_FOOD, GOLD, IMPROVE_TURNS, IMPROVE_TURNS_USUAL, MINE_PRODUCTION, PLANT, POOR_RULE_FROM, RAIL_PERCENT, RICH_TRADE_FROM, SPECIALS, TERRAIN_YIELD } from '../data/land.ts'
 import { DUG_IN_PERCENT, Terrain, terrainDef } from '../data/terrain.ts'
@@ -158,6 +158,7 @@ export const MANUAL: readonly Chapter[] = [
     title: 'Happy and unhappy citizens',
     blocks: [
       text(`The first ${CONTENT_CITIZENS} citizens of a city are content and the rest are unhappy. If a city has more unhappy citizens than happy ones it is in disorder: it makes no Production and no Trade until that is put right.`),
+      text(`A city that the start of your turn finds in disorder ${REVOLT_TURNS} turns in a row revolts: it goes over to one of the nations you are at war with, picked by chance, and your units in it and the units it built go with it. At war with nobody, it stays yours, in disorder. A city left to place its own citizens keeps enough of them entertaining that it is never in disorder, so only a city whose citizens you place yourself can revolt.`),
       text(`A big army is a weight on the whole nation. A military unit standing in a city of yours is at peace. Each government holds only so many outside your cities in peace, its standing army: ${GOVERNMENTS.map((one) => `a ${one.name.toLowerCase()} ${one.peaceUnits === 0 ? 'none' : one.peaceUnits}`).join(', ')}. For every ${UNREST_STEP} military units outside your cities beyond that, or part of ${UNREST_STEP}, one more citizen in every city of yours is unhappy instead of content. It does not matter which city raised a unit; a ship in port and an aircraft based in a city are in a city; Settlers, caravans, envoys and transports do not count. Every military unit is still paid for, in a city or out of it (see Money). The city screen says how many.`),
       text(`A big nation is corrupt, and how corrupt goes by its government. For each city beyond those the government rules well, every city of yours loses some of its Production and of its Trade, up to ${CORRUPTION_MOST}%: ${GOVERNMENTS.map((one) => `a ${one.name.toLowerCase()} ${one.corruption}% for each city past ${one.ruledCities}`).join(', ')}. With 20 cities a chiefdom loses ${16 * 3}% of everything, a kingdom ${14 * 2}%, a republic ${12}% and a democracy nothing. A Courthouse halves the loss in its city. The city screen says what it comes to.`),
       points(
