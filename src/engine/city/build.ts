@@ -29,7 +29,7 @@ import { weaponDef } from '../../data/weapons.ts'
 import { TUNING } from '../../data/tuning.ts'
 import { holderOf, ownsCity, townAt, unitById, withTown } from '../game/game.ts'
 import type { BuildOrder, GameState, Ground, Town } from '../game/game.ts'
-import { hasWeapon, knows } from '../science/science.ts'
+import { hasWeapon, knows, rivalKnows } from '../science/science.ts'
 import { isAircraft, isShip, isUnarmed } from '../units/unit.ts'
 import { complete, has, landClaims, landOf, outputOf, workBar } from './city.ts'
 import { wonderCity, wonderSum } from './wonders.ts'
@@ -85,6 +85,8 @@ export function orderBar(game: GameState, nation: number, hex: number, order: Bu
     if (!def) return 'no such wonder'
     if (wonderCity(game, def.id) >= 0) return 'already built'
     if (!knows(game, nation, def.discovery)) return 'not yet discovered'
+    // A wonder waits until another nation knows its discovery too.
+    if (!rivalKnows(game, nation, def.discovery)) return 'no other nation has discovered it yet'
     // One city of a nation builds a wonder.
     const elsewhere = game.towns.some(
       (other) => other.hex !== hex && other.build?.kind === 'wonder' && other.build.wonder === def.id && ownsCity(game, nation, other.hex),

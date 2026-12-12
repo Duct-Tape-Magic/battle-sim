@@ -266,7 +266,8 @@ function WondersPage() {
     <>
       <p className="muted pedia-note">
         {WONDERS.length} wonders, three to an age. A wonder is built once in all the world, in one city, and works for every city of
-        the nation that holds that city. Whoever takes the city takes the wonder.
+        the nation that holds that city. Whoever takes the city takes the wonder. A nation can build a wonder only once another nation
+        knows its discovery too.
       </p>
       {AGES.map((age) => (
         <section key={age.id}>

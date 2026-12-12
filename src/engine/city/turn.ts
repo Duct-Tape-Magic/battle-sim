@@ -26,10 +26,11 @@
 import { Building, BUILDINGS, GRANARY_PERCENT } from '../../data/buildings.ts'
 import { FOUNDING_CITIZENS, SETTLERS_FOOD } from '../../data/economy.ts'
 import { Soldier } from '../../data/soldiers.ts'
+import { wonderDef } from '../../data/wonders.ts'
 import { drillOf, runDrill } from '../units/training.ts'
 import { groundSince, holderOf, ownsCity, refuelSide } from '../game/game.ts'
 import type { BuildOrder, GameState, Ground, Town } from '../game/game.ts'
-import { openDiscoveries, runScience, scienceOf } from '../science/science.ts'
+import { openDiscoveries, rivalKnows, runScience, scienceOf } from '../science/science.ts'
 import { adrift } from '../units/battle.ts'
 import { autoSettle, landLeft, nextAutoCity, workOn } from '../units/settlers.ts'
 import { FRESH, isSettlers, numbersOf } from '../units/unit.ts'
@@ -193,6 +194,8 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
     const order = town.build
     if (order === null) {
       if (nation === game.player) events.push({ kind: 'waiting', hex })
+    } else if (order.kind === 'wonder' && !rivalKnows(game, nation, wonderDef(order.wonder).discovery)) {
+      // A wonder begun in an older saved game waits, with its store, until another nation knows its discovery.
     } else {
       // Whatever a city makes empties its store: what was over is gone, so one big store never pays for unit after unit.
       const cost = orderCost(game, nation, order)

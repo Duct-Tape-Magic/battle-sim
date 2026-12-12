@@ -7,7 +7,7 @@ import { chosenGovernment, governmentOf, revolutionBar, revolutionOf } from '../
 import { wonderCity, wonderHolder } from '../engine/city/wonders.ts'
 import { hasMet } from '../engine/game/game.ts'
 import type { GameState } from '../engine/game/game.ts'
-import { knows } from '../engine/science/science.ts'
+import { knows, rivalKnows } from '../engine/science/science.ts'
 
 interface Props {
   game: GameState
@@ -128,20 +128,21 @@ export function GovernmentDialog({ game, locked, cityName, onRevolution, onClose
         <h2 className="panel-title">Wonders of the world</h2>
         <p className="muted">
           Each wonder is built once: the first nation to finish it has it, and whoever holds its city holds the wonder.
-          A city builds one as it builds anything else. Each is worth 20 to
+          A city builds one as it builds anything else, once another nation knows the wonder's discovery too. Each is worth 20 to
           your score. You hold {mine} of {WONDERS.length}.
         </p>
         <ul className="building-list">
           {WONDERS.map((wonder) => {
             const where = standing(wonder.id)
             const known = knows(game, player, wonder.discovery)
+            const open = rivalKnows(game, player, wonder.discovery)
             return (
               <li key={wonder.id} className={wonderHolder(game, wonder.id) === player ? 'is-built' : undefined}>
                 <span className="building-name">
                   {wonder.name}
                   <span className="muted">
                     {' '}
-                    {where !== '' ? where : known ? `${wonder.cost} Production · not built yet` : `comes with ${midSentence(discoveryDef(wonder.discovery).name)}`}
+                    {where !== '' ? where : known ? `${wonder.cost} Production · ${open ? 'not built yet' : `waits for another nation to discover ${midSentence(discoveryDef(wonder.discovery).name)}`}` : `comes with ${midSentence(discoveryDef(wonder.discovery).name)}`}
                   </span>
                 </span>
                 <span className="muted building-effect">{wonder.text}</span>

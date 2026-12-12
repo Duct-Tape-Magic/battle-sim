@@ -43,6 +43,16 @@ export function knows(game: GameState, nation: number, key: string | null): bool
   return key === null || scienceOf(game, nation).known.includes(key)
 }
 
+/**
+ * Has any other nation made this discovery? A wonder waits for it
+ * (`orderBar`), so that the nation ahead in science does not take every
+ * wonder and pull further ahead. A nation out of the game still counts:
+ * what was open stays open.
+ */
+export function rivalKnows(game: GameState, nation: number, key: string | null): boolean {
+  return game.nations.some((_, other) => other !== nation && knows(game, other, key))
+}
+
 /** The discoveries a nation could work toward now: not yet made, with everything they need known. */
 export function openDiscoveries(game: GameState, nation: number): DiscoveryDef[] {
   const known = new Set(scienceOf(game, nation).known)

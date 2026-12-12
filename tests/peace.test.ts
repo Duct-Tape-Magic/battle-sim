@@ -239,6 +239,12 @@ describe('wonders', () => {
     expect(orderBar(working, 0, FAR, stones)).toBe('another of your cities is building it')
     // The other nation may race for it.
     expect(orderBar(working, 1, THEIRS, stones)).toBe('')
+    // A wonder waits until another nation knows its discovery too.
+    const ironworks = order('great-ironworks')
+    const ahead = knowing(state, 0, 'chemistry')
+    expect(orderBar(ahead, 0, HOME, ironworks)).toBe('no other nation has discovered it yet')
+    expect(setBuild(ahead, 0, HOME, ironworks)).toBeNull()
+    expect(orderBar(knowing(ahead, 1, 'chemistry'), 0, HOME, ironworks)).toBe('')
     // 4 money for each point of Production missing, and double from nothing.
     expect(buyPrice(working, 0, townAt(working, HOME)!)).toBe(120 * 4 * 2)
     const begun = withTowns(working, (one) => (one.hex === HOME ? { ...one, shields: 100 } : one))
@@ -258,6 +264,18 @@ describe('wonders', () => {
     // The rival's city keeps what it had stored, for its next order.
     expect(townAt(turn.game, THEIRS)).toMatchObject({ build: null, shields: 60 })
     expect(orderBar(turn.game, 1, THEIRS, stones)).toBe('already built')
+  })
+
+  it('begun in an older saved game wait, with their store, until another nation knows the discovery', () => {
+    const ironworks = order('great-ironworks')
+    const ahead = knowing(world(), 0, 'chemistry')
+    const begun = withTowns(ahead, (one) => (one.hex === HOME ? { ...one, build: ironworks, shields: 500 } : one))
+    const waiting = startSide(ground, begun, 0)
+    expect(waiting.game.wonders[wonder('great-ironworks')]).toBe(-1)
+    expect(townAt(waiting.game, HOME)!.build).toEqual(ironworks)
+    expect(townAt(waiting.game, HOME)!.shields).toBeGreaterThanOrEqual(500)
+    const built = startSide(ground, knowing(begun, 1, 'chemistry'), 0)
+    expect(built.game.wonders[wonder('great-ironworks')]).toBe(HOME)
   })
 
   it('go with their city, and count 20 toward the score', () => {
@@ -283,20 +301,33 @@ describe('wonders', () => {
     // The Royal Road gives every city 2 Trade; the Great Exhibition 2 Production.
     expect(far(standing(state, 'royal-road', HOME)).trade).toBe(plain.trade + 2)
     expect(far(standing(state, 'great-exhibition', HOME)).production).toBe(plain.production + 2)
-    // The House of Scholars half as much science again, wherever in the nation it stands (decision 196).
-    const studious = { ...state, rates: [{ tax: 40, science: 60, luxury: 0 }, START_RATES] }
-    const science = far(studious).science
-    expect(science).toBeGreaterThan(0)
-    expect(far(standing(studious, 'house-of-scholars', FAR)).science).toBe(Math.floor(science * 1.5))
-    expect(far(standing(studious, 'house-of-scholars', HOME)).science).toBe(Math.floor(science * 1.5))
-    // The Merchants' Hall half as much tax and Luxury again, and the Great Ironworks a quarter more Production.
-    const trading = { ...state, rates: [{ tax: 60, science: 0, luxury: 40 }, START_RATES] }
-    const before = far(trading)
-    expect(before.tax).toBeGreaterThan(0)
-    const after = far(standing(trading, 'merchants-hall', HOME))
-    expect(after.tax).toBe(Math.floor(before.tax * 1.5))
-    expect(after.luxury).toBe(Math.floor(before.luxury * 1.5))
-    expect(far(standing(state, 'great-ironworks', HOME)).production).toBe(Math.floor(plain.production * 1.25))
+    // The four percent wonders, a third of what they were: a city of five on the sea, and one of six in the forest.
+    const built = (kind: number, citizens: number, rates: GameState['rates'][number]) => {
+      const wild = land((map) => {
+        for (const hex of landOf(ground, FAR)) map.terrain[hex] = kind
+      })
+      const guarded = { ...world(unit(0, 0, FAR), unit(1, 0, FAR), unit(2, 0, FAR)), relations: PEACE, rates: [rates, START_RATES] }
+      const now = withTowns(guarded, (one) => (one.hex === FAR ? { ...town(FAR, citizens), auto: false, worked: landOf(wild, FAR).slice(0, citizens) } : one))
+      return (key?: string, hex = HOME) => outputOf(wild, key ? standing(now, key, hex) : now, townAt(now, FAR)!)
+    }
+    // The House of Scholars 17% more science, wherever in the nation it stands (decision 196); the Research Institute 33%.
+    const studious = built(Terrain.Ocean, 5, { tax: 0, science: 100, luxury: 0 })
+    expect(studious().science).toBe(11)
+    expect(studious('house-of-scholars', FAR).science).toBe(12)
+    expect(studious('house-of-scholars', HOME).science).toBe(12)
+    expect(studious('research-institute').science).toBe(14)
+    // The Merchants' Hall 17% more tax and Luxury.
+    const trading = built(Terrain.Ocean, 5, { tax: 100, science: 0, luxury: 0 })
+    expect(trading().tax).toBe(11)
+    expect(trading('merchants-hall').tax).toBe(12)
+    const merry = built(Terrain.Ocean, 5, { tax: 0, science: 0, luxury: 100 })
+    expect(merry('merchants-hall').luxury).toBe(Math.floor((merry().luxury * 117) / 100))
+    expect(merry('merchants-hall').luxury).toBeGreaterThan(merry().luxury)
+    // The Great Ironworks 8% more Production.
+    const working = built(Terrain.Forest, 6, { tax: 100, science: 0, luxury: 0 })
+    expect(working().production).toBe(13)
+    expect(working('great-ironworks').production).toBe(14)
+    expect(WONDERS.filter((one) => one.effect.endsWith('Percent')).map((one) => one.amount)).toEqual([17, 17, 8, 33])
     // No wonder works for its own city alone.
     expect(far(standing(sized(6), 'great-hospice', HOME)).mood.calmed).toContainEqual({ label: 'The Great Hospice', citizens: 2 })
     // Held by the other nation, a wonder does nothing for this one.
