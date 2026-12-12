@@ -22,6 +22,7 @@ import { startSide } from '../src/engine/city/turn.ts'
 import { wonderHolder, wondersOf } from '../src/engine/city/wonders.ts'
 import { groundAfter, Relation, restSide, scoreOf, scorePartsOf, takeCity, townAt } from '../src/engine/game/game.ts'
 import type { BuildOrder, GameState, Ground, Town } from '../src/engine/game/game.ts'
+import { SPECIAL_RESOURCE } from '../src/engine/map/types.ts'
 import { bringsOf, soldiersOf } from '../src/engine/science/science.ts'
 import { oddsBetween } from '../src/engine/units/battle.ts'
 import { caravanWorth, errandsOf, runErrand } from '../src/engine/units/errands.ts'
@@ -117,10 +118,10 @@ describe('governments', () => {
     expect(outputOf(river, kingdom, townAt(kingdom, HOME)!)).toMatchObject({ trade: 2, science: 1 })
     expect(outputOf(river, risen, townAt(risen, HOME)!)).toMatchObject({ trade: 2, science: 0 })
     expect(outputOf(ground, risen, townAt(risen, HOME)!).science).toBe(0)
-    // A kingdom works its land as a chiefdom does: the city's own hex of rich grassland gives 4 Food of its 5 under both,
-    // 10 with three hexes worked. (A republic would get 11.)
-    expect(outputOf(ground, kingdom, townAt(kingdom, HOME)!).food).toBe(10)
-    expect(outputOf(ground, risen, townAt(risen, HOME)!).food).toBe(10)
+    // A kingdom works its land as a chiefdom does: the city's own hex of rich grassland gives 3 Food of its 4 under both,
+    // 9 with three hexes worked. (A republic would get 10.)
+    expect(outputOf(ground, kingdom, townAt(kingdom, HOME)!).food).toBe(9)
+    expect(outputOf(ground, risen, townAt(risen, HOME)!).food).toBe(9)
     expect(revolutionBar(risen, 0, Government.Kingdom)).toBe('a revolution is under way')
 
     const first = startSide(ground, risen, 0)
@@ -148,9 +149,11 @@ describe('governments', () => {
 
   it("let a republic's and a democracy's cities celebrate We Love the President's Day, and grow a citizen a turn with Food to spare", () => {
     // Home works three hexes of sea with all its Trade in Luxury: under a republic 2 Trade from its own hex and 3 from each
-    // hex of sea make 11 Luxury, enough to make all three citizens happy.
+    // hex of sea make 11 Luxury, enough to make all three citizens happy. Fish in the third hex (3 Food, and the same
+    // 2 Trade as the bare sea) leave a kingdom's city Food to spare as well: 3 + 1 + 1 + 2 feed three and 1 is over.
     const coast = land((map) => {
       for (const d of [0, 1, 5]) map.terrain[toward(field(), HOME, d)] = Terrain.Ocean
+      map.specials[toward(field(), HOME, 5)] = SPECIAL_RESOURCE
     })
     const sea = [0, 1, 5].map((d) => toward(coast, HOME, d))
     const merry = (government: number, citizens = 3, luxury = 100): GameState => {
@@ -176,9 +179,11 @@ describe('governments', () => {
     const after = startSide(coast, party, 0)
     expect(townAt(after.game, HOME)).toMatchObject({ citizens: 4, food: surplus })
     expect(after.events).toContainEqual({ kind: 'celebrated', hex: HOME, citizens: 4 })
-    // The same city in a kingdom only stores the Food.
-    const quiet = startSide(coast, merry(Government.Kingdom), 0)
-    expect(townAt(quiet.game, HOME)!.citizens).toBe(3)
+    // The same city in a kingdom has Food to spare too, and only stores it.
+    const calm = merry(Government.Kingdom)
+    expect(outputOf(coast, calm, townAt(calm, HOME)!).surplus).toBe(1)
+    const quiet = startSide(coast, calm, 0)
+    expect(townAt(quiet.game, HOME)).toMatchObject({ citizens: 3, food: 1 })
   })
 
   it('say how big a standing army the nation holds in peace', () => {

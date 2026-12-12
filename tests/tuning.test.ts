@@ -9,7 +9,7 @@ describe('the tuning of the game', () => {
   it('changes nothing unless a tool names one', () => {
     expect(TUNING).toEqual(NO_TUNING)
     expect(weaponByKey('musket')).toMatchObject({ attack: 5, defense: 13 })
-    expect(FARM_FOOD[Terrain.Grassland]).toBe(2)
+    expect(FARM_FOOD[Terrain.Grassland]).toBe(1)
     expect(TERRAIN_YIELD[Terrain.Grassland].food).toBe(2)
     expect(priceOfDiscovery('gunpowder')).toBe(AGE_PRICES[3])
   })

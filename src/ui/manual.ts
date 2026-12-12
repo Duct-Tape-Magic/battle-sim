@@ -13,7 +13,7 @@ import { AGE_PRICES, AGES, CATCH_UP_PERCENT, DISCOVERIES } from '../data/discove
 import { DIFFICULTIES } from '../data/nations.ts'
 import { CELEBRATE_FROM, CONTENT_CITIZENS, END_TURN, SCIENTIST_YIELD, SETTLERS_FOOD, SPECIALIST_YIELD, START_TREASURY, UNIT_SUPPORT, WINS_PER_PROMOTION } from '../data/economy.ts'
 import { CORRUPTION_MOST, GOVERNMENTS, REVOLUTION_TURNS, UNREST_STEP } from '../data/governments.ts'
-import { CLEAR, GOLD, IMPROVE_TURNS, IMPROVE_TURNS_USUAL, MINE_PRODUCTION, PLANT, POOR_RULE_FROM, RAIL_PERCENT, RICH_TRADE_FROM, SPECIALS, TERRAIN_YIELD } from '../data/land.ts'
+import { CLEAR, FARM_FOOD, GOLD, IMPROVE_TURNS, IMPROVE_TURNS_USUAL, MINE_PRODUCTION, PLANT, POOR_RULE_FROM, RAIL_PERCENT, RICH_TRADE_FROM, SPECIALS, TERRAIN_YIELD } from '../data/land.ts'
 import { DUG_IN_PERCENT, Terrain, terrainDef } from '../data/terrain.ts'
 import { RAIL_TURNS } from '../data/routes.ts'
 import { RANGER_HILLS_PERCENT, RANGER_MOUNTAIN_PERCENT, Soldier, soldierDef, TRAIN_TURNS } from '../data/soldiers.ts'
@@ -235,7 +235,7 @@ export const MANUAL: readonly Chapter[] = [
       points(
         'A city, on any land a city can stand on, even the hex beside another city.',
         'A road: a step along it costs a third of a Movement point, whatever the land, and on grassland, plains and desert it adds 1 Trade.',
-        `Farmland on grassland, plains, desert or hills (with Farming): 2 more Food. It needs water: a river through the hex or beside it, a lake or the sea, a city, or other farmland with water. It takes ${IMPROVE_TURNS_USUAL} turns, ${IMPROVE_TURNS[Terrain.Hills]} in hills.`,
+        `Farmland on grassland, plains, desert or hills (with Farming): ${FARM_FOOD[Terrain.Grassland]} more Food. It needs water: a river through the hex or beside it, a lake or the sea, a city, or other farmland with water. It takes ${IMPROVE_TURNS_USUAL} turns, ${IMPROVE_TURNS[Terrain.Hills]} in hills.`,
         `A mine (with Mining): ${MINE_PRODUCTION[Terrain.Hills]} more Production in hills, ${MINE_PRODUCTION[Terrain.Mountain]} more in mountains, in desert and on gold wherever it lies. It takes ${IMPROVE_TURNS[Terrain.Hills]} turns in hills and mountains. Gold takes no farmland, in hills or in mountains.`,
         `Clearing (with Farming): forest becomes plains in ${CLEAR[Terrain.Forest].turns} turns, and jungle or wetland becomes grassland in ${CLEAR[Terrain.Jungle].turns}.`,
         `Planting a forest (with Bronze working) on grassland or plains in ${PLANT[Terrain.Grassland].turns} turns, or on jungle or wetland in ${PLANT[Terrain.Jungle].turns}.`,

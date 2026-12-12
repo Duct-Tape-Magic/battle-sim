@@ -76,12 +76,12 @@ export const SPECIALS: readonly (SpecialDef | null)[] = [
 /** The Production of grassland that is marked as rich. */
 export const RICH_GRASS_PRODUCTION = 1
 
-/** The Food farmland adds, by terrain id: 2 since PLAN.md decision 163. Land not listed takes no farmland. */
+/** The Food farmland adds, by terrain id: 1 since 12 December 2026 (it was 2 from PLAN.md decision 163 until then). Land not listed takes no farmland. */
 export const FARM_FOOD: Readonly<Record<number, number>> = {
-  [Terrain.Grassland]: 2 + TUNING.farmFood,
-  [Terrain.Plains]: 2 + TUNING.farmFood,
-  [Terrain.Desert]: 2 + TUNING.farmFood,
-  [Terrain.Hills]: 2 + TUNING.farmFood,
+  [Terrain.Grassland]: 1 + TUNING.farmFood,
+  [Terrain.Plains]: 1 + TUNING.farmFood,
+  [Terrain.Desert]: 1 + TUNING.farmFood,
+  [Terrain.Hills]: 1 + TUNING.farmFood,
 }
 
 /** The Production a mine adds, by terrain id. Land not listed takes no mine. */
