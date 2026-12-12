@@ -63,6 +63,19 @@ describe('a unit\'s record', () => {
     expect(recordLine(unit(2, 0, at(2, 0)))).toBe('0 kills')
   })
 
+  it('starts, for Operators of a game saved before kills were kept, from the units they have beaten', () => {
+    const old = { ...unit(0, 0, at(0, 0), Soldier.Operator, 'tank'), beaten: 7 }
+    expect(recordLine(old)).toBe('7 kills')
+    // The next kill adds to them; bombs on a city add nothing, then or later.
+    expect(recordLine(afterWin(old))).toBe('8 kills')
+    expect(recordLine(afterWin(old, 1, 0))).toBe('7 kills')
+    expect(recordLine(afterWin(afterWin(old, 1, 0), 1, 0))).toBe('7 kills')
+    // A unit made since counts its own kills: bombs that fell are no kill of its.
+    const fresh = { ...unit(1, 0, at(1, 0), Soldier.Operator, 'tank'), made: 5 }
+    expect(recordLine(afterWin(fresh, 1, 0))).toBe('Made on turn 6 · 0 kills')
+    expect(recordLine(afterWin(afterWin(fresh, 1, 0)))).toBe('Made on turn 6 · 1 kill')
+  })
+
   it('counts no kill for a win that destroyed no unit, and the units a nation starts with are made on the first turn', () => {
     const won = afterWin(unit(0, 0, at(0, 0)), 1, 0)
     expect(won.wins).toBe(1)

@@ -130,6 +130,15 @@ export function unitName(unit: Unit): string {
   return `${level}${soldiers} with ${weapon.name.toLowerCase()}`
 }
 
+/**
+ * The units it has destroyed. A unit of a game saved before kills were kept
+ * (it has no turn it was made) starts from the units it has beaten, a count
+ * Operators have always had; any other such unit starts from none.
+ */
+export function killsOf(unit: Unit): number {
+  return unit.kills ?? (unit.made === undefined ? (unit.beaten ?? 0) : 0)
+}
+
 /** Does the unit carry no weapon? Settlers and caravans: they do not fight, and count for no army. */
 export function isUnarmed(unit: Unit): boolean {
   return unit.weapon === null

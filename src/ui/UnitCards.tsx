@@ -12,7 +12,7 @@ import { drillLeft, drillOf } from '../engine/units/training.ts'
 import type { Work } from '../engine/units/settlers.ts'
 import type { Errand } from '../engine/units/errands.ts'
 import { heldInCity } from './waiting.ts'
-import { attacksLeft, cargoOf, carriesOf, hangarOf, isAircraft, isAloft, isCaravan, isLandUnit, isShip, isUnarmed, numbersOf, seatsOf, unitName, unitWeapon } from '../engine/units/unit.ts'
+import { attacksLeft, cargoOf, carriesOf, hangarOf, isAircraft, isAloft, isCaravan, isLandUnit, isShip, isUnarmed, killsOf, numbersOf, seatsOf, unitName, unitWeapon } from '../engine/units/unit.ts'
 import type { Build, Unit } from '../engine/units/unit.ts'
 import { paintUnit } from '../render/unitArt.ts'
 import { trim } from './battleText.ts'
@@ -439,12 +439,12 @@ function fortifiedLine(unit: Unit, movement: number): string {
 
 /**
  * What a unit's card says of its life: the turn it was made, as the top bar
- * counts turns, and the units it has destroyed. A unit of a game saved
- * before the turn was kept says only its kills since; one that carries no
- * weapon says only its turn.
+ * counts turns, and the units it has destroyed (`killsOf`). A unit of a
+ * game saved before the turn was kept says only its kills; one that
+ * carries no weapon says only its turn.
  */
 export function recordLine(unit: Unit): string {
-  const kills = unit.kills ?? 0
+  const kills = killsOf(unit)
   const made = unit.made === undefined ? '' : `Made on turn ${unit.made + 1}`
   const killed = isUnarmed(unit) ? '' : kills === 1 ? '1 kill' : `${kills} kills`
   return [made, killed].filter(Boolean).join(' · ')
