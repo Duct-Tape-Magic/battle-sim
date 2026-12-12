@@ -1628,34 +1628,37 @@ describe('winning', () => {
 
   /** The same world with each of the five cities at a size of its own. */
   const sized = (state: GameState, ...sizes: number[]): GameState => ({ ...state, towns: five.map((hex, k) => town(hex, sizes[k])) })
-  /** Nation 0 holds four cities with 19 citizens and nation 1 one city with 1: 95 in 100. */
+  /** Nation 0 holds four cities with 19 citizens and nation 1 one city with 1: well over 85 in 100. */
   const super19 = (): GameState => sized(world(five.slice(0, 4), [five[4]], unit(0, 0, five[0]), unit(1, 1, five[4])), 5, 5, 5, 4, 1)
 
-  it('comes to the nation whose cities hold 95 in 100 of the citizens in the world, though the other still stands', () => {
-    expect(SUPERPOWER_SHARE).toBe(0.95)
+  it('comes to the nation whose cities hold 85 in 100 of the citizens in the world, though the other still stands', () => {
+    expect(SUPERPOWER_SHARE).toBe(0.85)
     // Four cities in five are not enough: they hold 12 citizens of 15.
     const four = world(five.slice(0, 4), [five[4]], unit(0, 0, five[0]), unit(1, 1, five[4]))
     expect(citizensOf(four, 0)).toEqual({ own: 12, all: 15 })
     expect(winnerOf(four)).toBeNull()
     expect(wonAsSuperpower(four)).toBe(false)
-    // Nor are 18 citizens of 20.
-    expect(winnerOf(sized(four, 5, 5, 4, 4, 2))).toBeNull()
-    // 19 of 20 are.
+    // Nor are 16 citizens of 20.
+    expect(winnerOf(sized(four, 4, 4, 4, 4, 4))).toBeNull()
+    // 17 of 20 are: 85 in 100 exactly.
+    expect(citizensOf(sized(four, 5, 4, 4, 4, 3), 0)).toEqual({ own: 17, all: 20 })
+    expect(winnerOf(sized(four, 5, 4, 4, 4, 3))).toBe(0)
+    // And 19 of 20.
     expect(citizensOf(super19(), 0)).toEqual({ own: 19, all: 20 })
     expect(citizensOf(super19(), 1)).toEqual({ own: 1, all: 20 })
     expect(winnerOf(super19())).toBe(0)
     expect(wonAsSuperpower(super19())).toBe(true)
-    // It is the citizens that count, not the cities: one city of 76 against four of 1.
+    // It is the citizens that count, not the cities: one city of 23 against four of 1.
     const one = world([five[0]], five.slice(1), unit(0, 0, five[0]), unit(1, 1, five[4]))
-    expect(winnerOf(sized(one, 76, 1, 1, 1, 1))).toBe(0)
-    expect(winnerOf(sized(one, 75, 1, 1, 1, 1))).toBeNull()
+    expect(winnerOf(sized(one, 23, 1, 1, 1, 1))).toBe(0)
+    expect(winnerOf(sized(one, 22, 1, 1, 1, 1))).toBeNull()
     expect(winnerOf(sized(one, 1, 19, 19, 19, 19))).toBe(1)
   })
 
   it('counts the citizens of free cities and of cities founded since the game began', () => {
-    // Two cities with 19 citizens, the enemy's one with 1, and two free cities with 1 each: 19 of 22.
-    const free = sized(world(five.slice(0, 2), [five[4]], unit(0, 0, five[0]), unit(1, 1, five[4])), 10, 9, 1, 1, 1)
-    expect(citizensOf(free, 0)).toEqual({ own: 19, all: 22 })
+    // Two cities with 18 citizens, the enemy's one with 1, and two free cities with 2 and 1: 18 of 22. (Without the free cities it would be 18 of 19.)
+    const free = sized(world(five.slice(0, 2), [five[4]], unit(0, 0, five[0]), unit(1, 1, five[4])), 10, 8, 2, 1, 1)
+    expect(citizensOf(free, 0)).toEqual({ own: 18, all: 22 })
     expect(winnerOf(free)).toBeNull()
     // A sixth city, the enemy's, with 3 citizens: 19 of 23.
     const state = super19()

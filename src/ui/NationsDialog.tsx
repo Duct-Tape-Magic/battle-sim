@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { DIFFICULTIES, personalityDef } from '../data/nations.ts'
+import { SUPERPOWER_SHARE } from '../data/economy.ts'
 import { peaceBar } from '../engine/ai/diplomacyAi.ts'
 import { GOVERNMENTS } from '../data/governments.ts'
 import { peaceWait, powerOf, warBar } from '../engine/diplomacy/diplomacy.ts'
@@ -71,7 +72,7 @@ export function NationsDialog({ game, locked, onDeclareWar, onAskPeace, onClose 
           unit, and 5 for each city.{level ? ` Difficulty: ${level.name}.` : ''}
         </p>
         <p className="muted">
-          A nation whose cities hold 95 in every 100 citizens in the world wins at once. Otherwise the game
+          A nation whose cities hold {Math.round(SUPERPOWER_SHARE * 100)} in every 100 citizens in the world wins at once. Otherwise the game
           ends when turn 600 ends, and the highest score wins: 20 for each wonder,
           10 for each discovery, and 1 for each citizen and armed unit.
         </p>

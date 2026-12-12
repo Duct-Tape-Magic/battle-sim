@@ -74,8 +74,8 @@ export const SETTLERS_MIN_CITIZENS = 2
 /** A unit is promoted one training level each time it has won this many fights. */
 export const WINS_PER_PROMOTION = 2
 
-/** A nation whose cities hold this share of all the citizens in the world has won. */
-export const SUPERPOWER_SHARE = 0.95
+/** A nation whose cities hold this share of all the citizens in the world has won. (0.95 until 12 December 2026.) */
+export const SUPERPOWER_SHARE = 0.85
 
 /**
  * The game is 600 turns long, numbered 1 to 600: there are no years or

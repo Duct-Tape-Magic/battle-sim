@@ -11,7 +11,7 @@ import { HUT_MONEY, HUTS_STANDARD } from '../engine/units/huts.ts'
 import { FORTRESS_PARTS, FORTRESS_PERCENT } from '../data/buildings.ts'
 import { AGE_PRICES, AGES, CATCH_UP_PERCENT, DISCOVERIES } from '../data/discoveries.ts'
 import { DIFFICULTIES } from '../data/nations.ts'
-import { CELEBRATE_FROM, CONTENT_CITIZENS, END_TURN, SCIENTIST_YIELD, SETTLERS_FOOD, SPECIALIST_YIELD, START_TREASURY, UNIT_SUPPORT, WINS_PER_PROMOTION } from '../data/economy.ts'
+import { CELEBRATE_FROM, CONTENT_CITIZENS, END_TURN, SCIENTIST_YIELD, SETTLERS_FOOD, SPECIALIST_YIELD, START_TREASURY, SUPERPOWER_SHARE, UNIT_SUPPORT, WINS_PER_PROMOTION } from '../data/economy.ts'
 import { CORRUPTION_MOST, GOVERNMENTS, REVOLUTION_TURNS, UNREST_STEP } from '../data/governments.ts'
 import { CLEAR, FARM_FOOD, GOLD, IMPROVE_TURNS, IMPROVE_TURNS_USUAL, MINE_PRODUCTION, PLANT, POOR_RULE_FROM, RAIL_PERCENT, RICH_TRADE_FROM, SPECIALS, TERRAIN_YIELD } from '../data/land.ts'
 import { DUG_IN_PERCENT, Terrain, terrainDef } from '../data/terrain.ts'
@@ -81,7 +81,7 @@ export const MANUAL: readonly Chapter[] = [
     title: 'Winning',
     blocks: [
       points(
-        'You win the moment your cities hold 95 in every 100 citizens in the world. The citizens of every city count, whoever holds it.',
+        `You win the moment your cities hold ${Math.round(SUPERPOWER_SHARE * 100)} in every 100 citizens in the world. The citizens of every city count, whoever holds it.`,
         'You win if you are the only nation left.',
         `Otherwise the game ends when turn ${END_TURN} ends, and the highest score wins: 10 for a city, 1 for a citizen, 1 for a unit, 5 for a discovery and 20 for a wonder.`,
         'You are out of the game when you lose your last city.',

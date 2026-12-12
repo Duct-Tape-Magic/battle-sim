@@ -809,7 +809,8 @@ describe("the computer's air force", () => {
       ...state,
       units: state.units.filter((one) => one.id !== 0),
       cities: [[WEST], [EAST, FRONT]],
-      towns: [town(WEST, 1), town(EAST), town(FRONT)],
+      // Its own two cities hold 5 citizens of the 6: not yet the 85 in 100 that would end the game.
+      towns: [town(WEST, 1), town(EAST), town(FRONT, 2)],
     }
     const moved = playSide(settle(ground, FRONT), quiet, 1)
     expect(unitById(moved.game, 2)!.hex).toBe(FRONT)
@@ -854,7 +855,8 @@ describe('the computer\'s bombers', () => {
         ...game(...units),
         home: [HOME, FAR],
         cities: [[HOME, PORT], [FAR]],
-        towns: [{ ...town(HOME), port: true }, { ...town(PORT), port: true }, { ...town(FAR), port: true }],
+        // The far city is large: bombs that fall on it do not leave the other nation with 85 in 100 of the citizens, which would end the game.
+        towns: [{ ...town(HOME), port: true }, { ...town(PORT), port: true }, { ...town(FAR, 12), port: true }],
         science: [{ ...KNOWN, known: [...KNOWN.known, 'naval-aviation'] }, KNOWN],
       },
     }

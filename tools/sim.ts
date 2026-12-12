@@ -447,7 +447,7 @@ out.push(`  No winner                        ${String(undecided).padStart(5)}  $
 if (decided > 0) {
   out.push(`  A decided game lasted ${average(decidedTurns, decided)} turns on average (shortest ${shortest}, longest ${longest}).`)
   out.push(`  The winner had ${average(winnerLeft, decided)} units at the end.`)
-  out.push(`  ${bySuperpower} were won by holding 95 in 100 of the world's citizens, and ${byCity} by being the last nation left.`)
+  out.push(`  ${bySuperpower} were won by holding 85 in 100 of the world's citizens, and ${byCity} by being the last nation left.`)
 }
 if (undecided > 0) {
   out.push(

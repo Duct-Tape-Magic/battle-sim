@@ -668,7 +668,7 @@ export function citizensOf(game: GameState, nation: number): { readonly own: num
 }
 
 /**
- * Do a nation's cities hold 95 in 100 of all the citizens in the world?
+ * Do a nation's cities hold 85 in 100 of all the citizens in the world?
  * The citizens of free cities are counted in the world's. Not while a
  * nation still in the game has yet to found its first city: the world's
  * cities are not all there to be counted.
@@ -721,7 +721,7 @@ export function scoreOf(game: GameState, nation: number): number {
 
 /**
  * The winner, or null while the game goes on. A nation wins when it is the
- * only one left in play, or the moment its cities hold 95 in 100 of all
+ * only one left in play, or the moment its cities hold 85 in 100 of all
  * the citizens in the world: the Dominant Superpower. When turn 600 ends
  * with neither, the nation in play with the highest score has won
  * (PLAN.md, section 3.13): between equal scores, the one that moves first.
