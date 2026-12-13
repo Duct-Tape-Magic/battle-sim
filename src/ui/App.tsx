@@ -117,16 +117,11 @@ const NO_UNITS: readonly number[] = []
 /** How long the view stays on a city of the player's that a rival has just taken, in milliseconds. */
 const CITY_LOST_PAUSE = 1100
 /**
- * The pace at which the rivals' moves are shown, in milliseconds: all the moves of a turn the player can see take about
- * `RIVAL_TURN_TIME` between them (the user, 12 December 2026: "A late game 50 move turn should take about 10 seconds to 15
- * seconds"; the view's glides come on top), but no move more than `RIVAL_MOVE_MOST`, so that a few moves are not drawn out,
- * and none less than `RIVAL_MOVE_LEAST`, so that each can still be seen. Of a move's time the unit walks `RIVAL_WALK_SHARE`
- * and stands the rest where it stopped.
+ * The pace at which a rival's move is shown, in milliseconds: a tenth of a second for each (the user's number, 12 December
+ * 2026), of which the unit walks its stretch for the first and stands where it stopped for the second.
  */
-const RIVAL_TURN_TIME = 8000
-const RIVAL_MOVE_MOST = 300
-const RIVAL_MOVE_LEAST = 120
-const RIVAL_WALK_SHARE = 0.7
+const RIVAL_WALK_TIME = 70
+const RIVAL_STAND_TIME = 30
 const NO_WORKS: readonly Work[] = []
 const NO_PLANES: readonly Unit[] = []
 const NO_CARGO: readonly { readonly unit: Unit; readonly bar: string }[] = []
@@ -1279,10 +1274,6 @@ export function App() {
         finish()
         return
       }
-      // How long each move is shown: by how many of them the player's units and cities can see as they stand now.
-      const sees = sightOf(ground, shown, player)
-      const inSight = end.steps.filter((step) => step.kind === 'move' && step.path.some((hex, at) => at > 0 && seesHex(ground, sees, hex) && seesHex(ground, sees, step.path[at - 1]))).length
-      const moveTime = Math.min(RIVAL_MOVE_MOST, Math.max(RIVAL_MOVE_LEAST, RIVAL_TURN_TIME / Math.max(1, inSight)))
       const play = (index: number): void => {
         const step: TurnStep | undefined = end.steps[index]
         if (!step) {
@@ -1314,9 +1305,10 @@ export function App() {
               playSound(fromPlayer ? 'cityLost' : 'bad')
             }
           }
-          /** The unit is seen to walk the stretch, in its share of the time a move is given. */
-          const march = (then: () => void): void => {
+          /** The unit is seen to walk the stretch, and only then is the move made on the map: a city it takes changes colour as it walks in. */
+          const walk = (then: () => void): void => {
             if (stretch.length < 2) {
+              made()
               then()
               return
             }
@@ -1325,42 +1317,35 @@ export function App() {
               picture(step.unit),
               stretch,
               () => {
+                if (gameShown.current !== mine) return
+                made()
                 setMarching(-1)
                 then()
               },
-              (moveTime * RIVAL_WALK_SHARE) / (stretch.length - 1),
+              RIVAL_WALK_TIME / (stretch.length - 1),
             )
           }
-          if (!fromPlayer && stretch.length >= 2 && !skipping.current) {
+          const next = (pause: number): void => {
+            window.setTimeout(() => {
+              if (gameShown.current === mine) play(index + 1)
+            }, pause)
+          }
+          if (fromPlayer) {
+            // The view goes to the city that falls: the unit walks in, and the view stays a moment on the city in its taker's colour.
+            view.panTo(fallen[0], () => {
+              if (gameShown.current === mine) walk(() => next(CITY_LOST_PAUSE))
+            })
+            return
+          }
+          if (stretch.length >= 2 && !skipping.current) {
             // The view glides to the middle of the stretch while the unit still stands where it was; then it is seen to walk, and
             // stands a moment where it stopped before the next move is shown.
             view.panTo(stretch[Math.floor(stretch.length / 2)], () => {
-              if (gameShown.current !== mine) return
-              made()
-              march(() => {
-                window.setTimeout(
-                  () => {
-                    if (gameShown.current === mine) play(index + 1)
-                  },
-                  skipping.current ? 0 : moveTime * (1 - RIVAL_WALK_SHARE),
-                )
-              })
+              if (gameShown.current === mine) walk(() => next(skipping.current ? 0 : RIVAL_STAND_TIME))
             })
             return
           }
           made()
-          if (fromPlayer) {
-            // The view goes to the city that fell and stays a moment: it is there in its taker's colour, with the unit that took it.
-            view.panTo(fallen[0], () => {
-              if (gameShown.current !== mine) return
-              march(() => {
-                window.setTimeout(() => {
-                  if (gameShown.current === mine) play(index + 1)
-                }, CITY_LOST_PAUSE)
-              })
-            })
-            return
-          }
           play(index + 1)
           return
         }
