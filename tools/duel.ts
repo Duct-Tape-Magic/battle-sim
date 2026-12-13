@@ -111,7 +111,8 @@ if (!isMainThread) {
   const worldSize = (process.argv[6] ?? 'small') as MatchJob['size']
   const nations = Math.max(2, Math.floor(Number(process.argv[7] ?? SEATS)) || SEATS)
   const jobs: MatchJob[] = []
-  for (let world = 0; jobs.length < games; world++) {
+  // An eighth word is the first world played (duel-<n>), so that a choice made on some worlds can be checked on others.
+  for (let world = Math.max(0, Math.floor(Number(process.argv[8] ?? 0)) || 0); jobs.length < games; world++) {
     const seats = (even: Playbook, odd: Playbook): Playbook[] => Array.from({ length: nations }, (_, seat) => (seat % 2 === 0 ? even : odd))
     jobs.push({ seed: `duel-${world}`, size: worldSize, shift: world, books: seats(first, second), maxTurns: TURNS })
     jobs.push({ seed: `duel-${world}`, size: worldSize, shift: world, books: seats(second, first), maxTurns: TURNS })
@@ -164,5 +165,5 @@ if (!isMainThread) {
   const percent = (count: number): string => `${played > 0 ? Math.round((count / played) * 100) : 0}%`
   console.log(`${firstName} against ${secondName}: ${played} games, ${Math.round(turns / Math.max(1, played))} turns each on average.`)
   console.log(`  ${firstName} won ${won} (${percent(won)}), ${secondName} won ${lost} (${percent(lost)}), and ${played - won - lost} had no winner by turn ${TURNS}.`)
-  console.log(`  Score of ${firstName}, counting a game with no winner by its share of the score: ${(score / Math.max(1, played)).toFixed(3)} (0.500 is even).`)
+  console.log(`  Score of ${firstName}, by points (2 for a win before turn 600 ends, 1 for a win when it ends): ${(score / Math.max(1, played)).toFixed(3)} (0.500 is even).`)
 }

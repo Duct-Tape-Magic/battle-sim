@@ -60,12 +60,46 @@ export interface GovernmentNumbers {
   readonly luxury6: number
   /** The Luxury it sets in place of `luxury` under a government whose cities celebrate We Love the President's Day (PLAN.md, decision 171). */
   readonly celebrate: number
+  /**
+   * Under such a government, in place of `celebrate`: every turn it tries every Luxury and sets the one that brings most, counting
+   * for each city that would celebrate and grow a citizen worth what one more would add to the city over this many turns
+   * (src/engine/bots/civics.ts). At 0 it sets `celebrate`.
+   */
+  readonly lovePlan?: number
+  /** In that choice, what a point of science is worth beside a point of Production or money (`cities.science` without the number). */
+  readonly loveScience?: number
+  /** In that choice, at 0.5 or more: Luxury may take the tax as well as the science, while its invasion asks for no money. */
+  readonly loveAll?: number
   /** The highest government it will change to: 0 a chiefdom, 1 a kingdom, 2 a republic, 3 a democracy. */
   readonly rule: number
   /** It makes war on a nation it can march to once it is this strong beside it, in percent of the other's strength. */
   readonly warAt: number
+  /**
+   * `warAt` for each age after the first, as the share goes: `warAt` in
+   * the first age, `warAt2` in the second and so on. A table from before
+   * these has its one number in every age.
+   */
+  readonly warAt2?: number
+  readonly warAt3?: number
+  readonly warAt4?: number
+  readonly warAt5?: number
+  readonly warAt6?: number
+  /**
+   * With bombers of its own, as many as `airWing` or more, it makes war at
+   * this share of what its age asks, in percent: at 50, a nation that asks
+   * 170 goes to war at 85. At 100 its bombers change nothing.
+   */
+  readonly warAir?: number
+  readonly airWing?: number
   /** It starts no war while it is fighting this many nations. */
   readonly wars: number
+  /**
+   * It makes war on a nation it can reach whose score is this share, in
+   * percent, of the scores it knows (its own and those of the nations it
+   * has met), however strong the two are and whatever other wars it has.
+   * At 100 it never does.
+   */
+  readonly leaderAt?: number
   /** What a discovery is worth to it: for a weapon that attacks better, for one that defends better, for a government it means to have, for what lets Settlers improve the land, and for buildings and wonders (by what the city bot thinks of them). */
   readonly learnAttack: number
   readonly learnDefense: number
@@ -74,6 +108,16 @@ export interface GovernmentNumbers {
   readonly learnWorks: number
   /** What a discovery that brings a new ship is worth. */
   readonly learnSea: number
+  /**
+   * A nation alone (share.ts): from this turn on, one that has met none of the nations still in play (0: never asked). While
+   * alone its military has no more than `shareAlone` of its Production (100: as in its age), and the discovery of the first ship
+   * that carries soldiers is worth `aloneSea` to its research (0: nothing more than `learnSea`).
+   */
+  readonly aloneFrom?: number
+  readonly shareAlone?: number
+  readonly aloneSea?: number
+  /** From this turn a nation that knows of no city of another it can march to makes for ships (`aloneSea`). Without the number: from `aloneFrom`. */
+  readonly seaFrom?: number
 }
 
 /** What the city bot decides by. */
@@ -103,6 +147,81 @@ export interface CityNumbers {
   readonly colonyReach: number
   /** It keeps one unit of Settlers for every this many cities, and one besides. */
   readonly settlersEvery: number
+  /**
+   * `settlersEvery` for each age after the first, as the share goes. A
+   * table from before these has its one number in every age.
+   */
+  readonly settlersEvery2?: number
+  readonly settlersEvery3?: number
+  readonly settlersEvery4?: number
+  readonly settlersEvery5?: number
+  readonly settlersEvery6?: number
+  /**
+   * Which cities make Settlers: one with at least this much Food left over
+   * a turn, that makes at least this much Production, and has at least this
+   * many citizens (the game itself asks for 2). At 0, 0 and 2 any city
+   * that may, does.
+   */
+  readonly settlersFood?: number
+  readonly settlersProduction?: number
+  readonly settlersSize?: number
+  /**
+   * At 0.5 or more a city orders Settlers only if, a citizen smaller, it could feed them for the walk to their place (its store
+   * against one turn's shortfall a hex, times this number), and Settlers short of Food settle on the best place they can still
+   * reach. At 0 Settlers are ordered and walk without a thought for Food.
+   */
+  readonly feedSettlers?: number
+  /** For a table whose first Settlers look for a place (`capitalWalk`): at 0.5 or more they found where a city of one citizen would have this much Food to spare, by the land seen; at 0, where the place looks worth 10. */
+  readonly capitalFood?: number
+  /** While this many of its Settlers are not yet at work on the land, the next ones improve land even with a place for a city in reach. At 0 a city comes first, always. */
+  readonly landFirst?: number
+  /**
+   * The turns its cities look ahead to choose what to build (src/engine/bots/civics.ts): each thing a city could build is played
+   * forward in it, growth and all, and the one that brings most for each turn the city is at it is built. At 0 a city chooses by
+   * what each thing brings now for its cost, as before 13 December 2026.
+   */
+  readonly civicPlan?: number
+  /**
+   * Settlers kept on the land: for every so many hexes its citizens work that Settlers could still improve and none is at, it
+   * has one more unit of Settlers than its cities-to-be ask for (`settlersEvery`), and puts it to that land, a hex somebody works
+   * before one nobody does. At 0 its Settlers improve land only when there is no place for a city.
+   */
+  readonly landPer?: number
+  /** For a table that keeps Settlers on the land: the cities it has before it begins to. */
+  readonly landFrom?: number
+  /** For a table that keeps Settlers on the land, at 0.5 or more: Settlers with no place for a city and no hex a citizen works left to improve are let go. */
+  readonly landSpare?: number
+  /** For a table that looks ahead: what a new city counts for beside what its look ahead reckons (1 without the number). */
+  readonly civicSettle?: number
+  /** How much further its Settlers walk to improve a hex a citizen works than one nobody works, in Movement. At 0 they take the nearest. */
+  readonly workedFirst?: number
+  /**
+   * 1, and its Settlers go over the sea while there is still a place for a
+   * city they can walk to, when the place over the sea is worth more by
+   * `colonies` than the one at home. 0, and only with no place at home.
+   */
+  readonly colonyEarly?: number
+  /** The units that hold a city of its own on another land than its first city's, if that is more than a city's guards. */
+  readonly colonyGuards?: number
+  /**
+   * How many hexes its first Settlers may walk to a better place before they
+   * found the nation's first city: they go only where the place looks worth
+   * more than the walk. At 0 the city is founded where they start.
+   */
+  readonly capitalWalk?: number
+  /**
+   * 1, and it reckons a place for a city it has seen only some of by the land
+   * it has seen there, taking the rest to be as good: it settles toward the
+   * edge of what it knows. 0, and land it has not seen counts for nothing.
+   */
+  readonly guessSites?: number
+  /**
+   * 1, and each of its units of Settlers has a place of its own: no two walk
+   * to the same place or to places too near each other for two cities, and a
+   * city orders Settlers only for a place nobody is going to. 0, and each
+   * takes the best place it knows, whoever else is going there.
+   */
+  readonly claims?: number
   /**
    * What a city at the size it cannot grow past gives a Waterworks, on top
    * of the Food it has left over: as much as that many points of what its
@@ -172,6 +291,131 @@ export interface MilitaryNumbers {
   readonly campaign: number
   readonly force: number
   readonly siege: number
+  /**
+   * 1 if it makes war by invasion (invasion.ts): one nation chosen, the
+   * whole field army gathered, war declared when it has gathered, and every
+   * city of the nation stormed at once. `invadeAt`: how strong it must
+   * stand beside a nation to choose it, in percent. `invadeForce`: of the
+   * field units it reckons the nation's cities take, the share it sets out
+   * with, in percent. `invadeOdds`: the chance at which a unit of the
+   * strike attacks, in percent. `invadeTurns`: a strike that takes no city
+   * for this many turns is given up. `invadeTax`: its tax while it
+   * strikes, if that is more than its age asks, in percent. `wing`: the
+   * bombers it keeps for an invasion once it can make them. `lift`: the
+   * most ferries it builds to carry one over the sea.
+   */
+  readonly invade?: number
+  readonly invadeAt?: number
+  readonly invadeForce?: number
+  readonly invadeOdds?: number
+  readonly invadeTurns?: number
+  readonly invadeTax?: number
+  readonly wing?: number
+  readonly lift?: number
+  /** While it has an invasion on, the military has no less than `invadeShare` in 100 of its Production. `invadeUnits`: the most units in the force. `invadeCover`: it strikes when this many in 100 of the cities it knows of the nation have beside them the units they take. */
+  readonly invadeShare?: number
+  readonly invadeUnits?: number
+  readonly invadeCover?: number
+  /** `invadeGrade`: over 0, the force is only units whose weapon attacks as well as the lance and no worse than this many in 100 of the best it can make. `invadeHold`: over 0, it strikes only when the units beside the cities are good for this many in 100 of all that holds the nation's cities. `invadeKeep`: 1, and in a strike a unit that is no match for the city it would go for stays in a city of its own. */
+  readonly invadeGrade?: number
+  readonly invadeHold?: number
+  readonly invadeKeep?: number
+  /** In a strike with bombers the bombers clear the cities and the units of the force walk in: a unit of the force attacks a city only at this chance or better, in percent. */
+  readonly groundOdds?: number
+  /** It invades nobody before it can make a weapon for the field that attacks this well: 12, the lance. */
+  readonly invadeFrom?: number
+  /** `makePeace`: 1, and at war with the nation it means to invade it makes peace first, and deploys in the peace. `invadeDump`: the most units it sends into one city that nobody holds. `invadeScouts`: the units of the force that explore the nation's land while it does not know all its cities. */
+  readonly makePeace?: number
+  readonly invadeDump?: number
+  readonly invadeScouts?: number
+  /** `invadeStay`: the units of the force that stay in each city it takes in a strike. `invadeKnow`: of 100 cities of the nation, how many it must know before it strikes with only most of its force in place. */
+  readonly invadeStay?: number
+  /** `carriers`: the aircraft carriers a table that invades keeps, once it has two bombers for each. `carrierWing`: the bombers a carrier takes aboard. */
+  /** `airClears`: its bombers open a city that this many units hold at most, for a unit of the force to walk into. `bomberMin`: the chance in 100 at which a bomber of a strike attacks what holds a city. `airTax`: its tax while a bomber of its strike waits for fuel. */
+  readonly airClears?: number
+  /** `invadeLand`: at 1 the force of a plan that goes by land is picked from the units on a land where it knows a city of the nation. `airAhead`: how many turns ahead of the force its bombers clear cities in a strike (0: only where a unit walks in the same turn). */
+  readonly invadeLand?: number
+  /** `scoutsGoIn`: at 1 a scout that is of the force goes for the city of its share in a strike when it can be at it that turn. `scoutsThird`: at 1 no more than a third of the units that could go are scouts of the deployment (one at least). */
+  readonly scoutsGoIn?: number
+  readonly scoutsThird?: number
+  /** `invadeGuard`: while it has an invasion on, each of its own cities within this many hexes of a city it knows of that nation keeps one unit (0: none). */
+  readonly invadeGuard?: number
+  /** The waits of a plan, in turns: `invadeWait`, how long it deploys by land before it strikes with what is in place (25 without the number); `invadeRest`, how long it rests after a plan (15); `peaceWait`, how long it asks a nation it is at war with for peace before it strikes as it stands (20). */
+  readonly invadeWait?: number
+  readonly invadeRest?: number
+  readonly peaceWait?: number
+  /** `invadeLeast`: a strike launched for any reason but enough cities covered (`invadeCover`) asks this many in 100 of all the nation's cities covered; under that it gives the plan up. 0: one city. */
+  readonly invadeLeast?: number
+  /** `invadeStall`: after this many turns of a strike with no city taken it makes peace again and deploys in it (4 without the number). */
+  readonly invadeStall?: number
+  readonly airAhead?: number
+  readonly bomberMin?: number
+  /**
+   * The air plan (PLAN.md, 13 December 2026). `airPlan`: at 1 its bombers attack what holds every city of the nation it strikes
+   * that they reach, every turn, with no unit of the force needed near, at `airOdds` in 100 or better (20 without the number);
+   * where a gun made for aircraft or a fighter would shoot the bomber down, at `attackAt`. `planes`: the support planes it
+   * keeps once it can make them: they find the nation's cities in the peace and show its bombers what holds them in the strike.
+   * `airlift`: at 1 a support plane carries units of the force to the cities of their share that are far. `airWait`: at 1 a
+   * strike waits, while there is time, until its bombers are based within a flight of a city of the nation. `airNow`: at 1,
+   * at war with the nation and its bombers so based, it strikes at once and asks for no peace first.
+   */
+  readonly airPlan?: number
+  readonly airOdds?: number
+  /** `plainBombers`: at 1 it builds the cheapest bomber it can make, and does not turn it into a better one. `airChest`: with the air plan and a plan on, the money it puts by for fuel, in refuellings of all its bombers; its tax is `airTax` until it has it. */
+  readonly plainBombers?: number
+  readonly airChest?: number
+  /** `airBuys`: at 1, with the air plan and a plan on, it buys the carriers, bombers and support planes its cities have ordered as soon as it has the money. */
+  readonly airBuys?: number
+  /** `airForward`: at 1, in a strike, a bomber with nothing in reach flies out toward the nearest held city of the nation and stays in the air, to attack next turn and land in a city its force has taken. */
+  readonly airForward?: number
+  /** `airFrom`: it builds the bombers of its invasion only while its plan has seen this many units in all holding the cities of the nation (0: always). */
+  readonly airFrom?: number
+  /** `airDeadlyAt`: with the air plan, the chance in 100 a bomber asks to attack a city whose defender would shoot it down, a gun made for aircraft or a fighter that comes up (without it, the chance its table asks of any attack). */
+  readonly airDeadlyAt?: number
+  /** `carrierFirst`: at 1, once it can make an aircraft carrier it starts one at once in its port that makes most, keeps it in work, and with a plan on puts its price by and buys it. */
+  readonly carrierFirst?: number
+  /** `invadeOpen`: with a bomber (or always, `invadeOpenAlways` at 1) the ground strikes only when this many in 100 of all the nation's cities stand open as far as it has seen; under that, its force keeps to its ships and its own cities and its bombers make the war. */
+  readonly invadeOpen?: number
+  readonly invadeOpenAlways?: number
+  /** `carrierPlan`: at 1, a carrier lies by the city it remembers most units in, waits off its port for its bombers, and takes land units of the force aboard in the places left, which it puts ashore in the strike. */
+  readonly carrierPlan?: number
+  /** `airliftArmed`: at 1, its support planes set units down by the cities of a nation with riflemen or armored cars too. */
+  readonly airliftArmed?: number
+  /** `airColony`: at 1, with no invasion on, a support plane carries Settlers bound over the sea to the place and sets them down on it; and it builds one plane while such Settlers wait. */
+  readonly airColony?: number
+  readonly planes?: number
+  readonly airlift?: number
+  readonly airWait?: number
+  readonly airNow?: number
+  readonly airTax?: number
+  /**
+   * What a table that invades keeps money for before its cities buy anything:
+   * at 1 the fuel of its bombers that wait with no attacks left, at 2 of all
+   * its aircraft, at 3 of its vehicles too. At 0 it keeps none, and they are
+   * refuelled with what is left over.
+   */
+  readonly fuelFirst?: number
+  /** 1, and in a strike its aircraft land in the city of its own nearest the enemy's cities that they reach, a city just taken too; 0, and at the base nearest them. */
+  readonly landForward?: number
+  /** For a table that answers bombing: a city within this many hexes of an attack from the air it remembers counts as attacked itself. */
+  readonly raidNear?: number
+  readonly carriers?: number
+  readonly carrierWing?: number
+  readonly invadeKnow?: number
+  /**
+   * 1 if it answers attacks from the air on its cities (fleet.ts): a city
+   * attacked in the last twenty turns wants `flakBombed` guns for aircraft
+   * and a fighter of its own, a city within three hexes of one wants a gun,
+   * and a city attacked `wallsAt` times or more builds its Fortress. And
+   * its units attack a hex where an enemy aircraft stands, and its fighters
+   * one in the air, at `bomberOdds` in 100 or better.
+   */
+  readonly respond?: number
+  /** 1 if it keeps one unit in a city while armed land units of a nation it is at peace with stand within two hexes of it. */
+  readonly wary?: number
+  readonly flakBombed?: number
+  readonly wallsAt?: number
+  readonly bomberOdds?: number
   /** 1 if its units wreck the enemy's land while they wait on it, 0 if they leave it. */
   readonly raids: number
   /** Of its field units and aircraft together, the share that are aircraft; and of its aircraft, the share that are bombers. In percent. */
@@ -185,6 +429,50 @@ export interface MilitaryNumbers {
   readonly warships: number
   /** The ships that carry soldiers it keeps while every city it could take lies over the sea. */
   readonly ferries: number
+  /**
+   * Of its field units, the share in percent that go over the sea while it
+   * is at war with a nation its ferries can land soldiers on, though it
+   * has cities to march to as well: for those it keeps its ferries. At 0
+   * it goes over the sea only when every city it could take lies there.
+   */
+  readonly seaShare?: number
+  /** A ferry at its own port waits until it has this many soldiers aboard, or is full, before it sails (every twentieth turn it sails all the same). At 1 it waits only for those on their way. */
+  readonly landing?: number
+  /** This many of its warships keep beside a ferry of its own that is at sea with soldiers aboard. */
+  readonly escorts?: number
+  /** While it fights no nation it has met, it raises no more field units once it has this many for each of its cities. At 0 it raises them whatever it has. */
+  readonly standing?: number
+  /**
+   * A rival sees what a player in its place sees (knows.ts), so it has to
+   * explore. `scouts`: the field units it keeps exploring, its fastest,
+   * while there is land it can walk to on the edge of what it has seen and
+   * no further than `scoutReach` hexes from a city of its own. `seaScouts`:
+   * the ships it keeps exploring while there is such water it knows a way
+   * to; with fewer ships than that it builds one, the ship that carries
+   * most. With fewer units for the field than `scouts` and land to
+   * explore, a city orders one: the fastest it can make. `hutReach`: a
+   * scout goes for a hut the nation knows of within this many hexes of it
+   * before it goes on exploring (0: it goes for none). `explorers`: the
+   * field units it ships to lands where it has no city, to explore them,
+   * once it has seen its own lands and has a ship that carries.
+   */
+  readonly scouts?: number
+  readonly scoutReach?: number
+  readonly hutReach?: number
+  readonly explorers?: number
+  readonly seaScouts?: number
+  /** How many of its ships explore while the nation is alone (`aloneFrom` in the government's numbers), if that is more than `seaScouts`. */
+  readonly aloneScouts?: number
+  /** For the tools only, never trained: 1, and it knows the whole map and every city from the first turn, as every rival did until 11 December 2026. */
+  readonly seesAll?: number
+  /**
+   * For the tools only, never trained: 1, and it plays with the two
+   * corrections of 11 December 2026 (what lies over the sea is told by the
+   * land itself, so a strait one hex wide counts; and a unit weighs the
+   * nearest cities on its own land, not the nearest as the crow flies). 0,
+   * and it plays as before them, so the two can be set against each other.
+   */
+  readonly fixes?: number
 }
 
 export interface BotTable {
@@ -221,13 +509,24 @@ export const FIRST_BOTS: BotTable = {
     celebrate: 0,
     rule: 1,
     warAt: 100,
+    warAt2: 100,
+    warAt3: 100,
+    warAt4: 100,
+    warAt5: 100,
+    warAt6: 100,
+    warAir: 100,
+    airWing: 1,
     wars: 1,
+    leaderAt: 100,
     learnAttack: 1,
     learnDefense: 1,
     learnRule: 1,
     learnLand: 1,
     learnWorks: 1,
     learnSea: 0.5,
+    aloneFrom: 0,
+    shareAlone: 100,
+    aloneSea: 0,
   },
   cities: {
     food: 1,
@@ -244,6 +543,23 @@ export const FIRST_BOTS: BotTable = {
     colonies: 1,
     colonyReach: 20,
     settlersEvery: 3,
+    settlersEvery2: 3,
+    settlersEvery3: 3,
+    settlersEvery4: 3,
+    settlersEvery5: 3,
+    settlersEvery6: 3,
+    settlersFood: 0,
+    settlersProduction: 0,
+    settlersSize: 2,
+    landFirst: 0,
+    workedFirst: 0,
+    colonyEarly: 0,
+    colonyGuards: 0,
+    capitalWalk: 0,
+    guessSites: 0,
+    claims: 0,
+    feedSettlers: 0,
+    capitalFood: 0,
     waterworks: 0,
     siteReach: 10,
     siteWorth: 6,
@@ -280,6 +596,54 @@ export const FIRST_BOTS: BotTable = {
     flak: 1,
     warships: 0.25,
     ferries: 2,
+    seaShare: 0,
+    landing: 1,
+    escorts: 0,
+    standing: 0,
+    scouts: 2,
+    scoutReach: 20,
+    hutReach: 6,
+    explorers: 1,
+    seaScouts: 1,
+    aloneScouts: 0,
+    seesAll: 0,
+    fixes: 1,
+    invade: 0,
+    invadeAt: 100,
+    invadeForce: 100,
+    invadeOdds: 40,
+    invadeTurns: 25,
+    invadeTax: 60,
+    wing: 4,
+    lift: 4,
+    invadeShare: 0,
+    invadeUnits: 20,
+    invadeCover: 60,
+    invadeGrade: 0,
+    invadeHold: 0,
+    invadeKeep: 0,
+    groundOdds: 75,
+    invadeFrom: 12,
+    makePeace: 1,
+    invadeDump: 3,
+    invadeScouts: 2,
+    invadeStay: 1,
+    airClears: 2,
+    invadeLand: 0,
+    airAhead: 0,
+    bomberMin: 50,
+    airTax: 100,
+    fuelFirst: 1,
+    landForward: 1,
+    raidNear: 6,
+    carriers: 2,
+    carrierWing: 3,
+    invadeKnow: 75,
+    respond: 0,
+    wary: 0,
+    flakBombed: 2,
+    wallsAt: 2,
+    bomberOdds: 25,
   },
 }
 
@@ -289,6 +653,19 @@ export const FIRST_BOTS: BotTable = {
  * the share went by the age has its one share in every age, and one from
  * before the tax and the Luxury did has its one of each in every age.
  */
+/** One of a table's numbers that go by the age: the first age's under `name`, the others under `name2` to `name6`. A table of a game saved before they went by the age has the one, for every age. */
+export function byAge(numbers: object, name: string, age: number): number {
+  const loose = numbers as Record<string, number | undefined>
+  const first = loose[name] as number
+  const at = Math.max(1, Math.min(6, age))
+  return at === 1 ? first : (loose[`${name}${at}`] ?? first)
+}
+
+/** Does a table play with the corrections of 11 December 2026? A table of a game saved before them does. */
+export function fixed(table: BotTable): boolean {
+  return (table.military.fixes ?? 1) >= 0.5
+}
+
 /** How far from every other city a table founds its own: a table of a game saved before the number was (decision 178) has none, and is read as the first. */
 export function cityGapOf(table: BotTable): number {
   return table.cities.cityGap ?? RIVAL_CITY_GAP
@@ -303,10 +680,12 @@ export function wholeTable(table: BotTable): BotTable {
     ...{ tax2: tax, tax3: tax, tax4: tax, tax5: tax, tax6: tax },
     ...{ luxury2: luxury, luxury3: luxury, luxury4: luxury, luxury5: luxury, luxury6: luxury },
   }
+  const war = table.government?.warAt ?? FIRST_BOTS.government.warAt
+  const every = table.cities?.settlersEvery ?? FIRST_BOTS.cities.settlersEvery
   return {
     kind: 'bots',
-    government: { ...FIRST_BOTS.government, ...ages, ...table.government },
-    cities: { ...FIRST_BOTS.cities, ...table.cities },
+    government: { ...FIRST_BOTS.government, ...ages, ...{ warAt2: war, warAt3: war, warAt4: war, warAt5: war, warAt6: war }, ...table.government },
+    cities: { ...FIRST_BOTS.cities, ...{ settlersEvery2: every, settlersEvery3: every, settlersEvery4: every, settlersEvery5: every, settlersEvery6: every }, ...table.cities },
     military: { ...FIRST_BOTS.military, ...table.military },
   }
 }

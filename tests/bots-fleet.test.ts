@@ -157,11 +157,14 @@ describe("the military bot's aircraft", () => {
     expect(betterCraft(one, 0, plane(21, 0, WEST, 'fighter'), FIRST_BOTS)).toBeNull()
   })
 
-  it('are met with an anti-aircraft gun in a city an enemy aircraft can reach', () => {
-    const { ground, state } = twoCities(plane(0, 1, EAST), unit(1, 0, WEST, Soldier.Defender, 'pike'))
+  it('are met with an anti-aircraft gun in a city an enemy aircraft it sees can reach', () => {
+    // The aircraft flies where the city sees it: one it does not see, in its own city across the field, calls for no gun.
+    const { ground, state } = twoCities(plane(0, 1, at(3, 4)), unit(1, 0, WEST, Soldier.Defender, 'pike'))
     const knowing = { ...state, science: [AIR, AIR] }
     const west = townAt(knowing, WEST)!
     const gun = { kind: 'unit', soldier: Soldier.Defender, weapon: weaponByKey('anti-aircraft-gun').id }
+    const unseen = { ...knowing, units: knowing.units.map((one) => (one.id === 0 ? { ...one, hex: EAST } : one)) }
+    expect(craftOrder(ground, unseen, 0, west, withMilitary({ aircraft: 0 }), craftOf(ground, unseen, 0), 0)).toBeNull()
     expect(craftOrder(ground, knowing, 0, west, withMilitary({ aircraft: 0 }), craftOf(ground, knowing, 0), 0)).toEqual(gun)
     expect(craftOrder(ground, knowing, 0, west, withMilitary({ aircraft: 0, flak: 0 }), craftOf(ground, knowing, 0), 0)).toBeNull()
     const gunned = { ...knowing, units: [...knowing.units, unit(2, 0, WEST, Soldier.Defender, 'anti-aircraft-gun')] }

@@ -34,11 +34,12 @@
  * and one on a carrier goes down with it.
  */
 
+import { watched } from '../game/watch.ts'
 import { nextUint32 } from '../core/rng.ts'
 import { gridDistance } from '../hex/grid.ts'
 import { atWar, razeCity, refuelled, roomToLand, townAt, unitById } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
-import { afterWin, ATTACK_COST, defenseOf } from './battle.ts'
+import { afterWin, ATTACK_COST, defenseOf, raidNoted } from './battle.ts'
 import type { Odds } from './battle.ts'
 import { reachOf, SPENT } from './movement.ts'
 import type { Knowledge, Reach } from './movement.ts'
@@ -136,7 +137,7 @@ export interface Bombing {
 export { razeCity }
 
 /** Bomb a city beside the aircraft. Null, and nothing changes, if it cannot. */
-export function bombCity(ground: Ground, game: GameState, unitId: number, hex: number): Bombing | null {
+function bombCityNow(ground: Ground, game: GameState, unitId: number, hex: number): Bombing | null {
   const unit = unitById(game, unitId)
   const town = townAt(game, hex)
   if (!unit || !town || !beside(ground, unit.hex, hex) || !bombTargets(ground, game, unit).includes(hex)) return null
@@ -173,4 +174,9 @@ export function bombCity(ground: Ground, game: GameState, unitId: number, hex: n
   const razed = razeCity(ground, next, hex)
   const landing = refuelled(razed.game, unitId)
   return { game: landing.game, ground: razed.ground, report: { unit, city: hex, odds, roll, won, razed: true, destroyed: razed.lost, refuel: landing.paid } }
+}
+
+/** `bombCity`, told to whoever watches (game/watch.ts). */
+export function bombCity(ground: Ground, game: GameState, unitId: number, hex: number): Bombing | null {
+  return watched(ground, game, () => raidNoted(game, unitId, hex, bombCityNow(ground, game, unitId, hex)), () => ({ kind: 'bomb', unit: unitId, hex }))
 }

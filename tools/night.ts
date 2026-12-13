@@ -17,8 +17,9 @@
  *   tournament: one of the last 24 candidates that held their own against
  *   a champion. The players meet each other, not a table from outside. A
  *   game is played to the end, turn 600;
- * - a game scores 1 for the side a winner belongs to, and in a game that
- *   reaches turn 600 each side scores its share of the game's score;
+ * - a game is scored by points (`sideScore` in match.ts): 2 to the side of a
+ *   nation that wins before turn 600 ends, 1 to the side the game goes to
+ *   when turn 600 ends;
  * - the two candidates that scored best then play the champion itself on
  *   150 new worlds, 300 games each. One that scores 0.530 or more plays it
  *   on 150 worlds more, and if it has 0.530 or more over all 600 games it

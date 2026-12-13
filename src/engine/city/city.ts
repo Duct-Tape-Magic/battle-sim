@@ -818,6 +818,11 @@ export function outputOf(ground: Ground, game: GameState, town: Town): Output {
   return output
 }
 
+/** What a city would come to as it is given, worked out afresh and not kept: for a rival that asks about a city as it might be (src/engine/bots/civics.ts). */
+export function outputFresh(ground: Ground, game: GameState, town: Town): Output {
+  return outputNow(ground, game, town)
+}
+
 function outputNow(ground: Ground, game: GameState, town: Town): Output {
   if (town.auto) return autoPlaced(ground, game, town)
   const land = landOf(ground, town.hex)

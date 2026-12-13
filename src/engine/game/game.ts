@@ -27,6 +27,7 @@ import type { HutFind } from '../units/huts.ts'
 import type { Unit } from '../units/unit.ts'
 import type { Playbook } from '../ai/playbook.ts'
 import type { Campaign } from '../bots/campaign.ts'
+import type { Invasion } from '../bots/invasion.ts'
 import type { BotTable } from '../bots/table.ts'
 import type { Alarm, Objective, Picture } from '../ai/picture.ts'
 
@@ -208,6 +209,10 @@ export interface GameState {
   readonly losses?: readonly (readonly number[])[]
   /** For each such nation, the city its field army is going for together, or null (see src/engine/bots/campaign.ts). */
   readonly campaigns?: readonly (Campaign | null)[]
+  /** For each nation, the attacks from the air on its cities of late (see `raidsOn`). */
+  readonly raids?: readonly (readonly Raid[])[]
+  /** For each such nation, the nation it means to take whole, or null (see src/engine/bots/invasion.ts). */
+  readonly invasions?: readonly (Invasion | null)[]
   /** For each such nation, the Production its military is still owed of its share. */
   readonly owed?: readonly number[]
   /** For each nation the computer plays with a memory, what it knows of the others' units (see src/engine/ai/picture.ts). */
@@ -440,6 +445,32 @@ const HOLDERS = new WeakMap<GameState['cities'], Map<number, number>>()
  * A nation takes the city on a hex, from another nation or from nobody.
  * A nation that loses its last city is finished: its units disband.
  */
+/** An attack from the air on a city: the turn, and the hex of the city. Its ruler sees every one. */
+export interface Raid {
+  readonly turn: number
+  readonly hex: number
+}
+
+/** An attack from the air is remembered this many turns. */
+export const RAID_MEMORY = 20
+
+/** The attacks from the air on a nation's cities in the last `RAID_MEMORY` turns: on what stands in them, and bombing runs. */
+export function raidsOn(game: GameState, nation: number): readonly Raid[] {
+  return (game.raids?.[nation] ?? []).filter((raid) => game.turn - raid.turn < RAID_MEMORY)
+}
+
+/** The game with one more attack from the air on a city of a nation's, this turn; what is too old to count is dropped. */
+export function withRaid(game: GameState, nation: number, hex: number): GameState {
+  if (nation < 0 || nation >= game.nations.length) return game
+  return {
+    ...game,
+    raids: game.nations.map((_, other) => {
+      const kept = (game.raids?.[other] ?? []).filter((raid) => game.turn - raid.turn < RAID_MEMORY)
+      return other === nation ? [...kept, { turn: game.turn, hex }] : kept
+    }),
+  }
+}
+
 /** A city lost is remembered this many turns. */
 export const LOSS_MEMORY = 20
 

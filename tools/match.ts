@@ -6,6 +6,7 @@
 
 import { FIRST_DIFFICULTY, NATIONS } from '../src/data/nations.ts'
 import type { Playbook } from '../src/engine/ai/playbook.ts'
+import { withBots } from '../src/engine/bots/knows.ts'
 import { isBotTable, wholeTable } from '../src/engine/bots/table.ts'
 import type { BotTable } from '../src/engine/bots/table.ts'
 import { playSide } from '../src/engine/ai/skirmishAi.ts'
@@ -78,11 +79,12 @@ export function playMatch(job: MatchJob): MatchResult {
     return { winner: -1, turns: 0, cities: job.books.map(() => 0), scores: job.books.map(() => 0), played: false }
   }
   // A table for the three bots goes to them; a playbook to the old rivals.
-  let game: GameState = {
-    ...started,
-    playbooks: job.books.map((book) => (isBotTable(book) ? null : book)),
-    bots: job.books.map((book) => (isBotTable(book) ? wholeTable(book) : null)),
-  }
+  // The nations the three bots play start knowing only what their units see, as in a game the app starts (knows.ts).
+  let game: GameState = withBots(
+    ground,
+    { ...started, playbooks: job.books.map((book) => (isBotTable(book) ? null : book)) },
+    job.books.map((book) => (isBotTable(book) ? wholeTable(book) : null)),
+  )
   const attacks = [0, 0, 0, 0, 0, 0]
   const attacksWon = [0, 0, 0, 0, 0, 0]
   /** For each of `SIZE_TURNS`, the mean citizens of a city of every seat. */
@@ -144,16 +146,22 @@ export function playMatch(job: MatchJob): MatchResult {
 }
 
 /**
- * How a game went for the seats in `mine`, from 0 to 1: 1 if one of them
- * won, 0 if another seat did, and in a game that reached turn 600 with
- * neither, their share of the score of all the nations: the game itself
- * gives such a game to the highest score. (Until 7 December 2026 it was
- * their share of the cities held, which a nation that founds no more
- * cities than it rules well could never win.)
+ * How a game went for the seats in `mine`, from 0 to 1, by points (the
+ * user's rule of 11 December 2026): 2 points to the side of a nation that
+ * wins before turn 600 ends, as the last one in play or as the Dominant
+ * Superpower, and 1 point to the side of the nation the game goes to when
+ * turn 600 ends, the highest score (between equal scores, the seat that
+ * moves first, as in the game). What is returned is the side's points less
+ * the other seats' points, moved onto 0 to 1 so that 0.5 is still even:
+ * 1 for a win before the end, 0.75 for a win at the end, 0.25 for a loss
+ * at the end, 0 for a loss before it. Two sides' scores differ by exactly
+ * their difference in points, a quarter for a point. (Until then a game
+ * that reached turn 600 gave each side its share of the score of all the
+ * nations, and until 7 December 2026 its share of the cities held.)
  */
 export function sideScore(result: MatchResult, mine: readonly number[]): number {
   if (result.winner >= 0) return mine.includes(result.winner) ? 1 : 0
-  const all = result.scores.reduce((sum, count) => sum + count, 0)
-  if (all === 0) return 0.5
-  return mine.reduce((sum, seat) => sum + (result.scores[seat] ?? 0), 0) / all
+  const most = Math.max(...result.scores)
+  if (!(most > 0)) return 0.5
+  return mine.includes(result.scores.indexOf(most)) ? 0.75 : 0.25
 }

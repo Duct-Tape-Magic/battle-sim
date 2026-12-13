@@ -36,6 +36,7 @@ import { defenseOf } from '../units/battle.ts'
 import { routeTo } from '../units/movement.ts'
 import { isLandUnit, isUnarmed, numbersOf } from '../units/unit.ts'
 import type { Unit } from '../units/unit.ts'
+import { knownCities, knownOf } from './knows.ts'
 import type { BotTable } from './table.ts'
 
 export interface Campaign {
@@ -123,6 +124,7 @@ export function planCampaign(
   army: readonly Unit[],
   foe: (other: number) => boolean,
   shut?: Uint8Array,
+  shutKey?: string,
 ): Campaign | null {
   if (table.military.campaign < 0.5) return null
   const mine = game.cities[nation] ?? []
@@ -144,8 +146,8 @@ export function planCampaign(
   }
 
   // A new one: the city worth most for what it would cost.
-  const prizes = ground.development.cities
-    .map((city) => city.hex)
+  // Of the cities it knows of (knows.ts).
+  const prizes = knownCities(ground, knownOf(ground, game, nation))
     .filter((hex) => foe(holderOf(game, hex)))
     .map((hex) => ({ hex, near: Math.min(...mine.map((city) => gridDistance(ground.map, city, hex))) }))
     .sort((a, b) => a.near - b.near || a.hex - b.hex)
@@ -155,7 +157,7 @@ export function planCampaign(
   for (const { hex } of prizes) {
     const need = needFor(ground, game, nation, table, hex, onLand)
     if (need <= 0) continue
-    const walk = routeTo(ground, 'foot', hex, shut)
+    const walk = routeTo(ground, 'foot', hex, shut, shutKey)
     let muster = -1
     for (const city of mine) if (walk.at(city) < Infinity && (muster < 0 || walk.at(city) < walk.at(muster))) muster = city
     if (muster < 0) continue

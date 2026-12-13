@@ -30,21 +30,27 @@ import { RATE_STEP } from '../../data/economy.ts'
 import type { Rates } from '../../data/economy.ts'
 import { GOVERNMENTS } from '../../data/governments.ts'
 import { Soldier } from '../../data/soldiers.ts'
-import { isFlak, weaponsNow } from '../../data/weapons.ts'
+import { attacksOf, FIGHTERS, isFlak, weaponsNow } from '../../data/weapons.ts'
 import type { WeaponDef } from '../../data/weapons.ts'
 import { WONDERS } from '../../data/wonders.ts'
 import { setRates } from '../city/build.ts'
 import { budgetOf } from '../city/city.ts'
 import { chosenGovernment, governmentOf, governmentsOf, revolutionBar, startRevolution } from '../city/government.ts'
-import { canLandNear, seaReach } from '../ai/navy.ts'
+import { canLandNear, ferryFor, seaReach } from '../ai/navy.ts'
 import { strengthBeside } from '../diplomacy/diplomacy.ts'
-import { inPlay, Relation, relationOf } from '../game/game.ts'
+import { hasMet, inPlay, Relation, relationOf, scoreOf } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
 import { openDiscoveries, scienceOf, setResearch } from '../science/science.ts'
 import { routeTo, regionsOf } from '../units/movement.ts'
+import { attacksLeft, countsAttacks, unitWeapon } from '../units/unit.ts'
 import { unitNumbers } from '../units/numbers.ts'
 import { buildingWorth, wonderWorth } from './cities.ts'
+import { bestLuxury } from './civics.ts'
 import { ageOf, luxuryInAge, taxInAge } from './share.ts'
+import { shoreKnown } from './fleet.ts'
+import { fuelDue, invades, invasionOf, isBomber, peaceFor, strikeTarget } from './invasion.ts'
+import { knownOf, knownRoute } from './knows.ts'
+import { byAge } from './table.ts'
 import type { BotTable } from './table.ts'
 
 /** The discoveries that let Settlers improve the land. */
@@ -70,10 +76,22 @@ const LOSS_TURNS = 10
 /** Set the nation's rates for the turn. */
 export function runRates(ground: Ground, start: GameState, nation: number, table: BotTable): GameState {
   const age = ageOf(start, nation)
-  const tax = whole(taxInAge(table, age))
+  // While its invasion strikes, its tax is no less than the plan asks: the attacks of its bombers and tanks are paid in money.
+  const striking = invades(table) && strikeTarget(start, nation) >= 0 && start.units.some((unit) => unit.owner === nation && countsAttacks(unit))
+  // And while a bomber of the strike waits for fuel, the tax its table names for that: every attack from the air is worth its money.
+  // The same in the turns before the strike, while its plan is made and the fuel it keeps money for is not there yet.
+  const plan = invasionOf(start, nation)
+  const short = invades(table) && plan !== null && plan.phase !== 'rest' && fuelDue(start, nation, table) > (start.treasury[nation] ?? 0)
+  // (With the air plan the fuel it keeps money for is some turns' worth for all its bombers, `airChest`: its tax is up from the day the plan is made.)
+  const dry = short || (striking && start.units.some((unit) => unit.owner === nation && isBomber(unit) && countsAttacks(unit) && attacksLeft(unit) <= 0))
+  const tax = whole(Math.max(taxInAge(table, age), striking ? (table.military.invadeTax ?? 0) : 0, dry ? (table.military.airTax ?? 100) : 0))
   // A government whose cities celebrate has a Luxury of its own.
-  const luxury = Math.min(whole(governmentOf(start, nation).celebrates ? table.government.celebrate : luxuryInAge(table, age)), 100 - tax)
-  let rates: Rates = { tax, luxury, science: 100 - tax - luxury }
+  // And a table that works it out (`lovePlan`, civics.ts) sets what brings most this turn: high while its cities can celebrate and grow, low when not.
+  const loves = (table.government.lovePlan ?? 0) > 0 && governmentOf(start, nation).celebrates
+  // (With `loveAll` it may take the tax too, while no strike and no fuel asks for money.)
+  const lowest = (table.government.loveAll ?? 0) >= 0.5 && !striking && !dry ? 0 : tax
+  const luxury = loves ? bestLuxury(ground, start, nation, table, tax, table.government.lovePlan ?? 0, lowest) : Math.min(whole(governmentOf(start, nation).celebrates ? table.government.celebrate : luxuryInAge(table, age)), 100 - tax)
+  let rates: Rates = { tax: Math.min(tax, 100 - luxury), luxury, science: 100 - Math.min(tax, 100 - luxury) - luxury }
   let game = setRates(start, nation, rates)
   const money = game.treasury[nation] ?? 0
   for (;;) {
@@ -136,7 +154,7 @@ interface Worths {
   readonly rest: Map<string, number>
 }
 
-function worths(game: GameState, nation: number, table: BotTable, bySea: boolean): Worths {
+function worths(game: GameState, nation: number, table: BotTable, bySea: boolean, alone = false): Worths {
   const known = new Set(scienceOf(game, nation).known)
   const has = (key: string | null): boolean => key === null || known.has(key)
   const numbers = table.government
@@ -149,6 +167,13 @@ function worths(game: GameState, nation: number, table: BotTable, bySea: boolean
     if (weapon.kind === 'hand') defenseNow = Math.max(defenseNow, unitNumbers(Soldier.Defender, weapon).defense)
   }
   const now = chosenGovernment(game, nation).id
+  // A nation cut off gets at the others by sea: first any ship that carries, to look for them along the coast; and then one that
+  // leaves the coast and carries enough for an invasion (a galley keeps to the coast and carries 2).
+  const ferry = alone ? ferryFor(game, nation) : null
+  const seekAny = alone && ferry === null
+  const crosses = (weapon: WeaponDef): boolean => weapon.travel === 'sea' && weapon.carries >= CROSSING_CARRIES && weapon.deepWater
+  const seekDeep = alone && !weaponsNow().some((weapon) => crosses(weapon) && has(weapon.discovery))
+  const seek = numbers.aloneSea ?? 0
   const attack = new Map<string, number>()
   const defense = new Map<string, number>()
   const rest = new Map<string, number>()
@@ -162,7 +187,8 @@ function worths(game: GameState, nation: number, table: BotTable, bySea: boolean
     if (has(weapon.discovery)) continue
     // An aircraft is a weapon to attack with for a nation that keeps aircraft; a ship is worth what its table says to one with a port on open sea.
     if (weapon.travel === 'air' && table.military.aircraft > 0) most(attack, weapon.discovery, weapon.attack / Math.max(0.1, attackNow) - 1)
-    if (weapon.travel === 'sea' && bySea) add(weapon.discovery, numbers.learnSea)
+    // To a nation alone that can build no ship to carry soldiers, the discovery of one is worth what its table says (`aloneSea`).
+    if (weapon.travel === 'sea' && bySea) add(weapon.discovery, Math.max(numbers.learnSea, weapon.carries > 0 && (seekAny || (seekDeep && crosses(weapon))) ? seek : 0))
     if (!forLand(weapon)) continue
     most(attack, weapon.discovery, fieldWorth(crewOf(weapon), weapon, table.military.speed) / Math.max(0.1, attackNow) - 1)
     if (weapon.kind === 'hand') most(defense, weapon.discovery, unitNumbers(Soldier.Defender, weapon).defense / Math.max(0.1, defenseNow) - 1)
@@ -181,28 +207,30 @@ function worths(game: GameState, nation: number, table: BotTable, bySea: boolean
  * else the discoveries on it bring; and it is worth that for each point of
  * science the whole way costs.
  */
-export function runScience(game: GameState, nation: number, table: BotTable, bySea = false): GameState {
+export function runScience(game: GameState, nation: number, table: BotTable, bySea = false, cutOff = false): GameState {
   const science = scienceOf(game, nation)
   // The choice comes of what the nation knows, its government, the wonders built and its table: while those are the same, so is the choice.
   const rule = chosenGovernment(game, nation).id
   const kept = CHOICES[nation]
-  if (kept && kept.known === science.known && kept.wonders === game.wonders && kept.rule === rule && kept.table === table && kept.bySea === bySea) {
+  // Cut off: it knows of no city of another nation that it can march to (`cutOffBySea`). Then the sea is its only way.
+  const alone = bySea && cutOff && (table.government.aloneSea ?? 0) > 0
+  if (kept && kept.known === science.known && kept.wonders === game.wonders && kept.rule === rule && kept.table === table && kept.bySea === bySea && kept.alone === alone) {
     return kept.next === null || science.researching === kept.next ? game : setResearch(game, nation, kept.next)
   }
-  const next = researchFor(game, nation, table, bySea)
-  CHOICES[nation] = { known: science.known, wonders: game.wonders, rule, table, bySea, next }
+  const next = researchFor(game, nation, table, bySea, alone)
+  CHOICES[nation] = { known: science.known, wonders: game.wonders, rule, table, bySea, alone, next }
   return next === null || science.researching === next ? game : setResearch(game, nation, next)
 }
-const CHOICES: ({ readonly known: readonly string[]; readonly wonders: GameState['wonders']; readonly rule: number; readonly table: BotTable; readonly bySea: boolean; readonly next: string | null } | undefined)[] = []
+const CHOICES: ({ readonly known: readonly string[]; readonly wonders: GameState['wonders']; readonly rule: number; readonly table: BotTable; readonly bySea: boolean; readonly alone: boolean; readonly next: string | null } | undefined)[] = []
 
 /** The discovery the nation should work toward now, or null with none open. */
-function researchFor(game: GameState, nation: number, table: BotTable, bySea: boolean): string | null {
+function researchFor(game: GameState, nation: number, table: BotTable, bySea: boolean, alone = false): string | null {
   const open = openDiscoveries(game, nation)
   if (open.length === 0) return null
   const numbers = table.government
   const science = scienceOf(game, nation)
   const known = new Set(science.known)
-  const worth = worths(game, nation, table, bySea)
+  const worth = worths(game, nation, table, bySea, alone)
   const own = (key: string): number => numbers.learnAttack * (worth.attack.get(key) ?? 0) + numbers.learnDefense * (worth.defense.get(key) ?? 0) + (worth.rest.get(key) ?? 0)
   let best: readonly string[] = []
   let most = 0
@@ -231,10 +259,30 @@ function researchFor(game: GameState, nation: number, table: BotTable, bySea: bo
   return pick(onWay.length > 0 ? onWay : open).key
 }
 
+/** The least a ship must carry to take an invasion over the sea (invasion.ts asks the same of a ferry). */
+const CROSSING_CARRIES = 3
+
+/**
+ * Is the nation cut off: so many turns into the game (`seaFrom`; without it `aloneFrom`), does it know of no city of a nation still in play that it can
+ * march to? It may have met nobody, or only nations over the sea. Asked for a table that gives the sea a worth then (`aloneSea`).
+ */
+export function cutOffBySea(ground: Ground, game: GameState, nation: number, table: BotTable): boolean {
+  const from = table.government.seaFrom ?? table.government.aloneFrom ?? 0
+  if (from <= 0 || game.turn < from || (table.government.aloneSea ?? 0) <= 0) return false
+  for (let other = 0; other < game.nations.length; other++) if (other !== nation && inPlay(game, other) && canMarchTo(ground, game, nation, other)) return false
+  return true
+}
+
 /** Can the nation march from its first city to a city of another's? */
 export function canMarchTo(ground: Ground, game: GameState, nation: number, other: number): boolean {
   const from = game.cities[nation]?.includes(game.home[nation]) ? game.home[nation] : game.cities[nation]?.[0]
   if (from === undefined || from < 0) return false
+  // A nation that has not seen everything: to a city of the other's that it knows of, by the land it knows (knows.ts).
+  const known = knownOf(ground, game, nation)
+  if (!known.all) {
+    const walk = knownRoute(ground, 'foot', from, known)
+    return (game.cities[other] ?? []).some((hex) => known.explored[hex] === 1 && walk.at(hex) < Infinity)
+  }
   // Whether there is a way does not change with the cost of it: the answers are kept for as long as no step by foot comes or goes,
   // which is as long as the parts of the map for a unit on foot are the same table.
   const parts = regionsOf(ground, 'foot')
@@ -259,13 +307,49 @@ const MARCHES = new WeakMap<Int32Array, Map<number, boolean>>()
 /** Can the nation's ferries land soldiers near a city of another's? */
 export function canSailTo(ground: Ground, game: GameState, nation: number, other: number): boolean {
   const reach = seaReach(ground, game, nation)
-  return reach !== null && (game.cities[other] ?? []).some((hex) => canLandNear(ground, reach, hex))
+  const known = knownOf(ground, game, nation)
+  return reach !== null && (game.cities[other] ?? []).some((hex) => known.explored[hex] === 1 && canLandNear(ground, reach, hex) && shoreKnown(ground, game, nation, hex))
+}
+
+/** The bombers a nation has: its aircraft that are no fighters and make attacks. */
+export function bombersOf(game: GameState, nation: number): number {
+  let bombers = 0
+  for (const unit of game.units) {
+    if (unit.owner !== nation) continue
+    const weapon = unitWeapon(unit)
+    if (weapon && weapon.travel === 'air' && !FIGHTERS.includes(weapon.key) && attacksOf(weapon) > 0) bombers++
+  }
+  return bombers
+}
+
+/**
+ * How strong beside another a nation must be to make war on it, in percent
+ * of the other's strength: what its table asks in its age, and with a wing
+ * of bombers of its own the share of that its table sets (`warAir`).
+ */
+export function warAtNow(game: GameState, nation: number, table: BotTable): number {
+  const asked = byAge(table.government, 'warAt', ageOf(game, nation))
+  const share = table.government.warAir ?? 100
+  if (share === 100) return asked
+  return bombersOf(game, nation) >= Math.max(1, Math.round(table.government.airWing ?? 1)) ? (asked * share) / 100 : asked
 }
 
 /** Does the nation stand for war with another now, or for peace? */
 export function botStance(ground: Ground, game: GameState, nation: number, other: number, table: BotTable): 'war' | 'peace' {
+  // The nation its invasion strikes: war until the strike is over (invasion.ts).
+  if (invades(table) && strikeTarget(game, nation) === other) return 'war'
+  // The nation it means to invade, while it is still at war with it: peace, to deploy beside its cities in.
+  if (invades(table) && peaceFor(game, nation, table) === other) return 'peace'
   if (!canMarchTo(ground, game, nation, other) && !canSailTo(ground, game, nation, other)) return 'peace'
-  if (strengthBeside(game, nation, other) < table.government.warAt) return 'peace'
+  // The leader: a nation whose cities hold so much of the world is fought whatever the strengths.
+  const leaderAt = table.government.leaderAt ?? 100
+  if (leaderAt < 100) {
+    // By the scores the Nations window shows a player: its own and those of the nations it has met.
+    let all = 0
+    for (let one = 0; one < game.nations.length; one++) if (inPlay(game, one) && (one === nation || hasMet(game, nation, one))) all += scoreOf(game, one)
+    if (all > 0 && scoreOf(game, other) * 100 >= leaderAt * all) return 'war'
+  }
+  if (strengthBeside(game, nation, other) < warAtNow(game, nation, table)) return 'peace'
   let wars = 0
   for (let third = 0; third < game.nations.length; third++) {
     if (third === nation || third === other || !inPlay(game, third)) continue

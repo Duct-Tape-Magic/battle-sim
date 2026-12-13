@@ -18,13 +18,14 @@
  *   place.
  */
 
-import { ferryFor, landsOf, onReach, seaPorts, seaReach } from '../ai/navy.ts'
+import { ferryFor, onReach, seaPorts, seaReach } from '../ai/navy.ts'
 import type { SeaReach } from '../ai/navy.ts'
 import type { GameState, Ground } from '../game/game.ts'
 import { siteWorth } from '../game/start.ts'
 import { gridDistance } from '../hex/grid.ts'
 import { forEachWithin } from '../hex/regions.ts'
 import { canFound, hasRoom } from '../map/development.ts'
+import { knownOf, knownWorth, knowsShore, landsKnown, othersSeen, roomKnown } from './knows.ts'
 import { cityGapOf } from './table.ts'
 import type { BotTable } from './table.ts'
 
@@ -36,7 +37,7 @@ const CLEAR_REACH = 2
 const FAR_WEIGHT = 1 / 6
 
 /** The place last found for each nation, and what it was found from. */
-const KEPT: ({ cities: GameState['cities']; units: GameState['units']; science: GameState['science'][number]; table: BotTable; ground: Ground; site: number } | undefined)[] = []
+const KEPT: ({ cities: GameState['cities']; units: GameState['units']; science: GameState['science'][number]; table: BotTable; ground: Ground; site: number; explored: Uint8Array } | undefined)[] = []
 
 /** Is there a shore within reach of a hex, on the same land, that the nation's ships can lie beside? */
 function shoreNear(ground: Ground, reach: SeaReach, land: Int32Array, hex: number): boolean {
@@ -88,38 +89,45 @@ let sitesKept: { readonly cities: Ground['development']['cities']; readonly city
 export function colonySite(ground: Ground, game: GameState, nation: number, table: BotTable): number {
   const numbers = table.cities
   if (numbers.colonies <= 0) return -1
+  const known = knownOf(ground, game, nation)
   const kept = KEPT[nation]
-  if (kept && kept.cities === game.cities && kept.units === game.units && kept.science === game.science[nation] && kept.table === table && kept.ground === ground) return kept.site
+  if (kept && kept.cities === game.cities && kept.units === game.units && kept.science === game.science[nation] && kept.table === table && kept.ground === ground && kept.explored === known.explored) return kept.site
   let site = -1
   const ports = seaPorts(ground, game, nation)
   const reach = ports.length > 0 && ferryFor(game, nation) ? seaReach(ground, game, nation) : null
   if (reach) {
-    const land = landsOf(ground).label
+    const land = landsKnown(ground, knownOf(ground, game, nation))
     const home = new Set((game.cities[nation] ?? []).map((city) => land[city]))
-    const others = game.units.filter((unit) => unit.owner !== nation).map((unit) => unit.hex)
+    // The units of others that it sees: a place with one near is left alone.
+    const others = [...othersSeen(ground, game, nation)]
     let most = -Infinity
-    // Only the places a city could stand on that are worth enough are looked at: the same as looking at every hex.
-    const sites = sitesFor(ground, numbers.siteWorth, cityGapOf(table))
+    const gap = cityGapOf(table)
+    // Only the places a city could stand on that are worth enough are looked at: the same as looking at every hex. A nation that has
+    // not seen everything counts each by the land it has seen, keeps its distance from the cities it knows of, and must know a way
+    // there by sea (knows.ts).
+    const sites = sitesFor(ground, numbers.siteWorth, known.all ? gap : 1)
     for (const hex of sites.hexes) {
       if (land[hex] < 0 || home.has(land[hex])) continue
-      const worth = sites.worth[hex]
+      const worth = known.all ? sites.worth[hex] : knownWorth(ground, known, hex)
+      if (!known.all && (!(worth >= numbers.siteWorth) || !roomKnown(ground, known, hex, gap))) continue
       let far = Infinity
       for (const port of ports) far = Math.min(far, gridDistance(ground.map, port, hex))
       if (far > numbers.colonyReach) continue
       const score = worth - far * FAR_WEIGHT
       if (score <= most) continue
       if (others.some((other) => gridDistance(ground.map, other, hex) <= CLEAR_REACH) || !shoreNear(ground, reach, land, hex)) continue
+      if (!knowsShore(ground, known, ports, hex, SHORE_REACH + 1)) continue
       most = score
       site = hex
     }
   }
-  KEPT[nation] = { cities: game.cities, units: game.units, science: game.science[nation], table, ground, site }
+  KEPT[nation] = { cities: game.cities, units: game.units, science: game.science[nation], table, ground, site, explored: known.explored }
   return site
 }
 
 /** The port of the nation on open sea that Settlers standing on a hex would sail from for a place: the nearest the place they can walk to, or -1. */
 export function colonyPort(ground: Ground, game: GameState, nation: number, from: number, site: number): number {
-  const land = landsOf(ground).label
+  const land = landsKnown(ground, knownOf(ground, game, nation))
   let best = -1
   for (const port of seaPorts(ground, game, nation)) {
     if (land[port] !== land[from]) continue

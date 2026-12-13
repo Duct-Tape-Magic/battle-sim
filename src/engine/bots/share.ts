@@ -14,7 +14,7 @@
  */
 
 import { discoveryDef } from '../../data/discoveries.ts'
-import { lossesOf } from '../game/game.ts'
+import { hasMet, inPlay, lossesOf } from '../game/game.ts'
 import type { GameState } from '../game/game.ts'
 import { scienceOf } from '../science/science.ts'
 import type { BotTable } from './table.ts'
@@ -44,8 +44,35 @@ export function luxuryInAge(table: BotTable, age: number): number {
   return [rule.luxury, rule.luxury2, rule.luxury3, rule.luxury4, rule.luxury5, rule.luxury6][Math.max(1, Math.min(6, age)) - 1] ?? rule.luxury
 }
 
+/**
+ * Is the nation alone: has it met none of the nations still in play, so many turns into the game (`aloneFrom`; at 0 a table never
+ * asks)? Such a nation has nobody to march on and nobody marching on it. Followed through games on 13 December 2026, it kept a
+ * field army of 30 to 200 units at home for hundreds of turns and never learned to build a ship: its table gives the sea no worth
+ * in research while it has no war over it. A table that asks keeps a smaller army while alone (`shareAlone`), makes for the first
+ * ship that carries (`aloneSea`, government.ts) and sends more ships to look for the others (`aloneScouts`).
+ */
+export function isAlone(game: GameState, nation: number, table: BotTable): boolean {
+  const from = table.government.aloneFrom ?? 0
+  if (from <= 0 || game.turn < from) return false
+  for (let other = 0; other < game.nations.length; other++) if (other !== nation && inPlay(game, other) && hasMet(game, nation, other)) return false
+  return true
+}
+
+/** How many of its ships explore: what its table keeps for that, and `aloneScouts` if that is more while the nation is alone. */
+export function seaScoutsOf(game: GameState, nation: number, table: BotTable): number {
+  const usual = Math.max(0, Math.round(table.military.seaScouts ?? 1))
+  const alone = Math.round(table.military.aloneScouts ?? 0)
+  return alone > usual && isAlone(game, nation, table) ? alone : usual
+}
+
 /** The share of its Production a nation gives its military this turn, in percent. */
 export function shareNow(game: GameState, nation: number, table: BotTable): number {
-  const share = shareInAge(table, ageOf(game, nation)) + table.government.shareLost * lossesOf(game, nation)
+  // With an invasion on (invasion.ts), gathering or striking, the military has no less than the plan asks.
+  const plan = (table.military.invade ?? 0) >= 0.5 ? game.invasions?.[nation] : null
+  const war = plan && plan.phase !== 'rest' ? (table.military.invadeShare ?? 0) : 0
+  const inAge = shareInAge(table, ageOf(game, nation))
+  // A nation alone keeps no more than its table has for that.
+  const usual = isAlone(game, nation, table) ? Math.min(inAge, table.government.shareAlone ?? 100) : inAge
+  const share = Math.max(war, usual + table.government.shareLost * lossesOf(game, nation))
   return Math.max(0, Math.min(100, share))
 }

@@ -31,6 +31,7 @@
  *   A fighter's Attack and Defense are doubled against another aircraft.
  */
 
+import { watched } from '../game/watch.ts'
 import { Building, FORTRESS_PARTS, FORTRESS_PERCENT } from '../../data/buildings.ts'
 import { WINS_PER_PROMOTION } from '../../data/economy.ts'
 import { Improvement, improvementDef } from '../../data/improvements.ts'
@@ -39,7 +40,7 @@ import { withSpecialOps } from './training.ts'
 import { DUG_IN_PERCENT, ENTRENCHED_PERCENT, Terrain, terrainDef } from '../../data/terrain.ts'
 import { wondersFor } from '../city/wonders.ts'
 import { nextUint32 } from '../core/rng.ts'
-import { aloftByHex, atWar, loseCitizen, ownsCity, refuelled, townAt, unitById, unitsAt, unitsByHex } from '../game/game.ts'
+import { aloftByHex, atWar, holderOf, loseCitizen, ownsCity, refuelled, townAt, unitById, unitsAt, unitsByHex, withRaid } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
 import { ANTI_AIRCRAFT_PERCENT, FIGHTER_PERCENT, isFlak } from '../../data/weapons.ts'
 import { knows } from '../science/science.ts'
@@ -431,7 +432,7 @@ export function fallenIn(ground: Ground, game: GameState, odds: Odds, hex: numbe
   return destroyed
 }
 
-export function attackHex(ground: Ground, game: GameState, unitId: number, hex: number): Battle | null {
+function attackHexNow(ground: Ground, game: GameState, unitId: number, hex: number): Battle | null {
   const unit = unitById(game, unitId)
   if (!unit) return null
   const odds = oddsAgainst(ground, game, unit, hex)
@@ -472,4 +473,18 @@ export function attackHex(ground: Ground, game: GameState, unitId: number, hex: 
   // and a vehicle in the field must get to a city of its nation or aboard a carrier.
   const landing = counted ? refuelled(after, unit.id) : { game: after, paid: 0 }
   return { game: landing.game, report: { ...odds, hex, won, roll, destroyed, stack, sheltered, intercepted, promoted, citizen, refuel: landing.paid } }
+}
+
+/** `attackHex`, told to whoever watches (game/watch.ts). */
+export function attackHex(ground: Ground, game: GameState, unitId: number, hex: number): Battle | null {
+  return watched(ground, game, () => raidNoted(game, unitId, hex, attackHexNow(ground, game, unitId, hex)), () => ({ kind: 'attack', unit: unitId, hex }))
+}
+
+/** An attack as it came out, with the record of it kept if it was an aircraft's on a city (`raidsOn`): `before` is the game before it. */
+export function raidNoted<T extends { readonly game: GameState }>(before: GameState, unitId: number, hex: number, result: T | null): T | null {
+  if (!result) return result
+  const unit = unitById(before, unitId)
+  const owner = holderOf(before, hex)
+  if (!unit || !isAircraft(unit) || owner < 0 || owner === unit.owner) return result
+  return { ...result, game: withRaid(result.game, owner, hex) }
 }

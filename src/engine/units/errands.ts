@@ -11,6 +11,7 @@
  * gives both cities Trade every turn while their holders are not at war.
  */
 
+import { watched } from '../game/watch.ts'
 import { MOST_ROUTES, ROUTE_DISTANCE } from '../../data/economy.ts'
 import { Soldier } from '../../data/soldiers.ts'
 import { orderCost } from '../city/build.ts'
@@ -84,7 +85,7 @@ export function errandsOf(ground: Ground, game: GameState, unit: Unit): ErrandCh
 }
 
 /** Send a caravan on an errand. The unit is used up. Null, changing nothing, if it cannot. */
-export function runErrand(ground: Ground, game: GameState, unitId: number, errand: Errand, city: number): GameState | null {
+function runErrandNow(ground: Ground, game: GameState, unitId: number, errand: Errand, city: number): GameState | null {
   const unit = unitById(game, unitId)
   if (!unit) return null
   const choice = errandsOf(ground, game, unit).find((one) => one.errand === errand && one.city === city)
@@ -99,4 +100,9 @@ export function runErrand(ground: Ground, game: GameState, unitId: number, erran
   return withTowns((one) =>
     one.hex === city ? { ...one, routes: [...one.routes, unit.home] } : one.hex === unit.home ? { ...one, routes: [...one.routes, city] } : one,
   )
+}
+
+/** `runErrand`, told to whoever watches (game/watch.ts). */
+export function runErrand(ground: Ground, game: GameState, unitId: number, errand: Errand, city: number): GameState | null {
+  return watched(ground, game, () => runErrandNow(ground, game, unitId, errand, city), () => ({ kind: 'errand', unit: unitId, errand, city }))
 }

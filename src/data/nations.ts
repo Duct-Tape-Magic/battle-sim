@@ -198,18 +198,21 @@ export interface DifficultyDef {
 }
 
 export const DIFFICULTIES: readonly DifficultyDef[] = [
-  { name: 'Recruit', text: 'Every rival plays a plain game: slow to settle new land, with money lying idle.' },
-  { name: 'Sergeant', text: "Two rivals in three play a Recruit's plain game. The third plays as well as a Captain's." },
-  { name: 'Captain', text: 'Every rival plays well: it has been through half the training.' },
+  { name: 'Recruit', text: 'Every rival plays well: it has been through half the training.' },
+  { name: 'Sergeant', text: "Two rivals in three play as well as a Recruit's. The third is one of a Captain's." },
+  { name: 'Captain', text: 'Every rival is the best that training found: it settles fast, makes for the Republic early and knows which weapons to make for.' },
   { name: 'Colonel', text: "Two rivals in three play as well as a Captain's. The third is one of a Marshal's." },
-  { name: 'Marshal', text: 'Every rival is the best that training found: it settles fast, keeps little money idle and knows which weapons to make for.' },
+  { name: 'Marshal', text: "Every rival plans its wars: it scouts a nation, gathers a force and strikes its cities all at once, by land, sea and air. It works out its Luxury for We Love the President's Day." },
 ]
 
 /**
- * The three players a rival can be: one that plays a plain game (of the
- * bots, the table they began training with; of the old rivals, the game of
- * version 1.0), one from the middle of the training, and the best that
- * training found.
+ * The three players a rival can be, by their grade. Of the old rivals: one
+ * that plays the game of version 1.0, one from the middle of the training,
+ * and the best that training found. Of the bots, since 13 December 2026:
+ * the one from the middle of the training (it was the medium one), the best
+ * that training found (it was the hard one), and the one that plans its
+ * invasions and works out its Luxury. The table the bots began training
+ * with is in no level now.
  */
 export const Grade = { Easy: 0, Medium: 1, Hard: 2 } as const
 
@@ -234,7 +237,7 @@ export const LEVEL_RIVALS: readonly { readonly most: number; readonly odd: numbe
  */
 export const RIVALS_ARE_BOTS = true
 
-/** The first level: every rival plays the plain game. */
+/** The first level: every rival is the easiest of the three players. */
 export const FIRST_DIFFICULTY = 0
 /** The level a new game is on unless you choose another. */
 export const USUAL_DIFFICULTY = 2

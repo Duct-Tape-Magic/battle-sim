@@ -20,27 +20,30 @@
  *    bot moves and fights with every armed unit.
  */
 
-import { UNIT_SUPPORT } from '../../data/economy.ts'
+import { BUY_BUILDING, UNIT_SUPPORT } from '../../data/economy.ts'
 import { buildingDef } from '../../data/buildings.ts'
 import { weaponDef } from '../../data/weapons.ts'
 import { seaPorts } from '../ai/navy.ts'
 import { settleMeetings } from '../ai/diplomacyAi.ts'
 import type { SideTurn, TurnStep } from '../ai/skirmishAi.ts'
 import { orderBar, sameOrder, setBuild } from '../city/build.ts'
-import { outputOf, townsOf } from '../city/city.ts'
+import { budgetOf, outputOf, townsOf } from '../city/city.ts'
 import type { Output } from '../city/city.ts'
 import { townAt, winnerOf } from '../game/game.ts'
 import type { BuildOrder, GameState, Ground, Town } from '../game/game.ts'
-import { rehomeUnpaid } from '../ai/support.ts'
+import { keepSettlers, rehomeUnpaid } from '../ai/support.ts'
 import { fortifyRested } from '../units/fortify.ts'
-import { isSettlers } from '../units/unit.ts'
-import { civicBuys, civicOrder, isCivic, landToImprove, runCaravans, runSettlers } from './cities.ts'
+import { hangarOf, isSettlers } from '../units/unit.ts'
+import { gridDistance } from '../hex/grid.ts'
+import { bestSite, civicBuys, civicOrder, claimsOf, feedsSettlers, isCivic, landPlan, landToImprove, landWaiting, runCaravans, runSettlers } from './cities.ts'
 import { runBotDiplomacy } from './diplomacy.ts'
-import { flatOutNet, forLand, runRates, runRule, runScience } from './government.ts'
+import { carrierFirst, isCarrierOrder } from './fleet.ts'
+import { runInvasion } from './invasion.ts'
+import { cutOffBySea, flatOutNet, forLand, runRates, runRule, runScience } from './government.ts'
 import { countOrder, foesSeen, holdsCities, isMilitaryOrder, militaryDrill, militaryOrder, militarySpends, moveArmy, shortOfGuards, staffOf } from './military.ts'
 import type { Staff } from './military.ts'
-import { shareNow } from './share.ts'
-import { owedOf, withOwed } from './table.ts'
+import { ageOf, shareNow } from './share.ts'
+import { byAge, owedOf, withOwed } from './table.ts'
 import type { BotTable } from './table.ts'
 import { Soldier } from '../../data/soldiers.ts'
 
@@ -74,21 +77,34 @@ export function runOrders(ground: Ground, start: GameState, nation: number, tabl
   let settlers =
     game.units.filter((unit) => unit.owner === nation && isSettlers(unit)).length +
     towns.filter((town) => town.build?.kind === 'unit' && town.build.soldier === Soldier.Settlers && town.shields > 0).length
-  const mostSettlers = 1 + Math.floor(towns.length / Math.max(1, table.cities.settlersEvery))
+  const mostSettlers = 1 + Math.floor(towns.length / Math.max(1, byAge(table.cities, 'settlersEvery', ageOf(game, nation))))
   const improve = landToImprove(ground, game, nation)
+  // A table that keeps Settlers on the land (`landPer`): it may have as many more as its plan asks, beyond those for new cities.
+  const land = landPlan(ground, game, nation, table)
+  // Those on their way to the land count: the Settlers at no work, and those in work in its cities, beyond what its cities-to-be take.
+  let tillers = Math.max(0, settlers - land.atWork - mostSettlers)
+  // The places its Settlers and the cities building Settlers have taken: a city orders more only for a place still free.
+  const claimed = claimsOf(ground, game, nation, table)
   // Its wonders are built in the city that makes the most.
   const wonderCity = [...towns].sort((a, b) => made(b) - made(a) || a.hex - b.hex)[0].hex
 
+  const waiting = (table.cities.civicPlan ?? 0) > 0 ? ((found) => found.hexes.length / (1 + Math.max(0, settlers - found.atWork)))(landWaiting(ground, game, nation)) : 0
+  // For a table that looks ahead: what its money finishes of its cities' orders, shared among them (2 money for a point of Production).
+  const bought = (table.cities.civicPlan ?? 0) > 0 ? Math.max(0, budgetOf(ground, game, nation).net) / BUY_BUILDING / towns.length : 0
   const military = (town: Town): BuildOrder | null => militaryOrder(ground, game, nation, town, table, staff, canKeepUnit(town))
   const civic = (town: Town): BuildOrder | null =>
     civicOrder(ground, game, nation, town, table, {
       output: outputs.get(town.hex) as Output,
       spare: money,
-      settlers: settlers < mostSettlers,
+      settlers: settlers < mostSettlers + land.atWork + land.more,
+      land: land.more > tillers,
       improve,
       wonders: town.hex === wonderCity,
       cities: towns.length,
       share: shareNow(game, nation, table),
+      claimed,
+      bought,
+      waiting,
     })
   const give = (town: Town, wanted: BuildOrder): void => {
     game = order(game, nation, town, wanted)
@@ -98,14 +114,41 @@ export function runOrders(ground: Ground, start: GameState, nation: number, tabl
       if (wanted.kind === 'unit' && holdsCities(wanted.soldier) && wanted.weapon !== null && forLand(weaponDef(wanted.weapon))) staff.defenders.set(town.hex, (staff.defenders.get(town.hex) ?? 0) + 1)
     } else {
       if (wanted.kind === 'building') money -= buildingDef(wanted.building).upkeep
-      if (wanted.kind === 'unit' && wanted.soldier === Soldier.Settlers) settlers++
+      if (wanted.kind === 'unit' && wanted.soldier === Soldier.Settlers) {
+        settlers++
+        if (settlers - land.atWork > mostSettlers) tillers++
+        if ((table.cities.claims ?? 0) >= 0.5) {
+          const site = bestSite(ground, game, nation, town.hex, table, claimed)
+          if (site >= 0) claimed.push(site)
+        }
+      }
     }
   }
 
+  // Could the city feed the Settlers it is building as far as the place they would go to? (Asked only of a table that cares.)
+  const fedFrom = (town: Town): boolean => {
+    if ((table.cities.feedSettlers ?? 0) < 0.5) return true
+    const site = bestSite(ground, game, nation, town.hex, table, claimed)
+    return feedsSettlers(ground, game, town, site >= 0 ? gridDistance(ground.map, town.hex, site) : -1, table.cities)
+  }
   let owed = owedOf(game, nation) + (shareNow(game, nation, table) / 100) * total
   const open: Town[] = []
+  // The first carrier (`carrierFirst`): started at once in the port that makes most, whatever that city was making, and kept in work.
+  const carrierNow = carrierFirst(ground, game, nation, table, towns, made)
+  // (Its first only: a city that has launched a carrier goes on to what the military asks next, not to a second one.)
+  const keepsCarrier = (table.military.carrierFirst ?? 0) >= 0.5 && !game.units.some((unit) => unit.owner === nation && hangarOf(unit) > 0)
   // A city with something stored goes on with the kind of order it has, while that can still be built.
   for (const town of towns) {
+    if (carrierNow && town.hex === carrierNow.hex) {
+      give(town, carrierNow.order)
+      owed -= made(town)
+      continue
+    }
+    if (keepsCarrier && isCarrierOrder(town.build) && orderBar(game, nation, town.hex, town.build as BuildOrder) === '') {
+      countOrder(staff, town.build as BuildOrder, town.hex)
+      owed -= made(town)
+      continue
+    }
     const going = town.build !== null && town.shields > 0 && orderBar(game, nation, town.hex, town.build) === ''
     if (!going) {
       open.push(town)
@@ -120,7 +163,8 @@ export function runOrders(ground: Ground, start: GameState, nation: number, tabl
       }
       give(town, wanted)
       owed -= made(town)
-    } else if (town.build?.kind === 'unit' && town.build.soldier === Soldier.Settlers && settlers > mostSettlers) {
+    } else if (town.build?.kind === 'unit' && town.build.soldier === Soldier.Settlers && (settlers > mostSettlers + land.atWork + land.more || !fedFrom(town))) {
+      // More Settlers in hand than its table allows, or Settlers this city could no longer feed on their way.
       open.push(town)
     } else if (town.build?.kind === 'building') {
       money -= buildingDef(town.build.building).upkeep
@@ -158,17 +202,19 @@ export function playBots(land: Ground, start: GameState, nation: number, table: 
   let ground = land
   const steps: TurnStep[] = []
   // The government bot. Whoever has come up to its borders since it last moved, it meets now.
-  let game = runBotDiplomacy(ground, settleMeetings(ground, start), nation, table)
+  let game = runInvasion(ground, settleMeetings(ground, start), nation, table)
+  game = runBotDiplomacy(ground, game, nation, table)
   game = runRule(game, nation, table)
   game = runRates(ground, game, nation, table)
-  game = runScience(game, nation, table, seaPorts(ground, game, nation).length > 0)
+  const bySea = seaPorts(ground, game, nation).length > 0
+  game = runScience(game, nation, table, bySea, bySea && cutOffBySea(ground, game, nation, table))
 
   // The cities, shared out between the military bot and the city bot; and the money.
   const staff = staffOf(ground, game, nation, table)
   game = runOrders(ground, game, nation, table, staff)
   game = militarySpends(game, nation, table, staffOf(ground, game, nation, table))
   game = civicBuys(game, nation, table)
-  game = militaryDrill(game, nation)
+  game = militaryDrill(game, nation, table)
 
   // The city bot's Settlers and Caravans.
   const settled = runSettlers(ground, game, nation, table, foesSeen(ground, game, nation))
@@ -186,6 +232,8 @@ export function playBots(land: Ground, start: GameState, nation: number, table: 
   }
   // A unit whose home cannot pay for it is given a home that can.
   game = rehomeUnpaid(ground, game, nation)
+  // And a city still short that would lose its Settlers for it lets a soldier go instead (a table that feeds its Settlers).
+  if ((table.cities.feedSettlers ?? 0) >= 0.5) game = keepSettlers(ground, game, nation)
   // Last of all, every unit that has stood still this turn fortifies.
   game = fortifyRested(game, nation)
   return { game, ground, steps }

@@ -15,6 +15,7 @@
  *   city done they move on to the nearest other city that has land left.
  */
 
+import { watched } from '../game/watch.ts'
 import { Improvement, improvementDef } from '../../data/improvements.ts'
 import { CLEAR, CLEAR_DISCOVERY, IMPROVE_TURNS, IMPROVE_TURNS_USUAL, PLANT, PLANT_DISCOVERY, ROAD_TRADE_LAND, WORKED_FIRST } from '../../data/land.ts'
 import { RAIL_TURNS } from '../../data/routes.ts'
@@ -104,7 +105,7 @@ export function worksFor(ground: Ground, game: GameState, unit: Unit): Work[] {
  * Set Settlers to build something where they stand. It uses up their
  * Movement for the turn. Returns null, and changes nothing, if they cannot.
  */
-export function orderWork(ground: Ground, game: GameState, unitId: number, build: Build): GameState | null {
+function orderWorkNow(ground: Ground, game: GameState, unitId: number, build: Build): GameState | null {
   const unit = unitById(game, unitId)
   if (!unit || unit.movesLeft < SPENT || !worksFor(ground, game, unit).some((work) => work.build === build)) return null
   const job = { build, left: workTurns(build, ground.map.terrain[unit.hex]) }
@@ -218,7 +219,7 @@ export function foundBar(ground: Ground, unit: Unit): string {
  * capital, and its home from then on. The land changes, so the new ground
  * comes back with the game. Null, and nothing changes, if they cannot.
  */
-export function foundCity(ground: Ground, game: GameState, unitId: number): { game: GameState; ground: Ground } | null {
+function foundCityNow(ground: Ground, game: GameState, unitId: number): { game: GameState; ground: Ground } | null {
   const unit = unitById(game, unitId)
   if (!unit || foundBar(ground, unit) !== '') return null
   return settle(ground, { ...game, units: game.units.filter((other) => other.id !== unitId) }, unit.owner, unit.hex)
@@ -351,3 +352,13 @@ export function autoSettle(
 
 // The making of a town is in city/found.ts, where a hut's tribe uses it too: the names it had here still work.
 export { besideWater, nameFor, newTown }
+
+/** `foundCity`, told to whoever watches (game/watch.ts). */
+export function foundCity(ground: Ground, game: GameState, unitId: number): { game: GameState; ground: Ground } | null {
+  return watched(ground, game, () => foundCityNow(ground, game, unitId), () => ({ kind: 'found', unit: unitId }))
+}
+
+/** `orderWork`, told to whoever watches (game/watch.ts). */
+export function orderWork(ground: Ground, game: GameState, unitId: number, build: Build): GameState | null {
+  return watched(ground, game, () => orderWorkNow(ground, game, unitId, build), () => ({ kind: 'work', unit: unitId, build }))
+}

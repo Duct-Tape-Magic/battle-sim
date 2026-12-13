@@ -12,6 +12,7 @@
  *   money. The old weapon is gone.
  */
 
+import { watched } from '../game/watch.ts'
 import { Building, buildingDef } from '../../data/buildings.ts'
 import {
   BUY_BUILDING,
@@ -157,7 +158,7 @@ export function buyBar(game: GameState, nation: number, hex: number): string {
 }
 
 /** Buy what a city is building: it is ready at the start of the nation's next turn. Null if it cannot. */
-export function buy(game: GameState, nation: number, hex: number): GameState | null {
+function buyNow(game: GameState, nation: number, hex: number): GameState | null {
   if (buyBar(game, nation, hex) !== '') return null
   const town = townAt(game, hex) as Town
   const price = buyPrice(game, nation, town) as number
@@ -293,7 +294,7 @@ export function rearmPrice(_game: GameState, _nation: number, weapon: number): n
 }
 
 /** Give a unit a new weapon. The old one is gone. Null, changing nothing, if it cannot. */
-export function rearm(game: GameState, unitId: number, weapon: number): GameState | null {
+function rearmNow(game: GameState, unitId: number, weapon: number): GameState | null {
   if (rearmBar(game, unitId, weapon) !== '') return null
   const unit = unitById(game, unitId)
   if (!unit) return null
@@ -319,13 +320,13 @@ export function rehomeBar(game: GameState, unitId: number): string {
  * pays for it (and feeds it, if it is Settlers), and the unit is lost with it.
  * Null, changing nothing, if it cannot.
  */
-export function rehome(game: GameState, unitId: number): GameState | null {
+function rehomeNow(game: GameState, unitId: number): GameState | null {
   if (rehomeBar(game, unitId) !== '') return null
   return { ...game, units: game.units.map((unit) => (unit.id === unitId ? { ...unit, home: unit.hex } : unit)) }
 }
 
 /** Disband a unit: it is gone, and costs nothing more. */
-export function disband(game: GameState, nation: number, unitId: number): GameState {
+function disbandNow(game: GameState, nation: number, unitId: number): GameState {
   const unit = unitById(game, unitId)
   if (!unit || unit.owner !== nation) return game
   return { ...game, units: game.units.filter((other) => other.id !== unitId) }
@@ -334,4 +335,28 @@ export function disband(game: GameState, nation: number, unitId: number): GameSt
 /** May a city send out Settlers now? They take a citizen with them. */
 export function canSendSettlers(town: Town): boolean {
   return town.citizens >= SETTLERS_MIN_CITIZENS
+}
+
+/** `buy`, told to whoever watches (game/watch.ts). */
+export function buy(game: GameState, nation: number, hex: number): GameState | null {
+  return watched(null, game, () => buyNow(game, nation, hex), () => ({ kind: 'buy', city: hex }))
+}
+
+/** `rearm`, told to whoever watches (game/watch.ts). */
+export function rearm(game: GameState, unitId: number, weapon: number): GameState | null {
+  return watched(null, game, () => rearmNow(game, unitId, weapon), () => ({ kind: 'rearm', unit: unitId, weapon }))
+}
+
+/** `rehome`, told to whoever watches (game/watch.ts). */
+export function rehome(game: GameState, unitId: number): GameState | null {
+  return watched(null, game, () => rehomeNow(game, unitId), () => ({ kind: 'rehome', unit: unitId }))
+}
+
+/** `disband`, told to whoever watches (game/watch.ts). */
+export function disband(game: GameState, nation: number, unitId: number): GameState {
+  const after = watched(null, game, () => {
+    const done = disbandNow(game, nation, unitId)
+    return done === game ? null : done
+  }, () => ({ kind: 'disband', unit: unitId }))
+  return after ?? game
 }

@@ -4,15 +4,17 @@ import { Soldier } from '../src/data/soldiers.ts'
 import { endPlayerTurn, playSide } from '../src/engine/ai/skirmishAi.ts'
 import { isCivic } from '../src/engine/bots/cities.ts'
 import { runScience } from '../src/engine/bots/government.ts'
+import { prizesOf } from '../src/engine/bots/fleet.ts'
+import { knownCities, knownOf, knownRoute, knownWorth, withBots } from '../src/engine/bots/knows.ts'
 import { isMilitaryOrder } from '../src/engine/bots/military.ts'
-import { botsOf, FIRST_BOTS, isBotTable, owedOf, wholeTable } from '../src/engine/bots/table.ts'
+import { botsOf, byAge, FIRST_BOTS, fixed, isBotTable, owedOf, wholeTable } from '../src/engine/bots/table.ts'
 import { TRAINED_BOTS } from '../src/engine/bots/trained.ts'
 import type { BotTable } from '../src/engine/bots/table.ts'
 import { ratesOf, townsOf } from '../src/engine/city/city.ts'
 import { startSide } from '../src/engine/city/turn.ts'
 import { groundOf, inPlay, restSide, winnerOf } from '../src/engine/game/game.ts'
 import type { GameState, Ground } from '../src/engine/game/game.ts'
-import { startGame } from '../src/engine/game/start.ts'
+import { siteWorth, startGame } from '../src/engine/game/start.ts'
 import { emptyDevelopment } from '../src/engine/map/development.ts'
 import { generateMap, mapSettings } from '../src/engine/map/generator.ts'
 import { scienceOf } from '../src/engine/science/science.ts'
@@ -28,7 +30,7 @@ function botGame(seed: string, tables: readonly (BotTable | null)[]): { ground: 
     player: -1,
     difficulty: FIRST_DIFFICULTY,
   })
-  return { ground, game: { ...started, bots: tables } }
+  return { ground, game: withBots(ground, started, tables) }
 }
 
 /** Play so many turns of a game the computer plays on every side. */
@@ -55,6 +57,8 @@ function play(start: { ground: Ground; game: GameState }, turns: number, from = 
 const withShare = (share: number): BotTable => ({
   ...FIRST_BOTS,
   government: { ...FIRST_BOTS.government, share, share2: share, share3: share, share4: share, share5: share, share6: share },
+  // No scouts: units that go exploring meet others and fight sooner, which is not what is counted here.
+  military: { ...FIRST_BOTS.military, scouts: 0 },
 })
 
 describe('the three bots', () => {
@@ -118,7 +122,8 @@ describe('the three bots', () => {
 
   it('hold their first city with the Defender they begin with when their table says so, and send it out when it does not', () => {
     // No guards for a city as such: only what the table says of the first city keeps anybody in it.
-    const table = (homeGuards: number): BotTable => ({ ...FIRST_BOTS, military: { ...FIRST_BOTS.military, guards: 0, guardsNear: 0, homeGuards } })
+    // The nations know the whole world here (`seesAll`), so that a Defender nothing keeps at home has a city of another's to go for.
+    const table = (homeGuards: number): BotTable => ({ ...FIRST_BOTS, military: { ...FIRST_BOTS.military, guards: 0, guardsNear: 0, homeGuards, seesAll: 1 } })
     const held = (homeGuards: number): boolean[] => {
       const { game } = play(botGame('bots-home', [table(homeGuards), table(homeGuards), table(homeGuards), table(homeGuards)]), 12)
       return game.nations.map((_, nation) => game.units.some((unit) => unit.owner === nation && unit.hex === game.home[nation] && isMilitary(unit)))
@@ -156,6 +161,40 @@ describe('the three bots', () => {
     // To attack: the bow hits twice as hard as the club and is one discovery off; the chariot hits no harder and is two.
     expect(scienceOf(runScience(game, 0, only('learnAttack')), 0).researching).toBe('bowmaking')
     expect(scienceOf(runScience(game, 0, only('learnLand')), 0).researching).toBe('farming')
+  })
+})
+
+describe('the numbers of the night of 11 December 2026', () => {
+  it('go by the age where a table names them so, and by its one number where it does not', () => {
+    expect(byAge({ warAt: 170, warAt4: 120 }, 'warAt', 1)).toBe(170)
+    expect(byAge({ warAt: 170, warAt4: 120 }, 'warAt', 4)).toBe(120)
+    expect(byAge({ warAt: 170, warAt4: 120 }, 'warAt', 5)).toBe(170)
+    expect(byAge({ settlersEvery: 2 }, 'settlersEvery', 9)).toBe(2)
+    // A table from before them has its one number in every age.
+    const old = wholeTable({ kind: 'bots', government: { warAt: 140 }, cities: { settlersEvery: 5 }, military: {} } as unknown as BotTable)
+    expect([old.government.warAt2, old.government.warAt6, old.cities.settlersEvery2, old.cities.settlersEvery6]).toEqual([140, 140, 5, 5])
+  })
+
+  it('start where the rivals played before them: nothing asked of a city that makes Settlers, the nearest land, no colony early, nobody sent over the sea', () => {
+    const { cities, military, government } = FIRST_BOTS
+    expect([cities.settlersFood, cities.settlersProduction, cities.settlersSize, cities.landFirst, cities.workedFirst, cities.colonyEarly, cities.colonyGuards]).toEqual([0, 0, 2, 0, 0, 0, 0])
+    expect([military.seaShare, military.landing, military.escorts, military.standing, military.fixes, government.leaderAt]).toEqual([0, 1, 0, 0, 1, 100])
+    expect(fixed({ ...FIRST_BOTS, military: { ...FIRST_BOTS.military, fixes: 0 } })).toBe(false)
+    // A table of a game saved before them plays with the corrections.
+    const { fixes: _none, ...before } = FIRST_BOTS.military
+    expect(fixed({ ...FIRST_BOTS, military: before as BotTable['military'] })).toBe(true)
+  })
+
+  it('have only the cities a table asks for make Settlers', () => {
+    // A table that asks ten citizens of a city that makes Settlers has made none by turn 40: every nation still has its one city.
+    // No scouts: one that walks onto a hut may find a tribe in it, which is a city no Settlers founded.
+    const table = (settlersSize: number): BotTable => ({ ...FIRST_BOTS, cities: { ...FIRST_BOTS.cities, settlersSize }, military: { ...FIRST_BOTS.military, scouts: 0 } })
+    const cities = (settlersSize: number): number[] => {
+      const { game } = play(botGame('bots-settlers', [table(settlersSize), table(settlersSize), table(settlersSize), table(settlersSize)]), 40)
+      return game.nations.map((_, nation) => game.cities[nation]?.length ?? 0)
+    }
+    expect(Math.max(...cities(10))).toBe(1)
+    expect(Math.max(...cities(2))).toBeGreaterThan(1)
   })
 })
 
@@ -209,5 +248,48 @@ describe('the rivals of a new game', () => {
     // Every rival has founded its first city, and what it plays by came through the turns.
     for (let nation = 1; nation < game.nations.length; nation++) expect(game.cities[nation].length).toBeGreaterThan(0)
     expect(game.bots?.filter((table) => table !== null)).toHaveLength(DEFAULT_SETUP.rivals)
+  })
+})
+
+describe('what a rival knows (11 December 2026): what a player in its place sees', () => {
+  const seenBy = (game: GameState, nation: number): number => game.explored[nation].reduce((sum, one) => sum + one, 0)
+
+  it('starts a game knowing only the land round its units, and a table for the tools knows it all', () => {
+    const { ground, game } = botGame('rivals-see', [FIRST_BOTS, { ...FIRST_BOTS, military: { ...FIRST_BOTS.military, seesAll: 1 } }, FIRST_BOTS, FIRST_BOTS])
+    const hexes = ground.map.width * ground.map.height
+    expect(seenBy(game, 0)).toBeGreaterThan(0)
+    expect(seenBy(game, 0)).toBeLessThan(hexes / 10)
+    expect(seenBy(game, 1)).toBe(hexes)
+    const known = knownOf(ground, game, 0)
+    expect(known.all).toBe(false)
+    expect(knownOf(ground, game, 1).all).toBe(true)
+    // Land it has not seen is worth nothing to it as a place for a city, and no way it plans leads there.
+    const unseen = game.explored[0].findIndex((one, hex) => one !== 1 && siteWorth(ground, hex) > 0)
+    expect(unseen).toBeGreaterThanOrEqual(0)
+    expect(knownWorth(ground, known, unseen)).toBe(0)
+    expect(knownRoute(ground, 'foot', game.units.find((unit) => unit.owner === 0)!.hex, known).at(unseen)).toBe(Infinity)
+    // A game the app starts is the same for its rivals.
+    const roster = NATIONS.slice(0, 4).map((one) => ({ name: one.name, color: one.color, leader: one.leader, personality: one.personality }))
+    const app = startGame(ground, { nations: roster, player: 0, difficulty: 2, bots: true })
+    for (let nation = 0; nation < 4; nation++) expect(seenBy(app, nation)).toBeLessThan(hexes / 10)
+  })
+
+  it('knows of the cities on land it has seen, and of no others', () => {
+    const { ground, game } = play(botGame('rivals-see', [FIRST_BOTS, FIRST_BOTS, FIRST_BOTS, FIRST_BOTS]), 30)
+    for (let nation = 0; nation < 4; nation++) {
+      const known = knownOf(ground, game, nation)
+      const cities = knownCities(ground, known)
+      for (const hex of game.cities[nation]) expect(cities).toContain(hex)
+      for (const hex of cities) expect(game.explored[nation][hex]).toBe(1)
+      expect(prizesOf(ground, game, nation).every((hex) => game.explored[nation][hex] === 1)).toBe(true)
+    }
+  })
+
+  it('explores with its scouts: a nation with none sees much less of the world', () => {
+    const none = { ...FIRST_BOTS, military: { ...FIRST_BOTS.military, scouts: 0, seaScouts: 0 } }
+    const some = play(botGame('rivals-see', [FIRST_BOTS, FIRST_BOTS, FIRST_BOTS, FIRST_BOTS]), 40)
+    const blind = play(botGame('rivals-see', [none, none, none, none]), 40)
+    const all = (game: GameState): number => [0, 1, 2, 3].reduce((sum, nation) => sum + seenBy(game, nation), 0)
+    expect(all(some.game)).toBeGreaterThan(all(blind.game) * 1.5)
   })
 })

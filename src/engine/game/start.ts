@@ -157,10 +157,11 @@ export function startGame(ground: Ground, setup: GameSetup): GameState {
     }
   })
   const n = ground.map.width * ground.map.height
-  // You find the land as you go. The computer's nations know the land from the
-  // start, as they did in Civilization; they still see your units only by sight.
+  // You find the land as you go, and so do the rivals the three bots play: they see what a player in their place sees (the user's
+  // rule of 11 December 2026; src/engine/bots/knows.ts). Only the old rivals, which no game of the app has now, know the land from
+  // the start, as the computer's nations did in Civilization.
   const explored = nations.map((_, nation) =>
-    nation === setup.player
+    nation === setup.player || setup.bots
       ? explore(
           ground,
           new Uint8Array(n),

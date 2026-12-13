@@ -10,6 +10,7 @@
  * the new ground before anything else is done on it.
  */
 
+import { watched } from '../game/watch.ts'
 import { atWar, holderOf, unitById } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
 import { wreckableAt } from '../map/development.ts'
@@ -36,7 +37,7 @@ export function wreckTarget(ground: Ground, unit: Unit, game?: GameState): Wreck
  * Wreck what the unit stands on. Returns the game with the order recorded
  * and the unit's Movement spent, or null, changing nothing, if it cannot.
  */
-export function wreck(ground: Ground, game: GameState, unitId: number): GameState | null {
+function wreckNow(ground: Ground, game: GameState, unitId: number): GameState | null {
   const unit = unitById(game, unitId)
   if (!unit || wreckTarget(ground, unit, game) === null) return null
   return {
@@ -44,4 +45,9 @@ export function wreck(ground: Ground, game: GameState, unitId: number): GameStat
     units: game.units.map((other) => (other.id === unitId ? { ...other, movesLeft: 0, fortified: false, dugIn: false, job: null } : other)),
     changes: [...game.changes, { kind: 'wreck', hex: unit.hex }],
   }
+}
+
+/** `wreck`, told to whoever watches (game/watch.ts). */
+export function wreck(ground: Ground, game: GameState, unitId: number): GameState | null {
+  return watched(ground, game, () => wreckNow(ground, game, unitId), () => ({ kind: 'wreck', unit: unitId }))
 }

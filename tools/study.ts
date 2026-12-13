@@ -21,6 +21,7 @@ import { soldierDef } from '../src/data/soldiers.ts'
 import { WEAPONS } from '../src/data/weapons.ts'
 import type { Playbook } from '../src/engine/ai/playbook.ts'
 import { playSide } from '../src/engine/ai/skirmishAi.ts'
+import { withBots } from '../src/engine/bots/knows.ts'
 import { isBotTable, wholeTable } from '../src/engine/bots/table.ts'
 import type { BotTable } from '../src/engine/bots/table.ts'
 import { unitCost } from '../src/engine/city/build.ts'
@@ -215,11 +216,12 @@ function play(job: StudyJob): StudyResult {
   })
   const empty: StudyResult = { seed: job.seed, names: job.names, played: false, turns: 0, winner: -1, superpower: false, scores: [], made: [], buildings: [], wonders: [], fights: [], captures: [], learned: [], snapshots: [] }
   if (started.units.length === 0 || started.nations.length < job.books.length) return empty
-  let game: GameState = {
-    ...started,
-    playbooks: job.books.map((book) => (isBotTable(book) ? null : book)),
-    bots: job.books.map((book) => (isBotTable(book) ? wholeTable(book) : null)),
-  }
+  // The nations the three bots play start knowing only what their units see, as in a game the app starts (knows.ts).
+  let game: GameState = withBots(
+    ground,
+    { ...started, playbooks: job.books.map((book) => (isBotTable(book) ? null : book)) },
+    job.books.map((book) => (isBotTable(book) ? wholeTable(book) : null)),
+  )
   const seats = job.books.length
   const made: StudyResult['made'][number][] = []
   const buildings: StudyResult['buildings'][number][] = []

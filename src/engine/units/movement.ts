@@ -55,6 +55,7 @@
  * enemy and keeps the Movement it had not yet spent.
  */
 
+import { watched } from '../game/watch.ts'
 import { Route, routeDef } from '../../data/routes.ts'
 import { Terrain, terrainDef } from '../../data/terrain.ts'
 import { MinHeap } from '../core/heap.ts'
@@ -737,7 +738,7 @@ export function canCapture(unit: Unit): boolean {
  * Send a unit to a hex. Returns null, and changes nothing, if its side
  * knows of no way for it to get there this turn.
  */
-export function moveUnit(ground: Ground, game: GameState, unitId: number, hex: number): Move | null {
+function moveUnitNow(ground: Ground, game: GameState, unitId: number, hex: number): Move | null {
   let move = moveOnce(ground, game, unitId, hex)
   // Stopped by an enemy its side had not seen, it sees it now: it goes on by another way while it has one.
   for (let tries = 0; move && move.stoppedShort && move.path.length >= 2 && tries < RETHINKS; tries++) {
@@ -944,4 +945,9 @@ export function marchToward(
   if (best < 0) return null
   const move = moveUnit(ground, game, unit.id, best)
   return move && move.path.length >= 2 ? move : null
+}
+
+/** `moveUnit`, told to whoever watches (game/watch.ts). */
+export function moveUnit(ground: Ground, game: GameState, unitId: number, hex: number): Move | null {
+  return watched(ground, game, () => moveUnitNow(ground, game, unitId, hex), (done) => ({ kind: 'move', unit: unitId, path: done.path }))
 }

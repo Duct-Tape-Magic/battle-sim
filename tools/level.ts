@@ -9,9 +9,11 @@
  * 5. The rivals are dealt as the game deals them (LEVEL_RIVALS, and
  * dealPlayers in src/engine/ai/playbook.ts): on level 4 with three rivals,
  * one hard and two medium. The probe sits in each seat in turn, the games
- * are played out to turn 600, and a game with no winner counts by the
- * share of the cities the probe holds. Among equals the probe would score
- * one in the number of nations: 0.250 of four, 0.167 of six.
+ * are played out to turn 600, and a game is scored by points (`sideScore`
+ * in match.ts): 1 for a win before turn 600 ends, 0.75 for a win when it
+ * ends, 0.25 for a loss then, 0 for a loss before. Among four equals the
+ * probe would score 0.250 over games that end early and 0.375 over games
+ * that reach turn 600.
  */
 
 import { readFileSync } from 'node:fs'
