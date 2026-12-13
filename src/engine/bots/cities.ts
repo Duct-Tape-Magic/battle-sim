@@ -122,7 +122,9 @@ function buildingGain(ground: Ground, town: Town, building: number, table: BotTa
     case Building.Granary:
       return (numbers.food * Math.max(0, output.surplus) * GRANARY_PERCENT) / 100
     case Building.Waterworks:
-      return town.citizens >= WATERWORKS_LIMIT - 1 ? numbers.food * Math.max(0, output.surplus) : 0
+      if (town.citizens < WATERWORKS_LIMIT - 1) return 0
+      // A city at the limit cannot grow at all: what its number says the room to grow is worth comes on top of the Food it has over.
+      return numbers.food * Math.max(0, output.surplus) + (town.citizens >= WATERWORKS_LIMIT ? (numbers.waterworks ?? 0) : 0)
     case Building.Harbor: {
       let water = 0
       for (const hex of output.worked) if (isWater(ground, hex)) water++

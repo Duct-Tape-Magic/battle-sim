@@ -414,10 +414,13 @@ export function moveArmy(land: Ground, start: GameState, nation: number, table: 
     return best
   }
 
+  /** The most of its units it lets stand on one hex in the open, or 0 for as many as come. */
+  const stackMost = Math.max(0, Math.round(numbers.stackMost ?? 0))
+
   /** The hexes where units of the nation stand in the open, not counting this one: a stack there falls together. */
   const crowdFor = (unit: Unit): Map<number, number> => {
     const crowd = new Map<number, number>()
-    if (numbers.spread <= 0) return crowd
+    if (numbers.spread <= 0 && stackMost <= 0) return crowd
     for (const other of game.units) {
       if (other.owner !== nation || other.id === unit.id || !isLandUnit(other) || ground.development.cityAt[other.hex] >= 0) continue
       crowd.set(other.hex, (crowd.get(other.hex) ?? 0) + 1)
@@ -475,6 +478,8 @@ export function moveArmy(land: Ground, start: GameState, nation: number, table: 
       const far = cost.at(hex)
       if (!(far < from)) continue
       if (standoff > 0 && gridDistance(ground.map, hex, target) < standoff) continue
+      // A hex in the open that already holds as many of its units as it lets stand together is no place to stop.
+      if (stackMost > 0 && (crowd.get(hex) ?? 0) >= stackMost) continue
       const worth = far + groundAt(unit, hex, crowd)
       if (worth < least || (worth === least && reach.left[hex] > reach.left[best])) {
         least = worth

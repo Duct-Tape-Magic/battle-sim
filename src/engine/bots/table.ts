@@ -103,6 +103,14 @@ export interface CityNumbers {
   readonly colonyReach: number
   /** It keeps one unit of Settlers for every this many cities, and one besides. */
   readonly settlersEvery: number
+  /**
+   * What a city at the size it cannot grow past gives a Waterworks, on top
+   * of the Food it has left over: as much as that many points of what its
+   * other buildings bring a turn. At 0 it goes by the Food alone, and a
+   * table that thinks little of Food and much of money builds none until
+   * the city has a great deal of Food over.
+   */
+  readonly waterworks?: number
   /** Settlers look for a place to found a city no further off than this, and a site must be at least this good. */
   readonly siteReach: number
   readonly siteWorth: number
@@ -142,6 +150,12 @@ export interface MilitaryNumbers {
   readonly perch: number
   /** What it costs a unit to stop where others of its nation stand in the open: a stack there falls together. */
   readonly spread: number
+  /**
+   * The most of its units it lets stand on one hex in the open: a unit
+   * with no other hex to step to waits where it is, so an army that sets
+   * out together goes a few at a time. At 0 as many as come.
+   */
+  readonly stackMost?: number
   /** What it goes for: an enemy unit near one of its cities, an enemy unit anywhere, and a city to take. */
   readonly defend: number
   readonly hunt: number
@@ -230,6 +244,7 @@ export const FIRST_BOTS: BotTable = {
     colonies: 1,
     colonyReach: 20,
     settlersEvery: 3,
+    waterworks: 0,
     siteReach: 10,
     siteWorth: 6,
     cityGap: RIVAL_CITY_GAP,
@@ -250,6 +265,7 @@ export const FIRST_BOTS: BotTable = {
     cover: 0.5,
     perch: 1,
     spread: 0.5,
+    stackMost: 0,
     defend: 2,
     hunt: 1,
     cities: 1,

@@ -3,8 +3,8 @@
  * the hard one, by their grade. They are the rivals of every difficulty
  * level. Written by tools/install-bots.ts: do not change it by hand.
  *
- * The easy one is players/bots-first.json, the medium one players/day-8-round-4.json, the hard one players/day-10-round-2.json.
- * The easy one (level 1) is the table the bots began training with, the medium one (level 3) the champion of 8 December 2026, the hard one (level 5) the best of the night of 10 December 2026 (round 2).
+ * The easy one is players/bots-first.json, the medium one players/day-12-level-3.json, the hard one players/day-12-level-5.json.
+ * The easy one (level 1) is the table the bots began training with, the medium one (level 3) the champion of 8 December 2026, the hard one (level 5) the best of the night of 10 December 2026 (round 2); the medium and the hard one with the two numbers of 12 December 2026: at most 2 units stop on one hex in the open, and a Waterworks is worth 5 more to a city that cannot grow.
  */
 
 import type { BotTable } from './table.ts'
@@ -58,6 +58,7 @@ export const TRAINED_BOTS: readonly BotTable[] = [
       "colonies": 1,
       "colonyReach": 20,
       "settlersEvery": 3,
+      "waterworks": 0,
       "siteReach": 10,
       "siteWorth": 6,
       "cityGap": 4
@@ -78,6 +79,7 @@ export const TRAINED_BOTS: readonly BotTable[] = [
       "cover": 0.5,
       "perch": 1,
       "spread": 0.5,
+      "stackMost": 0,
       "defend": 2,
       "hunt": 1,
       "cities": 1,
@@ -142,6 +144,7 @@ export const TRAINED_BOTS: readonly BotTable[] = [
       "colonies": 1,
       "colonyReach": 26,
       "settlersEvery": 2,
+      "waterworks": 5,
       "siteReach": 9,
       "siteWorth": 8,
       "cityGap": 4
@@ -162,6 +165,7 @@ export const TRAINED_BOTS: readonly BotTable[] = [
       "cover": 0.518,
       "perch": 1,
       "spread": 0.031,
+      "stackMost": 2,
       "defend": 1.703,
       "hunt": 1,
       "cities": 0.856,
@@ -226,6 +230,7 @@ export const TRAINED_BOTS: readonly BotTable[] = [
       "colonies": 0.378,
       "colonyReach": 28,
       "settlersEvery": 2,
+      "waterworks": 5,
       "siteReach": 9,
       "siteWorth": 9,
       "cityGap": 4
@@ -246,6 +251,7 @@ export const TRAINED_BOTS: readonly BotTable[] = [
       "cover": 0.19,
       "perch": 1.484,
       "spread": 0.189,
+      "stackMost": 2,
       "defend": 1.726,
       "hunt": 1.913,
       "cities": 1.526,
