@@ -28,7 +28,7 @@ function differingPixels(a: Uint32Array, b: Uint32Array): number {
 }
 
 describe('the soldier and weapon tables', () => {
-  it('hold the four fighting types, Militia, two that carry no weapon, and 40 weapons, clubs to the missile battery', () => {
+  it('hold the four fighting types, Militia, two that carry no weapon, and 40 weapons, clubs to the Air defense', () => {
     expect(SOLDIERS).toHaveLength(7)
     expect(FIGHTERS_FOUR.map((type) => soldierDef(type).name)).toEqual(['Defenders', 'Attackers', 'Rangers', 'Operators'])
     expect(WEAPONS).toHaveLength(40)
@@ -139,8 +139,14 @@ describe('the soldier and weapon tables', () => {
 describe('the three numbers of a unit', () => {
   const rifle = weaponByKey('rifle')
 
+  it('have the Tank defend at 30 for 110, the Modern tank defend at 50 and the Bomber attack at 45 (12 December 2026)', () => {
+    expect([weaponByKey('tank').defense, weaponByKey('modern-tank').defense]).toEqual([30, 50])
+    expect([weaponByKey('armored-car').cost, weaponByKey('tank').cost, weaponByKey('modern-tank').cost]).toEqual([100, 110, 200])
+    expect([weaponByKey('fighter').attack, weaponByKey('bomber').attack, weaponByKey('jet-bomber').attack]).toEqual([40, 45, 120])
+  })
+
   it('are the weapon\'s own for Operators, who have no bonus', () => {
-    expect(unitNumbers(Soldier.Operator, weaponByKey('tank'))).toEqual({ attack: 122, defense: 24, movement: 4 })
+    expect(unitNumbers(Soldier.Operator, weaponByKey('tank'))).toEqual({ attack: 122, defense: 30, movement: 4 })
   })
 
   it('shift with the soldier type: Defense +50% for Defenders, Attack +50% for Attackers, 1 more Movement for Rangers', () => {

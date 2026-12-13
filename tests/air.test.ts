@@ -67,7 +67,7 @@ describe('the aircraft', () => {
     const aircraft = weaponsNow().filter((weapon) => weapon.kind === 'aircraft')
     expect(aircraft.map((weapon) => weapon.key)).toEqual(['fighter', 'bomber', 'jet-fighter', 'jet-bomber', 'support-plane'])
     expect(aircraft.map((weapon) => weapon.name)).toEqual(['Fighter', 'Bomber', 'Modern fighter', 'Modern bomber', 'Support plane'])
-    expect(aircraft.map((weapon) => [weapon.attack, weapon.defense, weapon.movement, weapon.cost])).toEqual([[40, 40, 8, 150], [60, 30, 8, 250], [80, 50, 14, 400], [120, 60, 10, 800], [0, 40, 8, 300]])
+    expect(aircraft.map((weapon) => [weapon.attack, weapon.defense, weapon.movement, weapon.cost])).toEqual([[40, 40, 8, 150], [45, 30, 8, 250], [80, 50, 14, 400], [120, 60, 10, 800], [0, 40, 8, 300]])
     expect(FIGHTERS).toEqual(['fighter', 'jet-fighter'])
     // The biplane is no longer made (decision 198): it keeps its place in the table, and no list has it.
     expect(WEAPONS).toHaveLength(40)
