@@ -9,12 +9,12 @@
 import { CITY_SIGHT } from '../engine/game/sight.ts'
 import { HUT_MONEY, HUTS_STANDARD } from '../engine/units/huts.ts'
 import { FORTRESS_PARTS, FORTRESS_PERCENT } from '../data/buildings.ts'
-import { AGE_PRICES, AGES, CATCH_UP_PERCENT, DISCOVERIES } from '../data/discoveries.ts'
+import { AGE_PRICES, AGES, CATCH_UP_PERCENT, DISCOVERIES, OWN_PRICES } from '../data/discoveries.ts'
 import { DIFFICULTIES } from '../data/nations.ts'
 import { CELEBRATE_FROM, CONTENT_CITIZENS, END_TURN, REVOLT_TURNS, SCIENTIST_YIELD, SETTLERS_FOOD, SPECIALIST_YIELD, START_TREASURY, SUPERPOWER_SHARE, UNIT_SUPPORT, WINS_PER_PROMOTION } from '../data/economy.ts'
 import { CORRUPTION_MOST, GOVERNMENTS, REVOLUTION_TURNS, UNREST_STEP } from '../data/governments.ts'
 import { CLEAR, FARM_FOOD, GOLD, IMPROVE_TURNS, IMPROVE_TURNS_USUAL, MINE_PRODUCTION, PLANT, POOR_RULE_FROM, RAIL_PERCENT, RICH_TRADE_FROM, SPECIALS, TERRAIN_YIELD } from '../data/land.ts'
-import { DUG_IN_PERCENT, Terrain, terrainDef } from '../data/terrain.ts'
+import { DUG_IN_PERCENT, ENTRENCHED_PERCENT, Terrain, terrainDef } from '../data/terrain.ts'
 import { RAIL_TURNS } from '../data/routes.ts'
 import { RANGER_HILLS_PERCENT, RANGER_MOUNTAIN_PERCENT, Soldier, soldierDef, TRAIN_TURNS } from '../data/soldiers.ts'
 import { airTurnsOf, attacksOf, HANGAR, refuelOf, weaponByKey, weaponsNow } from '../data/weapons.ts'
@@ -184,7 +184,7 @@ export const MANUAL: readonly Chapter[] = [
     title: 'Science',
     blocks: [
       text(
-        `The science of all your cities adds up toward one discovery you have chosen in the Science window (L). Each discovery needs one or two earlier ones. Every discovery has a fixed price by its age, whatever you learn first, so choosing one changes the price of no other: ${AGE_PRICES.map((price, age) => `${price.toLocaleString('en-US')} science in the age of ${AGES[age].name.toLowerCase()}`).join(', ')}. The early ones come quickly and the last ones take the whole game; the straight line to a late weapon is no cheaper than its discoveries are. A discovery that the nations you have met already know costs less: ${CATCH_UP_PERCENT}% less when every one of them knows it, and less in proportion when some do, so a nation that falls behind catches up.`,
+        `The science of all your cities adds up toward one discovery you have chosen in the Science window (L). Each discovery needs one or two earlier ones. Every discovery has a fixed price by its age, whatever you learn first, so choosing one changes the price of no other: ${AGE_PRICES.map((price, age) => `${price.toLocaleString('en-US')} science in the age of ${AGES[age].name.toLowerCase()}`).join(', ')}. The early ones come quickly and the last ones take the whole game; the straight line to a late weapon is no cheaper than its discoveries are. Four at the very end cost far more than their age: Entrenchment ${OWN_PRICES['entrenchment'].toLocaleString('en-US')}, Rocketry ${OWN_PRICES['rocketry'].toLocaleString('en-US')} (the Air defense), the jet engine ${OWN_PRICES['jet-engine'].toLocaleString('en-US')} (the Modern fighter) and, after it, Heavy jets ${OWN_PRICES['heavy-jets'].toLocaleString('en-US')} (the Modern bomber). They come after the Modern tank, so the age of tanks, bombers, support planes and ships lasts a long time before the jets. A discovery that the nations you have met already know costs less: ${CATCH_UP_PERCENT}% less when every one of them knows it, and less in proportion when some do, so a nation that falls behind catches up.`,
       ),
       text(`There are ${DISCOVERIES.length} discoveries in six ages, from Farming to the jet engine. A discovery brings weapons, buildings, wonders, governments or things Settlers can build. The window says what each one brings and what it leads to.`),
       text('Libraries and Universities raise a city\'s science. So do citizens set to study.'),
@@ -219,13 +219,13 @@ export const MANUAL: readonly Chapter[] = [
       points(
         'The defender is the unit on the hex with the best Defense.',
         `The land helps the defender: forest, hills and mountains most. So does a fort, a Fortress in a city (+${FORTRESS_PERCENT}% for each of its ${FORTRESS_PARTS} parts, which show as wall round the city), and being fortified. A river makes no difference.`,
-        `Fortify is an order (F). The unit stays where it is until you give it another order, and the game no longer comes to it for orders. Once it has stood a whole turn without moving or attacking it defends at +${DUG_IN_PERCENT}%. A unit that only stands still, without the order, gets nothing. A ship, an aircraft or an unarmed unit given the same order stands on sentry: it waits, and gets nothing for it.`,
+        `Fortify is an order (F). The unit stays where it is until you give it another order, and the game no longer comes to it for orders. Once it has stood a whole turn without moving or attacking it defends at +${DUG_IN_PERCENT}%. With Entrenchment, a late discovery, a unit fortified outside a city is entrenched and defends at +${ENTRENCHED_PERCENT}% instead; inside a city it is only fortified. A unit that only stands still, without the order, gets nothing. A ship, an aircraft or an unarmed unit given the same order stands on sentry: it waits, and gets nothing for it.`,
         'A unit fortified or on sentry in a city of yours is inside the city: a click on the map does not select it. To wake it, open the city (double-click it, or O) and click the unit under Units: it is woken, and the city closes with it selected.',
         'If the defender is destroyed, every unit on its hex is destroyed with it, unless the hex is a city or a fort: there only the defender is lost.',
         'A unit may not step from one hex beside an enemy unit straight to another hex beside one.',
         'Each attack won against a unit in a city kills one of the city\'s citizens, but never its last.',
         'Walk into a city with nobody in it and it is yours. Any land unit takes it, Settlers too. Taking it kills one of its citizens, and a city with only 1 citizen is destroyed: it is gone from the map.',
-        'A trebuchet, a cannon and every aircraft take no notice of a Fortress. A howitzer takes no notice of forts either.',
+        'A trebuchet, a cannon and a fighter take no notice of a Fortress; a Bomber and a Modern bomber meet all of it. A howitzer takes no notice of forts either.',
       ),
     ],
   },
@@ -275,7 +275,7 @@ export const MANUAL: readonly Chapter[] = [
         'An aircraft in the air stands on no hex. Other units move and fight under it as if it were not there, and it may not end its move over a unit or a city of another nation.',
       ),
       points(
-        'Only two things shoot an aircraft down: an anti-aircraft gun, whose Attack and Defense are tripled against it, and another aircraft. And only a fighter or an anti-aircraft gun can attack an aircraft that is in the air: when one attacks a hex with enemy aircraft over it, it fights the best of those, and not what stands under them.',
+        'Only two things shoot an aircraft down: an anti-aircraft gun or an Air defense (which comes with Rocketry and is twice as strong), whose Attack and Defense are tripled against it, and another aircraft. And only a fighter, an anti-aircraft gun or an Air defense can attack an aircraft that is in the air: when one attacks a hex with enemy aircraft over it, it fights the best of those, and not what stands under them.',
         'A fighter\'s Attack and Defense are doubled against another aircraft. A fighter at a base within its Movement of a hex that is attacked from the air comes up to meet the attacker, if it defends better than anything on the hex; so does one in the air over it.',
         `An aircraft makes only so many attacks before it must be refuelled: ${weaponsNow().filter((weapon) => weapon.travel === 'air' && attacksOf(weapon) > 0).map((weapon) => `the ${weapon.name.toLowerCase()} ${attacksOf(weapon)}`).join(', ')}. Bombing a city is one of them. When it is at a base with none left it is refuelled by itself for money, each aircraft at its own price: ${weaponsNow().filter((weapon) => weapon.travel === 'air' && attacksOf(weapon) > 0).map((weapon) => `the ${weapon.name.toLowerCase()} ${refuelOf(weapon)}`).join(', ')}. If you do not have the money it waits there, and is refuelled at the start of the first turn you do.`,
         'An aircraft carrier takes its aircraft where it goes. If it is sunk they are lost.',

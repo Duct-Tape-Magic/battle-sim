@@ -36,12 +36,13 @@ import { WINS_PER_PROMOTION } from '../../data/economy.ts'
 import { Improvement, improvementDef } from '../../data/improvements.ts'
 import { RANGER_HILLS_PERCENT, RANGER_MOUNTAIN_PERCENT, Soldier, Training } from '../../data/soldiers.ts'
 import { withSpecialOps } from './training.ts'
-import { DUG_IN_PERCENT, Terrain, terrainDef } from '../../data/terrain.ts'
+import { DUG_IN_PERCENT, ENTRENCHED_PERCENT, Terrain, terrainDef } from '../../data/terrain.ts'
 import { wondersFor } from '../city/wonders.ts'
 import { nextUint32 } from '../core/rng.ts'
 import { aloftByHex, atWar, loseCitizen, ownsCity, refuelled, townAt, unitById, unitsAt, unitsByHex } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
-import { ANTI_AIRCRAFT_PERCENT, FIGHTER_PERCENT } from '../../data/weapons.ts'
+import { ANTI_AIRCRAFT_PERCENT, FIGHTER_PERCENT, isFlak } from '../../data/weapons.ts'
+import { knows } from '../science/science.ts'
 import { gridDistance } from '../hex/grid.ts'
 import { seesUnit, sightOf } from '../game/sight.ts'
 import type { Sight } from '../game/sight.ts'
@@ -106,8 +107,8 @@ function attackBonusesFor(ground: Ground, attacker: Unit, defender: Unit, game?:
     bonuses.push({ label: 'Destroyer against a submarine', percent: DESTROYER_PERCENT })
   }
   if (isFighter(attacker) && isAircraft(defender)) bonuses.push({ label: 'Fighter against an aircraft', percent: FIGHTER_PERCENT })
-  if (unitWeapon(attacker)?.key === 'anti-aircraft-gun' && isAircraft(defender)) {
-    bonuses.push({ label: 'Anti-aircraft gun against an aircraft', percent: ANTI_AIRCRAFT_PERCENT })
+  if (isFlak(unitWeapon(attacker)) && isAircraft(defender)) {
+    bonuses.push({ label: `${unitWeapon(attacker)?.name} against an aircraft`, percent: ANTI_AIRCRAFT_PERCENT })
   }
   // A wonder of its nation that sharpens every attack on land.
   if (game && isLandUnit(attacker)) {
@@ -121,9 +122,13 @@ function attackBonusesFor(ground: Ground, attacker: Unit, defender: Unit, game?:
 /** The weapons a Fortress does not stop: the siege guns. (A howitzer takes no notice of a fort or a wonder either.) */
 const WALL_BREAKERS: readonly string[] = ['trebuchet', 'cannon', 'howitzer']
 
-/** Does a Fortress count for nothing against this unit? It does against the siege guns, and against every aircraft, which comes over the walls. */
+/** The aircraft a Fortress does stop: the bombers (12 December 2026). A fighter comes over the walls. */
+const BOMBERS: readonly string[] = ['bomber', 'jet-bomber']
+
+/** Does a Fortress count for nothing against this unit? It does against the siege guns, and against every aircraft but a bomber. */
 export function breaksWalls(unit: Unit): boolean {
-  return isAircraft(unit) || WALL_BREAKERS.includes(unitWeapon(unit)?.key ?? '')
+  const key = unitWeapon(unit)?.key ?? ''
+  return (isAircraft(unit) && !BOMBERS.includes(key)) || WALL_BREAKERS.includes(key)
 }
 
 /** What raises the Defense of a unit attacked from a neighboring hex. */
@@ -136,8 +141,8 @@ function bonusesFor(ground: Ground, attacker: Unit, defender: Unit, game?: GameS
     if (isFighter(defender) && isAircraft(attacker)) bonuses.push({ label: 'Fighter against an aircraft', percent: FIGHTER_PERCENT })
     return bonuses
   }
-  if (isAircraft(attacker) && unitWeapon(defender)?.key === 'anti-aircraft-gun') {
-    bonuses.push({ label: 'Anti-aircraft gun against an aircraft', percent: ANTI_AIRCRAFT_PERCENT })
+  if (isAircraft(attacker) && isFlak(unitWeapon(defender))) {
+    bonuses.push({ label: `${unitWeapon(defender)?.name} against an aircraft`, percent: ANTI_AIRCRAFT_PERCENT })
   }
   const land = terrainDef(map.terrain[hex])
   if (land.defensePercent !== 0) bonuses.push({ label: land.name, percent: land.defensePercent })
@@ -145,7 +150,7 @@ function bonusesFor(ground: Ground, attacker: Unit, defender: Unit, game?: GameS
   const walls = unitWeapon(attacker)?.key !== 'howitzer'
   const built = improvementDef(development.improvements[hex])
   if (walls && built.defensePercent !== 0) bonuses.push({ label: built.name, percent: built.defensePercent })
-  // Each part of a Fortress counts. A trebuchet and a cannon break it down, and an aircraft comes over it: against them, as against a howitzer, it is no help.
+  // Each part of a Fortress counts, against a bomber too. A trebuchet and a cannon break it down, and a fighter comes over it: against them, as against a howitzer, it is no help.
   const town = game && development.cityAt[hex] >= 0 ? townAt(game, hex) : null
   const fortress = town ? Math.min(FORTRESS_PARTS, town.buildings[Building.Fortress] ?? 0) : 0
   if (walls && fortress > 0 && !breaksWalls(attacker)) bonuses.push({ label: 'Fortress', percent: FORTRESS_PERCENT * fortress })
@@ -155,8 +160,18 @@ function bonusesFor(ground: Ground, attacker: Unit, defender: Unit, game?: GameS
       if (wonder.effect === 'cityDefense') bonuses.push({ label: wonder.name, percent: wonder.amount })
     }
   }
-  if (defender.dugIn) bonuses.push({ label: 'Fortified', percent: DUG_IN_PERCENT })
+  // A fortified land unit outside a city is entrenched once its nation knows how: far more than fortified.
+  if (defender.dugIn) bonuses.push(isEntrenched(development, defender, game) ? { label: 'Entrenched', percent: ENTRENCHED_PERCENT } : { label: 'Fortified', percent: DUG_IN_PERCENT })
   return bonuses
+}
+
+/**
+ * Is this unit entrenched? A land unit that is fortified (and so neither
+ * moved nor attacked in its last turn), on a hex with no city, whose nation
+ * knows Entrenchment (12 December 2026).
+ */
+export function isEntrenched(development: Ground['development'], unit: Unit, game?: GameState): boolean {
+  return !!game && unit.dugIn && isLandUnit(unit) && development.cityAt[unit.hex] < 0 && knows(game, unit.owner, 'entrenchment')
 }
 
 /**

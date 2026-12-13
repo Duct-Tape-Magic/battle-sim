@@ -10,10 +10,12 @@
  */
 
 import { BUILDINGS } from '../../data/buildings.ts'
+import { DISCOVERIES } from '../../data/discoveries.ts'
 import { Government, GOVERNMENTS } from '../../data/governments.ts'
 import { isShelved, isSoldier } from '../../data/soldiers.ts'
 import { GONE_WEAPON, weaponByKey, WEAPONS } from '../../data/weapons.ts'
 import type { GameState } from './game.ts'
+import type { Unit } from '../units/unit.ts'
 
 /** The party state, a government and a discovery the game no longer has: a save may still hold them. */
 /** Discoveries that are gone: the party state's, and four that brought nothing of their own (PLAN.md decision 163). */
@@ -34,6 +36,9 @@ const GONE_DISCOVERIES: readonly string[] = ['party-state', 'herding', 'navigati
  */
 export const SAVE_VERSION = 11
 
+/** The tree of discoveries a save is written under: 2 since the jets were set apart (12 December 2026). */
+const TREE = 2
+
 /** A game as it is written down: everything in it is plain JSON. */
 export interface SavedGame {
   readonly app: 'battle-sim'
@@ -41,6 +46,11 @@ export interface SavedGame {
   /** The world it is played on. */
   readonly seed: string
   readonly size: string
+  /**
+   * Which tree of discoveries the game was saved under. Absent for a save
+   * from before 12 December 2026, when the jet engine brought both jets.
+   */
+  readonly tree?: number
   /** The game, with each nation's seen land packed into runs (see `pack`). */
   readonly game: Omit<GameState, 'explored'> & { readonly explored: readonly (readonly number[])[] }
 }
@@ -83,7 +93,7 @@ export function unpack(runs: readonly number[]): Uint8Array {
 
 /** A game as it is written down. */
 export function saveGame(game: GameState, seed: string, size: string): SavedGame {
-  return { app: 'battle-sim', version: SAVE_VERSION, seed, size, game: { ...game, explored: game.explored.map(pack) } }
+  return { app: 'battle-sim', version: SAVE_VERSION, seed, size, tree: TREE, game: { ...game, explored: game.explored.map(pack) } }
 }
 
 /**
@@ -120,11 +130,17 @@ export function loadGame(saved: unknown, hexes?: number): GameState | null {
   // A save from when there were envoys and caravans: those units are gone, and a city that was building one has no order.
   const noMore = (soldier: number): boolean => !isSoldier(soldier) || isShelved(soldier)
   // A save from when there were biplanes (decision 198): each is a fighter now, and a city that was building one builds a fighter.
-  const made = (weapon: number | null): number | null => (weapon !== null && WEAPONS[weapon]?.discovery === GONE_WEAPON ? weaponByKey('fighter').id : weapon)
+  // The same for the rocket launcher (12 December 2026): each is a howitzer now.
+  const made = (weapon: number | null): number | null =>
+    weapon !== null && WEAPONS[weapon]?.discovery === GONE_WEAPON ? weaponByKey(WEAPONS[weapon].key === 'rocket-launcher' ? 'howitzer' : 'fighter').id : weapon
+  const rearmed = (unit: Unit): Unit => ({
+    ...(made(unit.weapon) === unit.weapon ? unit : { ...unit, weapon: made(unit.weapon) }),
+    ...(unit.cargo ? { cargo: unit.cargo.map(rearmed) } : {}),
+  })
   const units = game.units
     .filter((unit) => !noMore(unit.soldier))
     .map((unit) => (typeof unit.fortified === 'boolean' ? unit : { ...unit, fortified: unit.dugIn && unit.owner !== game.player }))
-    .map((unit) => (made(unit.weapon) === unit.weapon ? unit : { ...unit, weapon: made(unit.weapon) }))
+    .map((unit) => (made(unit.weapon) === unit.weapon && !unit.cargo ? unit : rearmed(unit)))
   // A save from when there was a party state: the nation it ruled is a kingdom, a revolution toward it is called
   // off, and nobody knows or works on its discovery any more.
   const gone = (id: number): boolean => GOVERNMENTS[id] === undefined
@@ -139,6 +155,14 @@ export function loadGame(saved: unknown, hexes?: number): GameState | null {
         }
       : one,
   )
+  // A save from before the jets were set apart (12 December 2026): a nation that knew the jet engine keeps what it could build, so it
+  // knows Heavy jets too. And a nation at work on a discovery that now needs something it does not know chooses again.
+  const jets = science
+    .map((one) => (file.tree === undefined && one.known.includes('jet-engine') && !one.known.includes('heavy-jets') ? { ...one, known: [...one.known, 'heavy-jets'] } : one))
+    .map((one) => {
+      const toward = one.researching === null ? undefined : DISCOVERIES.find((each) => each.key === one.researching)
+      return toward && !toward.needs.every((need) => one.known.includes(need)) ? { ...one, researching: null } : one
+    })
   // A save from before a building was added: its cities have the place for it, empty.
   const towns = game.towns
     .map((town) =>
@@ -155,5 +179,5 @@ export function loadGame(saved: unknown, hexes?: number): GameState | null {
   // Huts: a save from before there were any has none, and a list that is not hexes and finds is dropped.
   const huts = Array.isArray(game.huts) ? game.huts.filter((hex) => typeof hex === 'number') : undefined
   const opened = Array.isArray(game.opened) ? game.opened.filter((find) => typeof find === 'object' && find !== null && typeof find.hex === 'number') : undefined
-  return { ...game, units, explored, government, revolution, science, towns, sightings, huts, opened }
+  return { ...game, units, explored, government, revolution, science: jets, towns, sightings, huts, opened }
 }

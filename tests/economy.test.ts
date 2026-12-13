@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Building, BUILDINGS, buildingDef, FORTRESS_PARTS, FORTRESS_PERCENT, partsOf } from '../src/data/buildings.ts'
-import { AGE_PRICES, CATCH_UP_PERCENT, DISCOVERIES, discoveryDef, priceOfDiscovery, startingDiscoveries } from '../src/data/discoveries.ts'
+import { AGE_PRICES, CATCH_UP_PERCENT, DISCOVERIES, discoveryDef, OWN_PRICES, priceOfDiscovery, startingDiscoveries } from '../src/data/discoveries.ts'
 import { CONTENT_CITIZENS, END_TURN, START_RATES, SUPERPOWER_SHARE, turnName, UNIT_SUPPORT, WATERWORKS_LIMIT } from '../src/data/economy.ts'
 import { CORRUPTION_MOST, corruptionOf, Government, GOVERNMENTS, governmentDef, UNREST_STEP, unrestOf } from '../src/data/governments.ts'
 import { Improvement } from '../src/data/improvements.ts'
@@ -1322,7 +1322,7 @@ describe('science', () => {
   })
 
   it('has a tree in which everything a discovery needs comes before it, in the same age or an earlier one', () => {
-    expect(DISCOVERIES).toHaveLength(61)
+    expect(DISCOVERIES).toHaveLength(63)
     const seen = new Map<string, number>()
     for (const one of DISCOVERIES) {
       for (const need of one.needs) {
@@ -1350,16 +1350,21 @@ describe('science', () => {
 
   it('has a fixed price by its age, whatever the nation knows and whatever it learns first', () => {
     expect(AGE_PRICES).toEqual([40, 150, 400, 900, 1600, 2600])
-    for (const one of DISCOVERIES) expect(priceOfDiscovery(one.key)).toBe(AGE_PRICES[one.age - 1])
+    for (const one of DISCOVERIES) expect(priceOfDiscovery(one.key)).toBe(OWN_PRICES[one.key] ?? AGE_PRICES[one.age - 1])
+    // Four cost more than their age: the long road from the Modern tank to the jets (12 December 2026).
+    expect(OWN_PRICES).toEqual({ entrenchment: 6000, rocketry: 8000, 'jet-engine': 20000, 'heavy-jets': 24000 })
+    // From Combined arms to Heavy jets a nation must make Rocketry, the jet engine and Heavy jets: 52 turns at 1,000 science a turn.
+    expect(discoveryDef('rocketry').needs).toContain('combined-arms')
+    expect(priceOfDiscovery('rocketry') + priceOfDiscovery('jet-engine') + priceOfDiscovery('heavy-jets')).toBe(52000)
     // Dearer age by age, and each step smaller than the last: 3.75, 2.67, 2.25, 1.78 and 1.63 times.
     const steps = AGE_PRICES.slice(1).map((price, k) => price / AGE_PRICES[k])
     steps.forEach((step, k) => {
       expect(step).toBeGreaterThan(1.5)
       if (k > 0) expect(step).toBeLessThan(steps[k - 1])
     })
-    // The whole tree costs about what it did when the price went by how many a nation had made (62,025).
+    // All but those four cost about what the whole tree did when the price went by how many a nation had made (62,025).
     const whole = DISCOVERIES.reduce((sum, one) => sum + priceOfDiscovery(one.key), 0)
-    expect(whole).toBe(61450)
+    expect(whole).toBe(56250 + 58000)
     // Choosing one changes the price of no other: Writing costs the same before Farming and after it, and after forty more.
     const toward = (state: GameState, key: string): number => discoveryCost(setResearch(state, 0, key), 0)
     expect(toward(fresh, 'writing')).toBe(40)
@@ -1369,7 +1374,8 @@ describe('science', () => {
     const many = { ...fresh, science: [{ ...scienceOf(fresh, 0), known: DISCOVERIES.filter((each) => each.key !== 'writing' && each.age < 5).map((each) => each.key) }, startScience()] }
     expect(discoveryCost(many, 0, 'writing')).toBe(40)
     expect(discoveryCost(many, 0, 'steam-engine')).toBe(1600)
-    expect(discoveryCost(fresh, 0, 'jet-engine')).toBe(2600)
+    expect(discoveryCost(fresh, 0, 'naval-aviation')).toBe(2600)
+    expect(discoveryCost(fresh, 0, 'jet-engine')).toBe(20000)
     // A nation that works toward nothing has nothing to pay.
     expect(discoveryCost(fresh, 0)).toBe(0)
     // The straight line to gunpowder, with the twelve it rests on, is no cheaper than they are: 3,010 (it was 655).
@@ -1525,11 +1531,11 @@ describe('a Fortress', () => {
     expect(oddsBetween(ground, musket, defender, full).bonuses.map((bonus) => bonus.label)).toContain('Fortress')
   })
 
-  it('is no help against an aircraft, which comes over it, where a tank beside the city meets all of it', () => {
+  it('is no help against a fighter, which comes over it, where a bomber or a tank beside the city meets all of it', () => {
     const defender = unit(1, 0, HOME)
     const full = realm(walls(4), defender)
     const bare = realm(town(HOME), defender)
-    for (const key of ['fighter', 'bomber', 'jet-fighter', 'jet-bomber']) {
+    for (const key of ['fighter', 'jet-fighter']) {
       const plane = unit(0, 1, toward(ground, HOME, 0), Soldier.Operator, key)
       expect(breaksWalls(plane), key).toBe(true)
       const odds = oddsBetween(ground, plane, defender, full)
@@ -1537,11 +1543,14 @@ describe('a Fortress', () => {
       // Four parts or none, it is the same fight.
       expect(odds.defense, key).toBe(oddsBetween(ground, plane, defender, bare).defense)
     }
-    const tank = unit(0, 1, toward(ground, HOME, 0), Soldier.Operator, 'tank')
-    expect(breaksWalls(tank)).toBe(false)
-    const walled = oddsBetween(ground, tank, defender, full)
-    expect(walled.bonuses).toContainEqual({ label: 'Fortress', percent: 200 })
-    expect(walled.defense).toBeCloseTo(oddsBetween(ground, tank, defender, bare).defense * 3)
+    // The walls stop a Bomber and a Modern bomber as they stop a tank (12 December 2026).
+    for (const key of ['tank', 'bomber', 'jet-bomber']) {
+      const tank = unit(0, 1, toward(ground, HOME, 0), Soldier.Operator, key)
+      expect(breaksWalls(tank), key).toBe(false)
+      const walled = oddsBetween(ground, tank, defender, full)
+      expect(walled.bonuses, key).toContainEqual({ label: 'Fortress', percent: 200 })
+      expect(walled.defense, key).toBeCloseTo(oddsBetween(ground, tank, defender, bare).defense * 3)
+    }
   })
 
   it('is built a part at a time, each at the full cost, and each part is paid for every turn', () => {

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { BUILDINGS, buildingDef, partsOf } from '../data/buildings.ts'
-import { AGE_PRICES, AGES, DISCOVERIES, discoveryDef } from '../data/discoveries.ts'
+import { AGE_PRICES, AGES, DISCOVERIES, discoveryDef, priceOfDiscovery } from '../data/discoveries.ts'
 import type { DiscoveryDef } from '../data/discoveries.ts'
 import { Improvement, IMPROVEMENTS } from '../data/improvements.ts'
 import {
@@ -191,7 +191,7 @@ function DiscoveriesPage({ known, researching }: { known: readonly string[]; res
       </div>
       <section className="pedia-chosen" aria-live="polite">
         <h3 className="card-name">
-          {def.name} <span className="muted">· age {def.age}, {AGES[def.age - 1].name} · {AGE_PRICES[def.age - 1]} science</span>
+          {def.name} <span className="muted">· age {def.age}, {AGES[def.age - 1].name} · {priceOfDiscovery(def.key).toLocaleString('en-US')} science</span>
         </h3>
         <p className="card-line">
           <span className="muted">Needs:</span> {def.needs.length === 0 ? 'nothing' : names(def.needs)}

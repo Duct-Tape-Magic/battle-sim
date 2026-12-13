@@ -19,7 +19,8 @@ import { CLEAR_DISCOVERY, PLANT_DISCOVERY } from '../../data/land.ts'
 import { RAILROAD_DISCOVERY } from '../../data/routes.ts'
 import { SOLDIERS_NOW } from '../../data/soldiers.ts'
 import type { SoldierDef } from '../../data/soldiers.ts'
-import { WEAPONS } from '../../data/weapons.ts'
+import { DUG_IN_PERCENT, ENTRENCHED_PERCENT } from '../../data/terrain.ts'
+import { FLAK, weaponByKey, WEAPONS } from '../../data/weapons.ts'
 import type { WeaponDef } from '../../data/weapons.ts'
 import type { GameState, Science } from '../game/game.ts'
 
@@ -134,6 +135,15 @@ export function hasWeapon(game: GameState, nation: number, weapon: number): bool
   return def !== undefined && knows(game, nation, def.discovery)
 }
 
+/** The best weapon for shooting aircraft down that a nation can make (the Air defense before the gun), or null with none. */
+export function bestFlak(game: GameState, nation: number): WeaponDef | null {
+  for (let k = FLAK.length - 1; k >= 0; k--) {
+    const weapon = weaponByKey(FLAK[k])
+    if (hasWeapon(game, nation, weapon.id)) return weapon
+  }
+  return null
+}
+
 /** The soldier types a nation's science lets it raise. */
 export function soldiersOf(game: GameState, nation: number): SoldierDef[] {
   return SOLDIERS_NOW.filter((soldier) => knows(game, nation, soldier.discovery))
@@ -162,6 +172,7 @@ export function bringsOf(key: string): string[] {
   for (const improvement of IMPROVEMENTS) {
     if (improvement.discovery === key) brings.push(`Settlers build ${improvement.name.toLowerCase()}s`.replace('farmlands', 'farmland'))
   }
+  if (key === 'entrenchment') brings.push(`Units fortified outside a city are entrenched: Defense +${ENTRENCHED_PERCENT}%, not +${DUG_IN_PERCENT}%`)
   if (key === CLEAR_DISCOVERY) brings.push('Settlers clear forest, jungle and wetland')
   if (key === PLANT_DISCOVERY) brings.push('Settlers plant forests')
   if (key === RAILROAD_DISCOVERY) brings.push('Settlers lay railroads')

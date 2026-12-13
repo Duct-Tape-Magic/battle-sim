@@ -30,7 +30,7 @@ import { RATE_STEP } from '../../data/economy.ts'
 import type { Rates } from '../../data/economy.ts'
 import { GOVERNMENTS } from '../../data/governments.ts'
 import { Soldier } from '../../data/soldiers.ts'
-import { weaponsNow } from '../../data/weapons.ts'
+import { isFlak, weaponsNow } from '../../data/weapons.ts'
 import type { WeaponDef } from '../../data/weapons.ts'
 import { WONDERS } from '../../data/wonders.ts'
 import { setRates } from '../city/build.ts'
@@ -107,9 +107,9 @@ export function crewOf(weapon: WeaponDef): number {
   return weapon.kind === 'vehicle' ? Soldier.Operator : Soldier.Attacker
 }
 
-/** Is this a weapon for the land: no ship and no aircraft, and not the gun that is only for aircraft? */
+/** Is this a weapon for the land: no ship and no aircraft, and not a gun or an Air defense that is only for aircraft? */
 export function forLand(weapon: WeaponDef): boolean {
-  return weapon.travel !== 'sea' && weapon.travel !== 'air' && weapon.key !== 'anti-aircraft-gun'
+  return weapon.travel !== 'sea' && weapon.travel !== 'air' && !isFlak(weapon)
 }
 
 /** Everything a discovery rests on, itself first. */

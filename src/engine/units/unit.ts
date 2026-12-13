@@ -8,7 +8,7 @@
 import { Soldier, soldierDef, Training, trainingDef } from '../../data/soldiers.ts'
 import type { SoldierId } from '../../data/soldiers.ts'
 import type { MobilityClass } from '../../data/terrain.ts'
-import { airTurnsOf, attacksOf, FIGHTERS, HANGAR, weaponDef } from '../../data/weapons.ts'
+import { airTurnsOf, attacksOf, FIGHTERS, HANGAR, isFlak, weaponDef } from '../../data/weapons.ts'
 import type { WeaponDef } from '../../data/weapons.ts'
 import { unitNumbers } from './numbers.ts'
 import type { UnitNumbers } from './numbers.ts'
@@ -197,7 +197,7 @@ export function attacksLeft(unit: Unit): number {
  * one down (PLAN.md, decisions 33 and 175).
  */
 export function fliesAway(attacker: Unit, defender: Unit): boolean {
-  return isAircraft(attacker) && !isAircraft(defender) && unitWeapon(defender)?.key !== 'anti-aircraft-gun'
+  return isAircraft(attacker) && !isAircraft(defender) && !isFlak(unitWeapon(defender))
 }
 
 /**
@@ -223,7 +223,7 @@ export function airTurns(unit: Unit): number {
 
 /** Can this unit attack an aircraft that is in the air? Only a fighter and an anti-aircraft gun can. */
 export function strikesAir(unit: Unit): boolean {
-  return isFighter(unit) || unitWeapon(unit)?.key === 'anti-aircraft-gun'
+  return isFighter(unit) || isFlak(unitWeapon(unit))
 }
 
 /** Is this unit a fighter: an aircraft that fights other aircraft twice as well? */

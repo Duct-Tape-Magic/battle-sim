@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { AGE_PRICES, AGES, CATCH_UP_PERCENT, DISCOVERIES, discoveryDef } from '../data/discoveries.ts'
+import { AGE_PRICES, AGES, CATCH_UP_PERCENT, DISCOVERIES, discoveryDef, priceOfDiscovery } from '../data/discoveries.ts'
 import { budgetOf, ratesOf } from '../engine/city/city.ts'
 import type { GameState, Ground } from '../engine/game/game.ts'
 import { bringsOf, discoveryCost, leadsTo, openDiscoveries, scienceOf } from '../engine/science/science.ts'
@@ -59,7 +59,7 @@ export function ScienceDialog({ ground, game, locked, onResearch, onClose }: Pro
         <h2 className="panel-title">Science</h2>
         <p className="muted">
           Your cities turn the science share of their Trade into discoveries. Every discovery has a fixed price by its
-          age, whatever you learn first: {AGE_PRICES.map((price) => price.toLocaleString('en-US')).join(', ')} science for the six ages in turn. One that the nations you have met already know costs less: {CATCH_UP_PERCENT}% less when all of them know it. Your rate is {rates.science}%: your cities make {made} science a turn.
+          age, whatever you learn first: {AGE_PRICES.map((price) => price.toLocaleString('en-US')).join(', ')} science for the six ages in turn. Four at the end cost far more: Entrenchment {priceOfDiscovery('entrenchment').toLocaleString('en-US')}, Rocketry {priceOfDiscovery('rocketry').toLocaleString('en-US')}, the jet engine {priceOfDiscovery('jet-engine').toLocaleString('en-US')} and Heavy jets {priceOfDiscovery('heavy-jets').toLocaleString('en-US')}. One that the nations you have met already know costs less: {CATCH_UP_PERCENT}% less when all of them know it. Your rate is {rates.science}%: your cities make {made} science a turn.
         </p>
 
         <h3 className="section-title">Working toward</h3>

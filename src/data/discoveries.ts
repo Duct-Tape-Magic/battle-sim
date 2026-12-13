@@ -103,11 +103,14 @@ export const DISCOVERIES: readonly DiscoveryDef[] = [
   d('submarines', 'Submarines', 6, 'engine', 'steel-hulls'),
   d('metal-aircraft', 'All-metal aircraft', 6, 'flight', 'radio'),
   d('naval-aviation', 'Naval aviation', 6, 'metal-aircraft', 'steel-hulls'),
-  d('rocketry', 'Rocketry', 6, 'metal-aircraft', 'high-explosives'),
-  d('jet-engine', 'The jet engine', 6, 'metal-aircraft', 'rocketry'),
   d('electronics', 'Electronics', 6, 'radio'),
   d('combined-arms', 'Combined arms', 6, 'tracked-vehicles', 'radio'),
+  d('entrenchment', 'Entrenchment', 6, 'combined-arms', 'high-explosives'),
+  d('rocketry', 'Rocketry', 6, 'combined-arms', 'electronics'),
   d('small-arms', 'Modern small arms', 6, 'automatic-fire', 'electronics'),
+  // The jets come last and cost far more than anything else (`OWN_PRICES`): first the fighter, then the bomber.
+  d('jet-engine', 'The jet engine', 6, 'metal-aircraft', 'rocketry'),
+  d('heavy-jets', 'Heavy jets', 6, 'jet-engine'),
 ]
 
 const BY_KEY = new Map(DISCOVERIES.map((one) => [one.key, one]))
@@ -153,7 +156,20 @@ export const AGE_PRICES: readonly number[] = [40, 150, 400, 900, 1600, 2600]
  */
 export const CATCH_UP_PERCENT = 50
 
+/**
+ * The discoveries that cost more than their age: those between the Modern
+ * tank and the jets (12 December 2026). A nation that makes 1,000 science
+ * a turn takes 52 turns from Combined arms to Heavy jets (Rocketry, the
+ * jet engine, Heavy jets), and 58 with Entrenchment on the way.
+ */
+export const OWN_PRICES: Readonly<Record<string, number>> = {
+  entrenchment: 6000,
+  rocketry: 8000,
+  'jet-engine': 20000,
+  'heavy-jets': 24000,
+}
+
 /** The science a discovery costs, before anything is taken off for what the nations a nation has met know. */
 export function priceOfDiscovery(key: string): number {
-  return Math.max(1, Math.round(AGE_PRICES[discoveryDef(key).age - 1] * TUNING.discoveryCost))
+  return Math.max(1, Math.round((OWN_PRICES[key] ?? AGE_PRICES[discoveryDef(key).age - 1]) * TUNING.discoveryCost))
 }

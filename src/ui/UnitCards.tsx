@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react'
 import { Improvement } from '../data/improvements.ts'
 import { trainingDef } from '../data/soldiers.ts'
-import { DUG_IN_PERCENT } from '../data/terrain.ts'
+import { DUG_IN_PERCENT, ENTRENCHED_PERCENT } from '../data/terrain.ts'
 import { airTurnsOf, attacksOf } from '../data/weapons.ts'
 import { rearmBar, rearmPrice, rehomeBar } from '../engine/city/build.ts'
-import { atBase, ownsCity, refuelPrice, runsOut, turnsFromLoss } from '../engine/game/game.ts'
+import { atBase, ownsCity, refuelPrice, runsOut, townAt, turnsFromLoss } from '../engine/game/game.ts'
 import type { GameState } from '../engine/game/game.ts'
-import { weaponsOf } from '../engine/science/science.ts'
+import { knows, weaponsOf } from '../engine/science/science.ts'
 import { workPhrase } from '../engine/units/settlers.ts'
 import { drillLeft, drillOf } from '../engine/units/training.ts'
 import type { Work } from '../engine/units/settlers.ts'
@@ -163,6 +163,7 @@ function NationCards({
           training={mine ? trainingLine(game, unit) : ''}
           record={mine ? recordLine(unit) : ''}
           sea={seaLine(game, unit, units)}
+          dugIn={unit.fortified ? fortifiedLine(game, unit, numbersOf(unit).movement) : ''}
           color={owner.color}
           selected={unit.id === selectedId}
           onSelect={mine && !heldInCity(game, unit) ? onSelect : null}
@@ -430,11 +431,14 @@ function seaLine(game: GameState, unit: Unit, here: readonly Unit[]): string {
  * it has stood a whole turn: one that has not moved this turn will have by
  * the time anyone can attack it. Any other unit only waits.
  */
-function fortifiedLine(unit: Unit, movement: number): string {
+function fortifiedLine(game: GameState, unit: Unit, movement: number): string {
   if (!isLandUnit(unit) || isUnarmed(unit)) return 'On sentry: waits here for orders'
+  // Outside a city, a nation that knows Entrenchment digs in far deeper.
+  const entrenches = knows(game, unit.owner, 'entrenchment') && townAt(game, unit.hex) === null
+  const percent = entrenches ? ENTRENCHED_PERCENT : DUG_IN_PERCENT
   return unit.dugIn || unit.movesLeft >= movement
-    ? `Fortified: Defense +${DUG_IN_PERCENT}%`
-    : `Fortifying: Defense +${DUG_IN_PERCENT}% from your next turn`
+    ? `${entrenches ? 'Entrenched' : 'Fortified'}: Defense +${percent}%`
+    : `${entrenches ? 'Entrenching' : 'Fortifying'}: Defense +${percent}% from your next turn`
 }
 
 /**
@@ -530,6 +534,7 @@ function UnitCard({
   training,
   record,
   sea,
+  dugIn,
   color,
   selected,
   onSelect,
@@ -543,6 +548,8 @@ function UnitCard({
   held: boolean
   /** What the card says of a ship's load, or of soldiers aboard one, or '' for neither. */
   sea: string
+  /** What the card says of a fortified unit, or '' for one that is not. */
+  dugIn: string
   supply: { text: string; urgent: boolean } | null
   /** How far its training has come, or '' for a unit its nation is not training. */
   training: string
@@ -577,7 +584,7 @@ function UnitCard({
         )}
         {training !== '' && <span className="unit-card-line training">{training}</span>}
         {sea !== '' && <span className="unit-card-line dug-in">{sea}</span>}
-        {unit.fortified && <span className="unit-card-line dug-in">{fortifiedLine(unit, numbers.movement)}</span>}
+        {dugIn !== '' && <span className="unit-card-line dug-in">{dugIn}</span>}
         {held && <span className="unit-card-line muted">Inside the city: open the city and click it there to wake it</span>}
         {unit.job && (
           <span className="unit-card-line dug-in">

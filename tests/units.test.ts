@@ -28,14 +28,14 @@ function differingPixels(a: Uint32Array, b: Uint32Array): number {
 }
 
 describe('the soldier and weapon tables', () => {
-  it('hold the four fighting types, Militia, two that carry no weapon, and 39 weapons, clubs to the support plane', () => {
+  it('hold the four fighting types, Militia, two that carry no weapon, and 40 weapons, clubs to the missile battery', () => {
     expect(SOLDIERS).toHaveLength(7)
     expect(FIGHTERS_FOUR.map((type) => soldierDef(type).name)).toEqual(['Defenders', 'Attackers', 'Rangers', 'Operators'])
-    expect(WEAPONS).toHaveLength(39)
+    expect(WEAPONS).toHaveLength(40)
     const perKind = WEAPON_KINDS.map((kind) => WEAPONS.filter((weapon) => weapon.kind === kind).length)
-    expect(perKind).toEqual([10, 3, 7, 4, 9, 6])
-    // 24 of them fight on land, nine are ships and five are aircraft.
-    expect(WEAPONS.filter((weapon) => weapon.travel !== 'sea' && weapon.travel !== 'air')).toHaveLength(24)
+    expect(perKind).toEqual([10, 3, 8, 4, 9, 6])
+    // 25 of them fight on land, nine are ships and five are aircraft.
+    expect(WEAPONS.filter((weapon) => weapon.travel !== 'sea' && weapon.travel !== 'air')).toHaveLength(25)
     expect(WEAPONS.filter((weapon) => weapon.travel === 'sea').map((weapon) => weapon.key)).toEqual([
       'galley',
       'sailing-ship',

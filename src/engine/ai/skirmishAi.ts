@@ -51,6 +51,7 @@ import { Improvement } from '../../data/improvements.ts'
 import { Soldier } from '../../data/soldiers.ts'
 import { Terrain, terrainDef } from '../../data/terrain.ts'
 import { nextUint32 } from '../core/rng.ts'
+import { isFlak } from '../../data/weapons.ts'
 import { allOnAuto, disband, unitCost } from '../city/build.ts'
 import { townsOf } from '../city/city.ts'
 import { startSide } from '../city/turn.ts'
@@ -1167,7 +1168,7 @@ export function playSide(given: Ground, begun: GameState, nation: number, will: 
   const hunters = game.units
     // An anti-aircraft gun stays in the city it was built for.
     .filter((unit) => unit.owner === nation && !guards.includes(unit.id) && !isUnarmed(unit) && isLandUnit(unit))
-    .filter((unit) => unitWeapon(unit)?.key !== 'anti-aircraft-gun' || !ownsCity(game, nation, unit.hex))
+    .filter((unit) => !isFlak(unitWeapon(unit)) || !ownsCity(game, nation, unit.hex))
     // The hardest hitters go first, so the others find the way cleared.
     .sort((a, b) => numbersOf(b).attack - numbersOf(a).attack || a.id - b.id)
     .map((unit) => unit.id)

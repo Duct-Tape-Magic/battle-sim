@@ -19,13 +19,13 @@
  */
 
 import { Soldier } from '../../data/soldiers.ts'
-import { FIGHTERS, weaponByKey, weaponDef } from '../../data/weapons.ts'
+import { FIGHTERS, isFlak as madeForAircraft, weaponDef } from '../../data/weapons.ts'
 import type { WeaponDef } from '../../data/weapons.ts'
 import { canLandNear, onOpenSea, seaPorts, seaReach } from '../ai/navy.ts'
 import { orderBar } from '../city/build.ts'
 import { atWar, holderOf, ownsCity, townAt } from '../game/game.ts'
 import type { BuildOrder, GameState, Ground, Town } from '../game/game.ts'
-import { hasWeapon, weaponsOf } from '../science/science.ts'
+import { bestFlak, weaponsOf } from '../science/science.ts'
 import { inRange } from '../units/battle.ts'
 import { regionsOf } from '../units/movement.ts'
 import { isAircraft, isFighter, isShip, unitWeapon } from '../units/unit.ts'
@@ -33,14 +33,12 @@ import type { Unit } from '../units/unit.ts'
 import { colonistsWaiting } from './cities.ts'
 import type { BotTable } from './table.ts'
 
-/** The gun that is only for aircraft. */
-const FLAK = 'anti-aircraft-gun'
 const CARRIER = 'aircraft-carrier'
 const SUBMARINE = 'submarine'
 
-/** Is this unit an anti-aircraft gun? */
+/** Is this unit an anti-aircraft gun or an Air defense? */
 export function isFlak(unit: Unit): boolean {
-  return unitWeapon(unit)?.key === FLAK
+  return madeForAircraft(unitWeapon(unit))
 }
 
 /** Is this ship a ferry: one that carries soldiers? */
@@ -76,7 +74,7 @@ export function countCraft(craft: Craft, weapon: WeaponDef, city: number): void 
     if (!FIGHTERS.includes(weapon.key)) craft.bombers++
   } else if (isFerryWeapon(weapon)) craft.ferries++
   else if (isWarshipWeapon(weapon)) craft.warships++
-  else if (weapon.key === FLAK && city >= 0) craft.flak.set(city, (craft.flak.get(city) ?? 0) + 1)
+  else if (madeForAircraft(weapon) && city >= 0) craft.flak.set(city, (craft.flak.get(city) ?? 0) + 1)
 }
 
 /** The cities a nation could take: the free ones, and those of the nations it is not at peace with. */
@@ -159,8 +157,9 @@ export function craftOrder(ground: Ground, game: GameState, nation: number, town
     const made: BuildOrder | null = weapon ? { kind: 'unit', soldier, weapon: weapon.id } : null
     return made && orderBar(game, nation, town.hex, made) === '' ? made : null
   }
-  const gun = weaponByKey(FLAK)
-  if ((craft.flak.get(town.hex) ?? 0) < Math.round(numbers.flak) && hasWeapon(game, nation, gun.id) && underAir(ground, game, nation, town.hex)) {
+  // The best it can make against aircraft: the Air defense once it knows Rocketry.
+  const gun = bestFlak(game, nation)
+  if (gun && (craft.flak.get(town.hex) ?? 0) < Math.round(numbers.flak) && underAir(ground, game, nation, town.hex)) {
     const flak = order(gun, Soldier.Defender)
     if (flak) return flak
   }

@@ -87,7 +87,7 @@ export const BUILDINGS: readonly BuildingDef[] = [
   b(Building.Exchange, 'exchange', 'Exchange', 120, 2, 'banking', 'Another +100% tax and Luxury', Building.MarketHall),
   b(Building.Library, 'library', 'Library', 90, 1, 'writing', '+50% science'),
   b(Building.University, 'university', 'University', 120, 2, 'scholarship', 'Another +100% science', Building.Library),
-  b(Building.Fortress, 'fortress', 'Fortress', 60, 2, 'masonry', 'Built in 4 parts. Each part: +50% Defense for units in the city, and its own upkeep. No help against a trebuchet, cannon, howitzer or aircraft'),
+  b(Building.Fortress, 'fortress', 'Fortress', 60, 2, 'masonry', 'Built in 4 parts. Each part: +50% Defense for units in the city, and its own upkeep. No help against a trebuchet, cannon, howitzer or fighter'),
   b(Building.Workshop, 'workshop', 'Workshop', 80, 1, 'guilds', '+25% Production'),
   b(Building.Factory, 'factory', 'Factory', 140, 3, 'factory-system', 'Another +50% Production', Building.Workshop),
   b(Building.Harbor, 'harbor', 'Harbor', 60, 1, 'compass', '+1 Food from every water hex the city works. Only in a city on the coast'),

@@ -198,3 +198,5 @@ export function terrainDef(id: number): TerrainDef {
 
 /** Bonus, in percent, to a fortified defender that neither moved nor attacked in its last turn. */
 export const DUG_IN_PERCENT = 50
+/** What a fortified land unit outside a city adds instead, once its nation knows Entrenchment. */
+export const ENTRENCHED_PERCENT = 150

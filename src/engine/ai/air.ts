@@ -20,14 +20,14 @@
  */
 
 import { Soldier } from '../../data/soldiers.ts'
-import { FIGHTERS, weaponByKey, weaponDef } from '../../data/weapons.ts'
+import { FIGHTERS, isFlak, weaponByKey, weaponDef } from '../../data/weapons.ts'
 import type { WeaponDef } from '../../data/weapons.ts'
 import { townsOf } from '../city/city.ts'
 import { orderBar } from '../city/build.ts'
 import { inPlay, Relation, relationOf } from '../game/game.ts'
 import type { BuildOrder, GameState, Ground, Town } from '../game/game.ts'
 import { gridDistance } from '../hex/grid.ts'
-import { hasWeapon, weaponsOf } from '../science/science.ts'
+import { bestFlak, hasWeapon, weaponsOf } from '../science/science.ts'
 import { inRange, rangeOf } from '../units/battle.ts'
 import { isAircraft, isFighter, unitWeapon } from '../units/unit.ts'
 import type { Unit } from '../units/unit.ts'
@@ -120,16 +120,17 @@ export function betterAircraft(game: GameState, nation: number, unit: Unit): Wea
  * it is at war with can reach the city from where it is based.
  */
 export function wantsAntiAircraft(ground: Ground, game: GameState, nation: number, town: Town): boolean {
-  const gun = weaponByKey('anti-aircraft-gun')
-  if (!hasWeapon(game, nation, gun.id)) return false
-  if (game.units.some((unit) => unit.hex === town.hex && unit.weapon === gun.id)) return false
+  if (!bestFlak(game, nation)) return false
+  if (game.units.some((unit) => unit.hex === town.hex && isFlak(unitWeapon(unit)))) return false
   const foes = foesOf(game, nation)
   return game.units.some((unit) => foes.includes(unit.owner) && isAircraft(unit) && inRange(ground, unit, town.hex))
 }
 
 /** The order for an anti-aircraft gun in a city, or null if it cannot build one. */
 export function antiAircraftOrder(game: GameState, nation: number, town: Town): BuildOrder | null {
-  const order: BuildOrder = { kind: 'unit', soldier: Soldier.Defender, weapon: weaponByKey('anti-aircraft-gun').id }
+  const gun = bestFlak(game, nation)
+  if (!gun) return null
+  const order: BuildOrder = { kind: 'unit', soldier: Soldier.Defender, weapon: gun.id }
   return orderBar(game, nation, town.hex, order) === '' ? order : null
 }
 

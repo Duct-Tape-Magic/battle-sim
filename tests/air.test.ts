@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { discoveryDef } from '../src/data/discoveries.ts'
 import { Improvement } from '../src/data/improvements.ts'
 import { RAIL_PERCENT } from '../src/data/land.ts'
 import { RAIL_TURNS, ROAD_STEP, Route } from '../src/data/routes.ts'
@@ -69,8 +70,10 @@ describe('the aircraft', () => {
     expect(aircraft.map((weapon) => [weapon.attack, weapon.defense, weapon.movement, weapon.cost])).toEqual([[40, 40, 8, 150], [60, 30, 8, 250], [80, 50, 14, 400], [120, 60, 10, 800], [0, 40, 8, 300]])
     expect(FIGHTERS).toEqual(['fighter', 'jet-fighter'])
     // The biplane is no longer made (decision 198): it keeps its place in the table, and no list has it.
-    expect(WEAPONS).toHaveLength(39)
+    expect(WEAPONS).toHaveLength(40)
+    // The rocket launcher went the same way on 12 December 2026.
     expect(weaponsNow()).toHaveLength(38)
+    expect(weaponByKey('rocket-launcher').discovery).toBe(GONE_WEAPON)
     expect(weaponByKey('biplane').discovery).toBe(GONE_WEAPON)
     expect(isAircraft(plane(0, 0, WEST))).toBe(true)
     expect(isFighter(plane(0, 0, WEST, 'fighter'))).toBe(true)
@@ -82,10 +85,15 @@ describe('the aircraft', () => {
     expect(rangeOf(unit(0, 0, WEST))).toBe(0)
   })
 
-  it('come with Flight, All-metal aircraft and The jet engine, and the carrier with Naval aviation', () => {
+  it('come with Flight, All-metal aircraft, The jet engine and Heavy jets, and the carrier with Naval aviation', () => {
     expect(bringsOf('flight')).toEqual(['Fighter'])
     expect(bringsOf('metal-aircraft')).toEqual(['Anti-aircraft gun', 'Bomber', 'Support plane'])
-    expect(bringsOf('jet-engine')).toEqual(['Modern fighter', 'Modern bomber'])
+    // The Modern fighter comes before the Modern bomber, and the Air defense before both.
+    expect(bringsOf('rocketry')).toEqual(['Air defense'])
+    expect(bringsOf('jet-engine')).toEqual(['Modern fighter'])
+    expect(bringsOf('heavy-jets')).toEqual(['Modern bomber'])
+    expect(discoveryDef('jet-engine').needs).toEqual(['metal-aircraft', 'rocketry'])
+    expect(discoveryDef('heavy-jets').needs).toEqual(['jet-engine'])
     expect(bringsOf('naval-aviation')).toEqual(['Aircraft carrier'])
   })
 
@@ -340,14 +348,15 @@ describe('an air attack', () => {
 
   it('is one of only so many, and the aircraft is then refuelled at a base for the money its weapon names', () => {
     expect(AIRCRAFT_ATTACKS).toEqual({ fighter: 1, bomber: 3, 'jet-fighter': 2, 'jet-bomber': 4, 'support-plane': 0 })
-    expect(AIRCRAFT_REFUEL).toEqual({ fighter: 70, bomber: 160, 'jet-fighter': 160, 'jet-bomber': 200, 'support-plane': 0 })
+    // The bombers' were doubled and made four times as much on 12 December 2026 (160 and 200).
+    expect(AIRCRAFT_REFUEL).toEqual({ fighter: 70, bomber: 320, 'jet-fighter': 160, 'jet-bomber': 800, 'support-plane': 0 })
     expect(attacksOf(weaponByKey('bomber'))).toBe(3)
     expect(attacksOf(weaponByKey('musket'))).toBe(0)
     expect(attacksLeft(plane(0, 0, WEST))).toBe(3)
     expect(attacksLeft({ ...plane(0, 0, WEST), fired: 2 })).toBe(1)
     expect(attacksLeft(unit(0, 0, WEST))).toBe(0)
     expect(refuelPrice(plane(0, 0, WEST))).toBe(AIRCRAFT_REFUEL.bomber)
-    expect(refuelPrice(plane(0, 0, WEST))).toBe(160)
+    expect(refuelPrice(plane(0, 0, WEST))).toBe(320)
     expect(refuelPrice(unit(0, 0, WEST))).toBe(0)
     const { ground, state } = twoCities(field(), bomber(), unit(1, 1, TARGET), unit(2, 1, TARGET), unit(3, 1, TARGET))
     const rich = { ...state, treasury: [1000, 0] }
@@ -367,20 +376,20 @@ describe('an air attack', () => {
     expect(canFly(empty)).toBe(true)
     expect(canAttack(ground, third.game, empty, TARGET)).toBe(false)
     expect(targetsOf(ground, third.game, empty)).toEqual([])
-    expect(battleText(third.report, 0, 'city').outcome).toContain('It has no attacks left: it must land at a base, where it is refuelled for 160 money.')
+    expect(battleText(third.report, 0, 'city').outcome).toContain('It has no attacks left: it must land at a base, where it is refuelled for 320 money.')
     // The start of a turn refuels nothing in the air.
     expect(refuelSide(third.game, 0)).toMatchObject({ paid: 0, units: 0 })
     // Landing at its base it is refuelled, and its nation pays.
     const home = moveUnit(ground, third.game, 0, WEST)!
-    expect(home.refuel).toBe(160)
-    expect(home.game.treasury).toEqual([840, 0])
+    expect(home.refuel).toBe(320)
+    expect(home.game.treasury).toEqual([680, 0])
     expect(attacksLeft(unitById(home.game, 0)!)).toBe(3)
     // One that makes its last attack from its base is refuelled there and then.
     const based = { ...rich, units: [{ ...plane(0, 0, WEST), fired: 2 }, unit(1, 1, at(1, 4))] }
     const fromBase = fight(ground, based, 0, at(1, 4), false)
-    expect(fromBase.report.refuel).toBe(160)
+    expect(fromBase.report.refuel).toBe(320)
     expect(attacksLeft(unitById(fromBase.game, 0)!)).toBe(3)
-    expect(battleText(fromBase.report, 0, 'city').outcome).toContain('It had no attacks left and was refuelled for 160 money.')
+    expect(battleText(fromBase.report, 0, 'city').outcome).toContain('It had no attacks left and was refuelled for 320 money.')
   })
 
   it('leaves an aircraft waiting at its base when its nation cannot pay, till the start of the first turn it can', () => {
@@ -398,20 +407,20 @@ describe('an air attack', () => {
     // Still too little money: nothing is done.
     expect(refuelSide(waiting, 0)).toMatchObject({ paid: 0, units: 0 })
     // With the money, the start of its nation's turn refuels it; the other nation's does not.
-    const paid = { ...waiting, treasury: [160, 500] }
+    const paid = { ...waiting, treasury: [320, 500] }
     expect(refuelSide(paid, 1)).toMatchObject({ paid: 0, units: 0 })
     const fuelled = refuelSide(paid, 0)
-    expect(fuelled).toMatchObject({ paid: 160, units: 1 })
+    expect(fuelled).toMatchObject({ paid: 320, units: 1 })
     expect(fuelled.game.treasury).toEqual([0, 500])
     expect(attacksLeft(unitById(fuelled.game, 0)!)).toBe(3)
     // Of two that wait, the money goes to the older one first.
-    const two = { ...paid, units: [...paid.units, { ...plane(9, 0, WEST, 'jet-bomber'), fired: 4 }], treasury: [300, 0] }
+    const two = { ...paid, units: [...paid.units, { ...plane(9, 0, WEST, 'jet-bomber'), fired: 4 }], treasury: [400, 0] }
     const one = refuelSide(two, 0)
-    expect(one).toMatchObject({ paid: 160, units: 1 })
+    expect(one).toMatchObject({ paid: 320, units: 1 })
     expect(attacksLeft(unitById(one.game, 9)!)).toBe(0)
     // The turn itself does it, and says so.
     const turn = startSide(ground, { ...waiting, treasury: [5000, 0] }, 0)
-    expect(turn.events).toContainEqual({ kind: 'refuelled', units: 1, vehicles: 0, paid: 160 })
+    expect(turn.events).toContainEqual({ kind: 'refuelled', units: 1, vehicles: 0, paid: 320 })
     expect(attacksLeft(unitById(turn.game, 0)!)).toBe(3)
   })
 
@@ -635,7 +644,7 @@ describe('bombing a city', () => {
     expect(hit.game.treasury).toEqual([500, 0])
     expect(attacksLeft(unitById(hit.game, 0)!)).toBe(0)
     expect(bombTargets(ground, hit.game, unitById(hit.game, 0)!)).toEqual([])
-    expect(moveUnit(ground, hit.game, 0, WEST)!.refuel).toBe(160)
+    expect(moveUnit(ground, hit.game, 0, WEST)!.refuel).toBe(320)
     // A gun in the city shoots it down, and so does a fighter that comes up.
     const gunned = atWar(bomber(), unit(1, 1, CITY, Soldier.Attacker, 'anti-aircraft-gun'))
     const shot = bomb(gunned.ground, gunned.state, 0, CITY, false)
@@ -770,7 +779,9 @@ describe("the computer's air force", () => {
     expect(betterAircraft(one, 0, one.units[0])).toBeNull()
     const jets = { ...one, science: [{ ...AIR, known: [...AIR.known, 'jet-engine'] }, KNOWN] }
     expect(betterAircraft(jets, 0, one.units[0])!.key).toBe('jet-fighter')
-    expect(betterAircraft(jets, 0, plane(1, 0, WEST))!.key).toBe('jet-bomber')
+    expect(betterAircraft(jets, 0, plane(1, 0, WEST))).toBeNull()
+    const heavy = { ...one, science: [{ ...AIR, known: [...AIR.known, 'jet-engine', 'heavy-jets'] }, KNOWN] }
+    expect(betterAircraft(heavy, 0, plane(1, 0, WEST))!.key).toBe('jet-bomber')
   })
 
   it('wants an anti-aircraft gun in a city an enemy aircraft can reach', () => {

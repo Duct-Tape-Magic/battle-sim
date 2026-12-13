@@ -507,7 +507,7 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     cost: 120,
     carries: 0,
     deepWater: false,
-    special: 'Defense tripled against aircraft',
+    special: 'Attack and Defense tripled against aircraft',
   },
   {
     id: 23,
@@ -515,7 +515,7 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     name: 'Rocket launcher',
     kind: 'artillery',
     art: 'guided-rocket-launcher',
-    discovery: 'rocketry',
+    discovery: GONE_WEAPON,
     age: 3,
     attack: 99,
     defense: 8,
@@ -769,7 +769,7 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     name: 'Modern bomber',
     kind: 'aircraft',
     art: 'jet-bomber',
-    discovery: 'jet-engine',
+    discovery: 'heavy-jets',
     age: 3,
     attack: 120,
     defense: 60,
@@ -801,6 +801,24 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     sight: 6,
     seats: 3,
   },
+  {
+    id: 39,
+    key: 'air-defense',
+    name: 'Air defense',
+    kind: 'artillery',
+    art: 'surface-to-air-missile',
+    discovery: 'rocketry',
+    age: 3,
+    attack: 25,
+    defense: 40,
+    movement: 3,
+    travel: 'wheeled',
+    supply: { kind: 'none' },
+    cost: 200,
+    carries: 0,
+    deepWater: false,
+    special: 'Attack and Defense tripled against aircraft',
+  },
 ]
 
 /**
@@ -815,6 +833,19 @@ export const WEAPONS: readonly WeaponDef[] = PLAIN_WEAPONS.map((weapon) => {
 
 /** The aircraft that are fighters: their Attack and Defense are doubled against other aircraft. */
 export const FIGHTERS: readonly string[] = ['fighter', 'jet-fighter']
+
+/**
+ * The weapons made to shoot aircraft down, the older first: the
+ * anti-aircraft gun and the Air defense. Each has its Attack and
+ * Defense tripled against an aircraft, shoots down the aircraft it beats,
+ * and can attack one in the air.
+ */
+export const FLAK: readonly string[] = ['anti-aircraft-gun', 'air-defense']
+
+/** Is this a weapon made to shoot aircraft down? */
+export function isFlak(weapon: WeaponDef | null | undefined): boolean {
+  return !!weapon && FLAK.includes(weapon.key)
+}
 
 /** What an anti-aircraft gun adds to its Attack and Defense against an aircraft, in percent, and what a fighter adds to its Attack and Defense against one. */
 export const ANTI_AIRCRAFT_PERCENT = 200
@@ -850,13 +881,14 @@ export const AIRCRAFT_TURNS: Readonly<Record<string, number>> = {
 /**
  * What it costs to refuel an aircraft, in money: a number of its own for
  * each, not a share of what it costs to build (PLAN.md, decision 198; the
- * user's numbers).
+ * user's numbers). On 12 December 2026 the bomber's was doubled (it was
+ * 160) and the Modern bomber's made four times as much (it was 200).
  */
 export const AIRCRAFT_REFUEL: Readonly<Record<string, number>> = {
   fighter: 70,
-  bomber: 160,
+  bomber: 320,
   'jet-fighter': 160,
-  'jet-bomber': 200,
+  'jet-bomber': 800,
   'support-plane': 0,
 }
 
