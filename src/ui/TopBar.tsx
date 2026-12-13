@@ -195,12 +195,16 @@ export function TopBar(props: Props) {
         type="button"
         className={props.waiting === 0 && !props.enemyMoving && !props.over ? 'button end-turn second-row is-ready' : 'button end-turn second-row'}
         onClick={props.onEndTurn}
-        disabled={props.enemyMoving || props.over}
-        title={`End the turn: your rivals move, then your cities grow, build and pay their tax, and your units get their Movement back${props.keyOf('end-turn')}${
-          props.waiting > 0 ? '. Units that wait for orders are left where they are' : ''
-        }`}
+        disabled={props.over}
+        title={
+          props.enemyMoving
+            ? `Your rivals are moving: each move your units can see is shown in turn. Press to show the rest at once${props.keyOf('end-turn')}`
+            : `End the turn: your rivals move, then your cities grow, build and pay their tax, and your units get their Movement back${props.keyOf('end-turn')}${
+                props.waiting > 0 ? '. Units that wait for orders are left where they are' : ''
+              }`
+        }
       >
-        {props.enemyMoving ? 'Rivals move' : 'End turn'}
+        {props.enemyMoving ? 'Skip moves' : 'End turn'}
       </button>
 
       <button

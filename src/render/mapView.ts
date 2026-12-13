@@ -94,6 +94,7 @@ const UNEXPLORED = 0x04060b
 const EDGE_MARGIN = 12
 /** A hex the game turns to is left where it is on screen if it is at least this share of the way in from every edge. */
 const FOCUS_MARGIN = 0.2
+const NOTHING = (): void => {}
 const GRID_COLOR = 'rgba(8, 14, 26, 0.3)'
 const LABEL_FONT = "ui-monospace, 'SF Mono', 'Cascadia Mono', 'Segoe UI Mono', Menlo, Consolas, monospace"
 const LABEL_EDGE = 'rgba(8, 14, 26, 0.92)'
@@ -114,8 +115,14 @@ const SPIN_OUTER = shades(0x25e04f, 0xf4fff6, SPIN_LEVELS)
 const SPIN_INNER = shades(0x0f8a36, 0xb8ffc8, SPIN_LEVELS)
 /** How long a marching unit takes over each hex, in milliseconds. */
 const MARCH_PER_HEX = 95
-/** How long the view takes to slide to a place, in milliseconds. */
-const SLIDE_TIME = 320
+/**
+ * How long the view takes to glide to a new place, in milliseconds: every
+ * change of the view but a drag and the scroll wheel, which the hand moves
+ * itself (the user's number, 12 December 2026).
+ */
+export const SLIDE_TIME = 500
+/** How long a rival's unit takes over each hex when its move is shown to the player, in milliseconds. */
+export const RIVAL_MARCH_PER_HEX = 320
 
 /** The red ring round an enemy the selected unit may attack: one beat of its glow, in milliseconds. */
 const TARGET_PERIOD = 900
@@ -162,6 +169,8 @@ export class MapView {
   private march: {
     picture: HTMLCanvasElement
     path: readonly number[]
+    /** Milliseconds over each hex. */
+    perHex: number
     start: number
     done: () => void
     /** It has reached the end and `done` has been called; it waits there for the next setUnits. */
@@ -468,16 +477,16 @@ export class MapView {
   /**
    * Slide a unit's picture along a path of hexes, then call `done`. The
    * caller leaves the unit out of setUnits until then. A march still under
-   * way is finished at once.
+   * way is finished at once. `perHex` is the time it takes over each hex.
    */
-  playMarch(picture: HTMLCanvasElement, path: readonly number[], done: () => void): void {
+  playMarch(picture: HTMLCanvasElement, path: readonly number[], done: () => void, perHex = MARCH_PER_HEX): void {
     this.endMarch()
     this.endClash()
     if (path.length < 2 || !this.sized) {
       done()
       return
     }
-    this.march = { picture, path, start: performance.now(), done, arrived: false }
+    this.march = { picture, path, perHex, start: performance.now(), done, arrived: false }
     this.invalidate()
   }
 
@@ -488,21 +497,55 @@ export class MapView {
     if (!march.arrived) march.done()
   }
 
-  /** Slide the view by a number of hexes. */
+  /** Glide the view by a number of hexes: from where a glide still under way was going, so that key presses add up. */
   panBy(hexesRight: number, hexesDown: number): void {
-    this.endSlide()
-    this.camX += hexesRight * HEX_W
-    this.camY += hexesDown * ROW_STEP
-    this.clampCamera()
-    this.invalidate()
+    const going = this.slide
+    const fromX = going ? going.fromX + going.dx : this.camX
+    const fromY = going ? going.fromY + going.dy : this.camY
+    this.glideTo(fromX + hexesRight * HEX_W, fromY + hexesDown * ROW_STEP)
   }
 
-  /** Put an art pixel of the world at the centre of the screen. */
+  /** Glide the view to put an art pixel of the world at the centre of the screen. */
   centerOn(artX: number, artY: number): void {
-    this.endSlide()
+    this.glideTo(artX, artY)
+  }
+
+  /**
+   * Glide the view to a place, given as the art pixel at the centre of the
+   * screen: as near it as the edges of the world allow, and the short way
+   * round a world that wraps.
+   */
+  private glideTo(artX: number, artY: number, done?: () => void): void {
+    const image = this.image
+    if (!image || !this.sized) {
+      this.stopSlide()
+      done?.()
+      return
+    }
+    const fromX = this.camX
+    const fromY = this.camY
     this.camX = artX
     this.camY = artY
     this.clampCamera()
+    let dx = this.camX - fromX
+    if (image.wraps) dx = mod(dx + image.width / 2, image.width) - image.width / 2
+    const dy = this.camY - fromY
+    this.camX = fromX
+    this.camY = fromY
+    this.glideBy(dx, dy, done)
+  }
+
+  /** Glide the view by so many art pixels, and call `done` on arriving: at once if there is nowhere to go. */
+  private glideBy(dx: number, dy: number, done?: () => void): void {
+    const going = this.slide
+    // Already on its way to that very place, and nobody new waits for it: it goes on as it was.
+    if (going && !done && Math.abs(going.fromX + going.dx - this.camX - dx) < 0.5 && Math.abs(going.fromY + going.dy - this.camY - dy) < 0.5) return
+    this.stopSlide()
+    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) {
+      done?.()
+      return
+    }
+    this.slide = { fromX: this.camX, fromY: this.camY, dx, dy, start: performance.now(), done: done ?? NOTHING }
     this.invalidate()
   }
 
@@ -584,10 +627,7 @@ export class MapView {
       }
     }
     if (moveX === 0 && moveY === 0) return
-    this.camX -= moveX / s
-    this.camY -= moveY / s
-    this.clampCamera()
-    this.invalidate()
+    this.glideTo(this.camX - moveX / s, this.camY - moveY / s)
   }
 
   /**
@@ -598,40 +638,31 @@ export class MapView {
    * `always`.
    */
   focus(index: number, always = false): void {
-    this.endSlide()
     const shift = this.shiftTo(index, always)
     if (!shift) return
-    this.camX += shift.dx
-    this.camY += shift.dy
-    this.clampCamera()
-    this.invalidate()
+    this.glideBy(shift.dx, shift.dy)
   }
 
   /**
-   * Go to a hex as `focus` does, but sliding there, and call `done` on
-   * arriving: at once if the hex is well in view already. A slide still
-   * under way is finished first.
+   * Go to a hex as `focus` does, and call `done` on arriving: at once if
+   * the hex is well in view already. A glide still under way stops where
+   * it is, and this one goes on from there.
    */
   panTo(index: number, done: () => void): void {
-    this.endSlide()
     const shift = this.shiftTo(index, false)
     if (!shift) {
+      this.stopSlide()
       done()
       return
     }
-    this.slide = { fromX: this.camX, fromY: this.camY, dx: shift.dx, dy: shift.dy, start: performance.now(), done }
-    this.invalidate()
+    this.glideBy(shift.dx, shift.dy, done)
   }
 
-  /** Finish a slide at once. */
-  private endSlide(): void {
+  /** Stop a glide where it is: the view is moved another way. Whoever waited for it to arrive is told. */
+  private stopSlide(): void {
     const slide = this.slide
     if (!slide) return
     this.slide = null
-    this.camX = slide.fromX + slide.dx
-    this.camY = slide.fromY + slide.dy
-    this.clampCamera()
-    this.invalidate()
     slide.done()
   }
 
@@ -988,7 +1019,7 @@ export class MapView {
     const image = this.image
     if (!march || !map || !image) return
     const steps = march.path.length - 1
-    const at = (performance.now() - march.start) / MARCH_PER_HEX
+    const at = (performance.now() - march.start) / march.perHex
     if (at >= steps) {
       // Arrived: stand on the last hex until the unit itself is drawn there.
       this.drawOnHex(march.picture, march.path[steps], copies, oy, s)
@@ -1236,7 +1267,7 @@ export class MapView {
     }
     const held = this.pointers.get(e.pointerId)
     if (!held) return
-    this.endSlide()
+    this.stopSlide()
     const s = this.scale
     if (this.pointers.size === 1) {
       if (!this.dragMoved) {
@@ -1333,7 +1364,7 @@ export class MapView {
       dx = dy
       dy = 0
     }
-    this.endSlide()
+    this.stopSlide()
     // Scrolling is measured in CSS pixels; the camera in art pixels.
     const artPerCss = this.dpr / this.scale
     this.camX += dx * artPerCss

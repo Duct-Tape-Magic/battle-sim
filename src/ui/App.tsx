@@ -73,7 +73,7 @@ import type { Build, Unit } from '../engine/units/unit.ts'
 import { wreck, wreckTarget } from '../engine/units/wreck.ts'
 import { buildMapImage, repaintMapImage } from '../render/mapImage.ts'
 import type { MapImage } from '../render/mapImage.ts'
-import { DOUBLE_TIME } from '../render/mapView.ts'
+import { DOUBLE_TIME, RIVAL_MARCH_PER_HEX } from '../render/mapView.ts'
 import type { MapLabel, MapUnit, MapView } from '../render/mapView.ts'
 import { citySprite, garrisonSprite, hutSprite, unitSprite } from '../render/unitSprites.ts'
 import { NewsCard } from './NewsCard.tsx'
@@ -116,6 +116,8 @@ const NO_SIGHTINGS: Sightings = []
 const NO_UNITS: readonly number[] = []
 /** How long the view stays on a city of the player's that a rival has just taken, in milliseconds. */
 const CITY_LOST_PAUSE = 1100
+/** How long a rival's unit stands where its move ended before the next move is shown, in milliseconds. */
+const RIVAL_MOVE_PAUSE = 350
 const NO_WORKS: readonly Work[] = []
 const NO_PLANES: readonly Unit[] = []
 const NO_CARGO: readonly { readonly unit: Unit; readonly bar: string }[] = []
@@ -316,6 +318,8 @@ export function App() {
   const [enemyMoving, setEnemyMoving] = useState(false)
   /** A fight or the enemy's turn is playing out on the map: nothing may be ordered until it is over. */
   const fighting = useRef(false)
+  /** The player has asked for the rest of the rivals' moves of this turn to be shown at once. */
+  const skipping = useRef(false)
   /** Counts the games shown: a rivals' turn worked out for a game that has since been replaced is dropped. */
   const gameShown = useRef(0)
   /**
@@ -1166,7 +1170,10 @@ export function App() {
    * map, a move or a fight at a time, showing only what the player's units can see.
    */
   const handleEndTurn = useCallback(() => {
+    // Asked again while the rivals' moves are being shown: the rest of them are shown at once.
+    if (fighting.current) skipping.current = true
     if (fighting.current || over || talk !== null) return
+    skipping.current = false
     const player = game.player
     const before = game
     clearReport()
@@ -1285,23 +1292,50 @@ export function App() {
           const taken = cityNews(step.captured, step.razed, step.unit.owner, shown)
           const fallen = [...step.captured, ...step.razed].filter((hex) => holderOf(shown, hex) === player)
           const fromPlayer = fallen.length > 0
-          // A unit that walks into a city of the player's is seen doing it, though nobody stood there to see.
-          show(step.game, fromPlayer ? [step.unit.id] : NO_UNITS)
-          if (taken.length > 0) {
-            setNews((list) => [...list, ...taken])
-            playSound(fromPlayer ? 'cityLost' : 'bad')
+          /** The move is made on the map, and what it took is told. */
+          const made = (): void => {
+            // A unit that walks into a city of the player's is seen doing it, though nobody stood there to see.
+            show(step.game, fromPlayer ? [step.unit.id] : NO_UNITS)
+            if (taken.length > 0) {
+              setNews((list) => [...list, ...taken])
+              playSound(fromPlayer ? 'cityLost' : 'bad')
+            }
           }
+          /** The unit is seen to walk the stretch, slowly enough to follow. */
           const march = (then: () => void): void => {
             if (stretch.length < 2) {
               then()
               return
             }
             setMarching(step.unit.id)
-            view.playMarch(picture(step.unit), stretch, () => {
-              setMarching(-1)
-              then()
-            })
+            view.playMarch(
+              picture(step.unit),
+              stretch,
+              () => {
+                setMarching(-1)
+                then()
+              },
+              RIVAL_MARCH_PER_HEX,
+            )
           }
+          if (!fromPlayer && stretch.length >= 2 && !skipping.current) {
+            // The view glides to the middle of the stretch while the unit still stands where it was; then it is seen to walk, and
+            // stands a moment where it stopped before the next move is shown.
+            view.panTo(stretch[Math.floor(stretch.length / 2)], () => {
+              if (gameShown.current !== mine) return
+              made()
+              march(() => {
+                window.setTimeout(
+                  () => {
+                    if (gameShown.current === mine) play(index + 1)
+                  },
+                  skipping.current ? 0 : RIVAL_MOVE_PAUSE,
+                )
+              })
+            })
+            return
+          }
+          made()
           if (fromPlayer) {
             // The view goes to the city that fell and stays a moment: it is there in its taker's colour, with the unit that took it.
             view.panTo(fallen[0], () => {
@@ -1314,7 +1348,7 @@ export function App() {
             })
             return
           }
-          march(() => play(index + 1))
+          play(index + 1)
           return
         }
         if (step.kind === 'wreck') {
