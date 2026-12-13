@@ -98,7 +98,7 @@ export const MANUAL: readonly Chapter[] = [
         'Move the map with a two-finger swipe, the scroll wheel or the arrow keys. On a touch screen, drag it. Click or drag on the small map to jump.',
         'The game goes from unit to unit. A unit waits for orders while it has Movement left and is not fortified, at work or on auto. When the unit you are on has nothing left to do, the map goes to the nearest one that still waits. The top bar counts them.',
         'Give each unit an order: move it, Fortify it (F), tell it No orders for this turn (Space), or Wait (W) to come back to it after the others. You may end the turn at any time: units that still wait are left where they are.',
-        'When you end the turn your rivals move. Each move your units and cities can see is shown in turn: the view glides to it and the unit walks its way. The End turn button reads Skip moves meanwhile: press it (or Enter) to have the rest made at once.',
+        'When you end the turn your rivals move. Each move your units and cities can see is shown in turn: the view glides to it and the unit walks its way, the quicker the more moves there are to show. The End turn button reads Skip moves meanwhile: press it (or Enter) to have the rest made at once.',
         'Click a hex to see what it is. Click a hex with your units to select one; click it again for the next unit there.',
         'With a unit selected, the hexes it can reach have a green dot. Click one to go there. An enemy it can attack is ringed in red: click it to attack.',
         'Or step one hex with the keys: Q and E go up, A and D across, Z and C down. The number pad does the same with 7 and 9, 4 and 6, 1 and 3. A step onto an enemy attacks it.',

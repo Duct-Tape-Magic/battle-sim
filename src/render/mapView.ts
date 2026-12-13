@@ -121,8 +121,6 @@ const MARCH_PER_HEX = 95
  * itself (the user's number, 12 December 2026).
  */
 export const SLIDE_TIME = 500
-/** How long a rival's unit takes over each hex when its move is shown to the player, in milliseconds. */
-export const RIVAL_MARCH_PER_HEX = 320
 
 /** The red ring round an enemy the selected unit may attack: one beat of its glow, in milliseconds. */
 const TARGET_PERIOD = 900
@@ -577,6 +575,17 @@ export class MapView {
     const map = this.map
     const image = this.image
     if (!map || !image || !this.sized || index < 0 || index >= map.width * map.height) return
+    // Reckoned from where the view will come to rest: a glide under way that will show the hex is left alone.
+    const rest = this.rest()
+    const move = this.from(rest, () => this.revealShift(index, around))
+    if (move) this.glideTo(rest.x - move.x, rest.y - move.y)
+  }
+
+  /** How far the picture must move on the canvas, in canvas pixels, for `reveal`; null if it need not. */
+  private revealShift(index: number, around: number): { x: number; y: number } | null {
+    const map = this.map
+    const image = this.image
+    if (!map || !image) return null
     const s = this.scale
     const cw = this.canvas.width
     const ch = this.canvas.height
@@ -626,8 +635,26 @@ export class MapView {
         }
       }
     }
-    if (moveX === 0 && moveY === 0) return
-    this.glideTo(this.camX - moveX / s, this.camY - moveY / s)
+    return moveX === 0 && moveY === 0 ? null : { x: moveX / s, y: moveY / s }
+  }
+
+  /** Where the view is, or where the glide under way will leave it. */
+  private rest(): { x: number; y: number } {
+    const going = this.slide
+    return going ? { x: going.fromX + going.dx, y: going.fromY + going.dy } : { x: this.camX, y: this.camY }
+  }
+
+  /** Reckon something as if the view stood at a place. */
+  private from<T>(place: { x: number; y: number }, reckon: () => T): T {
+    const x = this.camX
+    const y = this.camY
+    this.camX = place.x
+    this.camY = place.y
+    this.clampCamera()
+    const out = reckon()
+    this.camX = x
+    this.camY = y
+    return out
   }
 
   /**
@@ -638,24 +665,34 @@ export class MapView {
    * `always`.
    */
   focus(index: number, always = false): void {
-    const shift = this.shiftTo(index, always)
-    if (!shift) return
-    this.glideBy(shift.dx, shift.dy)
+    // Reckoned from where the view will come to rest: a glide under way that will leave the hex well in view goes on.
+    const rest = this.rest()
+    const shift = this.from(rest, () => this.shiftTo(index, always))
+    if (shift) this.glideTo(rest.x + shift.dx, rest.y + shift.dy)
   }
 
   /**
    * Go to a hex as `focus` does, and call `done` on arriving: at once if
-   * the hex is well in view already. A glide still under way stops where
-   * it is, and this one goes on from there.
+   * the hex is well in view already and the view is still.
    */
   panTo(index: number, done: () => void): void {
-    const shift = this.shiftTo(index, false)
-    if (!shift) {
-      this.stopSlide()
+    const rest = this.rest()
+    const shift = this.from(rest, () => this.shiftTo(index, false))
+    if (shift) {
+      this.glideTo(rest.x + shift.dx, rest.y + shift.dy, done)
+      return
+    }
+    // Well in view where the view will rest: `done` waits for a glide under way to arrive.
+    const going = this.slide
+    if (!going) {
       done()
       return
     }
-    this.glideBy(shift.dx, shift.dy, done)
+    const first = going.done
+    going.done = () => {
+      first()
+      done()
+    }
   }
 
   /** Stop a glide where it is: the view is moved another way. Whoever waited for it to arrive is told. */

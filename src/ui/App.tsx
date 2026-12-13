@@ -73,7 +73,7 @@ import type { Build, Unit } from '../engine/units/unit.ts'
 import { wreck, wreckTarget } from '../engine/units/wreck.ts'
 import { buildMapImage, repaintMapImage } from '../render/mapImage.ts'
 import type { MapImage } from '../render/mapImage.ts'
-import { DOUBLE_TIME, RIVAL_MARCH_PER_HEX } from '../render/mapView.ts'
+import { DOUBLE_TIME } from '../render/mapView.ts'
 import type { MapLabel, MapUnit, MapView } from '../render/mapView.ts'
 import { citySprite, garrisonSprite, hutSprite, unitSprite } from '../render/unitSprites.ts'
 import { NewsCard } from './NewsCard.tsx'
@@ -116,8 +116,17 @@ const NO_SIGHTINGS: Sightings = []
 const NO_UNITS: readonly number[] = []
 /** How long the view stays on a city of the player's that a rival has just taken, in milliseconds. */
 const CITY_LOST_PAUSE = 1100
-/** How long a rival's unit stands where its move ended before the next move is shown, in milliseconds. */
-const RIVAL_MOVE_PAUSE = 350
+/**
+ * The pace at which the rivals' moves are shown, in milliseconds: all the moves of a turn the player can see take about
+ * `RIVAL_TURN_TIME` between them (the user, 12 December 2026: "A late game 50 move turn should take about 10 seconds to 15
+ * seconds"; the view's glides come on top), but no move more than `RIVAL_MOVE_MOST`, so that a few moves are not drawn out,
+ * and none less than `RIVAL_MOVE_LEAST`, so that each can still be seen. Of a move's time the unit walks `RIVAL_WALK_SHARE`
+ * and stands the rest where it stopped.
+ */
+const RIVAL_TURN_TIME = 8000
+const RIVAL_MOVE_MOST = 300
+const RIVAL_MOVE_LEAST = 120
+const RIVAL_WALK_SHARE = 0.7
 const NO_WORKS: readonly Work[] = []
 const NO_PLANES: readonly Unit[] = []
 const NO_CARGO: readonly { readonly unit: Unit; readonly bar: string }[] = []
@@ -1270,6 +1279,10 @@ export function App() {
         finish()
         return
       }
+      // How long each move is shown: by how many of them the player's units and cities can see as they stand now.
+      const sees = sightOf(ground, shown, player)
+      const inSight = end.steps.filter((step) => step.kind === 'move' && step.path.some((hex, at) => at > 0 && seesHex(ground, sees, hex) && seesHex(ground, sees, step.path[at - 1]))).length
+      const moveTime = Math.min(RIVAL_MOVE_MOST, Math.max(RIVAL_MOVE_LEAST, RIVAL_TURN_TIME / Math.max(1, inSight)))
       const play = (index: number): void => {
         const step: TurnStep | undefined = end.steps[index]
         if (!step) {
@@ -1301,7 +1314,7 @@ export function App() {
               playSound(fromPlayer ? 'cityLost' : 'bad')
             }
           }
-          /** The unit is seen to walk the stretch, slowly enough to follow. */
+          /** The unit is seen to walk the stretch, in its share of the time a move is given. */
           const march = (then: () => void): void => {
             if (stretch.length < 2) {
               then()
@@ -1315,7 +1328,7 @@ export function App() {
                 setMarching(-1)
                 then()
               },
-              RIVAL_MARCH_PER_HEX,
+              (moveTime * RIVAL_WALK_SHARE) / (stretch.length - 1),
             )
           }
           if (!fromPlayer && stretch.length >= 2 && !skipping.current) {
@@ -1329,7 +1342,7 @@ export function App() {
                   () => {
                     if (gameShown.current === mine) play(index + 1)
                   },
-                  skipping.current ? 0 : RIVAL_MOVE_PAUSE,
+                  skipping.current ? 0 : moveTime * (1 - RIVAL_WALK_SHARE),
                 )
               })
             })
