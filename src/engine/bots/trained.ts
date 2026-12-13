@@ -3,8 +3,8 @@
  * the hard one, by their grade. They are the rivals of every difficulty
  * level. Written by tools/install-bots.ts: do not change it by hand.
  *
- * The easy one is players/bots-first.json, the medium one players/day-12-level-3.json, the hard one players/day-12-level-5.json.
- * The easy one (level 1) is the table the bots began training with, the medium one (level 3) the champion of 8 December 2026, the hard one (level 5) the best of the night of 10 December 2026 (round 2); the medium and the hard one with the two numbers of 12 December 2026: at most 2 units stop on one hex in the open, and a Waterworks is worth 5 more to a city that cannot grow.
+ * The easy one is players/bots-first.json, the medium one players/day-12-level-3.json, the hard one players/day-12-level-5-science.json.
+ * The easy one (level 1) is the table the bots began training with, the medium one (level 3) the champion of 8 December 2026, the hard one (level 5) the best of the night of 10 December 2026 (round 2); the medium and the hard one with the two numbers of 12 December 2026: at most 2 units stop on one hex in the open, and a Waterworks is worth 5 more to a city that cannot grow; the hard one with science worth 0.5 to its cities, not 0.183, so that they build Libraries and Universities.
  */
 
 import type { BotTable } from './table.ts'
@@ -219,7 +219,7 @@ export const TRAINED_BOTS: readonly BotTable[] = [
       "food": 0.395,
       "production": 1.775,
       "money": 1.956,
-      "science": 0.183,
+      "science": 0.5,
       "content": 1.473,
       "walls": 0.823,
       "training": 0.674,
