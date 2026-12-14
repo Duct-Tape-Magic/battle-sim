@@ -42,7 +42,7 @@ import { runInvasion } from './invasion.ts'
 import { cutOffBySea, flatOutNet, forLand, runRates, runRule, runScience } from './government.ts'
 import { countOrder, foesSeen, holdsCities, isMilitaryOrder, militaryDrill, militaryOrder, militarySpends, moveArmy, shortOfGuards, staffOf } from './military.ts'
 import type { Staff } from './military.ts'
-import { ageOf, shareNow } from './share.ts'
+import { ageOf, shareNow, tableNow } from './share.ts'
 import { byAge, owedOf, withOwed } from './table.ts'
 import type { BotTable } from './table.ts'
 import { Soldier } from '../../data/soldiers.ts'
@@ -210,11 +210,14 @@ export function runOrders(ground: Ground, start: GameState, nation: number, tabl
 }
 
 /** Play one whole turn of a nation its three bots play. */
-export function playBots(land: Ground, start: GameState, nation: number, table: BotTable): SideTurn {
+export function playBots(land: Ground, start: GameState, nation: number, own: BotTable): SideTurn {
   let ground = land
   const steps: TurnStep[] = []
   // The government bot. Whoever has come up to its borders since it last moved, it meets now.
-  let game = runInvasion(ground, settleMeetings(ground, start), nation, table)
+  const met = settleMeetings(ground, start)
+  // A table that catches up plays by other numbers while the nations it has met are ahead of it in discoveries.
+  const table = tableNow(met, nation, own)
+  let game = runInvasion(ground, met, nation, table)
   game = runBotDiplomacy(ground, game, nation, table)
   game = runRule(game, nation, table)
   game = runRates(ground, game, nation, table)

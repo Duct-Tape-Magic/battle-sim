@@ -67,7 +67,7 @@ describe('the aircraft', () => {
     const aircraft = weaponsNow().filter((weapon) => weapon.kind === 'aircraft')
     expect(aircraft.map((weapon) => weapon.key)).toEqual(['bomber', 'jet-bomber', 'support-plane', 'attack-helicopter'])
     expect(aircraft.map((weapon) => weapon.name)).toEqual(['Bomber', 'Modern bomber', 'Support plane', 'Attack helicopter'])
-    expect(aircraft.map((weapon) => [weapon.attack, weapon.defense, weapon.movement, weapon.cost])).toEqual([[45, 30, 8, 250], [120, 60, 10, 800], [0, 40, 8, 300], [30, 30, 4, 400]])
+    expect(aircraft.map((weapon) => [weapon.attack, weapon.defense, weapon.movement, weapon.cost])).toEqual([[45, 30, 8, 250], [120, 60, 10, 800], [0, 40, 8, 300], [30, 30, 4, 600]])
     // The two fighters went on 14 December 2026: the attack helicopter took their place. The rules for a fighter stay, for no weapon made now.
     expect(FIGHTERS).toEqual(['fighter', 'jet-fighter'])
     expect(FIGHTERS.map((key) => weaponByKey(key).discovery)).toEqual([GONE_WEAPON, GONE_WEAPON])

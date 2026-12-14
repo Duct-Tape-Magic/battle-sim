@@ -202,7 +202,7 @@ export const DIFFICULTIES: readonly DifficultyDef[] = [
   { name: 'Sergeant', text: "Two rivals in three play as well as a Recruit's. The third is one of a Captain's." },
   { name: 'Captain', text: 'Every rival is the best that training found: it settles fast, makes for the Republic early and knows which weapons to make for.' },
   { name: 'Colonel', text: "Two rivals in three play as well as a Captain's. The third is one of a Marshal's." },
-  { name: 'Marshal', text: "Every rival plans its wars: it scouts a nation, gathers a force and strikes its cities all at once, by land, sea and air. It works out its Luxury for We Love the President's Day." },
+  { name: 'Marshal', text: "Every rival plans its wars: it scouts a nation, gathers a force and strikes its cities all at once, by land, sea and air. It works out its Luxury for We Love the President's Day, and turns to science when the nations it has met are ahead of it." },
 ]
 
 /**

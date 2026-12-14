@@ -1256,6 +1256,77 @@ export function moveArmy(land: Ground, start: GameState, nation: number, table: 
     if (out >= 0 && gap <= far + numbersOf(unit).movement) fly(out)
   }
 
+  // -- Anti-aircraft fire -------------------------------------------------------
+
+  /**
+   * Does it pay a gun to fire: what it stands to shoot down, by its chance, against what it stands to lose? A gun that loses is
+   * lost, so each is weighed by what it costs to build.
+   */
+  const paysToFire = (odds: Odds): boolean => odds.chance * (unitWeapon(odds.defender)?.cost ?? 0) >= (1 - odds.chance) * (unitWeapon(odds.attacker)?.cost ?? 0)
+  /** The aircraft in the air that a gun could fire on from where it stands, and would: the one it has the best chance against. */
+  const fireFrom = (gun: Unit): Odds | null => {
+    let best: Odds | null = null
+    for (const hex of targetsOf(ground, game, gun)) {
+      const odds = oddsAgainst(ground, game, gun, hex)
+      if (!odds || !foe(odds.defender.owner) || !isAloft(odds.defender) || !paysToFire(odds)) continue
+      if (!best || odds.chance > best.chance) best = odds
+    }
+    return best
+  }
+  /**
+   * An anti-aircraft gun's turn (the user, 14 December 2026: "As far as I can tell, the enemies have no counter to the attack
+   * helicopter"). Until then its guns only stood in their cities: an aircraft that kept off their hex was never at risk. Now a gun
+   * fires on an enemy aircraft in the air beside it, as the rules have always let it. And one with an enemy aircraft in the air
+   * that it sees within its Movement drives up beside it and fires, if no enemy land unit that it sees stands beside the hex it
+   * would fire from: against an aircraft a gun defends well, against a land unit it does not.
+   */
+  const gunTurn = (id: number): void => {
+    for (let order = 0; order < MOST_ORDERS; order++) {
+      const gun = unitById(game, id)
+      if (!gun || winnerOf(game) !== null || isWater(ground, gun.hex) || gun.movesLeft < SPENT) return
+      const fire = fireFrom(gun)
+      if (fire) {
+        const battle = attackHex(ground, game, id, fire.defender.hex)
+        if (!battle) return
+        steps.push({ kind: 'fight', report: battle.report, game: battle.game })
+        game = battle.game
+        continue
+      }
+      // Is there an aircraft to drive out for? Only one that it sees, in the air, of a nation it is at war with.
+      const seen = othersSeen(ground, game, nation)
+      const far = Math.floor(numbersOf(gun).movement)
+      const prey = game.units.some((other) => foe(other.owner) && isAloft(other) && seen.has(other.hex) && gridDistance(ground.map, gun.hex, other.hex) <= far)
+      if (!prey) return
+      const reach = reachBriefly(ground, game, gun, knowledgeOf(ground, game, nation))
+      const byHex = unitsByHex(game.units)
+      const exposed = (hex: number): boolean => {
+        for (let d = 0; d < 6; d++) {
+          const beside = ground.neighbors[hex * 6 + d]
+          if (beside < 0 || !seen.has(beside)) continue
+          if ((byHex.get(beside) ?? []).some((other) => foe(other.owner) && isLandUnit(other) && !isAloft(other))) return true
+        }
+        return false
+      }
+      let stand = -1
+      let chance = 0
+      for (const hex of reach.stops) {
+        if (hex === gun.hex || reach.left[hex] < ATTACK_COST || isWater(ground, hex)) continue
+        const there = fireFrom({ ...gun, hex, movesLeft: reach.left[hex] })
+        if (!there || there.chance <= chance) continue
+        // A city of its own is as safe a place to fire from as the one it left.
+        if (!ownsCity(game, nation, hex) && exposed(hex)) continue
+        stand = hex
+        chance = there.chance
+      }
+      if (stand < 0) return
+      const move = moveUnit(ground, game, id, stand)
+      if (!move || move.path.length < 2) return
+      record(gun, move)
+    }
+  }
+  // The guns fire before anything else of the nation moves: an aircraft shot down attacks nothing after.
+  for (const id of game.units.filter((unit) => unit.owner === nation && isFlak(unit)).map((unit) => unit.id)) gunTurn(id)
+
   // The aircraft fly first, the hardest hitters ahead, so that the ships and the army find the way cleared. Its support planes
   // go before them all: what they show, the bombers can attack.
   // (An attack helicopter it flies nowhere: it builds none, and has one only from a game saved when there were fighters.)

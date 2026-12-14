@@ -23,6 +23,7 @@ import { at, field, game, settle, town, unit } from './field.ts'
  * has to return to cities to refill its weapons. It carries 7 shots. Each
  * attack costs 60." And of aircraft: "it attacks aircraft for 30, and does
  * not die if it looses. attacking aircraft works like attacking ground for it".
+ * And of its cost, later that day: "up the cost of the attack helicopter to 600 production."
  */
 
 const WEST = at(0, 4)
@@ -52,7 +53,7 @@ function fight(ground: Ground, state: GameState, unitId: number, hex: number, wo
 describe('the attack helicopter', () => {
   it('has the numbers the user gave it, and comes with The helicopter', () => {
     const weapon = weaponByKey('attack-helicopter')
-    expect(weapon).toMatchObject({ name: 'Attack helicopter', attack: 30, defense: 30, movement: 4, cost: 400, sight: 3, seats: 1, discovery: 'helicopter' })
+    expect(weapon).toMatchObject({ name: 'Attack helicopter', attack: 30, defense: 30, movement: 4, cost: 600, sight: 3, seats: 1, discovery: 'helicopter' })
     expect(attacksOf(weapon)).toBe(7)
     // 60 an attack: 420 for all seven, and a share of that for fewer.
     expect(refuelOf(weapon)).toBe(420)

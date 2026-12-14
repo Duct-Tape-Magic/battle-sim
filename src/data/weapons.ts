@@ -852,7 +852,8 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     // helicopter gets four moves per turn. Attacks with a damage of 30. Can pick up one other unit. Has a sight of 3. And never
     // has to land. It costs 400. As with the other aircraft, it does not die if it loses an attack. It only has to return to
     // cities to refill its weapons. It carries 7 shots. Each attack costs 60." Defense 30, by dialog. And of aircraft: "it
-    // attacks aircraft for 30, and does not die if it looses. attacking aircraft works like attacking ground for it".)
+    // attacks aircraft for 30, and does not die if it looses. attacking aircraft works like attacking ground for it". And later
+    // that day, of its cost: "up the cost of the attack helicopter to 600 production.")
     id: 40,
     key: 'attack-helicopter',
     name: 'Attack helicopter',
@@ -865,7 +866,7 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     movement: 4,
     travel: 'air',
     supply: { kind: 'none' },
-    cost: 400,
+    cost: 600,
     carries: 0,
     deepWater: false,
     special: 'Never has to land. Carries 1 land unit. Sees 3 hexes. Attacks aircraft in the air too',

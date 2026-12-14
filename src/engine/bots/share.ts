@@ -13,10 +13,10 @@
  *   (`shareLost`).
  */
 
-import { discoveryDef } from '../../data/discoveries.ts'
+import { discoveryDef, priceOfDiscovery } from '../../data/discoveries.ts'
 import { hasMet, inPlay, lossesOf } from '../game/game.ts'
 import type { GameState } from '../game/game.ts'
-import { scienceOf } from '../science/science.ts'
+import { discoveryCost, openDiscoveries, scienceOf } from '../science/science.ts'
 import type { BotTable } from './table.ts'
 
 /** The age a nation is in: that of the newest discovery it has, 1 to 6. */
@@ -24,6 +24,41 @@ export function ageOf(game: GameState, nation: number): number {
   let age = 1
   for (const key of scienceOf(game, nation).known) age = Math.max(age, discoveryDef(key).age)
   return age
+}
+
+/**
+ * The share of the discoveries open to a nation that a nation it has met knows already, in percent. It is what the prices in
+ * its Science window tell it: such a discovery costs less (`discoveryCost`). 0 with nothing open.
+ */
+export function behindShare(game: GameState, nation: number): number {
+  const open = openDiscoveries(game, nation)
+  if (open.length === 0) return 0
+  let cheaper = 0
+  for (const one of open) if (discoveryCost(game, nation, one.key) < priceOfDiscovery(one.key)) cheaper++
+  return (100 * cheaper) / open.length
+}
+
+/** The tables of nations that are catching up, by the table each plays by: made once, so the same table is the same object every turn. */
+const CATCHING_UP = new WeakMap<BotTable, BotTable>()
+
+/**
+ * The table a nation plays by this turn: its own, or, for a table that catches up (`government.catchUp`) while that share of
+ * its open discoveries is known to a nation it has met, its own with the tax and the worth of science it names for that.
+ */
+export function tableNow(game: GameState, nation: number, table: BotTable): BotTable {
+  const from = table.government.catchUp ?? 0
+  if (from <= 0 || behindShare(game, nation) < from) return table
+  let made = CATCHING_UP.get(table)
+  if (!made) {
+    const tax = table.government.catchUpTax ?? 0
+    made = {
+      ...table,
+      government: { ...table.government, tax, tax2: tax, tax3: tax, tax4: tax, tax5: tax, tax6: tax },
+      cities: { ...table.cities, science: table.government.catchUpScience ?? table.cities.science },
+    }
+    CATCHING_UP.set(table, made)
+  }
+  return made
 }
 
 /** The share its table names for an age, in percent. */
