@@ -7,7 +7,8 @@
  * - A ship that carries soldiers is a ferry to it, and any other is a
  *   warship. For a ferry it builds the ship that carries most. Its warships
  *   are built in turn: the one that attacks best, then the best it can make
- *   for 100 Production or less, then a submarine.
+ *   for 100 Production or less. A ship that shells the land (the destroyer)
+ *   is no warship to it: it fights no ship.
  * - It keeps one warship for every two such cities, three at most, and one
  *   more while it is at war. It keeps one ferry while there is a nation it
  *   has not met or a place over the sea to found a city, and three while
@@ -19,6 +20,7 @@
  */
 
 import { Terrain, terrainDef } from '../../data/terrain.ts'
+import { shellsOf } from '../../data/weapons.ts'
 import type { WeaponDef } from '../../data/weapons.ts'
 import { townAt } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
@@ -172,21 +174,18 @@ export function ferryFor(game: GameState, nation: number): WeaponDef | null {
 
 /**
  * The warship a nation would build next, when it has `built` of them
- * already: its best, a cheaper one, and a submarine, in turn. Null if it
- * can build none.
+ * already: its best and a cheaper one, in turn. Null if it can build none.
  */
 export function warshipFor(game: GameState, nation: number, built = 0): WeaponDef | null {
   // An aircraft carrier is no warship to it.
-  const ships = weaponsOf(game, nation).filter((weapon) => weapon.travel === 'sea' && weapon.carries === 0 && weapon.key !== 'aircraft-carrier')
+  // Nor is a ship that shells the land: it fights no ship.
+  const ships = weaponsOf(game, nation).filter((weapon) => weapon.travel === 'sea' && weapon.carries === 0 && weapon.key !== 'aircraft-carrier' && shellsOf(weapon) === 0)
   const best = (list: readonly WeaponDef[]): WeaponDef | null =>
     list.reduce<WeaponDef | null>((top, weapon) => (!top || weapon.attack > top.attack ? weapon : top), null)
-  const surface = ships.filter((weapon) => weapon.key !== 'submarine')
-  const submarine = ships.find((weapon) => weapon.key === 'submarine') ?? null
-  const cheap = best(surface.filter((weapon) => weapon.cost <= CHEAP_WARSHIP))
+  const cheap = best(ships.filter((weapon) => weapon.cost <= CHEAP_WARSHIP))
   const turn = built % 3
-  if (turn === 2 && submarine) return submarine
   if (turn >= 1 && cheap) return cheap
-  return best(surface) ?? submarine
+  return best(ships)
 }
 
 /**
@@ -201,9 +200,9 @@ export function betterShip(game: GameState, nation: number, unit: Unit): WeaponD
     const ferry = ferryFor(game, nation)
     return ferry && ferry.carries > now.carries ? ferry : null
   }
-  if (now.key === 'submarine') return null
+  if (shellsOf(now) > 0) return null
   const cheaper = weaponsOf(game, nation)
-    .filter((weapon) => weapon.travel === 'sea' && weapon.carries === 0 && weapon.key !== 'submarine' && weapon.key !== 'aircraft-carrier')
+    .filter((weapon) => weapon.travel === 'sea' && weapon.carries === 0 && shellsOf(weapon) === 0 && weapon.key !== 'aircraft-carrier')
     .filter((weapon) => weapon.attack > now.attack && weapon.cost <= Math.max(CHEAP_WARSHIP, now.cost))
     .sort((a, b) => b.attack - a.attack)[0]
   return cheaper ?? null

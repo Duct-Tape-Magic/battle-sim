@@ -49,7 +49,7 @@ import type { Sightings } from '../engine/game/sight.ts'
 import { startGame } from '../engine/game/start.ts'
 import { emptyDevelopment, worldAfter } from '../engine/map/development.ts'
 import type { Development, LandChange } from '../engine/map/development.ts'
-import { buildNeighborTable } from '../engine/hex/grid.ts'
+import { buildNeighborTable, gridDistance } from '../engine/hex/grid.ts'
 import { generateMap, mapSettings } from '../engine/map/generator.ts'
 import type { GameMap } from '../engine/map/types.ts'
 import { bringsOf, discoveryCost, openDiscoveries, scienceOf, setResearch } from '../engine/science/science.ts'
@@ -633,6 +633,8 @@ export function App() {
         result.won,
         finish,
         spared,
+        // A destroyer fires from where it lies: the further the hex, the smaller the part of the way its picture runs.
+        gridDistance(ground.map, unit.hex, index),
       )
       return true
     },
@@ -1443,6 +1445,7 @@ export function App() {
               play(index + 1)
             },
             !result.won && !result.destroyed.some((one) => one.id === result.attacker.id),
+            gridDistance(ground.map, result.attacker.hex, hex),
           )
         })
       }

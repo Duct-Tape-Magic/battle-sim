@@ -197,6 +197,8 @@ export class MapView {
     done: () => void
     /** It has played out and `done` has been called; both hexes wait for the next setUnits. */
     over: boolean
+    /** How far toward the other hex the attacker runs, as a part of the way: less for a hex that is not beside it, so that a ship that shells the land stays on the water. */
+    reach: number
   } | null = null
   /** The view sliding to a place, in art pixels: from where it was by `dx` and `dy`. */
   private slide: { fromX: number; fromY: number; dx: number; dy: number; start: number; done: () => void } | null = null
@@ -454,6 +456,7 @@ export class MapView {
     won: boolean,
     done: () => void,
     spared = false,
+    far = 1,
   ): void {
     this.endMarch()
     this.endClash()
@@ -461,7 +464,7 @@ export class MapView {
       done()
       return
     }
-    this.clash = { attacker, defender, after, from, to, won, spared: !won && spared, start: performance.now(), done, over: false }
+    this.clash = { attacker, defender, after, from, to, won, spared: !won && spared, start: performance.now(), done, over: false, reach: CLASH_REACH / Math.max(1, far) }
     this.invalidate()
   }
 
@@ -1074,7 +1077,7 @@ export class MapView {
   private drawClash(copies: readonly number[], oy: number, s: number, mapW: number): void {
     const clash = this.clash
     if (!clash) return
-    const { attacker, defender, after, from, to, won, spared } = clash
+    const { attacker, defender, after, from, to, won, spared, reach } = clash
     /** The hex attacked once the fight is decided. */
     const settled = won ? after : defender
     /** The attacker goes back to its own hex: it won, or it lost and came to no harm. */
@@ -1083,7 +1086,7 @@ export class MapView {
     if (t < CLASH_LUNGE) {
       const part = t / CLASH_LUNGE
       this.drawOnHex(defender, to, copies, oy, s)
-      this.drawBetween(attacker, from, to, CLASH_REACH * part * (2 - part), copies, oy, s, mapW)
+      this.drawBetween(attacker, from, to, reach * part * (2 - part), copies, oy, s, mapW)
       return
     }
     if (t < CLASH_LUNGE + CLASH_BURST) {
@@ -1093,23 +1096,23 @@ export class MapView {
       if (won) {
         if (early) this.drawOnHex(defender, to, copies, oy, s)
         else if (after) this.drawOnHex(after, to, copies, oy, s)
-        this.drawBetween(attacker, from, to, CLASH_REACH, copies, oy, s, mapW)
+        this.drawBetween(attacker, from, to, reach, copies, oy, s, mapW)
         this.drawOnHex(burst, to, copies, oy, s)
       } else if (spared) {
         // Driven off: nothing bursts, and it hangs there a moment before it turns back.
         this.drawOnHex(defender, to, copies, oy, s)
-        this.drawBetween(attacker, from, to, CLASH_REACH, copies, oy, s, mapW)
+        this.drawBetween(attacker, from, to, reach, copies, oy, s, mapW)
       } else {
         this.drawOnHex(defender, to, copies, oy, s)
-        if (early) this.drawBetween(attacker, from, to, CLASH_REACH, copies, oy, s, mapW)
-        this.drawBetween(burst, from, to, CLASH_REACH, copies, oy, s, mapW)
+        if (early) this.drawBetween(attacker, from, to, reach, copies, oy, s, mapW)
+        this.drawBetween(burst, from, to, reach, copies, oy, s, mapW)
       }
       return
     }
     if (settled) this.drawOnHex(settled, to, copies, oy, s)
     const back = (t - CLASH_LUNGE - CLASH_BURST) / CLASH_RETURN
     if (returns && back < 1) {
-      this.drawBetween(attacker, from, to, CLASH_REACH * (1 - back), copies, oy, s, mapW)
+      this.drawBetween(attacker, from, to, reach * (1 - back), copies, oy, s, mapW)
       return
     }
     // Played out: an attacker that came through stands on its own hex again until it is drawn there with the rest.

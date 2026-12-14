@@ -146,8 +146,6 @@ export function seesHex(ground: Ground, sight: Sight, hex: number): boolean {
 /** Can the side see this unit? Its own, always. */
 export function seesUnit(ground: Ground, sight: Sight, unit: Unit): boolean {
   if (unit.owner === sight.nation) return true
-  // A submarine is seen only from the next hex.
-  if (unitWeapon(unit)?.key === 'submarine') return sight.near[unit.hex] === 1
   return seesHex(ground, sight, unit.hex)
 }
 

@@ -47,18 +47,18 @@ const knowing = (state: GameState, ...more: string[]): GameState => ({
 })
 
 describe('the ships the computer builds', () => {
-  it('are a ferry that carries most, and warships in turn: the best, a cheaper one, a submarine', () => {
+  it('are a ferry that carries most, and warships in turn: the best and a cheaper one, and never the destroyer, which fights no ship', () => {
     const early = game()
     expect(ferryFor(early, 0)?.key).toBe('sailing-ship')
     expect(warshipFor(early, 0)).toBeNull()
-    const late = knowing(early, 'naval-gunnery', 'steam-engine', 'ironclads', 'steel-hulls', 'submarines')
+    const late = knowing(early, 'naval-gunnery', 'steam-engine', 'ironclads', 'steel-hulls', 'engine', 'bombardment')
     expect(ferryFor(late, 0)?.key).toBe('transport')
     expect(warshipFor(late, 0, 0)?.key).toBe('battleship')
     expect(warshipFor(late, 0, 1)?.key).toBe('ironclad')
-    expect(warshipFor(late, 0, 2)?.key).toBe('submarine')
+    expect(warshipFor(late, 0, 2)?.key).toBe('ironclad')
     expect(betterShip(late, 0, ship(0, 0, OFF_HOME))?.key).toBe('transport')
     expect(betterShip(late, 0, ship(0, 0, OFF_HOME, 'frigate'))?.key).toBe('ironclad')
-    expect(betterShip(late, 0, ship(0, 0, OFF_HOME, 'submarine'))).toBeNull()
+    expect(betterShip(late, 0, ship(0, 0, OFF_HOME, 'destroyer'))).toBeNull()
     expect(betterShip(late, 0, ship(0, 0, OFF_HOME, 'transport'))).toBeNull()
   })
 

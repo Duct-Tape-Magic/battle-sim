@@ -8,7 +8,7 @@
 import { Soldier, soldierDef, Training, trainingDef } from '../../data/soldiers.ts'
 import type { SoldierId } from '../../data/soldiers.ts'
 import type { MobilityClass } from '../../data/terrain.ts'
-import { airTurnsOf, attacksOf, FIGHTERS, HANGAR, isFlak, weaponDef } from '../../data/weapons.ts'
+import { airTurnsOf, attacksOf, FIGHTERS, HANGAR, isFlak, shellsOf, weaponDef } from '../../data/weapons.ts'
 import type { WeaponDef } from '../../data/weapons.ts'
 import { unitNumbers } from './numbers.ts'
 import type { UnitNumbers } from './numbers.ts'
@@ -197,7 +197,14 @@ export function attacksLeft(unit: Unit): number {
  * one down (PLAN.md, decisions 33 and 175).
  */
 export function fliesAway(attacker: Unit, defender: Unit): boolean {
+  // A ship that shells the land is out of reach of what it fires on: a lost attack costs it nothing either.
+  if (shellRange(attacker) > 0) return true
   return isAircraft(attacker) && !isAircraft(defender) && !isFlak(unitWeapon(defender))
+}
+
+/** How far this unit shells the land, in hexes: a destroyer 3. 0 for a unit that does not. */
+export function shellRange(unit: Unit): number {
+  return shellsOf(unitWeapon(unit))
 }
 
 /**

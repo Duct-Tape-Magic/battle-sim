@@ -72,6 +72,24 @@ describe('a saved game', () => {
     expect(loaded?.science[1].researching).toBeNull()
   })
 
+  it('brings a save from when there were submarines up to date', () => {
+    const state = played()
+    const old = {
+      ...state,
+      units: [...state.units, unit(9, 0, at(2, 2), Soldier.Operator, 'submarine')],
+      science: [
+        { ...state.science[0], known: [...state.science[0].known, 'submarines'] },
+        // (With what the discovery needs known: a nation is never left working toward one it cannot reach.)
+        { ...state.science[1], known: [...state.science[1].known, 'engine', 'steel-hulls'], researching: 'submarines' },
+      ],
+    }
+    const loaded = loadGame(JSON.parse(JSON.stringify(saveGame(old, 'free-4', 'small'))))
+    // The submarine is a destroyer, and the discovery is known and worked on by its new name.
+    expect(loaded?.units.find((one) => one.id === 9)?.weapon).toBe(weaponByKey('destroyer').id)
+    expect(loaded?.science[0].known).toEqual([...state.science[0].known, 'bombardment'])
+    expect(loaded?.science[1].researching).toBe('bombardment')
+  })
+
   it('drops the four discoveries that are gone from a save that knows them or works toward one', () => {
     const state = played()
     const gone = ['herding', 'navigation', 'physics', 'computers']

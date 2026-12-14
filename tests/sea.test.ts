@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { Building, HARBOR_FOOD } from '../src/data/buildings.ts'
 import { Soldier } from '../src/data/soldiers.ts'
 import { Terrain } from '../src/data/terrain.ts'
+import { DISCOVERIES, discoveryDef } from '../src/data/discoveries.ts'
+import { GONE_WEAPON, weaponByKey, weaponsNow } from '../src/data/weapons.ts'
 import { seedFromString } from '../src/engine/core/rng.ts'
 import { yieldFor, yieldOf } from '../src/engine/city/city.ts'
 import { restSide, roomAboard, unitsAt } from '../src/engine/game/game.ts'
 import type { GameState, Ground } from '../src/engine/game/game.ts'
-import { seesUnit, sightOf } from '../src/engine/game/sight.ts'
-import { adrift, attackHex, canAttack, DESTROYER_PERCENT, oddsAgainst } from '../src/engine/units/battle.ts'
+import { adrift, attackHex, canAttack, oddsAgainst, targetsOf } from '../src/engine/units/battle.ts'
 import type { Battle } from '../src/engine/units/battle.ts'
 import { setFortified } from '../src/engine/units/fortify.ts'
 import { moveUnit, reachOf } from '../src/engine/units/movement.ts'
@@ -270,40 +271,59 @@ describe('a fight at sea', () => {
   })
 })
 
-describe('a submarine', () => {
-  it('attacks ships and nothing else', () => {
-    const ground = shore()
-    const submarine = ship(0, 0, OFFSHORE, 'submarine')
-    const state = game(submarine, unit(1, 1, MIDDLE), ship(2, 1, FURTHER, 'frigate'))
-    expect(canAttack(ground, state, submarine, MIDDLE)).toBe(false)
-    expect(canAttack(ground, state, submarine, FURTHER)).toBe(true)
-  })
-
-  it('is seen only from the next hex', () => {
-    const ground = field((map) => {
-      for (let col = 5; col < 9; col++) for (let row = 0; row < 9; row++) map.terrain[at(col, row)] = Terrain.Coast
-      map.terrain[MIDDLE] = Terrain.Hills
-    })
-    // From the hills a unit sees two hexes: a frigate two hexes out, but not a submarine there.
-    const watcher = unit(0, 0, MIDDLE)
-    const far = game(watcher, ship(1, 1, FURTHER, 'submarine'), ship(2, 1, FURTHER, 'frigate'))
-    const sight = sightOf(ground, far, 0)
-    expect(seesUnit(ground, sight, far.units[2])).toBe(true)
-    expect(seesUnit(ground, sight, far.units[1])).toBe(false)
-    const near = game(watcher, ship(1, 1, OFFSHORE, 'submarine'))
-    expect(seesUnit(ground, sightOf(ground, near, 0), near.units[1])).toBe(true)
-  })
-
-  it('is what a destroyer is built to sink', () => {
+describe('a destroyer', () => {
+  // (The user, 14 December 2026: "I want the destroyer unit to be able to attack where it fires its guns up to 3 squares inland. It
+  // will be special in the sense that it is a unit that does not necessarily attack the square next to it. If it attacks and
+  // loses, then it does not die." It shells the land only, and never fights ships.)
+  it('shells the enemy units its nation sees on land within 3 hexes of it, beside it or not', () => {
     const ground = shore()
     const destroyer = ship(0, 0, OFFSHORE, 'destroyer')
-    const state = game(destroyer, ship(1, 1, FURTHER, 'submarine'))
-    const odds = oddsAgainst(ground, state, destroyer, FURTHER)
-    expect(odds?.attackBonuses).toEqual([{ label: 'Destroyer against a submarine', percent: DESTROYER_PERCENT }])
-    expect(odds?.attack).toBe(110)
-    // Against anything else it has its plain Attack.
-    const other = game(destroyer, ship(1, 1, FURTHER, 'frigate'))
-    expect(oddsAgainst(ground, other, destroyer, FURTHER)?.attack).toBe(55)
+    expect(weaponByKey('destroyer')).toMatchObject({ shells: 3, cost: 360, discovery: 'bombardment' })
+    // One beside it on the shore, one 3 hexes off and one 4, with a unit of its own nation that sees them.
+    const state = game(destroyer, unit(1, 1, MIDDLE), unit(2, 1, at(2, 4)), unit(3, 1, at(1, 4)), unit(4, 0, at(2, 3)))
+    expect(canAttack(ground, state, destroyer, MIDDLE)).toBe(true)
+    expect(canAttack(ground, state, destroyer, at(2, 4))).toBe(true)
+    expect(canAttack(ground, state, destroyer, at(1, 4))).toBe(false)
+    expect(targetsOf(ground, state, destroyer)).toEqual([at(2, 4), MIDDLE])
+    expect(oddsAgainst(ground, state, destroyer, at(2, 4))?.attack).toBe(55)
+    // What nobody of its nation sees it does not fire on: alone, it sees only the hexes beside it.
+    const alone = game(destroyer, unit(1, 1, MIDDLE), unit(2, 1, at(2, 4)))
+    expect(targetsOf(ground, alone, destroyer)).toEqual([MIDDLE])
+    // Each shot costs a point of Movement, as any attack does; with none left it does not fire.
+    expect(targetsOf(ground, state, { ...destroyer, movesLeft: 0 })).toEqual([])
+  })
+
+  it('attacks no ship, beside it or not, and still defends itself against one', () => {
+    const ground = shore()
+    const destroyer = ship(0, 0, OFFSHORE, 'destroyer')
+    const state = game(destroyer, ship(1, 1, FURTHER, 'frigate'), ship(2, 1, DEEP, 'frigate'))
+    expect(canAttack(ground, state, destroyer, FURTHER)).toBe(false)
+    expect(canAttack(ground, state, destroyer, DEEP)).toBe(false)
+    expect(targetsOf(ground, state, destroyer)).toEqual([])
+    // The frigate beside it may attack it, and meets its Defense.
+    expect(oddsAgainst(ground, state, state.units[1], OFFSHORE)?.defender.id).toBe(0)
+  })
+
+  it('is unharmed when its attack fails, and destroys what it beats', () => {
+    const ground = shore()
+    const destroyer = ship(0, 0, OFFSHORE, 'destroyer')
+    const state = game(destroyer, unit(1, 1, at(2, 4), Soldier.Defender), unit(2, 0, at(2, 3)))
+    const lost = fight(ground, state, 0, at(2, 4), false)
+    expect(lost.report.destroyed).toEqual([])
+    expect(lost.game.units.map((one) => one.id)).toEqual([0, 1, 2])
+    // The unit that held gains nothing by it, and the destroyer has spent the Movement of the shot and stayed where it was.
+    expect(lost.game.units[1].wins).toBe(0)
+    expect(lost.game.units[0]).toMatchObject({ hex: OFFSHORE, movesLeft: destroyer.movesLeft - 1 })
+    const won = fight(ground, state, 0, at(2, 4), true)
+    expect(won.report.destroyed.map((one) => one.id)).toEqual([1])
+    expect(won.game.units.map((one) => one.id)).toEqual([0, 2])
+  })
+
+  it('has taken the place of the submarine, which is out of the game', () => {
+    expect(weaponByKey('submarine').discovery).toBe(GONE_WEAPON)
+    expect(weaponsNow().map((weapon) => weapon.key)).not.toContain('submarine')
+    expect(DISCOVERIES.map((one) => one.key)).not.toContain('submarines')
+    expect(discoveryDef('bombardment')).toMatchObject({ name: 'Bombardment', needs: ['engine', 'steel-hulls'] })
   })
 })
 

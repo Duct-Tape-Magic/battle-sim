@@ -20,6 +20,10 @@ import type { Unit } from '../units/unit.ts'
 /** The party state, a government and a discovery the game no longer has: a save may still hold them. */
 /** Discoveries that are gone: the party state's, and four that brought nothing of their own (PLAN.md decision 163). */
 const GONE_DISCOVERIES: readonly string[] = ['party-state', 'herding', 'navigation', 'physics', 'computers']
+/** The discoveries that have another name now, by the name a saved game may hold: Submarines is Bombardment (14 December 2026). */
+const RENAMED_DISCOVERIES: Readonly<Record<string, string>> = { submarines: 'bombardment' }
+/** What a unit with a weapon that is no longer made carries when its game is loaded, by the weapon's key. Any other such weapon was the biplane: a fighter. */
+const NOW_MADE: Readonly<Record<string, string>> = { 'rocket-launcher': 'howitzer', submarine: 'destroyer' }
 
 /**
  * The version of the save format. Raise it whenever the shape of a game
@@ -130,9 +134,9 @@ export function loadGame(saved: unknown, hexes?: number): GameState | null {
   // A save from when there were envoys and caravans: those units are gone, and a city that was building one has no order.
   const noMore = (soldier: number): boolean => !isSoldier(soldier) || isShelved(soldier)
   // A save from when there were biplanes (decision 198): each is a fighter now, and a city that was building one builds a fighter.
-  // The same for the rocket launcher (12 December 2026): each is a howitzer now.
+  // The same for the rocket launcher (12 December 2026): each is a howitzer now. And for the submarine (14 December 2026): a destroyer.
   const made = (weapon: number | null): number | null =>
-    weapon !== null && WEAPONS[weapon]?.discovery === GONE_WEAPON ? weaponByKey(WEAPONS[weapon].key === 'rocket-launcher' ? 'howitzer' : 'fighter').id : weapon
+    weapon !== null && WEAPONS[weapon]?.discovery === GONE_WEAPON ? weaponByKey(NOW_MADE[WEAPONS[weapon].key] ?? 'fighter').id : weapon
   const rearmed = (unit: Unit): Unit => ({
     ...(made(unit.weapon) === unit.weapon ? unit : { ...unit, weapon: made(unit.weapon) }),
     ...(unit.cargo ? { cargo: unit.cargo.map(rearmed) } : {}),
@@ -146,7 +150,15 @@ export function loadGame(saved: unknown, hexes?: number): GameState | null {
   const gone = (id: number): boolean => GOVERNMENTS[id] === undefined
   const government = Array.isArray(game.government) ? game.government.map((id) => (gone(id) ? Government.Kingdom : id)) : game.government
   const revolution = Array.isArray(game.revolution) ? game.revolution.map((one) => (one && gone(one.to) ? null : one)) : game.revolution
-  const science = game.science.map((one) =>
+  // A discovery that has another name now is known, or worked on, by that name.
+  const named = (key: string): string => RENAMED_DISCOVERIES[key] ?? key
+  const science = game.science
+    .map((one) =>
+      one.known.some((key) => named(key) !== key) || (one.researching !== null && named(one.researching) !== one.researching)
+        ? { ...one, known: one.known.map(named), researching: one.researching === null ? null : named(one.researching) }
+        : one,
+    )
+    .map((one) =>
     one.known.some((key) => GONE_DISCOVERIES.includes(key)) || (one.researching !== null && GONE_DISCOVERIES.includes(one.researching))
       ? {
           ...one,

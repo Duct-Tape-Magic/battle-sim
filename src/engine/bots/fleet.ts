@@ -10,8 +10,9 @@
  *   from where it is based has `flak` of them.
  * - **Warships.** It keeps `warships` for each of its ports on open sea:
  *   the ship that carries nobody and gives the most Attack, the cost
- *   counted as for a field unit (`thrift`). It builds no submarine and no
- *   aircraft carrier.
+ *   counted as for a field unit (`thrift`). It builds no aircraft carrier
+ *   as a warship, and no ship that shells the land (the destroyer), which
+ *   fights no ship.
  * - **Ferries.** A ship that carries soldiers is a ferry. It keeps
  *   `ferries` of them while every city it could take lies over the sea
  *   from its first city and its ferries could land soldiers near one: the
@@ -20,7 +21,7 @@
 
 import { Building } from '../../data/buildings.ts'
 import { Soldier } from '../../data/soldiers.ts'
-import { FIGHTERS, isFlak as madeForAircraft, weaponDef } from '../../data/weapons.ts'
+import { FIGHTERS, isFlak as madeForAircraft, shellsOf, weaponDef } from '../../data/weapons.ts'
 import type { WeaponDef } from '../../data/weapons.ts'
 import { canLandNear, LANDING_REACH, onOpenSea, seaPorts, seaReach } from '../ai/navy.ts'
 import { orderBar } from '../city/build.ts'
@@ -42,7 +43,6 @@ import type { BotTable } from './table.ts'
 const CARRIER = 'aircraft-carrier'
 /** It builds a carrier for every so many bombers it has. */
 const CARRIER_BOMBERS = 2
-const SUBMARINE = 'submarine'
 
 /** Is this unit an anti-aircraft gun or an Air defense? */
 export function isFlak(unit: Unit): boolean {
@@ -54,9 +54,9 @@ export function isFerryWeapon(weapon: WeaponDef): boolean {
   return weapon.travel === 'sea' && weapon.carries > 0
 }
 
-/** Is this ship a warship to the bot: one that carries nobody, and no submarine or aircraft carrier? */
+/** Is this ship a warship to the bot: one that carries nobody, and no aircraft carrier, and no ship that shells the land and fights no ship? */
 export function isWarshipWeapon(weapon: WeaponDef): boolean {
-  return weapon.travel === 'sea' && weapon.carries === 0 && weapon.key !== CARRIER && weapon.key !== SUBMARINE
+  return weapon.travel === 'sea' && weapon.carries === 0 && weapon.key !== CARRIER && shellsOf(weapon) === 0
 }
 
 /** The ships and aircraft a nation has, with those in work; and what bears on how many it wants. */

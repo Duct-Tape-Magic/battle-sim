@@ -100,7 +100,8 @@ export const DISCOVERIES: readonly DiscoveryDef[] = [
   d('flight', 'Flight', 6, 'engine'),
   d('tracked-vehicles', 'Tracked vehicles', 6, 'engine', 'automatic-fire'),
   d('radio', 'Radio', 6, 'electricity'),
-  d('submarines', 'Submarines', 6, 'engine', 'steel-hulls'),
+  // It was Submarines until 14 December 2026: the submarine is gone, and the destroyer comes with this.
+  d('bombardment', 'Bombardment', 6, 'engine', 'steel-hulls'),
   d('metal-aircraft', 'All-metal aircraft', 6, 'flight', 'radio'),
   d('naval-aviation', 'Naval aviation', 6, 'metal-aircraft', 'steel-hulls'),
   d('electronics', 'Electronics', 6, 'radio'),

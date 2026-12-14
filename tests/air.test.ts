@@ -72,7 +72,8 @@ describe('the aircraft', () => {
     // The biplane is no longer made (decision 198): it keeps its place in the table, and no list has it.
     expect(WEAPONS).toHaveLength(40)
     // The rocket launcher went the same way on 12 December 2026.
-    expect(weaponsNow()).toHaveLength(38)
+    // (37 since the submarine went, on 14 December 2026.)
+    expect(weaponsNow()).toHaveLength(37)
     expect(weaponByKey('rocket-launcher').discovery).toBe(GONE_WEAPON)
     expect(weaponByKey('biplane').discovery).toBe(GONE_WEAPON)
     expect(isAircraft(plane(0, 0, WEST))).toBe(true)

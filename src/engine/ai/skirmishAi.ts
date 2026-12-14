@@ -861,10 +861,9 @@ export function playSide(given: Ground, begun: GameState, nation: number, will: 
    * (`chase`), or off the nearest enemy city on the coast. -1 for nowhere.
    */
   const stationFor = (unit: Unit, sea: Spread): { hex: number; chase: boolean } => {
-    const submarine = unitWeapon(unit)?.key === 'submarine'
     const sight = sightOf(ground, game, nation)
     const seen = game.units
-      .filter((other) => foe(other.owner) && seesUnit(ground, sight, other) && (!submarine || isShip(other)))
+      .filter((other) => foe(other.owner) && seesUnit(ground, sight, other))
       .sort((a, b) => gridDistance(ground.map, unit.hex, a.hex) - gridDistance(ground.map, unit.hex, b.hex) || a.id - b.id)
     for (const other of seen.slice(0, 4)) {
       const berth = berthBeside(other.hex, sea)

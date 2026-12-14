@@ -84,6 +84,11 @@ export interface WeaponDef {
   readonly sight?: number
   /** How many land units an aircraft carries: only the support plane carries any. Absent for the rest. */
   readonly seats?: number
+  /**
+   * A ship that shells the land: it attacks what stands on a land hex this many hexes off or nearer, and nothing else. It
+   * attacks no ship, and a lost attack costs it nothing. Absent for all but the destroyer.
+   */
+  readonly shells?: number
 }
 
 /**
@@ -626,17 +631,21 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     name: 'Destroyer',
     kind: 'ship',
     art: 'destroyer',
-    discovery: 'steel-hulls',
+    // (The user, 14 December 2026: "I want the destroyer unit to be able to attack where it fires its guns up to 3 squares
+    // inland... If it attacks and loses, then it does not die"; it shells the land only and never fights ships; it comes with
+    // Bombardment, the discovery that was Submarines; "Up the cost of the destroyer to 360 production". It was 120, with Steel hulls.)
+    discovery: 'bombardment',
     age: 2,
     attack: 55,
     defense: 28,
     movement: 8,
     travel: 'sea',
     supply: { kind: 'none' },
-    cost: 120,
+    cost: 360,
     carries: 0,
     deepWater: true,
-    special: 'Attack ×2 against submarines',
+    special: 'Shells land units up to 3 hexes away, and is unharmed when it loses. Attacks no ship',
+    shells: 3,
   },
   {
     id: 30,
@@ -663,7 +672,9 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     name: 'Submarine',
     kind: 'ship',
     art: 'submarine',
-    discovery: 'submarines',
+    // Out of the game on 14 December 2026 (the user: "Let's get rid of the submarine unit. We don't need it anymore"). One in a
+    // saved game is a destroyer when the game is loaded (save.ts).
+    discovery: GONE_WEAPON,
     age: 2,
     attack: 90,
     defense: 45,
@@ -916,6 +927,11 @@ export const VEHICLE_REFILL: Readonly<Record<string, number>> = {
   'armored-car': 90,
   tank: 60,
   'modern-tank': 250,
+}
+
+/** How far a ship of this weapon shells the land, in hexes. 0 for a weapon that does not. */
+export function shellsOf(weapon: WeaponDef | null): number {
+  return weapon?.shells ?? 0
 }
 
 /** The money it costs to refuel an aircraft of this weapon, or to refill a vehicle that counts its attacks. 0 for any other weapon. */

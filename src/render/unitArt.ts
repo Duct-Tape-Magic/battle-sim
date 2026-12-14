@@ -437,18 +437,20 @@ const SAILING_SHIP = ship(3, [
   '....xxxxxxxxxxx.....',
 ])
 
+/** A steamer of the ironclad's day: a funnel between two masts with their sails furled, a white deckhouse, and a row of lit ports where the ironclad has guns. */
 const TRANSPORT = ship(3, [
-  '........B.....B.....',
-  '.......sss...sss....',
-  '.......sSs...sSs....',
-  '......sssss.sssss...',
-  '......ssSss.ssSss...',
-  '......sssss.sssss...',
-  '........B.....B...b.',
-  '.bbbbbbbbbbbbbbbbbb.',
-  '.bBBBBBBBBBBBBBBBb..',
-  '..bBBBBBBBBBBBBBb...',
-  '...xxxxxxxxxxxxx....',
+  '........mm..........',
+  '.........mmm........',
+  '....B.....mm...B....',
+  '....B.....KK...B....',
+  '..SSBSS...KK.SSBSS..',
+  '....B.....KK...B....',
+  '....B..wwwKKww.B....',
+  '....B..wawKKaw.B..K.',
+  '.KKKKKKKKKKKKKKKKKK.',
+  '.kkykkykkykkykkykkk.',
+  '..kkkkkkkkkkkkkkkk..',
+  '...xxxxxxxxxxxxxx...',
 ])
 
 const FRIGATE = ship(2, [
@@ -493,20 +495,18 @@ const DESTROYER = ship(6, [
   '...xxxxxxxxxxxxxxx..',
 ])
 
-const BATTLESHIP = ship(2, [
+/** Long and low: a hull two rows deep from end to end, a narrow tower and two funnels amidships, and a turret at each end with its guns laid out over the water. */
+const BATTLESHIP = ship(5, [
   '.........K..........',
-  '........GGG.........',
+  '........GKG.........',
   '.........K.KK.KK....',
-  '........GGGgg.gg....',
-  '.......GGGGggGgg....',
-  '......GGGGGGGGGG....',
-  'KKccc.GGGGGGGG.cccKK',
-  '..ccc.GGGGGGGG.ccc..',
+  '........GGGKK.KK....',
+  '.......GaGGKKgKK....',
+  'KKcc..GGGGGGGGG.ccKK',
+  '.cccc.GGGGGGGGG.cccc',
   'GGGGGGGGGGGGGGGGGGGG',
-  'gggggggggggggggggggg',
-  'gggggggggggggggggggg',
-  '.gggggggggggggggggg.',
-  '..xxxxxxxxxxxxxxxx..',
+  '.ggggggggggggggggggg',
+  '..xxxxxxxxxxxxxxxxx.',
 ])
 
 const SUBMARINE = ship(8, [
@@ -518,17 +518,18 @@ const SUBMARINE = ship(8, [
   '.KKKKKKKKKKKKKKKKKKK',
 ])
 
+/** A flat deck from end to end that overhangs a slimmer hull, the island and its mast to one side of the middle, aircraft parked aft; the stern is square and the bow rakes back to the water. */
 const AIRCRAFT_CARRIER = ship(5, [
-  '...........K........',
-  '..........KKg.......',
-  '..........GGG.......',
-  '.o..o.....GaG..o..o.',
-  'tttwtttwtttwtttwtttt',
-  'GGGGGGGGGGGGGGGGGGGG',
-  '.gggggggggggggggggg.',
-  '.gggggggggggggggggg.',
+  '.............K......',
+  '............gKg.....',
+  '............GGG.....',
+  '.hO..hO.....GaG.....',
+  'GGwGGGwGGGwGGGwGGGwG',
+  '.KKKKKKKKKKKKKKKKKK.',
+  '..ggggggggggggggggg.',
+  '..ggggggggggggggggg.',
   '..gggggggggggggggg..',
-  '...xxxxxxxxxxxxxx...',
+  '..xxxxxxxxxxxxxxx...',
 ])
 
 // -- Aircraft: seen from above, flying to the right --------------------------

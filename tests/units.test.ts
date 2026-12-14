@@ -118,7 +118,7 @@ describe('the soldier and weapon tables', () => {
 
   it('give a fighting ship about half its Attack in Defense (decision 200)', () => {
     const ships = ['frigate', 'ironclad', 'destroyer', 'submarine', 'battleship'].map((key) => weaponByKey(key))
-    expect(ships.map((ship) => [ship.attack, ship.defense, ship.cost])).toEqual([[43, 22, 90], [72, 36, 120], [55, 28, 120], [90, 45, 120], [180, 90, 360]])
+    expect(ships.map((ship) => [ship.attack, ship.defense, ship.cost])).toEqual([[43, 22, 90], [72, 36, 120], [55, 28, 360], [90, 45, 120], [180, 90, 360]])
     expect(weaponByKey('transport')).toMatchObject({ attack: 0, defense: 30, cost: 200, carries: 8 })
   })
 

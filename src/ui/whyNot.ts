@@ -13,7 +13,8 @@ import { atWar, holderOf, ownsCity, refuelPrice, unitsAt } from '../engine/game/
 import type { GameState, Ground } from '../engine/game/game.ts'
 import { seesUnit, sightOf } from '../engine/game/sight.ts'
 import { isWater, SPENT } from '../engine/units/movement.ts'
-import { attacksLeft, countsAttacks, isAircraft, isLandUnit, isShip, numbersOf, unitName } from '../engine/units/unit.ts'
+import { gridDistance } from '../engine/hex/grid.ts'
+import { attacksLeft, countsAttacks, isAircraft, isLandUnit, isShip, numbersOf, shellRange, unitName } from '../engine/units/unit.ts'
 import type { Unit } from '../engine/units/unit.ts'
 
 /** Is one hex beside another? */
@@ -45,6 +46,14 @@ export function whyNot(ground: Ground, game: GameState, unit: Unit, hex: number)
     if (numbersOf(unit).attack <= 0) return `${unitName(unit)} cannot attack.`
     if (countsAttacks(unit) && attacksLeft(unit) <= 0) {
       return `${unitName(unit)} has no attacks left. It is refilled in a city of yours or aboard an aircraft carrier, for ${refuelPrice(unit)} money; until then it moves and defends.`
+    }
+    // A ship that shells the land (the destroyer): what it may not fire on, and why.
+    const shells = shellRange(unit)
+    if (shells > 0) {
+      if (isWater(ground, hex)) return `${unitName(unit)} shells the land only: it attacks no ship.`
+      if (gridDistance(ground.map, unit.hex, hex) > shells) return `${unitName(unit)} shells the land up to ${shells} hexes away. Sail nearer first.`
+      if (unit.movesLeft < SPENT) return 'This unit has no Movement left this turn. It can attack next turn.'
+      return null
     }
     if (!near) return 'A unit attacks only the hex beside it. Move next to the enemy first, and attack from there.'
     if (unit.movesLeft < SPENT) return 'This unit has no Movement left this turn. It can attack next turn.'

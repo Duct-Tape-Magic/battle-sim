@@ -21,7 +21,9 @@
  * - At sea the ships fight, and what they carry goes down with them: a
  *   ship attacks ships beside it and land units on the shore, and stays
  *   where it is. Land units do not attack from aboard a ship, nor attack a
- *   ship at sea. A submarine attacks ships only.
+ *   ship at sea. A destroyer shells the land instead: what stands on a land
+ *   hex within 3 hexes of it that its nation sees. It attacks no ship, and
+ *   a lost attack costs it nothing.
  * - An aircraft attacks any hex within its Movement of its base that its
  *   nation can see, once a turn, and is back at its base whoever wins. An
  *   anti-aircraft gun defends three times as well against it. A fighter of
@@ -48,14 +50,11 @@ import { gridDistance } from '../hex/grid.ts'
 import { seesUnit, sightOf } from '../game/sight.ts'
 import type { Sight } from '../game/sight.ts'
 import { isWater, SPENT } from './movement.ts'
-import { attacksLeft, carriesOf, countsAttacks, fliesAway, hangarOf, isAircraft, isAloft, isFighter, isLandUnit, isShip, killsOf, numbersOf, strikesAir, unitWeapon } from './unit.ts'
+import { attacksLeft, carriesOf, countsAttacks, fliesAway, hangarOf, isAircraft, isAloft, isFighter, isLandUnit, isShip, killsOf, numbersOf, shellRange, strikesAir, unitWeapon } from './unit.ts'
 import type { Unit } from './unit.ts'
 
 /** The Movement an attack costs. */
 export const ATTACK_COST = 1
-
-/** What a destroyer adds to its Attack against a submarine, in percent. */
-export const DESTROYER_PERCENT = 100
 
 /** One thing that raises the defender's Defense, or the attacker's Attack: "Hills", 50. */
 export interface Bonus {
@@ -103,9 +102,6 @@ function attackBonusesFor(ground: Ground, attacker: Unit, defender: Unit, game?:
     const from = ground.map.terrain[attacker.hex]
     if (from === Terrain.Hills) bonuses.push({ label: 'Rangers from hills', percent: RANGER_HILLS_PERCENT })
     else if (from === Terrain.Mountain) bonuses.push({ label: 'Rangers from a mountain', percent: RANGER_MOUNTAIN_PERCENT })
-  }
-  if (unitWeapon(attacker)?.key === 'destroyer' && unitWeapon(defender)?.key === 'submarine') {
-    bonuses.push({ label: 'Destroyer against a submarine', percent: DESTROYER_PERCENT })
   }
   if (isFighter(attacker) && isAircraft(defender)) bonuses.push({ label: 'Fighter against an aircraft', percent: FIGHTER_PERCENT })
   if (isFlak(unitWeapon(attacker)) && isAircraft(defender)) {
@@ -204,7 +200,9 @@ export function inRange(ground: Ground, unit: Unit, hex: number): boolean {
 /**
  * May this unit attack that hex now? Only the hex beside it, and only a
  * unit of a nation its own is at war with. A ship attacks ships beside it
- * and land units on the shore; a submarine attacks ships only. A land unit
+ * and land units on the shore; a ship that shells the land (the destroyer)
+ * attacks what its nation sees on a land hex within its range, beside it
+ * or not, and nothing on the water. A land unit
  * attacks over land: not from aboard a ship, and not a ship at sea. An
  * aircraft with an attack left attacks whatever its nation sees there, on
  * land or at sea (`sight` is what its nation sees, if the caller has it at
@@ -214,8 +212,15 @@ export function inRange(ground: Ground, unit: Unit, hex: number): boolean {
  */
 export function canAttack(ground: Ground, game: GameState, unit: Unit, hex: number, sight?: Sight): boolean {
   if (unit.movesLeft < SPENT || numbersOf(unit).attack <= 0) return false
-  if (directionTo(ground, unit.hex, hex) < 0) return false
   const foe = (other: Unit): boolean => other.owner !== unit.owner && atWar(game, unit.owner, other.owner)
+  // A ship that shells the land: any land hex in its range with an enemy on it that its nation sees.
+  const shells = shellRange(unit)
+  if (shells > 0) {
+    if (hex === unit.hex || isWater(ground, hex) || gridDistance(ground.map, unit.hex, hex) > shells) return false
+    const seen = sight ?? sightOf(ground, game, unit.owner)
+    return (unitsByHex(game.units).get(hex) ?? []).some((other) => foe(other) && seesUnit(ground, seen, other))
+  }
+  if (directionTo(ground, unit.hex, hex) < 0) return false
   const plane = isAircraft(unit)
   // An aircraft or a vehicle with no attacks left makes none until it is refuelled.
   if (countsAttacks(unit) && attacksLeft(unit) <= 0) return false
@@ -225,17 +230,24 @@ export function canAttack(ground: Ground, game: GameState, unit: Unit, hex: numb
     const seen = sight ?? sightOf(ground, game, unit.owner)
     return there.some((other) => foe(other) && seesUnit(ground, seen, other))
   }
-  if (!isShip(unit)) {
-    if (isWater(ground, unit.hex) || isWater(ground, hex)) return false
-  } else if (unitWeapon(unit)?.key === 'submarine') {
-    return there.some((other) => foe(other) && isShip(other))
-  }
+  if (!isShip(unit) && (isWater(ground, unit.hex) || isWater(ground, hex))) return false
   return there.some(foe)
 }
 
-/** The hexes this unit may attack now, of the six beside it. */
+/** The hexes this unit may attack now: of the six beside it, or for a ship that shells the land, of those in its range. */
 export function targetsOf(ground: Ground, game: GameState, unit: Unit): number[] {
   const list: number[] = []
+  const shells = shellRange(unit)
+  if (shells > 0) {
+    if (unit.movesLeft < SPENT || numbersOf(unit).attack <= 0) return list
+    const sight = sightOf(ground, game, unit.owner)
+    // Each enemy unit is asked once: there are far fewer of them than hexes in range.
+    for (const other of game.units) {
+      if (other.owner === unit.owner || list.includes(other.hex)) continue
+      if (canAttack(ground, game, unit, other.hex, sight)) list.push(other.hex)
+    }
+    return list.sort((a, b) => a - b)
+  }
   // An aircraft, and whatever attacks aircraft in the air, is asked hex by hex.
   if (isAircraft(unit) || strikesAir(unit)) {
     if (unit.movesLeft < SPENT || numbersOf(unit).attack <= 0) return list
@@ -253,9 +265,8 @@ export function targetsOf(ground: Ground, game: GameState, unit: Unit): number[]
   const { neighbors } = ground
   const at = unit.hex * 6
   const byHex = unitsByHex(game.units)
-  /** By direction: an enemy stands that way, and an enemy ship does. */
+  /** By direction: an enemy stands that way. */
   let foes = 0
-  let ships = 0
   for (let d = 0; d < 6; d++) {
     const hex = neighbors[at + d]
     if (hex < 0) continue
@@ -264,14 +275,12 @@ export function targetsOf(ground: Ground, game: GameState, unit: Unit): number[]
     for (const other of there) {
       if (other.owner === unit.owner || !atWar(game, unit.owner, other.owner)) continue
       foes |= 1 << d
-      if (isShip(other)) ships |= 1 << d
     }
   }
   if (foes === 0) return list
-  const open = ship && unitWeapon(unit)?.key === 'submarine' ? ships : foes
   for (let d = 0; d < 6; d++) {
     const hex = neighbors[at + d]
-    if (hex < 0 || (open & (1 << d)) === 0 || list.includes(hex)) continue
+    if (hex < 0 || (foes & (1 << d)) === 0 || list.includes(hex)) continue
     if (!ship && isWater(ground, hex)) continue
     list.push(hex)
   }

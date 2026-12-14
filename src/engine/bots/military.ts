@@ -59,7 +59,7 @@ import type { Odds } from '../units/battle.ts'
 import { closedKey, isWater, knowledgeOf, moveUnit, reachBriefly, routeTo, SPENT } from '../units/movement.ts'
 import { unitNumbers } from '../units/numbers.ts'
 import { setDrill } from '../units/training.ts'
-import { airTurns, attacksLeft, carriesOf, countsAttacks, fliesAway, hangarOf, isAircraft, isAloft, isFighter, isLandUnit, isSettlers, isShip, isUnarmed, mobilityOf, numbersOf, seatsOf, unitWeapon } from '../units/unit.ts'
+import { airTurns, attacksLeft, carriesOf, countsAttacks, fliesAway, hangarOf, isAircraft, isAloft, isFighter, isLandUnit, isSettlers, isShip, isUnarmed, mobilityOf, numbersOf, seatsOf, shellRange, unitWeapon } from '../units/unit.ts'
 import type { Mobility, Unit } from '../units/unit.ts'
 import { wreck } from '../units/wreck.ts'
 import { campaignOf, planCampaign, wallsAt, withCampaign } from './campaign.ts'
@@ -596,7 +596,8 @@ export function moveArmy(land: Ground, start: GameState, nation: number, table: 
     for (const hex of targetsOf(ground, game, unit)) {
       const odds = oddsAgainst(ground, game, unit, hex)
       if (!odds || !foe(odds.defender.owner)) continue
-      const over = odds.chance - dareAt(hex)
+      // A ship that shells the land loses nothing by a lost attack: it fires at whatever it can.
+      const over = shellRange(unit) > 0 ? odds.chance : odds.chance - dareAt(hex)
       if (!best || over > best.over) best = { odds, over }
     }
     return best
