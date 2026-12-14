@@ -599,7 +599,8 @@ describe('an aircraft carrier', () => {
     const sees = (key: string, col: number): number => sightOf(sea, game(ship(0, 0, at(0, 0), key)), 0).visible[at(col, 0)]
     expect([sees('aircraft-carrier', 3), sees('aircraft-carrier', 4)]).toEqual([1, 0])
     expect([sees('battleship', 2), sees('battleship', 3)]).toEqual([1, 0])
-    expect([sees('destroyer', 1), sees('destroyer', 2)]).toEqual([1, 0])
+    expect([sees('destroyer', 3), sees('destroyer', 4)]).toEqual([1, 0])
+    expect([sees('frigate', 1), sees('frigate', 2)]).toEqual([1, 0])
   })
 
   it('goes down with its aircraft, and an aircraft based at sea with no carrier under it is lost', () => {

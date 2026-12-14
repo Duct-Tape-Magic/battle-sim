@@ -278,7 +278,7 @@ describe('a destroyer', () => {
   it('shells the enemy units its nation sees on land within 3 hexes of it, beside it or not', () => {
     const ground = shore()
     const destroyer = ship(0, 0, OFFSHORE, 'destroyer')
-    expect(weaponByKey('destroyer')).toMatchObject({ shells: 3, cost: 360, discovery: 'bombardment' })
+    expect(weaponByKey('destroyer')).toMatchObject({ shells: 3, sight: 3, cost: 360, discovery: 'bombardment' })
     // One beside it on the shore, one 3 hexes off and one 4, with a unit of its own nation that sees them.
     const state = game(destroyer, unit(1, 1, MIDDLE), unit(2, 1, at(2, 4)), unit(3, 1, at(1, 4)), unit(4, 0, at(2, 3)))
     expect(canAttack(ground, state, destroyer, MIDDLE)).toBe(true)
@@ -286,9 +286,15 @@ describe('a destroyer', () => {
     expect(canAttack(ground, state, destroyer, at(1, 4))).toBe(false)
     expect(targetsOf(ground, state, destroyer)).toEqual([at(2, 4), MIDDLE])
     expect(oddsAgainst(ground, state, destroyer, at(2, 4))?.attack).toBe(55)
-    // What nobody of its nation sees it does not fire on: alone, it sees only the hexes beside it.
-    const alone = game(destroyer, unit(1, 1, MIDDLE), unit(2, 1, at(2, 4)))
-    expect(targetsOf(ground, alone, destroyer)).toEqual([MIDDLE])
+    // (The user, 14 December 2026: "lets up the sight range of the destroyer so that it can see everyting in attack range".)
+    // Alone it sees as far as it fires, and no further.
+    const alone = game(destroyer, unit(1, 1, MIDDLE), unit(2, 1, at(2, 4)), unit(3, 1, at(1, 4)))
+    expect(targetsOf(ground, alone, destroyer)).toEqual([at(2, 4), MIDDLE])
+    // What nobody of its nation sees it does not fire on: a unit in forest is seen only from the next hex, by it as by anyone.
+    const wooded = shore()
+    wooded.map.terrain[at(2, 4)] = Terrain.Forest
+    expect(targetsOf(wooded, alone, destroyer)).toEqual([MIDDLE])
+    expect(targetsOf(wooded, state, destroyer)).toEqual([at(2, 4), MIDDLE])
     // Each shot costs a point of Movement, as any attack does; with none left it does not fire.
     expect(targetsOf(ground, state, { ...destroyer, movesLeft: 0 })).toEqual([])
   })

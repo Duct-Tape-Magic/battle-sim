@@ -433,13 +433,14 @@ describe('a ship that sees further', () => {
     return far
   }
 
-  it('uncovers the map as far as it sees when it sails: a carrier 3 hexes, a battleship 2, the others 1', () => {
+  it('uncovers the map as far as it sees when it sails: a carrier or a destroyer 3 hexes, a battleship 2, the others 1', () => {
     // (The user, 14 December 2026: a carrier that had sailed showed the sea one hex round it and black beyond.)
     expect(weaponByKey('aircraft-carrier').sight).toBe(3)
     expect(weaponByKey('battleship').sight).toBe(2)
     // (One more than its sight behind it: the hex it sailed from uncovered the same way.)
     expect(uncovered('aircraft-carrier')).toBe(4)
     expect(uncovered('battleship')).toBe(3)
+    expect(uncovered('destroyer')).toBe(4)
     expect(uncovered('frigate')).toBe(2)
   })
 })

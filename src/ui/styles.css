@@ -970,17 +970,35 @@ select {
   accent-color: var(--accent);
 }
 
-/* The share of forest Settlers on auto keep: two lists, each with its words before it. */
-.forest-setting {
-  margin-top: 10px;
+/* Under a city's land: Auto for its citizens, then the share of forest Settlers on auto keep, here and in every city.
+   All on one line where there is room, and on as few as it takes where there is not. */
+.land-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  margin-top: 6px;
+}
+
+.land-controls .check {
+  align-items: center;
+  margin-top: 0;
+}
+
+.land-controls .check input {
+  margin: 0;
 }
 
 .forest-row {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin-top: 6px;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.forest-row select {
+  height: 26px;
+  padding: 0 4px;
 }
 
 /* The land a city works: the map's own hexes, with a ring on each one a citizen works. */

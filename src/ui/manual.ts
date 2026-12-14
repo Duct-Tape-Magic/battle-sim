@@ -261,7 +261,7 @@ export const MANUAL: readonly Chapter[] = [
         'Some ships carry land units. Right-click a ship beside your unit to go aboard. When the ship sails, those aboard go with it, and they step off onto the land beside it.',
         'Units aboard a ship stand on sentry: the game does not come to them for orders. To land one, click the ship\'s hex until that unit is selected, then send it ashore.',
         'A ship attacks a ship beside it, or the land units on a shore hex beside it. When a ship is sunk, everything on its hex goes down with it.',
-        `A destroyer does neither: it shells the land. It attacks the enemy units your nation sees on any land hex within ${weaponByKey('destroyer').shells} hexes of it, beside it or not, and when it loses nothing happens to it. It attacks no ship, and defends itself when one attacks it.`,
+        `A destroyer does neither: it shells the land. It attacks the enemy units your nation sees on any land hex within ${weaponByKey('destroyer').shells} hexes of it, beside it or not, and when it loses nothing happens to it. It sees ${weaponByKey('destroyer').sight} hexes itself, as far as it fires: only a unit in forest or jungle further off than the next hex has to be seen by somebody else. It attacks no ship, and defends itself when one attacks it.`,
         `A battleship sees ${weaponByKey('battleship').sight} hexes every way and an aircraft carrier ${weaponByKey('aircraft-carrier').sight}, where other units see 1.`,
         'A Harbor gives a city 1 more Food from every water hex it works.',
       ),

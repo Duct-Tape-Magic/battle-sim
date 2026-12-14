@@ -643,7 +643,8 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     art: 'destroyer',
     // (The user, 14 December 2026: "I want the destroyer unit to be able to attack where it fires its guns up to 3 squares
     // inland... If it attacks and loses, then it does not die"; it shells the land only and never fights ships; it comes with
-    // Bombardment, the discovery that was Submarines; "Up the cost of the destroyer to 360 production". It was 120, with Steel hulls.)
+    // Bombardment, the discovery that was Submarines; "Up the cost of the destroyer to 360 production". It was 120, with Steel hulls.
+    // "lets up the sight range of the destroyer so that it can see everyting in attack range": it sees 3 hexes, where it saw 1.)
     discovery: 'bombardment',
     age: 2,
     attack: 55,
@@ -654,7 +655,8 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     cost: 360,
     carries: 0,
     deepWater: true,
-    special: 'Shells land units up to 3 hexes away, and is unharmed when it loses. Attacks no ship',
+    special: 'Shells land units up to 3 hexes away, and is unharmed when it loses. Attacks no ship. Sees 3 hexes',
+    sight: 3,
     shells: 3,
   },
   {

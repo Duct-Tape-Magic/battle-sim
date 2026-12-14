@@ -891,7 +891,7 @@ function moveOnce(ground: Ground, game: GameState, unitId: number, hex: number):
     }
   }
   // What the unit saw on its way, on top of what its nation knew (a tribe's new city has looked about it already): as far as
-  // it sees, which for a battleship is 2 hexes and for a carrier 3.
+  // it sees, which for a battleship is 2 hexes and for a carrier or a destroyer 3.
   const seen = explore(ground, after.explored[unit.owner], path, unitWeapon(unit)?.sight ?? 0)
   const went: GameState = {
     ...after,

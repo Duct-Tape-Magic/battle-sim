@@ -468,7 +468,7 @@ function LandPips({ cx, cy, gives }: { cx: number; cy: number; gives: { food: nu
 }
 
 /** The city's land, two hexes around it, with a ring on every hex a citizen works. Click a hex to move a citizen. */
-export function LandMap({ ground, game, image, town, locked, onAuto, onToggleWork }: Props) {
+export function LandMap({ ground, game, image, town, locked, onToggleWork }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const width = 5 * HEX_W
   const height = 4 * ROW_STEP + HEX_H
@@ -521,50 +521,57 @@ export function LandMap({ ground, game, image, town, locked, onAuto, onToggleWor
   }, [cells, ground.map.width, image, reach, town.hex, width, height])
 
   return (
-    <>
-      <div className="land-map">
-        <canvas ref={canvasRef} width={width} height={height} />
-        <svg viewBox={`0 0 ${width} ${height}`} aria-label="The land this city works">
-          {cells
-            .filter((cell) => cell.hex === town.hex || reach.has(cell.hex))
-            .map((cell) => {
-              const own = cell.hex === town.hex
-              const gives = ruledYield(own ? centerYield(ground, cell.hex) : yieldFor(ground, town, cell.hex), rule)
-              const on = own || worked.includes(cell.hex)
-              const bar = own ? '' : (reach.get(cell.hex) ?? '')
-              const cx = cell.x + HEX_W / 2
-              const cy = cell.y + HEX_H / 2
-              return (
-                <g
-                  key={cell.hex}
-                  className={own ? 'land-hex is-city' : bar !== '' ? 'land-hex is-taken' : on ? 'land-hex is-worked' : 'land-hex'}
-                  onClick={locked || own || bar !== '' ? undefined : () => onToggleWork(cell.hex)}
-                >
-                  <path
-                    d={`M${cx} ${cell.y + 1} ${cell.x + HEX_W - 1} ${cell.y + 8} ${cell.x + HEX_W - 1} ${cell.y + 23} ${cx} ${cell.y + HEX_H - 2} ${cell.x + 1} ${cell.y + 23} ${cell.x + 1} ${cell.y + 8}Z`}
-                  />
-                  {on ? (
-                    <LandPips cx={cx} cy={own ? cy + 5 : cy} gives={gives} />
-                  ) : (
-                    <text x={cx} y={cy + 9}>
-                      <tspan className="is-food">{gives.food}</tspan>
-                      <tspan className="is-production" dx="1.5">
-                        {gives.production}
-                      </tspan>
-                      <tspan className="is-trade" dx="1.5">
-                        {gives.trade}
-                      </tspan>
-                    </text>
-                  )}
-                  <title>{bar !== '' ? `${landTitle(ground, cell.hex, own, on, gives)} ${bar}.` : landTitle(ground, cell.hex, own, on, gives)}</title>
-                </g>
-              )
-            })}
-        </svg>
-      </div>
+    <div className="land-map">
+      <canvas ref={canvasRef} width={width} height={height} />
+      <svg viewBox={`0 0 ${width} ${height}`} aria-label="The land this city works">
+        {cells
+          .filter((cell) => cell.hex === town.hex || reach.has(cell.hex))
+          .map((cell) => {
+            const own = cell.hex === town.hex
+            const gives = ruledYield(own ? centerYield(ground, cell.hex) : yieldFor(ground, town, cell.hex), rule)
+            const on = own || worked.includes(cell.hex)
+            const bar = own ? '' : (reach.get(cell.hex) ?? '')
+            const cx = cell.x + HEX_W / 2
+            const cy = cell.y + HEX_H / 2
+            return (
+              <g
+                key={cell.hex}
+                className={own ? 'land-hex is-city' : bar !== '' ? 'land-hex is-taken' : on ? 'land-hex is-worked' : 'land-hex'}
+                onClick={locked || own || bar !== '' ? undefined : () => onToggleWork(cell.hex)}
+              >
+                <path
+                  d={`M${cx} ${cell.y + 1} ${cell.x + HEX_W - 1} ${cell.y + 8} ${cell.x + HEX_W - 1} ${cell.y + 23} ${cx} ${cell.y + HEX_H - 2} ${cell.x + 1} ${cell.y + 23} ${cell.x + 1} ${cell.y + 8}Z`}
+                />
+                {on ? (
+                  <LandPips cx={cx} cy={own ? cy + 5 : cy} gives={gives} />
+                ) : (
+                  <text x={cx} y={cy + 9}>
+                    <tspan className="is-food">{gives.food}</tspan>
+                    <tspan className="is-production" dx="1.5">
+                      {gives.production}
+                    </tspan>
+                    <tspan className="is-trade" dx="1.5">
+                      {gives.trade}
+                    </tspan>
+                  </text>
+                )}
+                <title>{bar !== '' ? `${landTitle(ground, cell.hex, own, on, gives)} ${bar}.` : landTitle(ground, cell.hex, own, on, gives)}</title>
+              </g>
+            )
+          })}
+      </svg>
+    </div>
+  )
+}
+
+/** Under the land, on one line where there is room: Auto for the city's citizens, and the forest its Settlers keep. */
+export function LandControls(props: Props) {
+  const { town, locked, mine, onAuto } = props
+  return (
+    <div className="land-controls">
       <label className="check">
         <input type="checkbox" checked={town.auto} disabled={locked} onChange={(e) => onAuto(e.target.checked)} />
-        Auto: the city places its citizens
+        Auto citizens
         <Hint>
           A worked hex shows a mark for each <span className="key-food">Food</span>, <span className="key-production">Production</span> and{' '}
           <span className="key-trade">Trade</span> it gives, and the others show the same as numbers. Click a hex to put a citizen on it
@@ -572,7 +579,8 @@ export function LandMap({ ground, game, image, town, locked, onAuto, onToggleWor
           citizen off. On Auto the city places its own citizens, and keeps enough off the land to stay in order.
         </Hint>
       </label>
-    </>
+      {mine && <ForestSetting {...props} />}
+    </div>
   )
 }
 
@@ -581,7 +589,7 @@ const shareValue = (share: ForestShare | 'nation'): string => (share === 'nation
 const shareOf = (value: string): ForestShare | 'nation' => (value === 'nation' ? 'nation' : value === 'alone' ? null : Number(value))
 
 /** How much of the city's land Settlers on auto keep as forest: the city's own share, and the nation's. */
-export function ForestSetting({ ground, game, town, locked, onForest, onNationForest }: Props) {
+function ForestSetting({ ground, game, town, locked, onForest, onNationForest }: Props) {
   const nation = nationForest(game)
   const plan = forestPlan(ground, game, game.player, town.hex)
   const shares = FOREST_SHARES.map((share) => (
@@ -593,7 +601,7 @@ export function ForestSetting({ ground, game, town, locked, onForest, onNationFo
   const short = plan && plan.forest < plan.aim && !canPlant(game, game.player)
   const over = plan && plan.forest > plan.aim && !canClear(game, game.player)
   return (
-    <div className="forest-setting">
+    <>
       <label className="forest-row">
         Forest here
         <select value={shareValue(cityForest(town))} disabled={locked} onChange={(e) => onForest(shareOf(e.target.value))}>
@@ -601,11 +609,6 @@ export function ForestSetting({ ground, game, town, locked, onForest, onNationFo
           <option value="alone">Leave forest alone</option>
           {shares}
         </select>
-        <Hint>
-          Settlers on auto keep this share of the city's forest, grassland, plains, jungle and wetland as forest: they clear forest above
-          it and plant below it. A hex with a special resource is left as it is, and is not counted. A city follows the share of every
-          city until you give it its own. Clearing takes Farming, and planting takes Bronze working.
-        </Hint>
       </label>
       <label className="forest-row">
         Every city
@@ -620,15 +623,20 @@ export function ForestSetting({ ground, game, town, locked, onForest, onNationFo
           <option value="alone">Leave forest alone</option>
           {shares}
         </select>
+        <Hint>
+          Settlers on auto keep this share of the city's forest, grassland, plains, jungle and wetland as forest: they clear forest above
+          it and plant below it. A hex with a special resource is left as it is, and is not counted. A city follows the share of every
+          city until you give it its own. Clearing takes Farming, and planting takes Bronze working.
+        </Hint>
       </label>
       {plan && (
-        <p className="muted">
+        <span className="forest-count muted">
           Forest {plan.forest} of {plan.open} hexes{plan.forest !== plan.aim && `, to be ${plan.aim}`}
           {short && <span className="is-warning"> · needs Bronze working</span>}
           {over && <span className="is-warning"> · needs Farming</span>}
-        </p>
+        </span>
       )}
-    </div>
+    </>
   )
 }
 
