@@ -123,6 +123,18 @@ describe('what the map draws on a hex', () => {
     expect(drawnStacks(ground, alone.units, -1)[0]).toMatchObject({ top: { id: 0 }, count: 1, faded: true })
   })
 
+  it('is not greyed for Settlers at work, fortified or not: they are busy, not on sentry', () => {
+    // (A rival fortifies every unit of its that did not move, its Settlers at work among them.)
+    const roadside = settle(field(), at(2, 3))
+    const working = orderWork(roadside, game(settlers(2, 0, at(2, 2))), 2, 'road')
+    if (!working) throw new Error('the road was refused')
+    const rested = { ...working, units: working.units.map((one) => ({ ...one, fortified: true })) }
+    expect(drawnStacks(roadside, rested.units, -1)[0]).toMatchObject({ top: { id: 2 }, faded: false })
+    // With no work they are on sentry, and greyed.
+    const sentry = rested.units.map((one) => ({ ...one, job: null }))
+    expect(drawnStacks(roadside, sentry, -1)[0]).toMatchObject({ top: { id: 2 }, faded: true })
+  })
+
   it('is the city alone when everyone in it is fortified, with their number', () => {
     let state = game(unit(0, 0, CITY), unit(1, 0, CITY))
     expect(drawnStacks(ground, state.units, -1)[0]).toMatchObject({ top: { id: 0 }, count: 2, faded: false })

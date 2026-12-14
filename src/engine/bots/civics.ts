@@ -12,9 +12,9 @@
  *
  * A rival knows all of this of its own cities, as a player does from the city screen.
  */
-import { Building, GRANARY_PERCENT } from '../../data/buildings.ts'
+import { Building, BUILDINGS, GRANARY_PERCENT } from '../../data/buildings.ts'
 import { BUY_BUILDING, BUY_UNIT, CELEBRATE_FROM, FOUNDING_CITIZENS, RATE_STEP, SETTLERS_FOOD, UNIT_SUPPORT } from '../../data/economy.ts'
-import { setRates } from '../city/build.ts'
+import { setRates, wonderGranary } from '../city/build.ts'
 import { canGrow, growthNeed, has, outputFresh, townsOf } from '../city/city.ts'
 import type { Output } from '../city/city.ts'
 import type { GameState, Ground, Town } from '../game/game.ts'
@@ -87,6 +87,28 @@ function madeWith(ahead: Ahead, citizens: number, building: number): Output {
   return output
 }
 
+/** What a building would add to what the city makes each turn, its keep taken off, were the city of so many citizens. */
+export function bringsAt(ahead: Ahead, citizens: number, building: number): number {
+  return flowOf(madeWith(ahead, citizens, building), ahead.numbers) - flowOf(madeWith(ahead, citizens, -1), ahead.numbers)
+}
+
+/**
+ * The most useful of some buildings where none pays for itself yet: the one that brings most against its keep in the city
+ * as it would be with so many citizens, the cheaper of equals, and of those the first in the list. -1 of none.
+ */
+export function mostUseful(ahead: Ahead, citizens: number, buildings: readonly number[]): number {
+  let best = -1
+  let most = 0
+  for (const id of buildings) {
+    const brings = bringsAt(ahead, citizens, id)
+    if (best < 0 || brings > most + 1e-9 || (Math.abs(brings - most) <= 1e-9 && BUILDINGS[id].cost < BUILDINGS[best].cost)) {
+      best = id
+      most = brings
+    }
+  }
+  return best
+}
+
 /** Play the city forward with one thing to build. */
 export function play(ahead: Ahead, prospect: Prospect): Played {
   const { town, numbers, turns } = ahead
@@ -98,7 +120,8 @@ export function play(ahead: Ahead, prospect: Prospect): Played {
   let away = 0
   let total = 0
   let output = madeWith(ahead, citizens, built)
-  const granary = (): boolean => has(town, Building.Granary) || built === Building.Granary
+  const stores = has(town, Building.Granary) || wonderGranary(ahead.game, town)
+  const granary = (): boolean => stores || built === Building.Granary
   const grows = (): boolean => canGrow({ ...town, citizens }) || built === Building.Waterworks
   const flow = (): number => flowOf(output, numbers) + (ahead.free ? numbers.production * output.units : 0) - (away > 0 ? numbers.food * SETTLERS_FOOD + numbers.production * UNIT_SUPPORT : 0)
   for (let turn = 0; turn < turns; turn++) {

@@ -3,7 +3,10 @@
  *
  * One picture stands for all the units on a hex: the selected unit if it is
  * there, or else a ship at sea, or else the first unit that is not
- * fortified. A fortified unit is drawn greyed. In a city, fortified units
+ * fortified. A fortified unit is drawn greyed, unless it is at work: Settlers
+ * building a road are busy, not on sentry, whoever's they are (a rival's
+ * count as fortified, for a rival fortifies every unit that did not move).
+ * In a city, fortified units
  * are inside it and are not drawn: the city shows, with only a mark for how
  * many they are, unless one of them is selected.
  *
@@ -22,7 +25,7 @@ export interface DrawnStack {
   readonly top: Unit | null
   /** How many units stand on the hex. */
   readonly count: number
-  /** The picture is greyed: the unit drawn is fortified. */
+  /** The picture is greyed: the unit drawn is fortified, and at no work. */
   readonly faded: boolean
   /** These are aircraft in the air over the hex. */
   readonly aloft: boolean
@@ -45,9 +48,9 @@ export function drawnStacks(ground: Ground, units: readonly Unit[], selectedId: 
       stack.find((unit) => unit.id === selectedId) ??
       // At sea the ship is shown, not the soldiers aboard it.
       (isWater(ground, hex) ? stack.find(isShip) : undefined) ??
-      stack.find((unit) => !unit.fortified) ??
+      stack.find((unit) => !unit.fortified || !!unit.job) ??
       (inCity ? null : stack[0])
-    list.push({ hex, top, count: stack.length, faded: top !== null && top.fortified, aloft: false })
+    list.push({ hex, top, count: stack.length, faded: top !== null && top.fortified && !top.job, aloft: false })
   }
   // The aircraft in the air come last: they are drawn over the rest.
   for (const [hex, flight] of flights) {

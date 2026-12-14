@@ -1,4 +1,5 @@
 import { soldierDef, SOLDIERS, Training, TRAININGS } from '../data/soldiers.ts'
+import { Hint } from './Hint.tsx'
 import { weaponDef } from '../data/weapons.ts'
 import type { GameState } from '../engine/game/game.ts'
 import { cargoOf } from '../engine/units/unit.ts'
@@ -53,8 +54,11 @@ export function YourUnitsPage({ game }: { game: GameState }) {
   return (
     <>
       <p className="muted pedia-note">
-        Your nation has {total === 1 ? '1 unit' : `${total} units`}. Each row is one kind of soldier with one weapon; the columns
-        count how many of them stand at each training level. Soldiers who carry no weapon have no training.
+        Your nation has {total === 1 ? '1 unit' : `${total} units`}{' '}
+        <Hint>
+          Each row is one kind of soldier with one weapon; the columns count how many of them stand at each training level. Soldiers who
+          carry no weapon have no training.
+        </Hint>
       </p>
       <table className="pedia-table roster">
         <thead>

@@ -38,10 +38,7 @@ export function UnitsPage() {
   return (
     <>
       <div className="pedia-lead">
-        <p className="muted gallery-lead">
-          A unit is soldiers plus a weapon. Its picture is put together from the same two parts, on a hexagon of
-          its nation's color.
-        </p>
+        <p className="muted gallery-lead">A unit is soldiers plus a weapon.</p>
         <div className="swatches" role="group" aria-label="Nation color">
           {TILE_COLORS.map((choice) => (
             <button
@@ -213,10 +210,10 @@ function supplyNote(weapon: WeaponDef): string {
   const turns = airTurnsOf(weapon)
   if (turns > 0) {
     const air = `In the air ${turns === 1 ? '1 turn' : `${turns} turns`}, then must be back at a base.`
-    return attacks > 0 ? `${air} Makes ${attacks === 1 ? '1 attack' : `${attacks} attacks`}, then is refuelled for ${refuelOf(weapon)} money.` : air
+    return attacks > 0 ? `${air} Makes ${attacks === 1 ? '1 attack' : `${attacks} attacks`} between refuels: ${refuelOf(weapon)} money${attacks === 1 ? '' : ' for all of them, a share of that for fewer'}.` : air
   }
   // A vehicle that counts its attacks.
-  if (attacks > 0) return `Makes ${attacks} attacks, then is refilled in a city of yours or aboard an aircraft carrier for ${refuelOf(weapon)} money.`
+  if (attacks > 0) return `Makes ${attacks} attacks between refills, in a city of yours or aboard an aircraft carrier: ${refuelOf(weapon)} money for all of them, a share of that for fewer.`
   return ''
 }
 

@@ -193,6 +193,13 @@ export interface CityNumbers {
   readonly landSpare?: number
   /** For a table that looks ahead: what a new city counts for beside what its look ahead reckons (1 without the number). */
   readonly civicSettle?: number
+  /**
+   * A city that neither the city bot nor the military wants anything in builds an improvement all the same (`spareBuilding`),
+   * and does not stand with no order: at 1 one its income could keep, at 2 any; at 3 and 4 the same, and before the military
+   * is offered the city beyond its share; at 5 and 6 as 1 and 2, and a building holds no city: one at a building is asked
+   * afresh every turn what it should make, and keeps what it has stored. At 0 such a city stores what it makes.
+   */
+  readonly alwaysBuild?: number
   /** How much further its Settlers walk to improve a hex a citizen works than one nobody works, in Movement. At 0 they take the nearest. */
   readonly workedFirst?: number
   /**
@@ -411,6 +418,16 @@ export interface MilitaryNumbers {
    * one in the air, at `bomberOdds` in 100 or better.
    */
   readonly respond?: number
+  /**
+   * Outdated units let go: a field unit standing in one of its cities that could carry a weapon worth this many times its
+   * own, and that the nation has not the money to re-arm this turn, is disbanded, and its city has the point of Production
+   * a turn it cost. At 0 every unit is kept, as before 14 December 2026.
+   */
+  readonly retire?: number
+  /** With `retire`, at 0.5 or more: only while it is at war with nobody it has met. In a war every unit is kept. */
+  readonly retirePeace?: number
+  /** With `retire`, at 0.5 or more: the units that hold its cities go the same way, by their Defense, but never the last in a city. */
+  readonly retireAll?: number
   /** 1 if it keeps one unit in a city while armed land units of a nation it is at peace with stand within two hexes of it. */
   readonly wary?: number
   readonly flakBombed?: number

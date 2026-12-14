@@ -42,7 +42,7 @@ import { LANDING_REACH, seaPorts } from '../ai/navy.ts'
 import type { TurnStep } from '../ai/skirmishAi.ts'
 import { strikesFor, wayHome } from '../ai/sortie.ts'
 import type { Strike } from '../ai/sortie.ts'
-import { buy, buyPrice, orderBar, rearm, rearmBar, unitCost } from '../city/build.ts'
+import { buy, buyPrice, disband, orderBar, rearm, rearmBar, unitCost } from '../city/build.ts'
 import { townsOf } from '../city/city.ts'
 import { talkFrom } from '../diplomacy/diplomacy.ts'
 import { atWar, groundAfter, holderOf, inPlay, ownsCity, peacefulCities, raidsOn, Relation, relationOf, roomAboard, roomToLand, unitById, unitsByHex, winnerOf } from '../game/game.ts'
@@ -433,6 +433,29 @@ export function militarySpends(start: GameState, nation: number, table: BotTable
     if (better && rearmBar(game, unit.id, better.id) === '') {
       const after = rearm(game, unit.id, better.id)
       if (spare(after)) game = after ?? game
+    }
+  }
+  // A table that lets its outdated units go (`retire`): a unit in one of its cities costs its city a point of Production every
+  // turn, and one that carries a weapon the nation has left far behind, with no money to give it a new one, is not worth that.
+  const retire = table.military.retire ?? 0
+  if (retire > 0 && !((table.military.retirePeace ?? 0) >= 0.5 && staff.atWar)) {
+    const all = (table.military.retireAll ?? 0) >= 0.5
+    const held = new Map<number, number>()
+    for (const unit of game.units) if (unit.owner === nation && soldiers(unit) && holdsCities(unit.soldier)) held.set(unit.hex, (held.get(unit.hex) ?? 0) + 1)
+    for (const unit of inCities) {
+      const mine = game.units.find((one) => one.id === unit.id)
+      const now = mine ? unitWeapon(mine) : null
+      if (!mine || !now) continue
+      const better = betterWeapon(game, nation, mine, table)
+      if (!better) continue
+      const guard = holdsCities(mine.soldier)
+      // A unit that holds its city goes only for a table that says so, and never the last one there.
+      if (guard && (!all || (held.get(mine.hex) ?? 0) < 2)) continue
+      const was = guard ? now.defense : fieldWorth(mine.soldier, now, table.military.speed)
+      const could = guard ? better.defense : fieldWorth(mine.soldier, better, table.military.speed)
+      if (could < retire * was) continue
+      game = disband(game, nation, mine.id)
+      if (guard) held.set(mine.hex, (held.get(mine.hex) ?? 0) - 1)
     }
   }
   // And newer ships and aircraft for those in its cities.

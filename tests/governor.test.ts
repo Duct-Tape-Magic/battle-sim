@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { Building, BUILDINGS } from '../src/data/buildings.ts'
 import { Soldier } from '../src/data/soldiers.ts'
 import { weaponByKey } from '../src/data/weapons.ts'
-import { orderCost } from '../src/engine/city/build.ts'
+import { orderBar, orderCost } from '../src/engine/city/build.ts'
 import { landOf } from '../src/engine/city/city.ts'
-import { allAutoBuilds, autoBuilds, improvementFor, setAutoBuilds, spareIncome } from '../src/engine/city/governor.ts'
+import { allAutoBuilds, autoBuilds, improvementFor, setAutoBuilds } from '../src/engine/city/governor.ts'
+import { budgetOf } from '../src/engine/city/city.ts'
+import { WONDERS } from '../src/data/wonders.ts'
 import { startSide } from '../src/engine/city/turn.ts'
 import { groundAfter, takeCity } from '../src/engine/game/game.ts'
 import type { BuildOrder, GameState, Ground, Town } from '../src/engine/game/game.ts'
@@ -28,26 +30,76 @@ const building = (order: BuildOrder | null): number => (order?.kind === 'buildin
 describe('what a city on auto chooses', () => {
   it('is a city improvement that is not for war and that the city lacks', () => {
     const now = state()
-    const choice = improvementFor(ground, now, 0, now.towns[0], spareIncome(ground, now, 0))
-    expect(choice.order?.kind).toBe('building')
-    expect(FOR_WAR).not.toContain(building(choice.order))
+    const choice = improvementFor(ground, now, 0, now.towns[0])
+    expect(choice?.kind).toBe('building')
+    expect(FOR_WAR).not.toContain(building(choice))
     // With that one built it chooses another.
-    const built = state({ buildings: BUILDINGS.map((def) => (def.id === building(choice.order) ? 1 : 0)) })
-    const next = improvementFor(ground, built, 0, built.towns[0], 100)
-    expect(building(next.order)).not.toBe(building(choice.order))
+    const built = state({ buildings: BUILDINGS.map((def) => (def.id === building(choice) ? 1 : 0)) })
+    expect(building(improvementFor(ground, built, 0, built.towns[0]))).not.toBe(building(choice))
   })
 
-  it('is nothing when the nation has no income to keep another improvement, and it says so', () => {
-    const now = state()
-    expect(improvementFor(ground, now, 0, now.towns[0], 0)).toEqual({ order: null, why: 'income' })
-    // What the nation's cities are building already is taken from what it has to spare.
-    const temple = BUILDINGS[Building.Temple]
-    expect(spareIncome(ground, state({ build: { kind: 'building', building: temple.id } }), 0)).toBe(spareIncome(ground, now, 0) - temple.upkeep)
+  it('always builds while an improvement is left, one after another, down to the last', () => {
+    // (The user's rule of 14 December 2026: cities grow, so a city on auto never waits for an improvement to pay.)
+    let have = BUILDINGS.map(() => 0)
+    const built: number[] = []
+    for (;;) {
+      const now = state({ citizens: 1, buildings: have })
+      const next = building(improvementFor(ground, now, 0, now.towns[0]))
+      if (next < 0) break
+      expect(built).not.toContain(next)
+      built.push(next)
+      have = have.map((count, id) => (id === next ? 1 : count))
+    }
+    const left = BUILDINGS.filter((def) => !built.includes(def.id)).map((def) => def.id)
+    // What is left is for war, or cannot stand here at all (a Harbor away from the coast).
+    const last = state({ citizens: 1, buildings: have })
+    for (const id of left) expect(FOR_WAR.includes(id) || orderBar(last, 0, HOME, { kind: 'building', building: id }) !== '').toBe(true)
+    expect(built.length).toBeGreaterThan(3)
   })
 
-  it('is nothing in a city that has every improvement worth its keep', () => {
+  it('builds the most useful where none pays for itself yet: the cheaper of two that bring the same', () => {
+    // No roads and one citizen: nothing pays. A Temple and a Courthouse cost least; a Stadium, which costs most to keep, comes late.
+    const order: number[] = []
+    let have = BUILDINGS.map(() => 0)
+    for (let step = 0; step < 4; step++) {
+      const now: GameState = { ...game(), cities: [[HOME], []], towns: [{ ...town(HOME, 1), buildings: have }] }
+      const next = building(improvementFor(one, now, 0, now.towns[0]))
+      order.push(next)
+      have = have.map((count, id) => (id === next ? 1 : count))
+    }
+    expect(order).not.toContain(Building.Stadium)
+    expect(order).not.toContain(Building.Factory)
+    expect(BUILDINGS[order[0]].cost).toBeLessThanOrEqual(BUILDINGS[order[3]].cost)
+  })
+
+  it('builds whatever the income of the nation', () => {
+    // No roads: the city pays one money in tax, and a Courthouse that stands takes it.
+    const poor: GameState = { ...game(), cities: [[HOME], []], towns: [{ ...town(HOME, 5), buildings: BUILDINGS.map((def) => (def.id === Building.Courthouse ? 1 : 0)) }] }
+    expect(budgetOf(one, poor, 0).net).toBeLessThanOrEqual(0)
+    expect(improvementFor(one, poor, 0, poor.towns[0])?.kind).toBe('building')
+  })
+
+  it('never builds a Granary under a wonder that does a Granary\'s work', () => {
+    const storehouse = WONDERS.find((wonder) => wonder.effect === 'granary')
+    if (!storehouse) throw new Error('no such wonder')
+    const all = (wonders: readonly number[]): number[] => {
+      const built: number[] = []
+      let have = BUILDINGS.map(() => 0)
+      for (;;) {
+        const now: GameState = { ...state({ buildings: have }), wonders }
+        const next = building(improvementFor(ground, now, 0, now.towns[0]))
+        if (next < 0) return built
+        built.push(next)
+        have = have.map((count, id) => (id === next ? 1 : count))
+      }
+    }
+    expect(all(game().wonders)).toContain(Building.Granary)
+    expect(all(game().wonders.map((at, id) => (id === storehouse.id ? HOME : at)))).not.toContain(Building.Granary)
+  })
+
+  it('is nothing in a city with no improvement left to build', () => {
     const all = state({ buildings: BUILDINGS.map(() => 1) })
-    expect(improvementFor(ground, all, 0, all.towns[0], 100)).toEqual({ order: null, why: 'none' })
+    expect(improvementFor(ground, all, 0, all.towns[0])).toBeNull()
   })
 })
 
@@ -115,12 +167,11 @@ describe('a turn of a city on auto', () => {
     expect(hand.game.towns[0].build).toEqual(MUSKETS)
   })
 
-  it('builds nothing, and still does not ask, with no income for the keep', () => {
+  it('builds, and does not ask, with no income for the keep', () => {
     // No roads: the city pays one money in tax, and a Courthouse that stands takes it.
     const poor: GameState = { ...game(), cities: [[HOME], []], towns: [{ ...town(HOME, 5), autoBuilds: true, buildings: BUILDINGS.map((def) => (def.id === Building.Courthouse ? 1 : 0)) }] }
-    expect(spareIncome(one, poor, 0)).toBeLessThanOrEqual(0)
     const after = startSide(one, poor, 0)
-    expect(after.game.towns[0].build).toBeNull()
+    expect(after.game.towns[0].build?.kind).toBe('building')
     expect(kinds(after.events)).not.toContain('waiting')
   })
 })

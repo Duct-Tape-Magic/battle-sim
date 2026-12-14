@@ -13,7 +13,7 @@ import { orderBar, rearmBar } from '../src/engine/city/build.ts'
 import { yieldOf } from '../src/engine/city/city.ts'
 import { seedFromString } from '../src/engine/core/rng.ts'
 import { startSide } from '../src/engine/city/turn.ts'
-import { allAt, aloftAt, groundAfter, holderOf, refuelPrice, refuelSide, restSide, roomToLand, runsOut, strandedOf, townAt, turnsFromLoss, unitById, unitsAt } from '../src/engine/game/game.ts'
+import { allAt, aloftAt, groundAfter, holderOf, refillPrice, refuelPrice, refuelSide, restSide, roomToLand, runsOut, strandedOf, townAt, turnsFromLoss, unitById, unitsAt } from '../src/engine/game/game.ts'
 import type { GameState, Ground } from '../src/engine/game/game.ts'
 import { sightOf } from '../src/engine/game/sight.ts'
 import { canTakeRail, routeAt, wreckableAt } from '../src/engine/map/development.ts'
@@ -389,15 +389,44 @@ describe('an air attack', () => {
     const fromBase = fight(ground, based, 0, at(1, 4), false)
     expect(fromBase.report.refuel).toBe(320)
     expect(attacksLeft(unitById(fromBase.game, 0)!)).toBe(3)
-    expect(battleText(fromBase.report, 0, 'city').outcome).toContain('It had no attacks left and was refuelled for 320 money.')
+    expect(battleText(fromBase.report, 0, 'city').outcome).toContain('It was refuelled for 320 money.')
+  })
+
+  it('is given back at a base for its share of the price, whether or not the aircraft has any left', () => {
+    // (The user, 14 December 2026: "I want them to refill even if they're not fully out, but it shouldn't be for the full cost.")
+    // All of a unit's attacks together cost what they always did.
+    for (const key of ['fighter', 'bomber', 'jet-fighter', 'jet-bomber']) {
+      const one = plane(0, 0, WEST, key)
+      expect(refillPrice(one, attacksOf(weaponByKey(key)))).toBe(AIRCRAFT_REFUEL[key])
+      expect(refillPrice(one, 0)).toBe(0)
+    }
+    expect([1, 2, 3].map((attacks) => refillPrice(plane(0, 0, WEST), attacks))).toEqual([107, 213, 320])
+    expect([1, 2, 3, 4].map((attacks) => refillPrice(plane(0, 0, WEST, 'jet-bomber'), attacks))).toEqual([200, 400, 600, 800])
+    const { ground, state } = twoCities(field(), bomber(), unit(1, 1, TARGET), unit(2, 1, TARGET))
+    // One attack made, and home: it pays for the one.
+    const once = moveUnit(ground, fight(ground, { ...state, treasury: [1000, 0] }, 0, TARGET, false).game, 0, WEST)!
+    expect(once.refuel).toBe(107)
+    expect(once.game.treasury).toEqual([893, 0])
+    expect(attacksLeft(unitById(once.game, 0)!)).toBe(3)
+    // One that waits at its base with two made is given them back at the start of the turn.
+    const waits = { ...state, units: [{ ...plane(0, 0, WEST), fired: 2 }], treasury: [1000, 0] }
+    expect(refuelSide(waits, 0)).toMatchObject({ paid: 213, units: 1 })
+    // With too little money for all it has made it gets back what the money pays for, and the rest later.
+    const short = refuelSide({ ...state, units: [{ ...plane(0, 0, WEST), fired: 3 }], treasury: [250, 0] }, 0)
+    expect(short).toMatchObject({ paid: 213, units: 1 })
+    expect(attacksLeft(unitById(short.game, 0)!)).toBe(2)
+    expect(refuelSide({ ...short.game, treasury: [107, 0] }, 0)).toMatchObject({ paid: 107, units: 1 })
+    // One with all its attacks is never charged.
+    expect(refuelSide({ ...state, treasury: [1000, 0] }, 0)).toMatchObject({ paid: 0, units: 0 })
   })
 
   it('leaves an aircraft waiting at its base when its nation cannot pay, till the start of the first turn it can', () => {
     const { ground, state } = twoCities(field(), bomber(2), unit(1, 1, TARGET), unit(2, 1, TARGET))
-    const poor = { ...state, treasury: [159, 0] }
+    // (Less than one attack costs: 107 for a bomber.)
+    const poor = { ...state, treasury: [100, 0] }
     const landed = moveUnit(ground, fight(ground, poor, 0, TARGET, false).game, 0, WEST)!
     expect(landed.refuel).toBe(0)
-    expect(landed.game.treasury).toEqual([159, 0])
+    expect(landed.game.treasury).toEqual([100, 0])
     // Next turn it can fly, and attack nothing.
     const waiting = restSide(landed.game, 0)
     const empty = unitById(waiting, 0)!

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Hint } from './Hint.tsx'
 import type { FormEvent } from 'react'
 import { DIFFICULTIES, MOST_NATIONS, NATIONS, personalityDef } from '../data/nations.ts'
 import { WORLD_SIZES } from '../engine/map/generator.ts'
@@ -73,7 +74,7 @@ export function NewGameDialog({ world, setup, onCreate, onClose }: Props) {
           </span>
         </label>
         {picked ? (
-          <p className="muted">Led by {picked.leader}. Its color is yours; its ways are up to you.</p>
+          <p className="muted">Led by {picked.leader}</p>
         ) : (
           <>
             <label className="field">
@@ -101,7 +102,13 @@ export function NewGameDialog({ world, setup, onCreate, onClose }: Props) {
         )}
 
         <label className="field">
-          <span className="field-label">Rivals</span>
+          <span className="field-label">
+            Rivals{' '}
+            <Hint>
+              Each nation starts in a capital. A world with fewer capitals than that holds fewer rivals. Rivals are an {personalityDef(0).name},
+              a {personalityDef(1).name}, a {personalityDef(2).name} or a {personalityDef(3).name}.
+            </Hint>
+          </span>
           <select value={rivals} onChange={(e) => setRivals(Number(e.target.value))}>
             {Array.from({ length: MOST_NATIONS - 1 }, (_, index) => index + 1).map((count) => (
               <option key={count} value={count}>
@@ -110,13 +117,11 @@ export function NewGameDialog({ world, setup, onCreate, onClose }: Props) {
             ))}
           </select>
         </label>
-        <p className="muted">
-          Each nation starts in a capital. A world with fewer capitals than that holds fewer rivals. Rivals are an{' '}
-          {personalityDef(0).name}, a {personalityDef(1).name}, a {personalityDef(2).name} or a {personalityDef(3).name}.
-        </p>
 
         <label className="field">
-          <span className="field-label">Difficulty</span>
+          <span className="field-label">
+            Difficulty <Hint>{levelText}</Hint>
+          </span>
           <select value={difficulty} onChange={(e) => setDifficulty(Number(e.target.value))}>
             {DIFFICULTIES.map((one, index) => (
               <option key={one.name} value={index}>
@@ -125,10 +130,11 @@ export function NewGameDialog({ world, setup, onCreate, onClose }: Props) {
             ))}
           </select>
         </label>
-        <p className="muted">{levelText}</p>
 
         <label className="field">
-          <span className="field-label">World seed</span>
+          <span className="field-label">
+            World seed <Hint>A seed is the name of a world. The same seed always makes the same world, on any device.</Hint>
+          </span>
           <span className="field-row">
             <input
               type="text"
@@ -145,7 +151,6 @@ export function NewGameDialog({ world, setup, onCreate, onClose }: Props) {
             </button>
           </span>
         </label>
-        <p className="muted">A seed is the name of a world. The same seed always makes the same world, on any device.</p>
 
         <label className="field">
           <span className="field-label">World size</span>

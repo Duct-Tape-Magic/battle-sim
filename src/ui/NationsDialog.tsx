@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Hint } from './Hint.tsx'
 import { DIFFICULTIES, personalityDef } from '../data/nations.ts'
 import { SUPERPOWER_SHARE } from '../data/economy.ts'
 import { peaceBar } from '../engine/ai/diplomacyAi.ts'
@@ -64,18 +65,22 @@ export function NationsDialog({ game, locked, onDeclareWar, onAskPeace, onClose 
         <button type="button" className="button square close" onClick={onClose} aria-label="Close the nations">
           ×
         </button>
-        <h2 className="panel-title">Nations</h2>
-        <p className="muted">
-          You are at war with a nation until you meet it and make peace. At peace neither of you may attack the other,
-          walk into the other's cities or wreck the other's land. A peace made or paid for holds each side by its own
-          government: {holds}. War one side declares is war for both. Strength is the Attack and Defense of every
-          unit, and 5 for each city.{level ? ` Difficulty: ${level.name}.` : ''}
-        </p>
-        <p className="muted">
-          A nation whose cities hold {Math.round(SUPERPOWER_SHARE * 100)} in every 100 citizens in the world wins at once. Otherwise the game
-          ends when turn 600 ends, and the highest score wins: 20 for each wonder,
-          10 for each discovery, and 1 for each citizen and armed unit.
-        </p>
+        <h2 className="panel-title">
+          Nations{' '}
+          <Hint>
+            <p>
+              You are at war with a nation until you meet it and make peace. At peace neither of you may attack the other, walk into the
+              other's cities or wreck the other's land. A peace made or paid for holds each side by its own government: {holds}. War one
+              side declares is war for both. Strength is the Attack and Defense of every unit, and 5 for each city.
+            </p>
+            <p>
+              A nation whose cities hold {Math.round(SUPERPOWER_SHARE * 100)} in every 100 citizens in the world wins at once. Otherwise
+              the game ends when turn 600 ends, and the highest score wins: 20 for each wonder, 10 for each discovery, and 1 for each
+              citizen and armed unit. You meet a nation when a unit of yours stands next to one of its units or cities.
+            </p>
+          </Hint>
+        </h2>
+        {level && <p className="muted">Difficulty: {level.name}</p>}
 
         <ul className="nation-list">
           <li>
@@ -164,7 +169,7 @@ export function NationsDialog({ game, locked, onDeclareWar, onAskPeace, onClose 
         <p className="muted">
           {unmet === 0
             ? 'You have met every nation.'
-            : `${unmet === 1 ? '1 nation is' : `${unmet} nations are`} out there that you have not met. You meet a nation when a unit of yours stands next to one of its units or cities.`}
+            : `${unmet === 1 ? '1 nation' : `${unmet} nations`} not met yet.`}
         </p>
       </div>
     </div>

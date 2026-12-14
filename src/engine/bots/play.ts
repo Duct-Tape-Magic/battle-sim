@@ -35,7 +35,7 @@ import { keepSettlers, rehomeUnpaid } from '../ai/support.ts'
 import { fortifyRested } from '../units/fortify.ts'
 import { hangarOf, isSettlers } from '../units/unit.ts'
 import { gridDistance } from '../hex/grid.ts'
-import { bestSite, civicBuys, civicOrder, claimsOf, feedsSettlers, isCivic, landPlan, landToImprove, landWaiting, runCaravans, runSettlers } from './cities.ts'
+import { bestSite, civicBuys, civicOrder, claimsOf, feedsSettlers, isCivic, landPlan, landToImprove, landWaiting, runCaravans, runSettlers, spareBuilding } from './cities.ts'
 import { runBotDiplomacy } from './diplomacy.ts'
 import { carrierFirst, isCarrierOrder } from './fleet.ts'
 import { runInvasion } from './invasion.ts'
@@ -133,6 +133,7 @@ export function runOrders(ground: Ground, start: GameState, nation: number, tabl
   }
   let owed = owedOf(game, nation) + (shareNow(game, nation, table) / 100) * total
   const open: Town[] = []
+  const always = Math.round(table.cities.alwaysBuild ?? 0)
   // The first carrier (`carrierFirst`): started at once in the port that makes most, whatever that city was making, and kept in work.
   const carrierNow = carrierFirst(ground, game, nation, table, towns, made)
   // (Its first only: a city that has launched a carrier goes on to what the military asks next, not to a second one.)
@@ -150,7 +151,8 @@ export function runOrders(ground: Ground, start: GameState, nation: number, tabl
       continue
     }
     const going = town.build !== null && town.shields > 0 && orderBar(game, nation, town.hex, town.build) === ''
-    if (!going) {
+    // (A table whose spare buildings hold no city, `alwaysBuild` 5 and 6: a city at a building is asked afresh every turn.)
+    if (!going || (always >= 5 && town.build?.kind === 'building')) {
       open.push(town)
       continue
     }
@@ -184,14 +186,24 @@ export function runOrders(ground: Ground, start: GameState, nation: number, tabl
       give(town, second)
       continue
     }
+    // A table that always builds, and builds before the military has more than its share: an improvement all the same.
+    const spare = (): BuildOrder | null => (always > 0 ? spareBuilding(ground, game, nation, town, table, always % 2 === 0 ? Infinity : money) : null)
+    const before = always === 3 || always === 4
+    const early = before ? spare() : null
+    if (early) {
+      give(town, early)
+      continue
+    }
     // The city bot wants nothing here: the military may have it, beyond its share.
     const third = owed > 0 ? null : military(town)
     if (third) {
       give(town, third)
       owed -= made(town)
-    } else {
-      game = order(game, nation, town, null)
+      continue
     }
+    const last = before ? null : spare()
+    if (last) give(town, last)
+    else game = order(game, nation, town, null)
   }
   const most = OWED_BESIDES + OWED_TURNS * total
   return withOwed(game, nation, Math.max(-most, Math.min(most, owed)))

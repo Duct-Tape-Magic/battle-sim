@@ -1,4 +1,5 @@
 import { HUT_MONEY } from '../engine/units/huts.ts'
+import { Hint } from './Hint.tsx'
 import { useEffect, useMemo, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { CITY_SIZES } from '../data/cities.ts'
@@ -52,7 +53,7 @@ export function Inspector({ map, image, development, index, units, known = true,
             <div className="muted">
               Hex {column}, {(index - column) / map.width}
             </div>
-            <p className="inspector-notes">Nobody in your army has seen this land yet. Send a unit there to find out what it is.</p>
+            <p className="inspector-notes">No unit of yours has seen it.</p>
           </div>
           <button type="button" className="button square close" onClick={onClose} aria-label="Close">
             ×
@@ -85,14 +86,21 @@ export function Inspector({ map, image, development, index, units, known = true,
       <div className="inspector-head">
         <HexPicture image={image} col={col} row={row} />
         <div className="inspector-title">
-          <h2 className="panel-title">{city ? city.name : def.name}</h2>
+          <h2 className="panel-title">
+            {city ? city.name : def.name} <Hint label={`About ${def.name.toLowerCase()}`}>{def.notes}</Hint>
+          </h2>
           <div className="muted">
             {city && `${CITY_SIZES[city.size].name}${city.capital ? ', a capital' : ''} · `}Hex {col}, {row}
           </div>
-          <p className="inspector-notes">
-            {city ? `Stands on ${def.name.toLowerCase()}. ${def.notes}` : def.notes}
-          </p>
-          {hut && <p className="inspector-notes">A hut stands here. Walk a land unit onto it to find what is in it: a tribe that joins you as a new city, {HUT_MONEY} money, or a discovery.</p>}
+          {city && <p className="inspector-notes">Stands on {def.name.toLowerCase()}</p>}
+          {hut && (
+            <p className="inspector-notes">
+              A hut{' '}
+              <Hint>
+                Walk a land unit onto it to find what is in it: a tribe that joins you as a new city, {HUT_MONEY} money, or a discovery.
+              </Hint>
+            </p>
+          )}
         </div>
         <button type="button" className="button square close" onClick={onClose} aria-label="Close">
           ×
@@ -179,23 +187,20 @@ export function Inspector({ map, image, development, index, units, known = true,
               <>
                 <dt>{special.name}</dt>
                 <dd>
-                  A special resource: with it the hex gives {special.gives.food} Food, {special.gives.production} Production
-                  and {special.gives.trade} Trade before anything is built.
+                  Food {special.gives.food} · Production {special.gives.production} · Trade {special.gives.trade}
                 </dd>
               </>
             )}
             {rich && (
               <>
                 <dt>Rich soil</dt>
-                <dd>This grassland gives 1 Production as well as its Food.</dd>
+                <dd>+1 Production</dd>
               </>
             )}
             {river && (
               <>
                 <dt>River</dt>
-                <dd>
-                  A river runs through it: +{RIVER_TRADE} Trade, and water for farmland here and on the hexes beside it.
-                </dd>
+                <dd>+{RIVER_TRADE} Trade · water for farmland</dd>
               </>
             )}
             {!city && (

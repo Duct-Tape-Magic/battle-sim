@@ -80,7 +80,7 @@ export type TurnEvent =
   | { readonly kind: 'choose' }
   /** So many units of the type the nation trains rose a level this turn. */
   | { readonly kind: 'trained'; readonly soldier: number; readonly units: number }
-  /** So many aircraft that waited with no attacks left were refuelled, for so much money. */
+  /** So many aircraft and vehicles that waited at a base with attacks made were given some or all of them back, for so much money. */
   | { readonly kind: 'refuelled'; readonly units: number; readonly vehicles: number; readonly paid: number }
 
 export interface SideStart {
@@ -169,10 +169,6 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
   let science = 0
   let upkeep = 0
   const outputs = new Map(townsOf(game, nation).map((town) => [town.hex, outputOf(ground, game, town)]))
-  // What cities on auto may add to the keep of the nation's improvements: its income, less the keep of those on order.
-  let spare = 0
-  for (const output of outputs.values()) spare += output.tax - output.upkeep
-  for (const town of townsOf(game, nation)) if (town.build?.kind === 'building') spare -= BUILDINGS[town.build.building].upkeep
   for (const [hex, output] of outputs) {
     const was = game.towns.find((town) => town.hex === hex)
     if (!was) continue
@@ -265,11 +261,8 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
     game = { ...game, towns: game.towns.map((other) => (other.hex === hex ? town : other)) }
     // A city on auto with nothing to build chooses its next improvement.
     if (town.build === null && autoBuilds(town)) {
-      const next = improvementFor(ground, game, nation, town, spare).order
-      if (next?.kind === 'building') {
-        spare -= BUILDINGS[next.building].upkeep
-        game = withTown(game, { ...town, build: next })
-      }
+      const next = improvementFor(ground, game, nation, town)
+      if (next) game = withTown(game, { ...town, build: next })
     }
   }
 
@@ -291,7 +284,7 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
     }
   }
   game = { ...game, treasury: game.treasury.map((had, owner) => (owner === nation ? money : had)) }
-  // Aircraft and vehicles that wait with no attacks left are refuelled, as far as the money goes.
+  // Aircraft and vehicles that wait at a base with attacks made are given them back, as far as the money goes.
   const fuel = refuelSide(game, nation)
   game = fuel.game
   if (fuel.units > 0) events.push({ kind: 'refuelled', units: fuel.units, vehicles: fuel.vehicles, paid: fuel.paid })

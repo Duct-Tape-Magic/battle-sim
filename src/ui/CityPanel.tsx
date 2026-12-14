@@ -22,7 +22,8 @@ import {
   turnsLeft,
 } from '../engine/city/build.ts'
 import { asksOf } from '../engine/city/asks.ts'
-import { autoBuilds, GOVERNOR_TURNS, improvementFor, spareIncome } from '../engine/city/governor.ts'
+import { autoBuilds } from '../engine/city/governor.ts'
+import { Hint } from './Hint.tsx'
 import { cityForest, FOREST_SHARES, forestPlan, nationForest } from '../engine/units/forest.ts'
 import type { ForestShare } from '../engine/units/forest.ts'
 import { canClear, canPlant } from '../engine/units/settlers.ts'
@@ -164,8 +165,8 @@ export function CityPanel({
               {town.build
                 ? `${orderName(town.build)}, ${whenDone(ground, game, town)}`
                 : autoBuilds(town)
-                  ? 'Nothing: on auto, and no improvement is worth its upkeep'
-                  : 'Nothing: it waits for an order'}
+                  ? 'Nothing (on auto)'
+                  : 'Nothing'}
             </dd>
           </>
         )}
@@ -209,7 +210,14 @@ export function Resources({ ground, game, town }: Props) {
   const fed = Math.min(output.food, output.eaten)
   return (
     <>
-      <h3 className="section-title">City resources</h3>
+      <h3 className="section-title">
+        City resources{' '}
+        <Hint>
+          Food is what comes in less what the citizens and the city's Settlers eat. Production goes into what the city builds. Trade is
+          split at your rates into Luxury, tax and science.
+          {rule.poorLand && ` A ${rule.name.toLowerCase()} works its land poorly: a hex that gives ${POOR_RULE_FROM} or more of anything gives 1 less.`}
+        </Hint>
+      </h3>
       <div className="resource-rows">
         <div
           className="resource-row"
@@ -262,23 +270,23 @@ export function Resources({ ground, game, town }: Props) {
       )}
       {output.units > 0 && (
         <p className={output.unpaid > 0 ? 'is-warning' : 'muted'}>
-          {output.units === UNIT_SUPPORT ? 'The unit it built costs it' : `The ${output.units / UNIT_SUPPORT} units it built cost it`} {output.units} Production a turn, wherever they are
-          {output.unpaid > 0
-            ? `, and it can pay only ${output.units - output.unpaid}: next turn it disbands one of them, the newest. Give some a new home (a unit in another of your cities can make it its home), disband some, or raise its Production.`
-            : ', taken off before it builds.'}
+          Its units: −{output.units} Production
+          {output.unpaid > 0 && ` · ${output.unpaid} unpaid, one disbands`}{' '}
+          <Hint>
+            Every unit costs the city that built it {UNIT_SUPPORT} Production a turn, wherever it is, taken off before the city builds. A
+            city that cannot pay disbands the newest unit it built, next turn. Give some a new home (a unit in another of your cities can
+            make it its home), disband some, or raise its Production.
+          </Hint>
         </p>
       )}
       {output.corruption.percent > 0 && (
         <p className="is-warning">
-          Corruption takes {output.corruption.percent}% of its Production and Trade ({output.corruption.production} Production and{' '}
-          {output.corruption.trade} Trade this turn): you hold {held} cities, and a {rule.name.toLowerCase()} rules {rule.ruledCities} well.
-          Every city beyond costs every city of yours {rule.corruption}%.{' '}
-          {has(town, Building.Courthouse) ? 'The Courthouse here has halved it.' : 'A Courthouse here would halve it.'}
-        </p>
-      )}
-      {rule.poorLand && (
-        <p className="muted">
-          A {rule.name.toLowerCase()} works its land poorly: a hex that gives {POOR_RULE_FROM} or more of anything gives 1 less.
+          Corruption {output.corruption.percent}%: −{output.corruption.production} Production, −{output.corruption.trade} Trade{' '}
+          <Hint>
+            You hold {held} cities, and a {rule.name.toLowerCase()} rules {rule.ruledCities} well. Every city beyond costs every city of
+            yours {rule.corruption}% of its Production and Trade.{' '}
+            {has(town, Building.Courthouse) ? 'The Courthouse here has halved it.' : 'A Courthouse here would halve it.'}
+          </Hint>
         </p>
       )}
     </>
@@ -296,17 +304,21 @@ export function People({ ground, game, town }: Props) {
       <h3 className="section-title">The people</h3>
       {mood.disorder && (
         <p className="city-disorder">
-          In disorder: more citizens are unhappy than happy. The city makes no Production and no Trade until order is
-          back. Raise the Luxury rate, take citizens off the land to entertain,{rule.calmPerUnit > 0 ? ' station units here,' : ''} or build a Temple.
-          {' '}
-          {(town.riots ?? 0) > 0 && `Your turn has found it in disorder ${town.riots === 1 ? '1 time' : `${town.riots} times`} in a row. `}
-          A city found in disorder {REVOLT_TURNS} turns in a row goes over to a nation you are at war with, with your units in it and the units it built.
+          In disorder: no Production, no Trade
+          {(town.riots ?? 0) > 0 && ` · turn ${town.riots} of ${REVOLT_TURNS}`}{' '}
+          <Hint>
+            More citizens are unhappy than happy. The city makes no Production and no Trade until order is back. Raise the Luxury rate,
+            take citizens off the land to entertain,{rule.calmPerUnit > 0 ? ' station units here,' : ''} or build a Temple. A city found in
+            disorder {REVOLT_TURNS} turns in a row goes over to a nation you are at war with, with your units in it and the units it built.
+          </Hint>
         </p>
       )}
       {mood.celebrating && (
         <p className="city-celebrating">
-          We Love the President&rsquo;s Day: no citizen is unhappy and at least as many are happy as content. The city
-          grows by a citizen every turn it has Food to spare.
+          We Love the President&rsquo;s Day{' '}
+          <Hint>
+            No citizen is unhappy and at least as many are happy as content. The city grows by a citizen every turn it has Food to spare.
+          </Hint>
         </p>
       )}
       <p>
@@ -316,20 +328,26 @@ export function People({ ground, game, town }: Props) {
       </p>
       {mood.unrest > 0 && (
         <p className="muted">
-          {mood.unrest} unhappy because of your army: you have {afield} military {afield === 1 ? 'unit' : 'units'} outside your cities, and a{' '}
-          {rule.name.toLowerCase()} holds {rule.peaceUnits === 0 ? 'none' : rule.peaceUnits} there in peace. Every {UNREST_STEP} beyond, or part of{' '}
-          {UNREST_STEP}, make 1 more citizen unhappy in every city. Bring units into your cities, disband some, or change your government.
+          {mood.unrest} unhappy because of your army{' '}
+          <Hint>
+            You have {afield} military {afield === 1 ? 'unit' : 'units'} outside your cities, and a {rule.name.toLowerCase()} holds{' '}
+            {rule.peaceUnits === 0 ? 'none' : rule.peaceUnits} there in peace. Every {UNREST_STEP} beyond, or part of {UNREST_STEP}, make 1
+            more citizen unhappy in every city. Bring units into your cities, disband some, or change your government.
+          </Hint>
         </p>
       )}
       {mood.unrest === 0 && unrestOf(rule, afield + 1) > 0 && (
         <p className="muted">
-          Your {rule.name.toLowerCase()} holds {rule.peaceUnits === 0 ? 'no' : rule.peaceUnits} military units outside your cities in peace, and
-          you have {afield} there: one more and every city has another unhappy citizen. Units standing in a city of yours do not count.
+          Army outside your cities: {afield}, the most in peace{' '}
+          <Hint>
+            Your {rule.name.toLowerCase()} holds {rule.peaceUnits === 0 ? 'no' : rule.peaceUnits} military units outside your cities in
+            peace: one more and every city has another unhappy citizen. Units standing in a city of yours do not count.
+          </Hint>
         </p>
       )}
       {mood.war > 0 && (
         <p className="muted">
-          {mood.war} unhappy because of the war: a {rule.name.toLowerCase()} bears war badly.
+          {mood.war} unhappy because of the war <Hint>A {rule.name.toLowerCase()} bears war badly.</Hint>
         </p>
       )}
       {mood.calmed.length > 0 && (
@@ -354,7 +372,7 @@ export function FoodStore({ ground, game, town }: Props) {
       </p>
       {output.settlers > 0 && (
         <p className="muted">
-          The Settlers this city built eat {output.settlers} Food a turn until they found a city. If the store runs out they are lost.
+          Its Settlers eat {output.settlers} Food a turn <Hint>Until they found a city. If the store runs out they are lost.</Hint>
         </p>
       )}
     </>
@@ -544,15 +562,15 @@ export function LandMap({ ground, game, image, town, locked, onAuto, onToggleWor
             })}
         </svg>
       </div>
-      <p className="muted land-key">
-        A worked hex shows a mark for each <span className="key-food">Food</span>,{' '}
-        <span className="key-production">Production</span> and <span className="key-trade">Trade</span> it gives, and the others
-        show the same as numbers. Click a hex to put a citizen on it or take one off. A hex shown faintly has a citizen of
-        another city on it: it is free again as soon as that city takes its citizen off.
-      </p>
       <label className="check">
         <input type="checkbox" checked={town.auto} disabled={locked} onChange={(e) => onAuto(e.target.checked)} />
-        Auto: the city places its own citizens, and keeps enough off the land to stay in order.
+        Auto: the city places its citizens
+        <Hint>
+          A worked hex shows a mark for each <span className="key-food">Food</span>, <span className="key-production">Production</span> and{' '}
+          <span className="key-trade">Trade</span> it gives, and the others show the same as numbers. Click a hex to put a citizen on it
+          or take one off. A hex shown faintly has a citizen of another city on it: it is free again as soon as that city takes its
+          citizen off. On Auto the city places its own citizens, and keeps enough off the land to stay in order.
+        </Hint>
       </label>
     </>
   )
@@ -577,15 +595,20 @@ export function ForestSetting({ ground, game, town, locked, onForest, onNationFo
   return (
     <div className="forest-setting">
       <label className="forest-row">
-        Forest, for Settlers on auto. This city:
+        Forest here
         <select value={shareValue(cityForest(town))} disabled={locked} onChange={(e) => onForest(shareOf(e.target.value))}>
           <option value="nation">As every city ({nation === null ? 'left alone' : `${nation}%`})</option>
           <option value="alone">Leave forest alone</option>
           {shares}
         </select>
+        <Hint>
+          Settlers on auto keep this share of the city's forest, grassland, plains, jungle and wetland as forest: they clear forest above
+          it and plant below it. A hex with a special resource is left as it is, and is not counted. A city follows the share of every
+          city until you give it its own. Clearing takes Farming, and planting takes Bronze working.
+        </Hint>
       </label>
       <label className="forest-row">
-        Every city:
+        Every city
         <select
           value={shareValue(nation)}
           disabled={locked}
@@ -598,15 +621,13 @@ export function ForestSetting({ ground, game, town, locked, onForest, onNationFo
           {shares}
         </select>
       </label>
-      <p className="muted">
-        {plan
-          ? `Of this city's ${plan.open} ${plan.open === 1 ? 'hex' : 'hexes'} of forest, grassland, plains, jungle and wetland, ${plan.forest} ${plan.forest === 1 ? 'is' : 'are'} forest. Settlers on auto ${
-              plan.forest === plan.aim ? `keep it at ${plan.aim}` : `make it ${plan.aim}, by ${plan.forest > plan.aim ? 'clearing' : 'planting'}`
-            }. A hex with a special resource is left as it is, and is not counted.`
-          : 'Settlers on auto leave the forest of this city as it is.'}
-        {short && ' Your Settlers cannot plant forest yet: that takes Bronze working.'}
-        {over && ' Your Settlers cannot clear forest yet: that takes Farming.'}
-      </p>
+      {plan && (
+        <p className="muted">
+          Forest {plan.forest} of {plan.open} hexes{plan.forest !== plan.aim && `, to be ${plan.aim}`}
+          {short && <span className="is-warning"> · needs Bronze working</span>}
+          {over && <span className="is-warning"> · needs Farming</span>}
+        </p>
+      )}
     </div>
   )
 }
@@ -635,8 +656,6 @@ export function BuildNow({
   const auto = autoBuilds(town)
   const mine = townsOf(game, nation)
   const onAutoCount = mine.filter(autoBuilds).length
-  // Why a city on auto builds nothing.
-  const idle = auto && !order ? improvementFor(ground, game, nation, town, spareIncome(ground, game, nation)).why : null
   const price = buyPrice(game, nation, town)
   const barToBuy = buyBar(game, nation, town.hex)
   const waitsForCitizen = order?.kind === 'unit' && order.soldier === Soldier.Settlers && !canSendSettlers(town)
@@ -660,17 +679,13 @@ export function BuildNow({
         </>
       ) : auto ? (
         <p className="build-now">
-          Nothing.{' '}
-          {idle === 'income'
-            ? 'Your income cannot pay the upkeep of another improvement.'
-            : 'No improvement the city could build in ' + GOVERNOR_TURNS + ' turns would bring more than its upkeep.'}{' '}
-          The city looks again every turn, and stores its Production meanwhile
-          {town.shields > 0 ? ` (${town.shields} stored)` : ''}.
+          Nothing: no improvement to build
+          {town.shields > 0 ? ` (${town.shields} stored)` : ''}
         </p>
       ) : (
         <p className="build-now is-warning">
-          Nothing. The city waits for an order, and stores its Production meanwhile
-          {town.shields > 0 ? ` (${town.shields} stored)` : ''}.
+          Nothing: waiting for an order
+          {town.shields > 0 ? ` (${town.shields} stored)` : ''}
         </p>
       )}
       <div className="buy-row">
@@ -702,8 +717,13 @@ export function BuildNow({
       </div>
       <label className="check">
         <input type="checkbox" checked={auto} disabled={locked} onChange={(e) => onAutoBuilds(e.target.checked)} />
-        Auto: the city chooses its own city improvements, and never asks what to build. It builds no units, wonders, Barracks,
-        Academy or Fortress: what you order here by hand it builds once, then it chooses again.
+        Auto: the city chooses its improvements
+        <Hint>
+          On auto the city always builds a city improvement while one is left, and never asks what to build. It does not look at your
+          income: watch your Money, for a nation that cannot pay loses a building. It builds no units, wonders, Barracks, Academy or
+          Fortress: what you order here by hand it builds once, then it chooses again. The two buttons put every city you hold on auto,
+          or take every one off.
+        </Hint>
       </label>
       <div className="buy-row">
         <button
@@ -725,7 +745,7 @@ export function BuildNow({
           All cities off
         </button>
         <span className="muted">
-          {onAutoCount} of {mine.length} {mine.length === 1 ? 'city' : 'cities'} on auto.
+          {onAutoCount} of {mine.length} on auto
         </span>
       </div>
     </>
@@ -774,7 +794,15 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
   const wonders = WONDERS.filter((wonder) => knows(game, nation, wonder.discovery) && wonderCity(game, wonder.id) < 0)
   return (
     <>
-      <h3 className="section-title">Build a unit</h3>
+      <h3 className="section-title">
+        Build a unit{' '}
+        <Hint>
+          A city keeps building the same unit until you change its order. Every unit costs the city that built it {UNIT_SUPPORT} Production
+          a turn, wherever it is, and no money; Settlers eat {SETTLERS_FOOD} Food from it besides. If the city is taken or razed, the units
+          it built are lost with it.{town.port ? '' : ' Ships are built only in a city beside water.'} What is stored carries over when you
+          change the order, and is all used up by whatever the city finishes.
+        </Hint>
+      </h3>
       <div className="buy-row">
         <select
           value={soldier}
@@ -803,10 +831,34 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
       </div>
       <p className="buy-numbers">
         {soldier === Soldier.Settlers
-          ? `Attack 0 · Defense 1 · Movement 2. Build roads and improvements, and found cities. They take one citizen with them, and eat ${SETTLERS_FOOD} Food a turn from this city until they found one.`
+          ? 'Attack 0 · Defense 1 · Movement 2'
           : settlers
-            ? soldierDef(soldier).special
-          : `${trainingDef(training).name}s · Attack ${trim(numbers.attack)} · Defense ${trim(numbers.defense)} · ${weapon?.travel === 'air' ? `Movement ${numbers.movement}, in the air ${airTurnsOf(weapon) === 1 ? '1 turn' : `${airTurnsOf(weapon)} turns`}` : `Movement ${numbers.movement}`}${weapon && weapon.special !== '' ? `. ${weapon.special}.` : ''}`}
+            ? soldierDef(soldier).name
+          : `${trainingDef(training).name}s · Attack ${trim(numbers.attack)} · Defense ${trim(numbers.defense)} · ${weapon?.travel === 'air' ? `Movement ${numbers.movement}, in the air ${airTurnsOf(weapon) === 1 ? '1 turn' : `${airTurnsOf(weapon)} turns`}` : `Movement ${numbers.movement}`}`}
+        {soldier === Soldier.Settlers ? (
+          <>
+            {' '}
+            <Hint>
+              Settlers build roads and improvements, and found cities. They take one citizen with them, and eat {SETTLERS_FOOD} Food a turn
+              from this city until they found one.
+            </Hint>
+          </>
+        ) : settlers ? (
+          soldierDef(soldier).special !== '' && (
+            <>
+              {' '}
+              <Hint>{soldierDef(soldier).special}</Hint>
+            </>
+          )
+        ) : (
+          weapon &&
+          weapon.special !== '' && (
+            <>
+              {' '}
+              <Hint>{weapon.special}.</Hint>
+            </>
+          )
+        )}
       </p>
       <div className="buy-row">
         <button
@@ -821,14 +873,9 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
           {unitBar !== '' ? `Cannot: ${unitBar}.` : `${orderCost(game, nation, unitOrder)} Production · ${timeFor(unitOrder)}`}
         </span>
       </div>
-      <p className="muted">
-        A city keeps building the same unit until you change its order. Every unit costs the city that built it {UNIT_SUPPORT}{' '}
-        Production a turn, wherever it is, and no money; Settlers eat {SETTLERS_FOOD} Food from it besides. If the city is taken or
-        razed, the units it built are lost with it.{town.port ? '' : ' Ships are built only in a city beside water.'}
-      </p>
 
       <h3 className="section-title">Build a building</h3>
-      {toBuild.length === 0 && <p className="muted">The city has every building you know how to build.</p>}
+      {toBuild.length === 0 && <p className="muted">None left to build.</p>}
       <ul className="building-list">
         {toBuild.map((building) => {
           const one: BuildOrder = { kind: 'building', building: building.id }
@@ -840,15 +887,14 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
               <span className="building-name">
                 {building.name}
                 {partsOf(building.id) > 1 && `, part ${partsBuilt(town, building.id) + 1} of ${partsOf(building.id)}`}
-                {ask && <span className="building-asked"> {ASKED[ask.why]}</span>}
-                <span className="muted">
-                  {' '}
-                  {orderCost(game, nation, one)} Production · {timeFor(one)} · upkeep {building.upkeep}
-                </span>
+                {ask && <span className="building-asked"> · asked for</span>}{' '}
+                <Hint label={`What the ${building.name} does`}>
+                  {building.effect}.{ask && ` ${ASKED[ask.why]}`}
+                </Hint>
               </span>
               <span className="muted building-effect">
-                {building.effect}
-                {bar !== '' && `. Cannot: ${bar}`}
+                {orderCost(game, nation, one)} Production · {timeFor(one)} · upkeep {building.upkeep}
+                {bar !== '' && ` · cannot: ${bar}`}
               </span>
               <button type="button" className={`button${bar === '' ? flash : ''}`} disabled={locked || bar !== '' || current} onClick={() => onSetBuild(one)}>
                 {current ? 'In work' : 'Build'}
@@ -857,10 +903,12 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
           )
         })}
       </ul>
-      <p className="muted">What is stored carries over when you change the order, and is all used up by whatever the city finishes. More buildings come with discoveries.</p>
 
-      <h3 className="section-title">Build a wonder</h3>
-      {wonders.length === 0 && <p className="muted">No wonder you know how to build is left to build.</p>}
+      <h3 className="section-title">
+        Build a wonder{' '}
+        <Hint>A wonder is built once in the world: the first nation to finish it has it, and it goes with its city.</Hint>
+      </h3>
+      {wonders.length === 0 && <p className="muted">None left to build.</p>}
       <ul className="building-list">
         {wonders.map((wonder) => {
           const one: BuildOrder = { kind: 'wonder', wonder: wonder.id }
@@ -869,15 +917,11 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
           return (
             <li key={wonder.id} className={current ? 'is-current' : undefined}>
               <span className="building-name">
-                {wonder.name}
-                <span className="muted">
-                  {' '}
-                  {orderCost(game, nation, one)} Production · {timeFor(one)} · no upkeep
-                </span>
+                {wonder.name} <Hint label={`What ${wonder.name} does`}>{wonder.text}.</Hint>
               </span>
               <span className="muted building-effect">
-                {wonder.text}
-                {bar !== '' && `. Cannot: ${bar}`}
+                {orderCost(game, nation, one)} Production · {timeFor(one)} · no upkeep
+                {bar !== '' && ` · cannot: ${bar}`}
               </span>
               <button type="button" className="button" disabled={locked || bar !== '' || current} onClick={() => onSetBuild(one)}>
                 {current ? 'In work' : 'Build'}
@@ -886,9 +930,6 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
           )
         })}
       </ul>
-      <p className="muted">
-        A wonder is built once in the world: the first nation to finish it has it, and it goes with its city.
-      </p>
     </>
   )
 }
@@ -905,8 +946,9 @@ export function Buildings({ game, town }: Props) {
           <ul className="building-list">
             {wonders.map((wonder) => (
               <li key={wonder.id} className="is-built">
-                <span className="building-name">{wonder.name}</span>
-                <span className="muted building-effect">{wonder.text}</span>
+                <span className="building-name">
+                  {wonder.name} <Hint label={`What ${wonder.name} does`}>{wonder.text}.</Hint>
+                </span>
               </li>
             ))}
           </ul>
@@ -922,9 +964,9 @@ export function Buildings({ game, town }: Props) {
               <span className="building-name">
                 {buildingDef(building.id).name}
                 {partsOf(building.id) > 1 && `, ${partsBuilt(town, building.id)} of ${partsOf(building.id)} parts`}
-                <span className="muted"> upkeep {building.upkeep * partsBuilt(town, building.id)}</span>
+                <span className="muted"> upkeep {building.upkeep * partsBuilt(town, building.id)}</span>{' '}
+                <Hint label={`What the ${building.name} does`}>{building.effect}.</Hint>
               </span>
-              <span className="muted building-effect">{building.effect}</span>
             </li>
           ))}
         </ul>

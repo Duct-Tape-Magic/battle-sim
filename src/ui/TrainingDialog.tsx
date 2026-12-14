@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { Hint } from './Hint.tsx'
 import { FIGHTERS_FOUR, soldierDef, TRAIN_TURNS, TRAININGS, Training } from '../data/soldiers.ts'
 import type { GameState } from '../engine/game/game.ts'
 import { drillLeft, drillOf } from '../engine/units/training.ts'
@@ -60,13 +61,14 @@ export function TrainingDialog({ game, locked, onTrain, onClose }: Props) {
         <button type="button" className="button square close" onClick={onClose} aria-label="Close the training">
           ×
         </button>
-        <h2 className="panel-title">Training</h2>
-        <p className="muted">
-          Your nation trains one type of soldier at a time. Every unit of that type rises a level after {TRAIN_TURNS}{' '}
-          turns of training: Conscripts to Regulars, Regulars to Veterans, Veterans to Elite. A unit keeps the turns it
-          has trained when you turn to another type. Training costs nothing. A unit also rises a level for every 2
-          fights it wins.
-        </p>
+        <h2 className="panel-title">
+          Training{' '}
+          <Hint>
+            Your nation trains one type of soldier at a time. Every unit of that type rises a level after {TRAIN_TURNS} turns of training:
+            Conscripts to Regulars, Regulars to Veterans, Veterans to Elite. A unit keeps the turns it has trained when you turn to another
+            type. Training costs nothing. A unit also rises a level for every 2 fights it wins.
+          </Hint>
+        </h2>
         <ul className="building-list">
           {FIGHTERS_FOUR.map((id) => {
             const type = soldierDef(id)

@@ -45,8 +45,10 @@ function bonusText(bonus: Bonus): string {
  * aircraft as it was before the attack, and `paid` what its nation paid.
  */
 export function fuelWords(unit: Unit, paid: number): string {
-  if (!countsAttacks(unit) || attacksLeft(unit) > 1) return ''
-  if (paid > 0) return ` It had no attacks left and was ${isAircraft(unit) ? 'refuelled' : 'refilled'} for ${paid} money.`
+  if (!countsAttacks(unit)) return ''
+  // One that attacked from its base is given the attack back there and then, for its share of the whole price.
+  if (paid > 0) return ` It was ${isAircraft(unit) ? 'refuelled' : 'refilled'} for ${paid} money.`
+  if (attacksLeft(unit) > 1) return ''
   // A vehicle: it is refilled in a city of its nation or aboard a carrier, and until then it moves and defends but does not attack.
   if (!isAircraft(unit)) return ` It has no attacks left: it is refilled in a city of yours or aboard an aircraft carrier, for ${refuelPrice(unit)} money.`
   if (isAloft(unit)) return ` It has no attacks left: it must land at a base, where it is refuelled for ${refuelPrice(unit)} money.`

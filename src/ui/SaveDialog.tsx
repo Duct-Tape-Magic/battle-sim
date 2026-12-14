@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { Hint } from './Hint.tsx'
 import type { GameState } from '../engine/game/game.ts'
 import { loadGame } from '../engine/game/save.ts'
 import { deleteSave, downloadSave, importText, listSaves, saveAs, worldOf } from './saves.ts'
@@ -53,11 +54,13 @@ export function SaveDialog({ world, game, onLoad, onRestart, sound, onToggleSoun
           if (e.key === 'Escape') onClose()
         }}
       >
-        <h2 className="panel-title">Saved games</h2>
-        <p className="muted">
-          The game saves itself at the start of every turn and carries on from there when you come back. Saves live in
-          this browser: keep a file of any game you care about.
-        </p>
+        <h2 className="panel-title">
+          Saved games{' '}
+          <Hint>
+            The game saves itself at the start of every turn and carries on from there when you come back. Saves live in this browser:
+            keep a file of any game you care about.
+          </Hint>
+        </h2>
 
         <div className="field">
           <span className="field-label">Save this game as</span>
@@ -140,7 +143,7 @@ export function SaveDialog({ world, game, onLoad, onRestart, sound, onToggleSoun
           <button type="button" className={sound ? 'button is-on' : 'button'} aria-pressed={sound} onClick={onToggleSound}>
             {sound ? 'Sound is on' : 'Sound is off'}
           </button>
-          <span className="muted">Short sounds for moves, fights and news. M switches them too.</span>
+          <Hint>Short sounds for moves, fights and news. M switches them too.</Hint>
         </div>
 
         <div className="dialog-actions">

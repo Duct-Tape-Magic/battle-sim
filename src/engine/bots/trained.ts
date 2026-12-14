@@ -3,8 +3,8 @@
  * the hard one, by their grade. They are the rivals of every difficulty
  * level. Written by tools/install-bots.ts: do not change it by hand.
  *
- * The easy one is players/day-12-level-3.json, the medium one players/day-13-level-5.json, the hard one players/day-13b-level-5.json.
- * From 13 December 2026 the three are: the champion of 8 December 2026 (it was level 3, and is level 1 now), the best of the night of 10 December 2026 with the Republic sought early (it was level 5, and is level 3 now), and the rival of 13 December 2026 that plans its invasions and works out its Luxury (level 5). The table the bots began training with, players/bots-first.json, is in no level now.
+ * The easy one is players/day-12-level-3.json, the medium one players/day-13-level-5.json, the hard one players/day-14-level-5.json.
+ * From 13 December 2026 the three are: the champion of 8 December 2026 (it was level 3, and is level 1 now), the best of the night of 10 December 2026 with the Republic sought early (it was level 5, and is level 3 now), and the rival of 13 December 2026 that plans its invasions and works out its Luxury (level 5). The table the bots began training with, players/bots-first.json, is in no level now. From 14 December 2026 the level 5 rival keeps Settlers on the land its citizens work once it has 16 cities (landPer 1, landFrom 16, landSpare 1): 0.549 and 0.546 against the one before it on standard six-nation worlds, 0.496 on small four-nation worlds.
  */
 
 import type { BotTable } from './table.ts'
@@ -416,7 +416,10 @@ export const TRAINED_BOTS: readonly BotTable[] = [
       "waterworks": 5,
       "siteReach": 9,
       "siteWorth": 7,
-      "cityGap": 4
+      "cityGap": 4,
+      "landPer": 1,
+      "landSpare": 1,
+      "landFrom": 16
     },
     "military": {
       "guards": 0,

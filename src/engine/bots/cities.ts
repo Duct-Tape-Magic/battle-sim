@@ -28,7 +28,7 @@ import { Building, BUILDINGS, EXCHANGE_PERCENT, FACTORY_PERCENT, GRANARY_PERCENT
 import { FOOD_PER_CITIZEN, MOST_ROUTES, ROUTE_DISTANCE, ROUTE_TRADE, WATERWORKS_LIMIT } from '../../data/economy.ts'
 import { Soldier } from '../../data/soldiers.ts'
 import { WONDERS } from '../../data/wonders.ts'
-import { buy, buyPrice, canSendSettlers, disband, orderBar, orderCost, orderName } from '../city/build.ts'
+import { buy, buyPrice, canSendSettlers, disband, orderBar, orderCost, orderName, wonderGranary } from '../city/build.ts'
 import { centerYield, complete, outputOf, townsOf, yieldOf } from '../city/city.ts'
 import type { Output } from '../city/city.ts'
 import { groundSince, holderOf, ownsCity, townAt, unitById } from '../game/game.ts'
@@ -49,7 +49,7 @@ import { knownOf, knownRoute, knownWorth, nearestEdge, othersSeen, roomKnown } f
 import type { Known } from './knows.ts'
 import { fuelDue } from './invasion.ts'
 import { cityGapOf } from './table.ts'
-import { aheadOf, newCity, play } from './civics.ts'
+import { aheadOf, mostUseful, newCity, play } from './civics.ts'
 import type { Prospect } from './civics.ts'
 import type { BotTable } from './table.ts'
 
@@ -395,6 +395,8 @@ export function civicOrder(ground: Ground, game: GameState, nation: number, town
   }
   for (const building of BUILDINGS) {
     if (complete(town, building.id) || building.upkeep > needs.spare) continue
+    // A Granary adds nothing under a wonder that does its work in every city.
+    if (building.id === Building.Granary && wonderGranary(game, town)) continue
     if (ahead) {
       // Walls and training are not in what a city makes: they count as they did. The rest is in the play, the keep too.
       const beside = building.id === Building.Fortress || building.id === Building.Barracks || building.id === Building.Academy
@@ -442,6 +444,28 @@ export function civicOrder(ground: Ground, game: GameState, nation: number, town
     }
   }
   return best
+}
+
+/** The turns looked ahead for a spare building by a table that does not look ahead for the rest. */
+const SPARE_TURNS = 50
+
+/**
+ * The building for a city that nothing is wanted in, for a table that always builds (`alwaysBuild`): the most useful of the
+ * improvements it lacks that are not for war (`mostUseful`, civics.ts: what brings most against its keep at the size the
+ * city is heading for, the cheaper of equals), of those whose keep is `spare` at most. Null with none.
+ */
+export function spareBuilding(ground: Ground, game: GameState, nation: number, town: Town, table: BotTable, spare: number): BuildOrder | null {
+  const numbers = table.cities
+  const open: number[] = []
+  for (const building of BUILDINGS) {
+    if (building.id === Building.Fortress || building.id === Building.Barracks || building.id === Building.Academy) continue
+    if (building.upkeep > spare || (building.id === Building.Granary && wonderGranary(game, town))) continue
+    if (orderBar(game, nation, town.hex, { kind: 'building', building: building.id }) === '') open.push(building.id)
+  }
+  if (open.length === 0) return null
+  const ahead = aheadOf(ground, game, town, { ...numbers, science: table.government.loveScience ?? numbers.science }, Math.round(numbers.civicPlan ?? 0) || SPARE_TURNS)
+  const best = mostUseful(ahead, play(ahead, { kind: 'none' }).citizens, open)
+  return best < 0 ? null : { kind: 'building', building: best }
 }
 
 /** Is this an order of the city bot's: anything but a military unit? */

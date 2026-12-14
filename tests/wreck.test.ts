@@ -4,7 +4,7 @@ import { Soldier } from '../src/data/soldiers.ts'
 import { VEHICLE_ATTACKS, VEHICLE_REFILL } from '../src/data/weapons.ts'
 import { startSide } from '../src/engine/city/turn.ts'
 import { seedFromString } from '../src/engine/core/rng.ts'
-import { endTurn, refuelPrice, refuelSide, restSide, runsOut, strandedOf, turnsFromLoss, unitById } from '../src/engine/game/game.ts'
+import { endTurn, refillPrice, refuelPrice, refuelSide, restSide, runsOut, strandedOf, turnsFromLoss, unitById } from '../src/engine/game/game.ts'
 import type { GameState, Ground } from '../src/engine/game/game.ts'
 import { joinRoutes, landAfter, wreckableAt, wreckAt } from '../src/engine/map/development.ts'
 import { attackHex, canAttack, oddsAgainst, oddsBetween } from '../src/engine/units/battle.ts'
@@ -258,18 +258,26 @@ describe('a vehicle’s attacks', () => {
     expect(attacksLeft(unitById(home.game, 0)!)).toBe(4)
   })
 
-  it('are given back only when none are left, in a city of its own nation, and when the money is there', () => {
+  it('are given back in a city of its own nation, each for its share of the price, when the money is there', () => {
     const ground = field()
-    // One attack left: nothing is done, on the way in or at the start of a turn.
+    // All of them together cost what they always did: 10 an attack for a tank.
+    expect([1, 2, 3, 4].map((attacks) => refillPrice(tank(HOME), attacks))).toEqual([10, 20, 30, 40])
+    expect(refillPrice(tank(HOME, 0, 'armored-car'), 3)).toBe(30)
+    expect(refillPrice(tank(HOME, 0, 'modern-tank'), 5)).toBe(100)
+    // One attack left: the three it has made are given back on the way in, for three quarters of the price.
     const some = moveUnit(ground, from(tank(at(2, 4), 3)), 0, HOME)!
-    expect(some.refuel).toBe(0)
-    expect(attacksLeft(unitById(some.game, 0)!)).toBe(1)
+    expect(some.refuel).toBe(30)
+    expect(attacksLeft(unitById(some.game, 0)!)).toBe(4)
     expect(refuelSide(some.game, 0)).toMatchObject({ paid: 0, units: 0 })
-    // Too little money: it waits in the city until the start of the first turn there is enough.
-    const poor = { ...from(tank(at(2, 4), 4)), treasury: [39, 0] }
+    // Too little money for one attack: it waits in the city until the start of the first turn there is enough.
+    const poor = { ...from(tank(at(2, 4), 4)), treasury: [9, 0] }
     const waits = moveUnit(ground, poor, 0, HOME)!
     expect(waits.refuel).toBe(0)
     expect(refuelSide(waits.game, 0)).toMatchObject({ paid: 0, units: 0 })
+    // Money for two of the four: it gets the two.
+    const half = refuelSide({ ...waits.game, treasury: [25, 0] }, 0)
+    expect(half).toMatchObject({ paid: 20, units: 1, vehicles: 1 })
+    expect(attacksLeft(unitById(half.game, 0)!)).toBe(2)
     const paid = refuelSide({ ...waits.game, treasury: [40, 0] }, 0)
     expect(paid).toMatchObject({ paid: 40, units: 1, vehicles: 1 })
     expect(paid.game.treasury).toEqual([0, 0])
@@ -287,6 +295,6 @@ describe('a vehicle’s attacks', () => {
     const fromCity = attack(ground, inCity)
     expect(fromCity.report.refuel).toBe(40)
     expect(attacksLeft(unitById(fromCity.game, 0)!)).toBe(4)
-    expect(battleText(fromCity.report, 0, 'field').outcome).toContain('It had no attacks left and was refilled for 40 money.')
+    expect(battleText(fromCity.report, 0, 'field').outcome).toContain('It was refilled for 40 money.')
   })
 })

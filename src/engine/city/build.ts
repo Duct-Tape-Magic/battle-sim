@@ -121,6 +121,11 @@ export function hasBarracks(game: GameState, town: Town): boolean {
   return has(town, Building.Barracks) || wonderSum(game, holderOf(game, town.hex), town.hex, 'barracks') > 0
 }
 
+/** Does a wonder of the city's nation do a Granary's work in it? Then a Granary of its own would add nothing. */
+export function wonderGranary(game: GameState, town: Town): boolean {
+  return wonderSum(game, holderOf(game, town.hex), town.hex, 'granary') > 0
+}
+
 /** How well trained a city's new units are: Conscripts, Regulars with a Barracks, Veterans with an Academy. */
 export function trainingAt(game: GameState, town: Town): number {
   if (has(town, Building.Academy)) return Training.Veteran

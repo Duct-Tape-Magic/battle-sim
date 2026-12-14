@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Hint } from './Hint.tsx'
 import { KEY_ACTIONS, KEY_GROUPS, keyLabel, keyName, rebind, usualBindings } from './keys.ts'
 import type { Bindings } from './keys.ts'
 
@@ -57,12 +58,14 @@ export function KeysDialog({ bindings, onChange, onClose }: Props) {
         <button type="button" className="button square close" onClick={onClose} aria-label="Close the keys">
           ×
         </button>
-        <h2 className="panel-title">Keys</h2>
-        <p className="muted">
-          Everything here can be done from the keyboard. To change a key, click it and press the key you want; Backspace
-          empties it, Esc leaves it as it was. A key does one thing: give it to something new and the old thing loses it.
-          Your keys are kept in this browser.
-        </p>
+        <h2 className="panel-title">
+          Keys{' '}
+          <Hint>
+            Everything here can be done from the keyboard. To change a key, click it and press the key you want; Backspace empties it, Esc
+            leaves it as it was. A key does one thing: give it to something new and the old thing loses it. Your keys are kept in this
+            browser.
+          </Hint>
+        </h2>
         {note !== '' && <p className="is-warning">{note}</p>}
         {KEY_GROUPS.map((group) => (
           <section key={group}>

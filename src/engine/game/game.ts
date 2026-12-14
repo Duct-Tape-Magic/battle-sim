@@ -21,8 +21,8 @@ import { buildNeighborTable } from '../hex/grid.ts'
 import { changeLand, mapAfter } from '../map/development.ts'
 import type { Development, LandChange } from '../map/development.ts'
 import type { GameMap } from '../map/types.ts'
-import { refuelOf } from '../../data/weapons.ts'
-import { airTurns, attacksLeft, carriesOf, countsAttacks, hangarOf, isAircraft, isAloft, isLandUnit, isShip, landed, numbersOf, unitWeapon } from '../units/unit.ts'
+import { attacksOf, refuelOf } from '../../data/weapons.ts'
+import { airTurns, carriesOf, countsAttacks, hangarOf, isAircraft, isAloft, isLandUnit, isShip, landed, numbersOf, unitWeapon } from '../units/unit.ts'
 import type { HutFind } from '../units/huts.ts'
 import type { Unit } from '../units/unit.ts'
 import type { Playbook } from '../ai/playbook.ts'
@@ -619,6 +619,16 @@ export function refuelPrice(unit: Unit): number {
 }
 
 /**
+ * What it costs to give a unit back so many of the attacks it has made: that share of the whole price, to the nearest whole
+ * money, so that all of them together cost what they always did (the user, 14 December 2026: "make a per weapon cost, right, a
+ * per attack cost, such that the total cost of refilling from 0 to full attacks remains the same").
+ */
+export function refillPrice(unit: Unit, attacks: number): number {
+  const all = attacksOf(unitWeapon(unit))
+  return all <= 0 ? 0 : Math.round((refuelPrice(unit) * Math.max(0, Math.min(attacks, all))) / all)
+}
+
+/**
  * Is the unit where it can be refuelled? An aircraft at its base, which is
  * anywhere it is not in the air; a vehicle in a city of its nation, or on a
  * hex where one of its nation's aircraft carriers stands (decision 203).
@@ -643,22 +653,25 @@ export function setDown(game: GameState, planeId: number): GameState {
 }
 
 /**
- * A unit that counts its attacks is at its base with none left: if its
- * nation has the money it is refuelled there and then, and can attack again;
- * if not, it waits (see `refuelSide`). `paid` is what it cost: 0 if nothing
- * was done. Nothing is done for an aircraft in the air, or for a vehicle
- * away from its nation's cities and carriers.
+ * A unit that counts its attacks is at its base and has made some of them: it is given them back there and then, each for
+ * its share of the whole price (`refillPrice`), whether or not it has any left. With too little money for all of them it
+ * gets back as many as the money pays for, and waits for the rest (see `refuelSide`). `paid` is what it cost: 0 if nothing
+ * was done. Nothing is done for an aircraft in the air, or for a vehicle away from its nation's cities and carriers.
  */
 export function refuelled(game: GameState, unitId: number): { game: GameState; paid: number } {
   const unit = game.units.find((other) => other.id === unitId)
-  if (!unit || !countsAttacks(unit) || attacksLeft(unit) > 0 || !atBase(game, unit)) return { game, paid: 0 }
-  const price = refuelPrice(unit)
-  if ((game.treasury[unit.owner] ?? 0) < price) return { game, paid: 0 }
+  if (!unit || !countsAttacks(unit) || !atBase(game, unit)) return { game, paid: 0 }
+  const made = Math.min(unit.fired ?? 0, attacksOf(unitWeapon(unit)))
+  const money = game.treasury[unit.owner] ?? 0
+  let back = made
+  while (back > 0 && refillPrice(unit, back) > money) back--
+  if (back <= 0) return { game, paid: 0 }
+  const price = refillPrice(unit, back)
   return {
     game: {
       ...game,
-      treasury: game.treasury.map((money, owner) => (owner === unit.owner ? money - price : money)),
-      units: game.units.map((other) => (other.id === unitId ? { ...other, fired: 0 } : other)),
+      treasury: game.treasury.map((had, owner) => (owner === unit.owner ? had - price : had)),
+      units: game.units.map((other) => (other.id === unitId ? { ...other, fired: made - back } : other)),
     },
     paid: price,
   }
@@ -666,7 +679,7 @@ export function refuelled(game: GameState, unitId: number): { game: GameState; p
 
 /**
  * At the start of a nation's turn its aircraft and vehicles that wait at a
- * base with no attacks left are refuelled, the oldest first, each as its
+ * base with attacks made are given them back, the oldest first, each as its
  * nation's money allows.
  */
 export function refuelSide(before: GameState, nation: number): { game: GameState; paid: number; units: number; vehicles: number } {
@@ -676,7 +689,7 @@ export function refuelSide(before: GameState, nation: number): { game: GameState
   // How many of them are vehicles, and not aircraft.
   let vehicles = 0
   for (const unit of before.units) {
-    if (unit.owner !== nation || !countsAttacks(unit) || attacksLeft(unit) > 0 || !atBase(game, unit)) continue
+    if (unit.owner !== nation || !countsAttacks(unit) || (unit.fired ?? 0) <= 0 || !atBase(game, unit)) continue
     const done = refuelled(game, unit.id)
     if (done.paid <= 0 && refuelPrice(unit) > 0) continue
     game = done.game

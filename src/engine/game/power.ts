@@ -44,3 +44,27 @@ export function powerLines(game: GameState): { readonly from: number; readonly l
   const record = game.power ?? []
   return { from: game.powerFrom ?? 0, lines: record.map((values, nation) => ({ nation, values })) }
 }
+
+/** The most lines the power graph's scale is ruled with, above the one at nothing. */
+const SCALE_LINES = 8
+/** The steps a scale goes by: these times a power of ten. */
+const SCALE_STEPS: readonly number[] = [1, 2, 2.5, 5]
+
+/**
+ * The scale of the power graph for the most any nation has held: a line every `step`, a round number, and the top the
+ * first of them at or above the most. The step is the smallest round one that rules the graph with `SCALE_LINES` lines at
+ * most, so the top is never far above the highest line drawn: the graph fills four fifths of its height or more, where a
+ * scale that went 20,000, 50,000, 100,000 left it under half (the user, 14 December 2026).
+ */
+export function powerScale(most: number): { readonly top: number; readonly step: number } {
+  const high = Math.max(1, most)
+  for (let power = 1; ; power *= 10) {
+    for (const times of SCALE_STEPS) {
+      const step = times * power
+      // (Whole numbers only: a step of 2.5 is for the hundreds and above.)
+      if (!Number.isInteger(step)) continue
+      const lines = Math.ceil(high / step)
+      if (lines <= SCALE_LINES) return { top: lines * step, step }
+    }
+  }
+}

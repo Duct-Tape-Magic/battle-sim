@@ -1,8 +1,9 @@
 import { useEffect } from 'react'
+import { Hint } from './Hint.tsx'
 import { POWER_PER_CITIZEN } from '../data/economy.ts'
 import { inPlay } from '../engine/game/game.ts'
 import type { GameState } from '../engine/game/game.ts'
-import { powerHeld, powerLines } from '../engine/game/power.ts'
+import { powerHeld, powerLines, powerScale } from '../engine/game/power.ts'
 
 interface Props {
   game: GameState
@@ -15,13 +16,6 @@ const LEFT = 48
 const RIGHT = 12
 const TOP = 10
 const BOTTOM = 26
-
-/** A round number at or above this, for the top of the scale: 1, 2 or 5 times a power of ten. */
-function ceiling(value: number): number {
-  const power = 10 ** Math.floor(Math.log10(Math.max(1, value)))
-  for (const step of [1, 2, 5, 10]) if (step * power >= value) return step * power
-  return 10 * power
-}
 
 /** The power graph: what every nation holds, turn by turn, a line to each in its own color. */
 export function PowerDialog({ game, onClose }: Props) {
@@ -36,13 +30,13 @@ export function PowerDialog({ game, onClose }: Props) {
   const colorOf = (nation: number): string => `#${(game.nations[nation]?.color ?? 0x888888).toString(16).padStart(6, '0')}`
   const { from, lines } = powerLines(game)
   const turns = Math.max(0, ...lines.map((line) => line.values.length))
-  const top = ceiling(Math.max(1, ...lines.flatMap((line) => line.values)))
+  const { top, step } = powerScale(Math.max(1, ...lines.flatMap((line) => line.values)))
   const x = (k: number): number => LEFT + (turns > 1 ? (k * (WIDTH - LEFT - RIGHT)) / (turns - 1) : 0)
   const y = (value: number): number => HEIGHT - BOTTOM - (value * (HEIGHT - TOP - BOTTOM)) / top
   const now = game.nations
     .map((nation, id) => ({ id, name: nation.name, power: powerHeld(game, id), out: !inPlay(game, id) }))
     .sort((a, b) => b.power - a.power)
-  const marks = [0, 0.25, 0.5, 0.75, 1].map((share) => Math.round(share * top))
+  const marks = Array.from({ length: Math.round(top / step) + 1 }, (_, k) => k * step)
 
   return (
     <div
@@ -55,11 +49,13 @@ export function PowerDialog({ game, onClose }: Props) {
         <button type="button" className="button square close" onClick={onClose} aria-label="Close" title="Close (Esc)">
           ×
         </button>
-        <h2 className="panel-title">Power</h2>
-        <p className="muted">
-          What each nation holds: {POWER_PER_CITIZEN} for each citizen of its cities, and for each of its units the Production the unit
-          cost.
-        </p>
+        <h2 className="panel-title">
+          Power{' '}
+          <Hint>
+            What each nation holds: {POWER_PER_CITIZEN} for each citizen of its cities, and for each of its units the Production the unit
+            cost.
+          </Hint>
+        </h2>
         {turns < 2 ? (
           <p className="muted">The graph begins when two turns have ended{from > 0 ? ` (this game's record starts at turn ${from + 1})` : ''}.</p>
         ) : (

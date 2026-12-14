@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Hint } from './Hint.tsx'
 import { Improvement } from '../data/improvements.ts'
 import { trainingDef } from '../data/soldiers.ts'
 import { DUG_IN_PERCENT, ENTRENCHED_PERCENT } from '../data/terrain.ts'
@@ -260,8 +261,15 @@ function NationCards({
           </div>
           <span className="muted">
             {errands.length === 0
-              ? 'A caravan acts on a city it stands in or beside: it helps build a wonder there, or opens a trade route to it from the city that built it.'
-              : `Each of these uses the unit up.${errands.some((one) => one.bar !== '') ? ` ${errands.filter((one) => one.bar !== '').map((one) => `${one.label}: ${one.bar}`).join('. ')}.` : ''}`}
+              ? 'No city in reach'
+              : errands
+                  .filter((one) => one.bar !== '')
+                  .map((one) => `${one.label}: ${one.bar}`)
+                  .join(' · ')}{' '}
+            <Hint>
+              A caravan acts on a city it stands in or beside: it helps build a wonder there, or opens a trade route to it from the city
+              that built it. Either uses the unit up.
+            </Hint>
           </span>
         </div>
       )}
@@ -271,11 +279,11 @@ function NationCards({
             <button type="button" className="button" disabled={locked} onClick={() => onBoard(planes[0].id)}>
               Board the support plane
             </button>
+            <Hint>
+              The plane carries it wherever it flies, and it is lost if the plane is. Aboard, it defends nothing. It gets off on open land
+              under the plane, or when the plane lands in a city of yours, and moves no more that turn.
+            </Hint>
           </div>
-          <span className="muted">
-            The plane carries it wherever it flies, and it is lost if the plane is. Aboard, it defends nothing. It gets off on open
-            land under the plane, or when the plane lands in a city of yours, and moves no more that turn.
-          </span>
         </div>
       )}
       {chosen && seatsOf(chosen) > 0 && (
@@ -313,10 +321,13 @@ function NationCards({
             </div>
           )}
           <span className="muted">
-            A support plane carries {seatsOf(chosen)} land units of any kind. It picks up a unit of yours that is where the plane
-            is: in a city where it stands, or out in the field with the plane in the air over the unit. It gets off on open land
-            under the plane, where no unit or city of another nation is, and all aboard get off when the plane lands in a city of
-            yours. If the plane is lost, so are they.
+            Carries {seatsOf(chosen)} land units{' '}
+            <Hint>
+              A support plane carries {seatsOf(chosen)} land units of any kind. It picks up a unit of yours that is where the plane is: in
+              a city where it stands, or out in the field with the plane in the air over the unit. It gets off on open land under the
+              plane, where no unit or city of another nation is, and all aboard get off when the plane lands in a city of yours. If the
+              plane is lost, so are they.
+            </Hint>
           </span>
         </div>
       )}
@@ -333,25 +344,28 @@ function NationCards({
             </div>
           )}
           <span className="muted">
+            In the air {airTurnsOf(unitWeapon(chosen)) === 1 ? '1 turn' : `${airTurnsOf(unitWeapon(chosen))} turns`} · {attacksOf(unitWeapon(chosen))}{' '}
+            {attacksOf(unitWeapon(chosen)) === 1 ? 'attack' : 'attacks'}{' '}
+            <Hint label="How aircraft fly and fight">
             An aircraft flies over land and sea, a hex for each point of Movement. Its base is a city or an aircraft carrier of
             yours, ringed in green: right-click one where your own units stand to land there. It may be in the air {airTurnsOf(unitWeapon(chosen)) === 1 ? '1 turn: it must land in the turn it takes off' : `${airTurnsOf(unitWeapon(chosen))} turns`}, and
             is lost if it ends the last of them away from a base: the hexes marked are those it can still get home from. Click an
             enemy beside it, ringed in red, to attack: each attack takes a point of Movement. If a ground unit or a ship beats
             it, nothing happens: only another aircraft or an anti-aircraft gun shoots it down.{' '}
             {attacksOf(unitWeapon(chosen)) > 0
-              ? `It makes ${attacksOf(unitWeapon(chosen))} ${attacksOf(unitWeapon(chosen)) === 1 ? 'attack' : 'attacks'}, and is then refuelled at a base for ${refuelPrice(chosen)} money, as soon as you have it.`
+              ? `It makes ${attacksOf(unitWeapon(chosen))} ${attacksOf(unitWeapon(chosen)) === 1 ? 'attack' : 'attacks'} before it must be refuelled. At a base it is given back those it has made as soon as you have the money: ${refuelPrice(chosen)} for all of them, a share of that for fewer.`
               : 'It makes no attacks, and is never refuelled.'}
             {bombs.length > 0 ? ' Bombing a city is the same fight against its best defender: a win takes one citizen from the city, and a city with one citizen is gone from the map.' : ''}
+            </Hint>
           </span>
         </div>
       )}
       {mine && wreckLabel !== '' && (
         <div className="unit-order">
-          <button type="button" className="button" onClick={onWreck}>
+          <button type="button" className="button" title="Uses up the unit's Movement for this turn" onClick={onWreck}>
             {wreckLabel}
             {keyOf('wreck')}
           </button>
-          <span className="muted">Uses up the unit's Movement for this turn.</span>
         </div>
       )}
       {chosen && !isUnarmed(chosen) && ownsCity(game, chosen.owner, chosen.hex) && (
@@ -365,24 +379,26 @@ function NationCards({
             </button>
           )}
           <span className="muted">
-            {homeName !== ''
-              ? `Home: ${homeName}, which pays 1 Production a turn for it. If ${homeName} is lost, so is the unit.`
-              : 'No city built it: it costs nothing to keep.'}
+            {homeName !== '' ? `Home: ${homeName}` : 'No home city'}{' '}
+            <Hint>
+              {homeName !== ''
+                ? `${homeName} pays 1 Production a turn for the unit. If ${homeName} is lost, so is the unit. In another city of yours it can make that city its home.`
+                : 'No city built it: it costs nothing to keep.'}
+            </Hint>
           </span>
         </div>
       )}
       {chosen && (
         <div className="unit-order">
-          <button type="button" className="button is-quiet" onClick={onDisband}>
+          <button type="button" className="button is-quiet" title="The unit is gone for good, and so is its upkeep" onClick={onDisband}>
             Disband{keyOf('disband')}
           </button>
-          <span className="muted">
-            The unit is gone for good, and so is its upkeep.
-          </span>
         </div>
       )}
       {mine && !(chosen && isAircraft(chosen)) && (
         <p className="muted unit-help">
+          How to move{' '}
+          <Hint>
           <span className="mouse-only">
             Click a hex with a green dot to move there, or an enemy ringed in red to attack it. Right-click to move in
             with your own units. The keys step one hex: up{keyOf('move-nw')}
@@ -394,6 +410,7 @@ function NationCards({
             Tap a hex with a green dot to move there, or an enemy ringed in red to attack it. Press and hold to move in
             with your own units.
           </span>
+          </Hint>
         </p>
       )}
     </section>
@@ -523,7 +540,7 @@ function Rearm({
       >
         Re-arm for {price}
       </button>
-      <span className="muted">The unit keeps its soldiers, its training and its wins. Its old weapon is gone.</span>
+      <Hint>The unit keeps its soldiers, its training and its wins. Its old weapon is gone.</Hint>
     </div>
   )
 }

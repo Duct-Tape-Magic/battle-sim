@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { FIRST_YEAR } from '../src/data/cities.ts'
 import { Soldier } from '../src/data/soldiers.ts'
 import { Terrain } from '../src/data/terrain.ts'
+import { weaponByKey } from '../src/data/weapons.ts'
 import { groundOf } from '../src/engine/game/game.ts'
 import type { GameState } from '../src/engine/game/game.ts'
 import { CITY_SIGHT, explore, exploreCities, nearestSeen, seesHex, seesUnit, SIGHT, sightFrom, sightingsOf, sightOf } from '../src/engine/game/sight.ts'
@@ -410,5 +411,35 @@ describe('what a city sees', () => {
     for (let hex = 0; hex < SIZE * SIZE; hex++) {
       if (gridDistance(ground.map, hex, CITY) <= CITY_SIGHT) expect(move.game.explored[0][hex]).toBe(1)
     }
+  })
+})
+
+describe('a ship that sees further', () => {
+  /** All of it open sea, and none of it seen yet by nation 0 but where the ship is. */
+  const sea = () => field((map) => map.terrain.fill(Terrain.Ocean))
+  /** How far from where it ends up a ship of this kind has uncovered the map, after one hex sailed. */
+  const uncovered = (key: string): number => {
+    const ground = sea()
+    const start = game(unit(1, 0, MIDDLE, Soldier.Operator, key))
+    // It knows the hex it is on and the six beside it, as a ship just launched in the dark would.
+    const dark: GameState = { ...start, explored: start.explored.map((known, nation) => (nation === 0 ? explore(ground, new Uint8Array(known.length), [MIDDLE]) : known)) }
+    const to = toward(ground, MIDDLE, 0)
+    const moved = moveUnit(ground, dark, 1, to)
+    if (!moved) throw new Error('the ship did not sail')
+    let far = 0
+    for (let hex = 0; hex < SIZE * SIZE; hex++) if (moved.game.explored[0][hex] === 1) far = Math.max(far, gridDistance(ground.map, to, hex))
+    // Every hex that near is uncovered, not only one of them.
+    for (let hex = 0; hex < SIZE * SIZE; hex++) if (gridDistance(ground.map, to, hex) <= far - 1) expect(moved.game.explored[0][hex]).toBe(1)
+    return far
+  }
+
+  it('uncovers the map as far as it sees when it sails: a carrier 3 hexes, a battleship 2, the others 1', () => {
+    // (The user, 14 December 2026: a carrier that had sailed showed the sea one hex round it and black beyond.)
+    expect(weaponByKey('aircraft-carrier').sight).toBe(3)
+    expect(weaponByKey('battleship').sight).toBe(2)
+    // (One more than its sight behind it: the hex it sailed from uncovered the same way.)
+    expect(uncovered('aircraft-carrier')).toBe(4)
+    expect(uncovered('battleship')).toBe(3)
+    expect(uncovered('frigate')).toBe(2)
   })
 })

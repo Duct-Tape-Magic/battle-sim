@@ -4,7 +4,7 @@ import { Soldier } from '../src/data/soldiers.ts'
 import { endPlayerTurn } from '../src/engine/ai/skirmishAi.ts'
 import { unitCost } from '../src/engine/city/build.ts'
 import type { GameState } from '../src/engine/game/game.ts'
-import { powerHeld, powerLines, recordPower } from '../src/engine/game/power.ts'
+import { powerHeld, powerLines, recordPower, powerScale } from '../src/engine/game/power.ts'
 import { at, field, game, MIDDLE, town, unit } from './field.ts'
 
 /** A nation with a city of one, a city of two and Rangers with clubs; the other nation has one unit and no city. */
@@ -64,5 +64,26 @@ describe('the record of power', () => {
     expect(next.powerFrom).toBe(0)
     expect(next.power?.map((line) => line.length)).toEqual([2, 2])
     expect(next.power?.[0]?.[1]).toBe(powerHeld(next, 0))
+  })
+})
+
+describe('the scale of the power graph', () => {
+  it('tops out at the first round line at or above the most held, never far over it', () => {
+    // (The user's graph of 14 December 2026: 22,000 held was drawn on a scale to 50,000.)
+    expect(powerScale(22000)).toEqual({ top: 25000, step: 5000 })
+    expect(powerScale(15205)).toEqual({ top: 16000, step: 2000 })
+    expect(powerScale(20000)).toEqual({ top: 20000, step: 2500 })
+    expect(powerScale(20001)).toEqual({ top: 25000, step: 5000 })
+    expect(powerScale(0)).toEqual({ top: 1, step: 1 })
+  })
+
+  it('fills four fifths of the height or more, with eight lines at most, whatever is held', () => {
+    for (let most = 10; most < 400000; most = Math.ceil(most * 1.013)) {
+      const { top, step } = powerScale(most)
+      expect(top).toBeGreaterThanOrEqual(most)
+      expect(most / top).toBeGreaterThanOrEqual(0.8)
+      expect(top / step).toBeLessThanOrEqual(8)
+      expect(Number.isInteger(top / step)).toBe(true)
+    }
   })
 })
