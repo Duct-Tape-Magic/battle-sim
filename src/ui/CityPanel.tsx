@@ -22,9 +22,11 @@ import {
   turnsLeft,
 } from '../engine/city/build.ts'
 import { asksOf } from '../engine/city/asks.ts'
+import { autoBuilds, GOVERNOR_TURNS, improvementFor, spareIncome } from '../engine/city/governor.ts'
 import type { Ask, Need } from '../engine/city/asks.ts'
 import type { Trade } from '../engine/city/build.ts'
 import {
+  townsOf,
   afieldOf,
   canGrow,
   centerYield,
@@ -74,6 +76,10 @@ export interface CityProps {
   /** Finish what the city is building at once, for money. */
   onBuy: () => void
   onAuto: (auto: boolean) => void
+  /** Put the city on auto for what it builds, or take it off. */
+  onAutoBuilds: (on: boolean) => void
+  /** Put every city of the player on auto for what it builds, or take every one off. */
+  onAllAutoBuilds: (on: boolean) => void
   onToggleWork: (land: number) => void
   /** Give one of the city's specialists the next trade. */
   onChangeTrade: (from: Trade) => void
@@ -147,8 +153,12 @@ export function CityPanel({
               {Math.abs(output.surplus)} · Production {output.production} · Trade {output.trade}
             </dd>
             <dt>Building</dt>
-            <dd className={town.build ? undefined : 'is-bad'}>
-              {town.build ? `${orderName(town.build)}, ${whenDone(ground, game, town)}` : 'Nothing: it waits for an order'}
+            <dd className={town.build || autoBuilds(town) ? undefined : 'is-bad'}>
+              {town.build
+                ? `${orderName(town.build)}, ${whenDone(ground, game, town)}`
+                : autoBuilds(town)
+                  ? 'Nothing: on auto, and no improvement is worth its upkeep'
+                  : 'Nothing: it waits for an order'}
             </dd>
           </>
         )}
@@ -549,9 +559,24 @@ function usualWeapon(weapons: readonly WeaponDef[], soldier: number): WeaponDef 
 }
 
 /** What the city is building, how far along it is, and the buttons that buy it and change it. */
-export function BuildNow({ ground, game, town, locked, onBuy, choosing, onChoose }: Props & { choosing: boolean; onChoose: (on: boolean) => void }) {
+export function BuildNow({
+  ground,
+  game,
+  town,
+  locked,
+  onBuy,
+  onAutoBuilds,
+  onAllAutoBuilds,
+  choosing,
+  onChoose,
+}: Props & { choosing: boolean; onChoose: (on: boolean) => void }) {
   const nation = game.player
   const order = town.build
+  const auto = autoBuilds(town)
+  const mine = townsOf(game, nation)
+  const onAutoCount = mine.filter(autoBuilds).length
+  // Why a city on auto builds nothing.
+  const idle = auto && !order ? improvementFor(ground, game, nation, town, spareIncome(ground, game, nation)).why : null
   const price = buyPrice(game, nation, town)
   const barToBuy = buyBar(game, nation, town.hex)
   const waitsForCitizen = order?.kind === 'unit' && order.soldier === Soldier.Settlers && !canSendSettlers(town)
@@ -573,6 +598,15 @@ export function BuildNow({ ground, game, town, locked, onBuy, choosing, onChoose
             {waitsForCitizen && <span className="is-warning"> Settlers take a citizen: the city must have two.</span>}
           </p>
         </>
+      ) : auto ? (
+        <p className="build-now">
+          Nothing.{' '}
+          {idle === 'income'
+            ? 'Your income cannot pay the upkeep of another improvement.'
+            : 'No improvement the city could build in ' + GOVERNOR_TURNS + ' turns would bring more than its upkeep.'}{' '}
+          The city looks again every turn, and stores its Production meanwhile
+          {town.shields > 0 ? ` (${town.shields} stored)` : ''}.
+        </p>
       ) : (
         <p className="build-now is-warning">
           Nothing. The city waits for an order, and stores its Production meanwhile
@@ -582,7 +616,7 @@ export function BuildNow({ ground, game, town, locked, onBuy, choosing, onChoose
       <div className="buy-row">
         <button
           type="button"
-          className={choosing ? 'button is-on' : !order && !locked ? 'button is-flashing' : 'button'}
+          className={choosing ? 'button is-on' : !order && !auto && !locked ? 'button is-flashing' : 'button'}
           onClick={() => onChoose(!choosing)}
         >
           {choosing ? 'Show the buildings' : order ? 'Change' : 'Choose what to build'}
@@ -605,6 +639,34 @@ export function BuildNow({ ground, game, town, locked, onBuy, choosing, onChoose
           </button>
         )}
         {order && barToBuy !== '' && barToBuy !== 'ready next turn' && <span className="muted">Cannot buy: {barToBuy}.</span>}
+      </div>
+      <label className="check">
+        <input type="checkbox" checked={auto} disabled={locked} onChange={(e) => onAutoBuilds(e.target.checked)} />
+        Auto: the city chooses its own city improvements, and never asks what to build. It builds no units, wonders, Barracks,
+        Academy or Fortress: what you order here by hand it builds once, then it chooses again.
+      </label>
+      <div className="buy-row">
+        <button
+          type="button"
+          className="button"
+          disabled={locked || onAutoCount === mine.length}
+          onClick={() => onAllAutoBuilds(true)}
+          title="Every city you hold chooses its own city improvements from now on. What each is building now it finishes first."
+        >
+          All cities on auto
+        </button>
+        <button
+          type="button"
+          className="button"
+          disabled={locked || onAutoCount === 0}
+          onClick={() => onAllAutoBuilds(false)}
+          title="Every city you hold waits for your orders again. What each is building now it goes on with."
+        >
+          All cities off
+        </button>
+        <span className="muted">
+          {onAutoCount} of {mine.length} {mine.length === 1 ? 'city' : 'cities'} on auto.
+        </span>
       </div>
     </>
   )

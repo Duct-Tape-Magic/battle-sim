@@ -6,6 +6,7 @@ import { paintUnit } from '../render/unitArt.ts'
 import { Picture } from './UnitGallery.tsx'
 import { BuildChoices, Buildings, BuildNow, Citizens, FoodStore, LandMap, People, Resources, sizeOf } from './CityPanel.tsx'
 import type { CityProps } from './CityPanel.tsx'
+import { autoBuilds } from '../engine/city/governor.ts'
 
 interface Props extends CityProps {
   /** The city's name, and whether it is the nation's capital. */
@@ -38,8 +39,8 @@ interface Props extends CityProps {
 export function CityDialog(props: Props) {
   const { town, name, capital, units, lockedWhy, onSelectUnit, onPrevious, onNext, onClose } = props
   // The right-hand side shows the buildings, or the list to choose a new order from. A city with no order starts on the list.
-  const [choosing, setChoosing] = useState<{ hex: number; on: boolean }>({ hex: town.hex, on: town.build === null })
-  const listShown = choosing.hex === town.hex ? choosing.on : town.build === null
+  const [choosing, setChoosing] = useState<{ hex: number; on: boolean }>({ hex: town.hex, on: town.build === null && !autoBuilds(town) })
+  const listShown = choosing.hex === town.hex ? choosing.on : town.build === null && !autoBuilds(town)
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {

@@ -20,6 +20,7 @@ import type { TurnStep } from '../engine/ai/skirmishAi.ts'
 import { answerTalk, declareWar, meetingPlace } from '../engine/diplomacy/diplomacy.ts'
 import { buy, changeTrade, disband, orderName, rearm, rehome, rehomeBar, setAuto, setBuild, setRates, toggleWork } from '../engine/city/build.ts'
 import type { Trade } from '../engine/city/build.ts'
+import { allAutoBuilds, autoBuilds, setAutoBuilds } from '../engine/city/governor.ts'
 import { budgetOf, partsBuilt, ratesOf } from '../engine/city/city.ts'
 import type { TurnEvent } from '../engine/city/turn.ts'
 import {
@@ -921,6 +922,20 @@ export function App() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game, selected, over])
+  const handleAutoBuilds = useCallback(
+    (on: boolean) => {
+      if (free()) setGame(setAutoBuilds(ground, game, game.player, selected, on))
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ground, game, selected, over],
+  )
+  const handleAllAutoBuilds = useCallback(
+    (on: boolean) => {
+      if (free()) setGame(allAutoBuilds(ground, game, game.player, on))
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ground, game, over],
+  )
   const handleCityAuto = useCallback(
     (auto: boolean) => {
       if (free()) setGame(setAuto(ground, game, game.player, selected, auto))
@@ -1257,7 +1272,7 @@ export function App() {
         // Cities with nothing to build: the game goes to the screen of each before it goes to the units.
         setIdleCities(
           winnerOf(end.game) === null
-            ? end.game.towns.filter((town) => town.build === null && ownsCity(end.game, player, town.hex)).map((town) => town.hex)
+            ? end.game.towns.filter((town) => town.build === null && !autoBuilds(town) && ownsCity(end.game, player, town.hex)).map((town) => town.hex)
             : NO_HEXES,
         )
         setSeek(1)
@@ -2004,6 +2019,8 @@ export function App() {
             onSetBuild={handleSetBuild}
             onBuy={handleBuy}
             onAuto={handleCityAuto}
+            onAutoBuilds={handleAutoBuilds}
+            onAllAutoBuilds={handleAllAutoBuilds}
             onToggleWork={handleToggleWork}
             onChangeTrade={handleChangeTrade}
           />

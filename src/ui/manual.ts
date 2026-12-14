@@ -6,6 +6,7 @@
  * Numbers that the rules keep in one place are read from there.
  */
 
+import { GOVERNOR_TURNS } from '../engine/city/governor.ts'
 import { CITY_SIGHT } from '../engine/game/sight.ts'
 import { HUT_MONEY, HUTS_STANDARD } from '../engine/units/huts.ts'
 import { FORTRESS_PARTS, FORTRESS_PERCENT } from '../data/buildings.ts'
@@ -124,6 +125,7 @@ export const MANUAL: readonly Chapter[] = [
       ),
       text('A city builds the same unit again and again until you change the order. After a building or a wonder it waits for a new order and stores its Production meanwhile. Whatever a city finishes empties its store: anything stored beyond the cost is gone, so a big store is best spent on something dear, such as a wonder.'),
       text('Buy finishes the order for money, and it is ready next turn: 3 money for each Production still missing on a unit, 2 on a building, 4 on a wonder, and double if nothing has gone in yet.'),
+      text(`Auto, under what the city builds, lets a city choose its own city improvements: it never asks you what to build. It works out what each improvement would bring over the next ${GOVERNOR_TURNS} turns, a point of Food, Production, money and science each counting one, and builds the one that brings most for the turns it takes, of those that bring more than their upkeep and that your income can pay for. With none, it builds nothing, stores its Production and looks again every turn. It builds no units, no wonders and no Barracks, Academy or Fortress: order one of those by hand and the city builds it once, then chooses again. All cities on auto and All cities off set every city you hold at once; a city you found or take later starts off auto.`),
       text('The city screen covers the map. The citizens stand in a row across the top. On the left is what the city makes, a mark for each Food, Production and Trade, how its people feel, and its store of Food. In the middle is its land. On the right is what it builds, with Change and Buy, and its buildings.'),
       text('Click a hex of the land to put a citizen on it or take one off. A worked hex shows a mark for everything it gives. A citizen off the land entertains, collects tax or studies: click one in the row to change their trade. Leave Auto ticked and the city sees to this itself, and feeds itself first.'),
     ],

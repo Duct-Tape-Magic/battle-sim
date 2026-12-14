@@ -113,6 +113,8 @@ export interface Town {
   readonly riots?: number
   /** The buildings the city has asked its nation for and still lacks, so that it asks for each once (the player's cities only). */
   readonly asked?: readonly number[]
+  /** The city chooses its own city improvements (src/engine/city/governor.ts). Absent means it waits for orders. */
+  readonly autoBuilds?: boolean
 }
 
 /** A nation's revolution: the government it is changing to, and the turns until that begins. */
@@ -501,8 +503,12 @@ export function takeCity(game: GameState, nation: number, hex: number): GameStat
     ...game,
     ...(loser >= 0 ? lossesWith(game, loser) : {}),
     cities,
-    // What it was building is lost: its new holder gives it a new order.
-    towns: game.towns.map((town) => (town.hex === hex ? { ...town, shields: 0, build: null } : town)),
+    // What it was building is lost: its new holder gives it a new order, and it is off auto for what it builds.
+    towns: game.towns.map((town) => {
+      if (town.hex !== hex) return town
+      const { autoBuilds: _was, ...rest } = town
+      return { ...rest, shields: 0, build: null }
+    }),
     // A nation that is finished has nothing more to say.
     talks: finished ? game.talks.filter((talk) => talk.from !== loser) : game.talks,
     units: finished ? game.units.filter((unit) => unit.owner !== loser) : game.units,

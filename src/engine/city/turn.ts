@@ -28,7 +28,7 @@ import { FOUNDING_CITIZENS, SETTLERS_FOOD } from '../../data/economy.ts'
 import { Soldier } from '../../data/soldiers.ts'
 import { wonderDef } from '../../data/wonders.ts'
 import { drillOf, runDrill } from '../units/training.ts'
-import { groundSince, holderOf, ownsCity, refuelSide } from '../game/game.ts'
+import { groundSince, holderOf, ownsCity, refuelSide, withTown } from '../game/game.ts'
 import type { BuildOrder, GameState, Ground, Town } from '../game/game.ts'
 import { openDiscoveries, rivalKnows, runScience, scienceOf } from '../science/science.ts'
 import { adrift } from '../units/battle.ts'
@@ -36,6 +36,7 @@ import { autoSettle, landLeft, nextAutoCity, workOn } from '../units/settlers.ts
 import { FRESH, isSettlers, numbersOf } from '../units/unit.ts'
 import type { Build, Unit } from '../units/unit.ts'
 import { canSendSettlers, claimLand, orderCost, trainingAt } from './build.ts'
+import { autoBuilds, improvementFor } from './governor.ts'
 import { canGrow, complete, growthNeed, has, inDisorder, outputOf, partsBuilt, supportedBy, townsOf } from './city.ts'
 import { runRevolution } from './government.ts'
 import { runRevolts } from './revolt.ts'
@@ -168,6 +169,10 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
   let science = 0
   let upkeep = 0
   const outputs = new Map(townsOf(game, nation).map((town) => [town.hex, outputOf(ground, game, town)]))
+  // What cities on auto may add to the keep of the nation's improvements: its income, less the keep of those on order.
+  let spare = 0
+  for (const output of outputs.values()) spare += output.tax - output.upkeep
+  for (const town of townsOf(game, nation)) if (town.build?.kind === 'building') spare -= BUILDINGS[town.build.building].upkeep
   for (const [hex, output] of outputs) {
     const was = game.towns.find((town) => town.hex === hex)
     if (!was) continue
@@ -201,7 +206,8 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
     if (!town.auto && town.worked.length > town.citizens) town = { ...town, worked: town.worked.slice(0, town.citizens) }
     const order = town.build
     if (order === null) {
-      if (nation === game.player) events.push({ kind: 'waiting', hex })
+      // (A city on auto chooses for itself, below: it does not ask.)
+      if (nation === game.player && !autoBuilds(town)) events.push({ kind: 'waiting', hex })
     } else if (order.kind === 'wonder' && !rivalKnows(game, nation, wonderDef(order.wonder).discovery)) {
       // A wonder begun in an older saved game waits, with its store, until another nation knows its discovery.
     } else {
@@ -249,12 +255,22 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
             const unit = { ...made, movesLeft: numbersOf(made).movement }
             game = { ...game, units: [...game.units, unit], nextId: game.nextId + 1 }
             town = { ...town, shields: 0, citizens: town.citizens - (settlers ? 1 : 0) }
+            // In a city on auto a unit is ordered by hand, and made once.
+            if (autoBuilds(town)) town = { ...town, build: null }
             events.push({ kind: 'completed', hex, order, unit })
           }
         }
       }
     }
     game = { ...game, towns: game.towns.map((other) => (other.hex === hex ? town : other)) }
+    // A city on auto with nothing to build chooses its next improvement.
+    if (town.build === null && autoBuilds(town)) {
+      const next = improvementFor(ground, game, nation, town, spare).order
+      if (next?.kind === 'building') {
+        spare -= BUILDINGS[next.building].upkeep
+        game = withTown(game, { ...town, build: next })
+      }
+    }
   }
 
   // 2. Money.
