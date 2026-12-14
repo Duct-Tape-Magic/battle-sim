@@ -256,6 +256,9 @@ describe('unit pictures', () => {
     expect(weaponByKey('musket').age).toBe(1)
     expect(weaponByKey('machine-gun').age).toBe(2)
     expect(weaponByKey('assault-rifle').age).toBe(3)
+    // The user's numbers of 14 December 2026: the assault rifle attacks at 50 and moves 3; the machine gun is a nest, and defends at 20.
+    expect(weaponByKey('assault-rifle')).toMatchObject({ attack: 50, defense: 20, movement: 3 })
+    expect(weaponByKey('machine-gun')).toMatchObject({ name: 'Machine gun nest', attack: 8, defense: 20, movement: 1 })
     const pictures = ([0, 1, 2, 3] as const).map((era) => paintSoldier(Soldier.Attacker, era, TILE))
     for (let era = 1; era < pictures.length; era++) {
       expect(differingPixels(pictures[era - 1].pixels, pictures[era].pixels), `era ${era}`).toBeGreaterThan(0)

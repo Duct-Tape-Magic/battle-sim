@@ -242,13 +242,15 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
   {
     id: 8,
     key: 'machine-gun',
-    name: 'Machine gun',
+    // (The user, 14 December 2026: "Change the name machine gun to machine gun nest. The nest part, I think, implies
+    // defensive. Then up its defense to 20." It was 18.)
+    name: 'Machine gun nest',
     kind: 'hand',
     art: 'machine-gun',
     discovery: 'automatic-fire',
     age: 2,
     attack: 8,
-    defense: 18,
+    defense: 20,
     movement: 1,
     travel: 'foot',
     supply: { kind: 'none' },
@@ -265,9 +267,10 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     art: 'assault-rifle',
     discovery: 'small-arms',
     age: 3,
-    attack: 42,
+    // (The user's numbers of 14 December 2026: Attack 50 and Movement 3. They were 42 and 2.)
+    attack: 50,
     defense: 20,
-    movement: 2,
+    movement: 3,
     travel: 'foot',
     supply: { kind: 'none' },
     cost: 120,
