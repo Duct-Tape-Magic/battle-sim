@@ -206,11 +206,12 @@ describe('a vehicle’s attacks', () => {
     throw new Error('the tank never won')
   }
 
-  it('are counted for the engine-driven vehicles alone: 3, 4 and 5, refilled for 30, 40 and 100 money', () => {
+  it('are counted for the engine-driven vehicles alone: 3, 4 and 5, refilled for 90, 60 and 250 money', () => {
     expect(VEHICLE_ATTACKS).toEqual({ 'armored-car': 3, tank: 4, 'modern-tank': 5 })
-    expect(VEHICLE_REFILL).toEqual({ 'armored-car': 30, tank: 40, 'modern-tank': 100 })
+    // By the attack: 30, 15 and 50 (the user, 14 December 2026).
+    expect(VEHICLE_REFILL).toEqual({ 'armored-car': 90, tank: 60, 'modern-tank': 250 })
     expect(['armored-car', 'tank', 'modern-tank'].map((key) => attacksLeft(tank(MIDDLE, 0, key)))).toEqual([3, 4, 5])
-    expect(['armored-car', 'tank', 'modern-tank'].map((key) => refuelPrice(tank(MIDDLE, 0, key)))).toEqual([30, 40, 100])
+    expect(['armored-car', 'tank', 'modern-tank'].map((key) => refuelPrice(tank(MIDDLE, 0, key)))).toEqual([90, 60, 250])
     expect(countsAttacks(tank(MIDDLE))).toBe(true)
     // Nothing else on land counts them: soldiers, guns and the chariot attack as often as they like.
     expect(countsAttacks(unit(0, 0, MIDDLE))).toBe(false)
@@ -231,7 +232,7 @@ describe('a vehicle’s attacks', () => {
     }
     expect(state.treasury).toEqual([1000, 0])
     expect(battleText(attack(ground, from(tank(MIDDLE, 3))).report, 0, 'field').outcome).toContain(
-      'It has no attacks left: it is refilled in a city of yours or aboard an aircraft carrier, for 40 money.',
+      'It has no attacks left: it is refilled in a city of yours or aboard an aircraft carrier, for 60 money.',
     )
     // With none left it attacks nothing, whatever stands beside it.
     const beside = { ...state, units: [...state.units.map((one) => ({ ...one, movesLeft: 4 })), unit(9, 1, EAST)] }
@@ -253,38 +254,38 @@ describe('a vehicle’s attacks', () => {
     // It moves as ever, and coming into a city of its nation it is refilled, and its nation pays.
     const near = { ...waiting, units: waiting.units.map((one) => ({ ...one, hex: at(2, 4) })) }
     const home = moveUnit(ground, near, 0, HOME)!
-    expect(home.refuel).toBe(40)
-    expect(home.game.treasury).toEqual([960, 0])
+    expect(home.refuel).toBe(60)
+    expect(home.game.treasury).toEqual([940, 0])
     expect(attacksLeft(unitById(home.game, 0)!)).toBe(4)
   })
 
   it('are given back in a city of its own nation, each for its share of the price, when the money is there', () => {
     const ground = field()
-    // All of them together cost what they always did: 10 an attack for a tank.
-    expect([1, 2, 3, 4].map((attacks) => refillPrice(tank(HOME), attacks))).toEqual([10, 20, 30, 40])
-    expect(refillPrice(tank(HOME, 0, 'armored-car'), 3)).toBe(30)
-    expect(refillPrice(tank(HOME, 0, 'modern-tank'), 5)).toBe(100)
+    // All of them together cost the whole price: 15 an attack for a tank, 30 for an armored car, 50 for a modern tank.
+    expect([1, 2, 3, 4].map((attacks) => refillPrice(tank(HOME), attacks))).toEqual([15, 30, 45, 60])
+    expect([1, 2, 3].map((attacks) => refillPrice(tank(HOME, 0, 'armored-car'), attacks))).toEqual([30, 60, 90])
+    expect([1, 5].map((attacks) => refillPrice(tank(HOME, 0, 'modern-tank'), attacks))).toEqual([50, 250])
     // One attack left: the three it has made are given back on the way in, for three quarters of the price.
     const some = moveUnit(ground, from(tank(at(2, 4), 3)), 0, HOME)!
-    expect(some.refuel).toBe(30)
+    expect(some.refuel).toBe(45)
     expect(attacksLeft(unitById(some.game, 0)!)).toBe(4)
     expect(refuelSide(some.game, 0)).toMatchObject({ paid: 0, units: 0 })
     // Too little money for one attack: it waits in the city until the start of the first turn there is enough.
-    const poor = { ...from(tank(at(2, 4), 4)), treasury: [9, 0] }
+    const poor = { ...from(tank(at(2, 4), 4)), treasury: [14, 0] }
     const waits = moveUnit(ground, poor, 0, HOME)!
     expect(waits.refuel).toBe(0)
     expect(refuelSide(waits.game, 0)).toMatchObject({ paid: 0, units: 0 })
     // Money for two of the four: it gets the two.
-    const half = refuelSide({ ...waits.game, treasury: [25, 0] }, 0)
-    expect(half).toMatchObject({ paid: 20, units: 1, vehicles: 1 })
+    const half = refuelSide({ ...waits.game, treasury: [35, 0] }, 0)
+    expect(half).toMatchObject({ paid: 30, units: 1, vehicles: 1 })
     expect(attacksLeft(unitById(half.game, 0)!)).toBe(2)
-    const paid = refuelSide({ ...waits.game, treasury: [40, 0] }, 0)
-    expect(paid).toMatchObject({ paid: 40, units: 1, vehicles: 1 })
+    const paid = refuelSide({ ...waits.game, treasury: [60, 0] }, 0)
+    expect(paid).toMatchObject({ paid: 60, units: 1, vehicles: 1 })
     expect(paid.game.treasury).toEqual([0, 0])
     expect(attacksLeft(unitById(paid.game, 0)!)).toBe(4)
     // The turn itself does it, and says so.
     const turn = startSide(ground, { ...waits.game, treasury: [5000, 0] }, 0)
-    expect(turn.events).toContainEqual({ kind: 'refuelled', units: 1, vehicles: 1, paid: 40 })
+    expect(turn.events).toContainEqual({ kind: 'refuelled', units: 1, vehicles: 1, paid: 60 })
     // Another nation's city is no base.
     const theirs: GameState = { ...game(tank(HOME, 4)), home: [-1, HOME], cities: [[], [HOME]], treasury: [1000, 0] }
     expect(refuelSide(theirs, 0)).toMatchObject({ paid: 0, units: 0 })
@@ -293,8 +294,8 @@ describe('a vehicle’s attacks', () => {
     expect(based.report.refuel).toBe(0)
     const inCity: GameState = { ...from(tank(MIDDLE, 3)), home: [MIDDLE, -1], cities: [[MIDDLE], []] }
     const fromCity = attack(ground, inCity)
-    expect(fromCity.report.refuel).toBe(40)
+    expect(fromCity.report.refuel).toBe(60)
     expect(attacksLeft(unitById(fromCity.game, 0)!)).toBe(4)
-    expect(battleText(fromCity.report, 0, 'field').outcome).toContain('It was refilled for 40 money.')
+    expect(battleText(fromCity.report, 0, 'field').outcome).toContain('It was refilled for 60 money.')
   })
 })

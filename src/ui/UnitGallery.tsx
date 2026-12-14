@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
 import { discoveryDef } from '../data/discoveries.ts'
 import { Soldier, SOLDIERS_NOW, carries, carriesNoWeapon, crewFor, soldierDef } from '../data/soldiers.ts'
 import type { SoldierDef, SoldierId } from '../data/soldiers.ts'
@@ -22,6 +23,15 @@ const TILE_COLORS: readonly { name: string; color: number }[] = [
 ]
 
 const ERAS: readonly Era[] = [0, 1, 2, 3]
+
+/** A soldier's pictures are drawn this many times their size on its card. */
+const SOLDIER_SCALE = 3
+/**
+ * The least width of a soldier's card, in pixels: its pictures side by side, one for each kind of dress, with the gaps
+ * between them (4), and the card's padding and border (8 and 2 each side). The cards were sized for three pictures and ran
+ * the fourth off the side once there were four kinds of dress.
+ */
+const SOLDIER_CARD = ERAS.length * UNIT_W * SOLDIER_SCALE + (ERAS.length - 1) * 4 + 2 * (8 + 2)
 
 /** The units page of the encyclopedia: a pairing to try, every soldier type, and every weapon. */
 export function UnitsPage() {
@@ -99,12 +109,12 @@ export function UnitsPage() {
 
       <h3 className="section-title">Soldiers</h3>
       <p className="muted gallery-note">Each type is shown in its four kinds of dress: with {ERA_LABELS.join(', ')}.</p>
-      <div className="cards wide">
+      <div className="cards wide" style={{ '--card-min': `${SOLDIER_CARD}px` } as CSSProperties}>
         {SOLDIERS_NOW.map((def) => (
           <article key={def.id} className="card">
             <div className="card-pictures">
               {ERAS.map((era) => (
-                <Picture key={era} picture={paintSoldier(def.id, era, tile)} scale={3} label={`${def.name}, ${ERA_LABELS[era]}`} />
+                <Picture key={era} picture={paintSoldier(def.id, era, tile)} scale={SOLDIER_SCALE} label={`${def.name}, ${ERA_LABELS[era]}`} />
               ))}
             </div>
             <h4 className="card-name">{def.name}</h4>

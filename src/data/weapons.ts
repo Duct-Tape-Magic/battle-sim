@@ -904,11 +904,15 @@ export const VEHICLE_ATTACKS: Readonly<Record<string, number>> = {
   'modern-tank': 5,
 }
 
-/** What it costs to refill such a vehicle, in money (decision 203; the user's numbers). */
+/**
+ * What it costs to refill such a vehicle, in money, for all its attacks (decision 203; the user's numbers). On 14 December
+ * 2026 the user set them by the attack: 30 for an armored car, 15 for a tank, 50 for a modern tank (they were 10, 10 and 20,
+ * which made 30, 40 and 100 for all).
+ */
 export const VEHICLE_REFILL: Readonly<Record<string, number>> = {
-  'armored-car': 30,
-  tank: 40,
-  'modern-tank': 100,
+  'armored-car': 90,
+  tank: 60,
+  'modern-tank': 250,
 }
 
 /** The money it costs to refuel an aircraft of this weapon, or to refill a vehicle that counts its attacks. 0 for any other weapon. */

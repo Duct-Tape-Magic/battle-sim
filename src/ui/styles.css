@@ -882,9 +882,9 @@ select {
   gap: 8px;
 }
 
-/* Soldier cards hold three pictures side by side. */
+/* Soldier cards hold a picture for each kind of dress side by side: the gallery says how wide that is (--card-min). */
 .cards.wide {
-  grid-template-columns: repeat(auto-fill, minmax(284px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--card-min, 284px)), 1fr));
 }
 
 .card {
@@ -893,8 +893,10 @@ select {
   border: 2px solid var(--line);
 }
 
+/* On a screen too narrow for them all in a row the pictures go on to a second row: they never run off the card. */
 .card-pictures {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   margin-bottom: 6px;
 }

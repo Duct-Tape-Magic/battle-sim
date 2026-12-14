@@ -572,7 +572,7 @@ describe('an aircraft carrier', () => {
     expect(roomToLand(beside, 0, OFFSHORE)).toBe(8)
     // A tank aboard with no attacks left is refilled as in a city (decision 203); aboard another ship it is not.
     const onCarrier = { ...port(ship(0, 0, OFFSHORE), { ...tank(1, OFFSHORE), fired: 4 }), treasury: [100, 0] }
-    expect(refuelSide(onCarrier, 0)).toMatchObject({ paid: 40, units: 1, vehicles: 1 })
+    expect(refuelSide(onCarrier, 0)).toMatchObject({ paid: 60, units: 1, vehicles: 1 })
     const onTransport = { ...port(ship(0, 0, OFFSHORE, 'transport'), { ...tank(1, OFFSHORE), fired: 4 }), treasury: [100, 0] }
     expect(refuelSide(onTransport, 0)).toMatchObject({ paid: 0, units: 0 })
     // Thirty turns aboard a transport and it is still there: no count of turns runs against it.
