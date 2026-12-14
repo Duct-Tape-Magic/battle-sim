@@ -36,7 +36,7 @@ say(`Over before turn 600: ${ended.length}; before 300: ${games.filter((g) => g.
 const stretch = [0, 0, 0]
 for (const game of games) {
   const top = topOf(game)
-  stretch[turnOf(game, top, 'metal-aircraft') >= 0 ? 2 : turnOf(game, top, 'gunpowder') >= 0 ? 1 : 0]++
+  stretch[turnOf(game, top, 'flight') >= 0 ? 2 : turnOf(game, top, 'gunpowder') >= 0 ? 1 : 0]++
 }
 say(`The top nation knew ${fix(mean(games.map((g) => g.learned[topOf(g)]?.length ?? 0)), 1)} discoveries made in play at the end (the most any nation had: ${fix(mean(games.map((g) => Math.max(...g.learned.map((l) => l.length)))), 1)}).`)
 say(`The top nation at the end knew: no Gunpowder ${pct(stretch[0], games.length)}, Gunpowder but no All-metal aircraft ${pct(stretch[1], games.length)}, All-metal aircraft ${pct(stretch[2], games.length)}.`)

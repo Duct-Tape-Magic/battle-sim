@@ -13,7 +13,7 @@ import { drillLeft, drillOf } from '../engine/units/training.ts'
 import type { Work } from '../engine/units/settlers.ts'
 import type { Errand } from '../engine/units/errands.ts'
 import { heldInCity } from './waiting.ts'
-import { attacksLeft, cargoOf, carriesOf, hangarOf, isAircraft, isAloft, isCaravan, isLandUnit, isShip, isUnarmed, killsOf, numbersOf, seatsOf, unitName, unitWeapon } from '../engine/units/unit.ts'
+import { attacksLeft, cargoOf, carriesOf, hangarOf, hovers, isAircraft, isAloft, isCaravan, isLandUnit, isShip, isUnarmed, killsOf, numbersOf, seatsOf, unitName, unitWeapon } from '../engine/units/unit.ts'
 import type { Build, Unit } from '../engine/units/unit.ts'
 import { paintUnit } from '../render/unitArt.ts'
 import { trim } from './battleText.ts'
@@ -277,7 +277,7 @@ function NationCards({
         <div className="unit-order">
           <div className="order-buttons">
             <button type="button" className="button" disabled={locked} onClick={() => onBoard(planes[0].id)}>
-              Board the support plane
+              Board the {unitWeapon(planes[0])?.name.toLowerCase() ?? 'plane'}
             </button>
             <Hint>
               The plane carries it wherever it flies, and it is lost if the plane is. Aboard, it defends nothing. It gets off on open land
@@ -321,9 +321,9 @@ function NationCards({
             </div>
           )}
           <span className="muted">
-            Carries {seatsOf(chosen)} land units{' '}
+            Carries {seatsOf(chosen) === 1 ? '1 land unit' : `${seatsOf(chosen)} land units`}{' '}
             <Hint>
-              A support plane carries {seatsOf(chosen)} land units of any kind. It picks up a unit of yours that is where the plane is: in
+              It carries {seatsOf(chosen) === 1 ? '1 land unit' : `${seatsOf(chosen)} land units`} of any kind. It picks up a unit of yours that is where the plane is: in
               a city where it stands, or out in the field with the plane in the air over the unit. It gets off on open land under the
               plane, where no unit or city of another nation is, and all aboard get off when the plane lands in a city of yours. If the
               plane is lost, so are they.
@@ -344,14 +344,14 @@ function NationCards({
             </div>
           )}
           <span className="muted">
-            In the air {airTurnsOf(unitWeapon(chosen)) === 1 ? '1 turn' : `${airTurnsOf(unitWeapon(chosen))} turns`} · {attacksOf(unitWeapon(chosen))}{' '}
+            {hovers(chosen) ? 'Never has to land' : `In the air ${airTurnsOf(unitWeapon(chosen)) === 1 ? '1 turn' : `${airTurnsOf(unitWeapon(chosen))} turns`}`} · {attacksOf(unitWeapon(chosen))}{' '}
             {attacksOf(unitWeapon(chosen)) === 1 ? 'attack' : 'attacks'}{' '}
             <Hint label="How aircraft fly and fight">
             An aircraft flies over land and sea, a hex for each point of Movement. Its base is a city or an aircraft carrier of
-            yours, ringed in green: right-click one where your own units stand to land there. It may be in the air {airTurnsOf(unitWeapon(chosen)) === 1 ? '1 turn: it must land in the turn it takes off' : `${airTurnsOf(unitWeapon(chosen))} turns`}, and
-            is lost if it ends the last of them away from a base: the hexes marked are those it can still get home from. Click an
-            enemy beside it, ringed in red, to attack: each attack takes a point of Movement. If a ground unit or a ship beats
-            it, nothing happens: only another aircraft or an anti-aircraft gun shoots it down.{' '}
+            yours, ringed in green: right-click one where your own units stand to land there.{' '}
+            {hovers(chosen)
+              ? 'It never has to land: it comes back to a base only for its attacks. Click an enemy beside it, ringed in red, to attack: each attack takes a point of Movement. It attacks an aircraft in the air as it attacks anything else. If it loses, nothing happens: only an anti-aircraft gun or an Air defense shoots it down.'
+              : `It may be in the air ${airTurnsOf(unitWeapon(chosen)) === 1 ? '1 turn: it must land in the turn it takes off' : `${airTurnsOf(unitWeapon(chosen))} turns`}, and is lost if it ends the last of them away from a base: the hexes marked are those it can still get home from. Click an enemy beside it, ringed in red, to attack: each attack takes a point of Movement. If a ground unit or a ship beats it, nothing happens: only an anti-aircraft gun, an Air defense or an attack helicopter shoots it down.`}{' '}
             {attacksOf(unitWeapon(chosen)) > 0
               ? `It makes ${attacksOf(unitWeapon(chosen))} ${attacksOf(unitWeapon(chosen)) === 1 ? 'attack' : 'attacks'} before it must be refuelled. At a base it is given back those it has made as soon as you have the money: ${refuelPrice(chosen)} for all of them, a share of that for fewer.`
               : 'It makes no attacks, and is never refuelled.'}
@@ -483,7 +483,8 @@ function supplyLine(game: GameState, unit: Unit): { text: string; urgent: boolea
   // An aircraft in the air must be back at a base in the turns it has.
   if (!isAloft(unit)) return null
   if (runsOut(game, unit)) return { text: 'In the air: must land at a base this turn or it is lost', urgent: true }
-  const left = turnsFromLoss(unit) ?? 1
+  const left = turnsFromLoss(unit)
+  if (left === null) return { text: 'In the air: it never has to land', urgent: false }
   return { text: `In the air: must land at a base within ${left} turns`, urgent: left <= 2 }
 }
 

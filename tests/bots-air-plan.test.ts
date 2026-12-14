@@ -35,7 +35,7 @@ const PEACE = [
   [Relation.Peace, Relation.Peace],
 ]
 /** A nation that knows the aircraft. */
-const AIR = { ...KNOWN, known: [...KNOWN.known, 'engine', 'flight', 'radio', 'electricity', 'metal-aircraft'] }
+const AIR = { ...KNOWN, known: [...KNOWN.known, 'engine', 'flight', 'radio', 'electricity', 'helicopter', 'heavy-aircraft'] }
 const fights = (steps: readonly TurnStep[], ids: readonly number[]): number => steps.filter((step) => step.kind === 'fight' && ids.includes(step.report.attacker.id)).length
 
 describe('the bombers of the air plan', () => {
@@ -192,7 +192,7 @@ describe('the first rewrite of the air plan: cheaper bombers, fuel money, and mo
   const THEIRS = at(7, 4)
   const ground = settle(field(), HOME, THEIRS)
   const state = (plan: Invasion | null, ...units: Unit[]): GameState => withInvasion({ ...game(...units), turn: 5, cities: [[HOME], [THEIRS]], towns: [town(HOME), town(THEIRS)] }, 0, plan)
-  const JETS = { ...KNOWN, known: [...KNOWN.known, 'engine', 'flight', 'radio', 'electricity', 'metal-aircraft', 'rocketry', 'jet-engine', 'heavy-jets'] }
+  const JETS = { ...KNOWN, known: [...KNOWN.known, 'engine', 'flight', 'radio', 'electricity', 'helicopter', 'heavy-aircraft', 'jet-engine'] }
 
   it('builds the plain bomber where it could build the modern one, for a table that keeps to it', () => {
     const none = { ...state(strike), science: [JETS, KNOWN] }

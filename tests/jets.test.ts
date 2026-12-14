@@ -25,40 +25,38 @@ function world(units: Unit[], ...more: string[]): GameState {
 const dugIn = (one: Unit): Unit => ({ ...one, fortified: true, dugIn: true })
 
 describe('the long road to the jets', () => {
-  it('runs from the Modern tank through Rocketry and the jet engine to Heavy jets, 52,000 science in all', () => {
-    expect(discoveryDef('rocketry').needs).toEqual(['combined-arms', 'electronics'])
+  it('ends at the jet engine, which needs the Modern tank and Heavy aircraft and brings the Modern bomber', () => {
     expect(discoveryDef('entrenchment').needs).toEqual(['combined-arms', 'high-explosives'])
-    expect(discoveryDef('jet-engine').needs).toEqual(['metal-aircraft', 'rocketry'])
-    expect(discoveryDef('heavy-jets').needs).toEqual(['jet-engine'])
-    expect(['entrenchment', 'rocketry', 'jet-engine', 'heavy-jets'].map(priceOfDiscovery)).toEqual([6000, 8000, 20000, 24000])
+    expect(discoveryDef('jet-engine').needs).toEqual(['heavy-aircraft', 'combined-arms'])
+    expect(['entrenchment', 'jet-engine'].map(priceOfDiscovery)).toEqual([6000, 20000])
     expect(weaponByKey('modern-tank').discovery).toBe('combined-arms')
-    expect(weaponByKey('jet-fighter').discovery).toBe('jet-engine')
-    expect(weaponByKey('jet-bomber').discovery).toBe('heavy-jets')
-    // A nation that knows all but the jets cannot work toward the bomber before the fighter.
+    expect(weaponByKey('jet-bomber').discovery).toBe('jet-engine')
+    // A nation cannot work toward it without both.
     const state = world([])
-    const all = { ...state, science: state.science.map((one) => ({ ...one, known: ['combined-arms', 'electronics', 'metal-aircraft', 'rocketry'] })) }
+    const some = { ...state, science: state.science.map((one) => ({ ...one, known: ['combined-arms', 'electronics'] })) }
+    expect(openDiscoveries(some, 0).map((one) => one.key)).not.toContain('jet-engine')
+    const all = { ...state, science: state.science.map((one) => ({ ...one, known: ['combined-arms', 'heavy-aircraft'] })) }
     expect(openDiscoveries(all, 0).map((one) => one.key)).toContain('jet-engine')
-    expect(openDiscoveries(all, 0).map((one) => one.key)).not.toContain('heavy-jets')
   })
 
-  it('keeps for a nation of an older saved game what the jet engine gave it', () => {
+  it('brings a saved game from when there were Rocketry, Heavy jets, All-metal aircraft and fighters up to date', () => {
     const state = world([])
     const launcher = { ...unit(0, 0, OPEN), weapon: weaponByKey('rocket-launcher').id }
+    const fighter = unit(1, 0, OPEN, Soldier.Operator, 'fighter')
+    const jet = unit(2, 1, CITY, Soldier.Operator, 'jet-fighter')
     const old = {
       ...state,
-      units: [launcher],
+      units: [launcher, fighter, jet],
       science: [
-        { ...state.science[0], known: [...state.science[0].known, 'jet-engine'] },
+        { ...state.science[0], known: [...state.science[0].known, 'flight', 'radio', 'metal-aircraft', 'rocketry', 'jet-engine', 'heavy-jets'] },
         { ...state.science[1], researching: 'rocketry' },
       ],
     }
-    // A save of today keeps a nation that knows the jet engine and not Heavy jets as it is.
-    const today = JSON.parse(JSON.stringify(saveGame(old, 'test', 'small')))
-    expect(loadGame(today)!.science[0].known).not.toContain('heavy-jets')
-    // One from before has no mark of its tree: the nation keeps the Modern bomber the jet engine gave it.
-    const { tree: _, ...before } = today
-    const back = loadGame(before)!
-    expect(back.science[0].known).toEqual(expect.arrayContaining(['jet-engine', 'heavy-jets']))
+    const back = loadGame(JSON.parse(JSON.stringify(saveGame(old, 'test', 'small'))))!
+    // All-metal aircraft is Heavy aircraft, and The helicopter comes with it; Rocketry and Heavy jets are gone.
+    expect(back.science[0].known).toEqual([...state.science[0].known, 'flight', 'radio', 'heavy-aircraft', 'jet-engine', 'helicopter'])
+    // Each fighter is an attack helicopter.
+    expect(back.units.slice(1).map((one) => one.weapon)).toEqual([weaponByKey('attack-helicopter').id, weaponByKey('attack-helicopter').id])
     // One that was working toward Rocketry without what it needs now chooses again.
     expect(back.science[1].researching).toBeNull()
     // The rocket launcher is no longer made: one in a save is a howitzer.
@@ -92,14 +90,15 @@ describe('entrenchment', () => {
 })
 
 describe('the Air defense', () => {
-  it('comes with Rocketry and is twice the anti-aircraft gun, for less than twice its cost', () => {
+  it('comes with Heavy aircraft and is twice the anti-aircraft gun, for less than twice its cost', () => {
     const gun = weaponByKey('anti-aircraft-gun')
     const battery = weaponByKey('air-defense')
     expect([gun.attack, gun.defense, gun.movement, gun.cost]).toEqual([10, 20, 3, 120])
     expect([battery.attack, battery.defense, battery.movement, battery.cost]).toEqual([25, 40, 3, 200])
     expect(battery.name).toBe('Air defense')
-    expect(battery.discovery).toBe('rocketry')
-    expect(bringsOf('rocketry')).toEqual(['Air defense'])
+    expect(battery.discovery).toBe('heavy-aircraft')
+    expect(gun.discovery).toBe('flight')
+    expect(bringsOf('heavy-aircraft')).toEqual(['Support plane', 'Air defense'])
     expect(FLAK).toEqual(['anti-aircraft-gun', 'air-defense'])
     expect(isFlak(battery)).toBe(true)
     expect(isFlak(weaponByKey('howitzer'))).toBe(false)
@@ -119,9 +118,9 @@ describe('the Air defense', () => {
     expect(oddsBetween(ground, battery, bomber, state).attackBonuses).toEqual([{ label: 'Air defense against an aircraft', percent: ANTI_AIRCRAFT_PERCENT }])
   })
 
-  it('is what a nation builds against aircraft once it knows Rocketry', () => {
+  it('is what a nation builds against aircraft once it knows Heavy aircraft', () => {
     expect(bestFlak(world([]), 1)).toBeNull()
-    expect(bestFlak(world([], 'metal-aircraft'), 1)!.key).toBe('anti-aircraft-gun')
-    expect(bestFlak(world([], 'metal-aircraft', 'rocketry'), 1)!.key).toBe('air-defense')
+    expect(bestFlak(world([], 'flight'), 1)!.key).toBe('anti-aircraft-gun')
+    expect(bestFlak(world([], 'flight', 'heavy-aircraft'), 1)!.key).toBe('air-defense')
   })
 })

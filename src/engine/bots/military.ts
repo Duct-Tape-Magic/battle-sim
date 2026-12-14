@@ -59,7 +59,7 @@ import type { Odds } from '../units/battle.ts'
 import { closedKey, isWater, knowledgeOf, moveUnit, reachBriefly, routeTo, SPENT } from '../units/movement.ts'
 import { unitNumbers } from '../units/numbers.ts'
 import { setDrill } from '../units/training.ts'
-import { airTurns, attacksLeft, carriesOf, countsAttacks, fliesAway, hangarOf, isAircraft, isAloft, isFighter, isLandUnit, isSettlers, isShip, isUnarmed, mobilityOf, numbersOf, seatsOf, shellRange, unitWeapon } from '../units/unit.ts'
+import { airTurns, attacksLeft, carriesOf, countsAttacks, fliesAway, hangarOf, hovers, isAircraft, isAloft, isFighter, isLandUnit, isSettlers, isShip, isUnarmed, mobilityOf, numbersOf, seatsOf, shellRange, unitWeapon } from '../units/unit.ts'
 import type { Mobility, Unit } from '../units/unit.ts'
 import { wreck } from '../units/wreck.ts'
 import { campaignOf, planCampaign, wallsAt, withCampaign } from './campaign.ts'
@@ -895,13 +895,13 @@ export function moveArmy(land: Ground, start: GameState, nation: number, table: 
     return othersSeen(ground, game, nation).has(hex) && (unitsByHex(game.units).get(hex) ?? []).some((other) => other.owner === invasion.target)
   }
   /** With a bomber, its strike is led from the air: the bombers clear the cities, every turn before anything else moves, and the units of the force walk in. */
-  const airLed = striking && game.units.some((unit) => unit.owner === nation && isAircraft(unit) && !isFighter(unit) && numbersOf(unit).attack > 0)
+  const airLed = striking && game.units.some((unit) => unit.owner === nation && isAircraft(unit) && !isFighter(unit) && !hovers(unit) && numbersOf(unit).attack > 0)
   /** The chance at which a unit of the force attacks a city of the nation it strikes, in percent. */
   const strikeBar = airLed ? (numbers.groundOdds ?? 75) : Math.min(numbers.invadeOdds ?? 40, numbers.attackAt)
   /** The chance at which a unit of the force attacks a city in a strike with no bombers, in percent. */
   const plainBar = Math.min(numbers.invadeOdds ?? 40, numbers.attackAt)
   /** Is a bomber of the nation based within a flight of this hex? */
-  const bomberBy = (hex: number): boolean => game.units.some((unit) => unit.owner === nation && isAircraft(unit) && !isFighter(unit) && numbersOf(unit).attack > 0 && gridDistance(ground.map, unit.hex, hex) <= numbersOf(unit).movement - 1)
+  const bomberBy = (hex: number): boolean => game.units.some((unit) => unit.owner === nation && isAircraft(unit) && !isFighter(unit) && !hovers(unit) && numbersOf(unit).attack > 0 && gridDistance(ground.map, unit.hex, hex) <= numbersOf(unit).movement - 1)
   /**
    * In a strike led from the air: are the units of the force that stand beside this city enough to beat what the bombers have left
    * in it? Each is counted for the units it beats on average at the chance a strike without bombers asks, and together they must
@@ -965,7 +965,7 @@ export function moveArmy(land: Ground, start: GameState, nation: number, table: 
   /** Its aircraft carriers. */
   const carriers = game.units.filter((unit) => unit.owner === nation && hangarOf(unit) > 0).sort((a, b) => a.id - b.id)
   /** Is this one of its bombers: an aircraft that attacks, and no fighter? */
-  const isBomber = (unit: Unit): boolean => isAircraft(unit) && !isFighter(unit) && numbersOf(unit).attack > 0
+  const isBomber = (unit: Unit): boolean => isAircraft(unit) && !isFighter(unit) && !hovers(unit) && numbersOf(unit).attack > 0
   /** The bombers on the deck of a carrier at sea. */
   const aboardOf = (carrier: Unit): number =>
     isWater(ground, carrier.hex) ? game.units.filter((unit) => unit.owner === nation && unit.hex === carrier.hex && isBomber(unit) && !isAloft(unit)).length : 0
@@ -1110,7 +1110,7 @@ export function moveArmy(land: Ground, start: GameState, nation: number, table: 
   if ((numbers.airlift ?? 0) >= 0.5 && invasion !== null && invasion.phase !== 'rest' && invasion.target >= 0) {
     const found = citiesKnown(ground, game, nation, invasion.target).length >= (game.cities[invasion.target] ?? []).length
     game.units
-      .filter((unit) => unit.owner === nation && seatsOf(unit) > 0)
+      .filter((unit) => unit.owner === nation && seatsOf(unit) > 0 && !hovers(unit))
       .sort((a, b) => a.id - b.id)
       .forEach((unit, index) => {
         if ((unit.cargo ?? []).length > 0 || index >= 1 || (deploying && found)) lifterIds.add(unit.id)
@@ -1258,8 +1258,9 @@ export function moveArmy(land: Ground, start: GameState, nation: number, table: 
 
   // The aircraft fly first, the hardest hitters ahead, so that the ships and the army find the way cleared. Its support planes
   // go before them all: what they show, the bombers can attack.
+  // (An attack helicopter it flies nowhere: it builds none, and has one only from a game saved when there were fighters.)
   const wing = game.units
-    .filter((unit) => unit.owner === nation && isAircraft(unit))
+    .filter((unit) => unit.owner === nation && isAircraft(unit) && !hovers(unit))
     .sort((a, b) => Math.sign(seatsOf(b)) - Math.sign(seatsOf(a)) || numbersOf(b).attack - numbersOf(a).attack || a.id - b.id)
     .map((unit) => unit.id)
   for (const id of wing) {
@@ -1965,7 +1966,26 @@ export function moveArmy(land: Ground, start: GameState, nation: number, table: 
   }
   for (const ship of fleet.filter((unit) => hangarOf(unit) > 0)) carrierTurn(ship.id)
   for (const ship of fleet.filter((unit) => carriesOf(unit) === 0 && hangarOf(unit) === 0).sort((a, b) => numbersOf(b).attack - numbersOf(a).attack || a.id - b.id)) cruise(ship.id)
-  for (const ship of fleet.filter((unit) => carriesOf(unit) > 0)) ferry(ship.id)
+  /** A ship that carries and can fight (the frigate), with nobody aboard: it attacks what a warship would, at the same chance (`broadside`). */
+  const broadside = (id: number): void => {
+    if ((numbers.broadside ?? 1) < 0.5) return
+    for (let order = 0; order < MOST_ORDERS; order++) {
+      const unit = unitById(game, id)
+      if (!unit || unit.movesLeft < SPENT || numbersOf(unit).attack <= 0 || winnerOf(game) !== null) return
+      // With soldiers aboard it risks them too: it carries them where they are going.
+      if (isWater(ground, unit.hex) && game.units.some((other) => other.owner === nation && other.hex === unit.hex && isLandUnit(other))) return
+      const fight = fightFor(unit)
+      if (!fight || fight.over < 0) return
+      const battle = attackHex(ground, game, id, fight.odds.defender.hex)
+      if (!battle) return
+      steps.push({ kind: 'fight', report: battle.report, game: battle.game })
+      game = battle.game
+    }
+  }
+  for (const ship of fleet.filter((unit) => carriesOf(unit) > 0)) {
+    broadside(ship.id)
+    ferry(ship.id)
+  }
   const hasFerry = fleet.some((unit) => carriesOf(unit) > 0)
 
   // -- The field -----------------------------------------------------------------
@@ -2112,7 +2132,7 @@ export function moveArmy(land: Ground, start: GameState, nation: number, table: 
       steps.push({ kind: 'move', unit, path: move.path, captured: move.captured, razed: move.razed, game })
       return true
     }
-    for (const id of game.units.filter((unit) => unit.owner === nation && seatsOf(unit) > 0).map((unit) => unit.id).sort((a, b) => a - b)) {
+    for (const id of game.units.filter((unit) => unit.owner === nation && seatsOf(unit) > 0 && !hovers(unit)).map((unit) => unit.id).sort((a, b) => a - b)) {
       let plane = unitById(game, id)
       if (!plane || !canFly(plane)) continue
       const carrying = (plane.cargo ?? []).some((one) => isSettlers(one))

@@ -8,7 +8,7 @@
 import { Soldier, soldierDef, Training, trainingDef } from '../../data/soldiers.ts'
 import type { SoldierId } from '../../data/soldiers.ts'
 import type { MobilityClass } from '../../data/terrain.ts'
-import { airTurnsOf, attacksOf, FIGHTERS, HANGAR, isFlak, shellsOf, weaponDef } from '../../data/weapons.ts'
+import { airTurnsOf, attacksOf, FIGHTERS, HANGAR, hoversOf, isFlak, shellsOf, weaponDef } from '../../data/weapons.ts'
 import type { WeaponDef } from '../../data/weapons.ts'
 import { unitNumbers } from './numbers.ts'
 import type { UnitNumbers } from './numbers.ts'
@@ -199,6 +199,8 @@ export function attacksLeft(unit: Unit): number {
 export function fliesAway(attacker: Unit, defender: Unit): boolean {
   // A ship that shells the land is out of reach of what it fires on: a lost attack costs it nothing either.
   if (shellRange(attacker) > 0) return true
+  // An aircraft that never has to land (the attack helicopter): only a weapon made to shoot aircraft down brings it down.
+  if (hovers(attacker)) return !isFlak(unitWeapon(defender))
   return isAircraft(attacker) && !isAircraft(defender) && !isFlak(unitWeapon(defender))
 }
 
@@ -228,9 +230,14 @@ export function airTurns(unit: Unit): number {
   return airTurnsOf(unitWeapon(unit))
 }
 
-/** Can this unit attack an aircraft that is in the air? Only a fighter and an anti-aircraft gun can. */
+/** Can this unit attack an aircraft that is in the air? Only a fighter, an attack helicopter and an anti-aircraft gun can. */
 export function strikesAir(unit: Unit): boolean {
-  return isFighter(unit) || isFlak(unitWeapon(unit))
+  return isFighter(unit) || hovers(unit) || isFlak(unitWeapon(unit))
+}
+
+/** Is this an aircraft that never has to land: an attack helicopter? */
+export function hovers(unit: Unit): boolean {
+  return hoversOf(unitWeapon(unit))
 }
 
 /** Is this unit a fighter: an aircraft that fights other aircraft twice as well? */

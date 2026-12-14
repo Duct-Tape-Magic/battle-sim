@@ -47,19 +47,22 @@ const knowing = (state: GameState, ...more: string[]): GameState => ({
 })
 
 describe('the ships the computer builds', () => {
-  it('are a ferry that carries most, and warships in turn: the best and a cheaper one, and never the destroyer, which fights no ship', () => {
+  it('are a ferry that carries most, and for a warship the best that carries nobody: never the destroyer, which fights no ship', () => {
     const early = game()
     expect(ferryFor(early, 0)?.key).toBe('sailing-ship')
     expect(warshipFor(early, 0)).toBeNull()
-    const late = knowing(early, 'naval-gunnery', 'steam-engine', 'ironclads', 'steel-hulls', 'engine', 'bombardment')
-    expect(ferryFor(late, 0)?.key).toBe('transport')
+    // With frigates, which carry 4, it has its ferry and still no warship: a frigate carries.
+    const gunnery = knowing(early, 'naval-gunnery')
+    expect(ferryFor(gunnery, 0)?.key).toBe('frigate')
+    expect(warshipFor(gunnery, 0)).toBeNull()
+    const late = knowing(early, 'naval-gunnery', 'steam-engine', 'steel', 'steel-hulls', 'engine', 'bombardment')
+    expect(ferryFor(late, 0)?.key).toBe('frigate')
     expect(warshipFor(late, 0, 0)?.key).toBe('battleship')
-    expect(warshipFor(late, 0, 1)?.key).toBe('ironclad')
-    expect(warshipFor(late, 0, 2)?.key).toBe('ironclad')
-    expect(betterShip(late, 0, ship(0, 0, OFF_HOME))?.key).toBe('transport')
-    expect(betterShip(late, 0, ship(0, 0, OFF_HOME, 'frigate'))?.key).toBe('ironclad')
+    expect(warshipFor(late, 0, 1)?.key).toBe('battleship')
+    expect(betterShip(late, 0, ship(0, 0, OFF_HOME))?.key).toBe('frigate')
+    expect(betterShip(late, 0, ship(0, 0, OFF_HOME, 'frigate'))).toBeNull()
     expect(betterShip(late, 0, ship(0, 0, OFF_HOME, 'destroyer'))).toBeNull()
-    expect(betterShip(late, 0, ship(0, 0, OFF_HOME, 'transport'))).toBeNull()
+    expect(betterShip(late, 0, ship(0, 0, OFF_HOME, 'battleship'))).toBeNull()
   })
 
   it('are built only by a city on open sea', () => {
@@ -93,10 +96,10 @@ describe('the ships the computer builds', () => {
     // A ferry another city is building counts as built.
     const building: GameState = { ...state, towns: [port, { ...inland, build: { kind: 'unit', soldier: Soldier.Operator, weapon: weaponByKey('galley').id } }] }
     expect(shipOrder(building, 0, port, plan)).toBeNull()
-    // With frigates it wants warships too, once the ferry is there.
-    const armed = knowing({ ...state, units: [ship(2, 0, OFF_HOME, 'sailing-ship')] }, 'naval-gunnery')
-    expect(shipOrder(armed, 0, port, plan)).toEqual({ kind: 'unit', soldier: Soldier.Operator, weapon: weaponByKey('frigate').id })
-    expect(shipOrder(knowing({ ...armed, units: [...armed.units, ship(3, 0, OFF_HOME, 'frigate'), ship(4, 0, OFF_HOME, 'frigate')] }), 0, port, plan)).toBeNull()
+    // With battleships it wants warships too, once the ferry is there.
+    const armed = knowing({ ...state, units: [ship(2, 0, OFF_HOME, 'sailing-ship')] }, 'steel-hulls')
+    expect(shipOrder(armed, 0, port, plan)).toEqual({ kind: 'unit', soldier: Soldier.Operator, weapon: weaponByKey('battleship').id })
+    expect(shipOrder(knowing({ ...armed, units: [...armed.units, ship(3, 0, OFF_HOME, 'battleship'), ship(4, 0, OFF_HOME, 'battleship')] }, 'steel-hulls'), 0, port, plan)).toBeNull()
   })
 })
 
@@ -107,7 +110,7 @@ describe('the computer\'s ships', () => {
   })
 
   it('attack an enemy ship beside them at good odds', () => {
-    const { ground, state } = world(ship(0, 0, OFF_HOME, 'frigate'), ship(1, 1, at(4, 4)), unit(2, 0, HOME), unit(3, 0, SECOND))
+    const { ground, state } = world(ship(0, 0, OFF_HOME, 'battleship'), ship(1, 1, at(4, 4)), unit(2, 0, HOME), unit(3, 0, SECOND))
     const turn = playSide(ground, state, 0)
     const fights = turn.steps.filter((step) => step.kind === 'fight')
     expect(fights.length).toBeGreaterThan(0)
@@ -115,7 +118,7 @@ describe('the computer\'s ships', () => {
   })
 
   it('make for an enemy ship they see, and for the enemy coast when they see none', () => {
-    const { ground, state } = world(ship(0, 0, OFF_HOME, 'frigate'), unit(2, 0, HOME), unit(3, 0, SECOND))
+    const { ground, state } = world(ship(0, 0, OFF_HOME, 'battleship'), unit(2, 0, HOME), unit(3, 0, SECOND))
     const turn = playSide(ground, state, 0)
     const frigate = turn.game.units.find((one) => one.id === 0)
     // Off their city by the end of the turn: beside it, on the water.
@@ -124,7 +127,7 @@ describe('the computer\'s ships', () => {
   })
 
   it('stay in port at peace', () => {
-    const { ground, state } = world(ship(0, 0, HOME, 'frigate'), unit(2, 0, HOME), unit(3, 0, SECOND))
+    const { ground, state } = world(ship(0, 0, HOME, 'battleship'), unit(2, 0, HOME), unit(3, 0, SECOND))
     const peace: GameState = { ...state, relations: [[Relation.Peace, Relation.Peace], [Relation.Peace, Relation.Peace]] }
     expect(playSide(ground, peace, 0).game.units.find((one) => one.id === 0)?.hex).toBe(HOME)
   })

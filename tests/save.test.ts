@@ -90,6 +90,25 @@ describe('a saved game', () => {
     expect(loaded?.science[1].researching).toBe('bombardment')
   })
 
+  it('brings a save from when there were ironclads and transports up to date', () => {
+    const state = played()
+    const crew = [1, 2, 3, 4, 5, 6].map((k) => unit(20 + k, 0, at(2, 2)))
+    const old = {
+      ...state,
+      nextId: 40,
+      units: [...state.units, unit(9, 0, at(2, 2), Soldier.Operator, 'transport'), ...crew, unit(10, 1, at(6, 6), Soldier.Operator, 'ironclad'), unit(11, 1, at(5, 5), Soldier.Operator, 'transport')],
+      science: [{ ...state.science[0], known: [...state.science[0].known, 'ironclads'] }, state.science[1]],
+    }
+    const loaded = loadGame(JSON.parse(JSON.stringify(saveGame(old, 'free-4', 'small'))))
+    const frigate = weaponByKey('frigate').id
+    // Each is a frigate. The transport with six aboard has a second frigate beside it, for a frigate carries 4; the empty one has none.
+    expect([9, 10, 11].map((id) => loaded?.units.find((one) => one.id === id)?.weapon)).toEqual([frigate, frigate, frigate])
+    expect(loaded?.units.filter((one) => one.weapon === frigate).map((one) => [one.id, one.hex])).toEqual([[9, at(2, 2)], [10, at(6, 6)], [11, at(5, 5)], [40, at(2, 2)]])
+    expect(loaded?.nextId).toBe(41)
+    // Nobody knows Ironclads any more.
+    expect(loaded?.science[0].known).toEqual(state.science[0].known)
+  })
+
   it('drops the four discoveries that are gone from a save that knows them or works toward one', () => {
     const state = played()
     const gone = ['herding', 'navigation', 'physics', 'computers']
@@ -108,11 +127,11 @@ describe('a saved game', () => {
     expect(loadGame(JSON.parse(JSON.stringify(saveGame(state, 'free-4', 'small'))))?.science).toEqual(state.science)
   })
 
-  it('turns the biplanes of an old save into fighters, and a city that was building one builds a fighter', () => {
+  it('turns the biplanes of an old save into attack helicopters, and a city that was building one builds one', () => {
     const state = played()
     expect(state.towns.length).toBeGreaterThan(0)
     const biplane = weaponByKey('biplane').id
-    const fighter = weaponByKey('fighter').id
+    const fighter = weaponByKey('attack-helicopter').id
     const old = {
       ...state,
       units: state.units.map((unit, at) => (at === 0 ? { ...unit, soldier: Soldier.Operator, weapon: biplane } : unit)),

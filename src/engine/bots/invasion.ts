@@ -56,7 +56,7 @@ import { gridDistance } from '../hex/grid.ts'
 import { weaponsOf } from '../science/science.ts'
 import { defenseOf } from '../units/battle.ts'
 import { isWater } from '../units/movement.ts'
-import { attacksLeft, carriesOf, countsAttacks, isAircraft, isFighter, isLandUnit, isShip, isUnarmed, numbersOf, unitWeapon } from '../units/unit.ts'
+import { attacksLeft, carriesOf, countsAttacks, hovers, isAircraft, isFighter, isLandUnit, isShip, isUnarmed, numbersOf, unitWeapon } from '../units/unit.ts'
 import type { Unit } from '../units/unit.ts'
 import { isFlak, shoreKnown } from './fleet.ts'
 import { forLand } from './government.ts'
@@ -403,7 +403,7 @@ export function waitsOpen(game: GameState, nation: number, table: BotTable): boo
 
 /** Is this one of a nation's bombers: an aircraft that attacks, and no fighter? */
 export function isBomber(unit: Unit): boolean {
-  return isAircraft(unit) && !isFighter(unit) && numbersOf(unit).attack > 0
+  return isAircraft(unit) && !isFighter(unit) && !hovers(unit) && numbersOf(unit).attack > 0
 }
 
 /**

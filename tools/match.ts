@@ -38,7 +38,7 @@ export interface MatchJob {
 export const SIZE_TURNS: readonly number[] = [100, 200, 300, 400, 500]
 /** The discoveries that bring the musket and the bomber: a game ends before the first, between the two, or with the second. */
 export const MUSKET_DISCOVERY = 'gunpowder'
-export const BOMBER_DISCOVERY = 'metal-aircraft'
+export const BOMBER_DISCOVERY = 'flight'
 
 /** What a balance round measures in one game (tools/balance.ts). */
 export interface MatchRecord {

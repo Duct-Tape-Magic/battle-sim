@@ -42,7 +42,7 @@ function loaded(ground = field()): { ground: Ground; state: GameState } {
 describe('a support plane', () => {
   it('has no attack, sees six hexes, flies four turns, and is never refuelled', () => {
     const weapon = weaponByKey('support-plane')
-    expect(weapon).toMatchObject({ attack: 0, defense: 40, movement: 8, cost: 300, sight: 6, seats: 3, discovery: 'metal-aircraft' })
+    expect(weapon).toMatchObject({ attack: 0, defense: 40, movement: 8, cost: 300, sight: 6, seats: 3, discovery: 'heavy-aircraft' })
     expect(AIRCRAFT_TURNS['support-plane']).toBe(4)
     expect(attacksOf(weapon)).toBe(0)
     expect(AIRCRAFT_REFUEL['support-plane']).toBe(0)
@@ -67,9 +67,9 @@ describe('a support plane', () => {
     expect(sight.visible[at(7, 0)]).toBe(0)
     expect(sightOf(field(), game(unit(0, 0, at(0, 0))), 0).visible[at(2, 0)]).toBe(0)
     // The computer builds it neither as a fighter nor as a bomber.
-    const knowing = { ...state, science: [{ ...KNOWN, known: [...KNOWN.known, 'flight', 'metal-aircraft'] }, KNOWN] }
+    const knowing = { ...state, science: [{ ...KNOWN, known: [...KNOWN.known, 'flight', 'helicopter', 'heavy-aircraft'] }, KNOWN] }
     expect(aircraftFor(knowing, 0, false)!.key).toBe('bomber')
-    expect(aircraftFor(knowing, 0, true)!.key).toBe('fighter')
+    expect(aircraftFor(knowing, 0, true)).toBeNull()
   })
 
   it('takes three land units aboard in a city of its nation, of any kind, and no ship or aircraft', () => {

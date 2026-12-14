@@ -5,7 +5,9 @@
  * - **Aircraft.** Of its field units and aircraft together so many in a
  *   hundred are aircraft (`aircraft`), and of its aircraft so many in a
  *   hundred are bombers (`bombers`); the rest are fighters. It builds the
- *   one of the kind that attacks best.
+ *   one of the kind that attacks best. (No fighter is made since 14 December
+ *   2026: where it would build one it builds a bomber. It builds no attack
+ *   helicopter.)
  * - **Anti-aircraft guns.** A city that an aircraft of an enemy can reach
  *   from where it is based has `flak` of them.
  * - **Warships.** It keeps `warships` for each of its ports on open sea:
@@ -21,7 +23,7 @@
 
 import { Building } from '../../data/buildings.ts'
 import { Soldier } from '../../data/soldiers.ts'
-import { FIGHTERS, isFlak as madeForAircraft, shellsOf, weaponDef } from '../../data/weapons.ts'
+import { FIGHTERS, hoversOf, isFlak as madeForAircraft, shellsOf, weaponDef } from '../../data/weapons.ts'
 import type { WeaponDef } from '../../data/weapons.ts'
 import { canLandNear, LANDING_REACH, onOpenSea, seaPorts, seaReach } from '../ai/navy.ts'
 import { orderBar } from '../city/build.ts'
@@ -82,6 +84,8 @@ export interface Craft {
 
 /** Count one unit, or one order, among the nation's ships and aircraft. */
 export function countCraft(craft: Craft, weapon: WeaponDef, city: number): void {
+  // An attack helicopter is neither a support plane nor a bomber to the bot: it builds none.
+  if (hoversOf(weapon)) return
   if (weapon.travel === 'air' && (weapon.seats ?? 0) > 0) craft.planes++
   else if (weapon.travel === 'air') {
     craft.aircraft++
@@ -231,8 +235,8 @@ function bestOf(game: GameState, nation: number, fits: (weapon: WeaponDef) => bo
 function aircraftFor(game: GameState, nation: number, fighter: boolean, table?: BotTable): WeaponDef | null {
   // A table that keeps to the plain bomber (`plainBombers`) builds the cheapest aircraft that attacks and is no fighter: three for
   // the price of one modern bomber, and a third of the fuel money an attack.
-  if (!fighter && (table?.military.plainBombers ?? 0) >= 0.5) return bestOf(game, nation, (weapon) => weapon.travel === 'air' && weapon.attack > 0 && !FIGHTERS.includes(weapon.key), (weapon) => -weapon.cost)
-  return bestOf(game, nation, (weapon) => weapon.travel === 'air' && weapon.attack > 0 && FIGHTERS.includes(weapon.key) === fighter, (weapon) => weapon.attack)
+  if (!fighter && (table?.military.plainBombers ?? 0) >= 0.5) return bestOf(game, nation, (weapon) => weapon.travel === 'air' && weapon.attack > 0 && !FIGHTERS.includes(weapon.key) && !hoversOf(weapon), (weapon) => -weapon.cost)
+  return bestOf(game, nation, (weapon) => weapon.travel === 'air' && weapon.attack > 0 && !hoversOf(weapon) && FIGHTERS.includes(weapon.key) === fighter, (weapon) => weapon.attack)
 }
 
 /** The ferry a nation would build: the one that carries most, the faster between equals. */
@@ -320,13 +324,13 @@ export function craftOrder(ground: Ground, game: GameState, nation: number, town
   }
   // A support plane for the Settlers that wait to go over the sea (`airColony`): it carries them quicker than a ship, and inland.
   if ((numbers.airColony ?? 0) >= 0.5 && craft.colonists && craft.planes < 1) {
-    const plane = order(bestOf(game, nation, (weapon) => weapon.travel === 'air' && (weapon.seats ?? 0) > 0, (weapon) => weapon.seats ?? 0))
+    const plane = order(bestOf(game, nation, (weapon) => weapon.travel === 'air' && (weapon.seats ?? 0) > 0 && !hoversOf(weapon), (weapon) => weapon.seats ?? 0))
     if (plane) return plane
   }
   // The support planes of its invasion (`planes`), once it has two bombers or all its table asks: one finds the cities and shows
   // the bombers what holds them, the next carries units of the force.
   if (invades(table) && craft.planes < Math.round(numbers.planes ?? 0) && craft.bombers >= Math.min(2, invasionWing(game, nation, table))) {
-    const plane = order(bestOf(game, nation, (weapon) => weapon.travel === 'air' && (weapon.seats ?? 0) > 0, (weapon) => weapon.seats ?? 0))
+    const plane = order(bestOf(game, nation, (weapon) => weapon.travel === 'air' && (weapon.seats ?? 0) > 0 && !hoversOf(weapon), (weapon) => weapon.seats ?? 0))
     if (plane) return plane
   }
   // The bombers of its invasion come before the rest of its aircraft.

@@ -61,10 +61,9 @@ export function ScienceDialog({ ground, game, locked, onResearch, onClose }: Pro
           Science{' '}
           <Hint>
             Your cities turn the science share of their Trade into discoveries. Every discovery has a fixed price by its age, whatever you
-            learn first: {AGE_PRICES.map((price) => price.toLocaleString('en-US')).join(', ')} science for the six ages in turn. Four at
-            the end cost far more: Entrenchment {priceOfDiscovery('entrenchment').toLocaleString('en-US')}, Rocketry{' '}
-            {priceOfDiscovery('rocketry').toLocaleString('en-US')}, the jet engine {priceOfDiscovery('jet-engine').toLocaleString('en-US')} and
-            Heavy jets {priceOfDiscovery('heavy-jets').toLocaleString('en-US')}. One that the nations you have met already know costs less:{' '}
+            learn first: {AGE_PRICES.map((price) => price.toLocaleString('en-US')).join(', ')} science for the six ages in turn. Two at
+            the end cost far more: Entrenchment {priceOfDiscovery('entrenchment').toLocaleString('en-US')} and the jet engine{' '}
+            {priceOfDiscovery('jet-engine').toLocaleString('en-US')}. One that the nations you have met already know costs less:{' '}
             {CATCH_UP_PERCENT}% less when all of them know it.
           </Hint>
         </h2>

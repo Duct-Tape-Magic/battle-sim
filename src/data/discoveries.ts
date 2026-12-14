@@ -90,11 +90,11 @@ export const DISCOVERIES: readonly DiscoveryDef[] = [
   d('steel', 'Steel', 5, 'cannon-founding', 'steam-engine'),
   d('chemistry', 'Chemistry', 5, 'medicine', 'printing'),
   d('factory-system', 'The factory system', 5, 'steam-engine', 'economics'),
-  d('ironclads', 'Ironclads', 5, 'steam-engine', 'naval-gunnery'),
   d('automatic-fire', 'Automatic fire', 5, 'rifling', 'steel'),
   d('high-explosives', 'High explosives', 5, 'steel', 'chemistry'),
   d('electricity', 'Electricity', 5, 'steam-engine'),
-  d('steel-hulls', 'Steel hulls', 5, 'steel', 'ironclads'),
+  // It needed Ironclads until 14 December 2026: that discovery went with the ironclad, the one thing it brought.
+  d('steel-hulls', 'Steel hulls', 5, 'steel', 'naval-gunnery'),
   // 6. Engines and flight
   d('engine', 'The oil engine', 6, 'steel', 'chemistry'),
   d('flight', 'Flight', 6, 'engine'),
@@ -102,16 +102,20 @@ export const DISCOVERIES: readonly DiscoveryDef[] = [
   d('radio', 'Radio', 6, 'electricity'),
   // It was Submarines until 14 December 2026: the submarine is gone, and the destroyer comes with this.
   d('bombardment', 'Bombardment', 6, 'engine', 'steel-hulls'),
-  d('metal-aircraft', 'All-metal aircraft', 6, 'flight', 'radio'),
-  d('naval-aviation', 'Naval aviation', 6, 'metal-aircraft', 'steel-hulls'),
+  // Four discoveries bring aircraft, each its own (the user, 14 December 2026: "The aircraft discoveries should be flight, which
+  // brings the bomber. Then helicopter, which brings the heli. Then heavy aircraft, which brings the support plane. Then jet
+  // engine, which brings the modern bomber. Get rid of the filler. No more heavy jets. allow anti-aircraft gun with flight.
+  // Allow air defense With Heavy aircraft. Delete rocketry."). Heavy aircraft was All-metal aircraft.
+  d('helicopter', 'The helicopter', 6, 'flight'),
+  d('heavy-aircraft', 'Heavy aircraft', 6, 'helicopter', 'radio'),
+  d('naval-aviation', 'Naval aviation', 6, 'heavy-aircraft', 'steel-hulls'),
   d('electronics', 'Electronics', 6, 'radio'),
   d('combined-arms', 'Combined arms', 6, 'tracked-vehicles', 'radio'),
   d('entrenchment', 'Entrenchment', 6, 'combined-arms', 'high-explosives'),
-  d('rocketry', 'Rocketry', 6, 'combined-arms', 'electronics'),
   d('small-arms', 'Modern small arms', 6, 'automatic-fire', 'electronics'),
-  // The jets come last and cost far more than anything else (`OWN_PRICES`): first the fighter, then the bomber.
-  d('jet-engine', 'The jet engine', 6, 'metal-aircraft', 'rocketry'),
-  d('heavy-jets', 'Heavy jets', 6, 'jet-engine'),
+  // The jet engine comes last and costs far more than anything else (`OWN_PRICES`): it brings the Modern bomber. It needed
+  // Rocketry, which needed Combined arms; with Rocketry gone it needs Combined arms itself.
+  d('jet-engine', 'The jet engine', 6, 'heavy-aircraft', 'combined-arms'),
 ]
 
 const BY_KEY = new Map(DISCOVERIES.map((one) => [one.key, one]))
@@ -158,16 +162,12 @@ export const AGE_PRICES: readonly number[] = [40, 150, 400, 900, 1600, 2600]
 export const CATCH_UP_PERCENT = 50
 
 /**
- * The discoveries that cost more than their age: those between the Modern
- * tank and the jets (12 December 2026). A nation that makes 1,000 science
- * a turn takes 52 turns from Combined arms to Heavy jets (Rocketry, the
- * jet engine, Heavy jets), and 58 with Entrenchment on the way.
+ * The discoveries that cost more than their age (12 December 2026): Entrenchment and The jet engine. Rocketry (8,000) and
+ * Heavy jets (24,000) cost more too until they went, on 14 December 2026; the jet engine's price is as it was.
  */
 export const OWN_PRICES: Readonly<Record<string, number>> = {
   entrenchment: 6000,
-  rocketry: 8000,
   'jet-engine': 20000,
-  'heavy-jets': 24000,
 }
 
 /** The science a discovery costs, before anything is taken off for what the nations a nation has met know. */

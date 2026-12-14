@@ -834,7 +834,7 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
           ? 'Attack 0 · Defense 1 · Movement 2'
           : settlers
             ? soldierDef(soldier).name
-          : `${trainingDef(training).name}s · Attack ${trim(numbers.attack)} · Defense ${trim(numbers.defense)} · ${weapon?.travel === 'air' ? `Movement ${numbers.movement}, in the air ${airTurnsOf(weapon) === 1 ? '1 turn' : `${airTurnsOf(weapon)} turns`}` : `Movement ${numbers.movement}`}`}
+          : `${trainingDef(training).name}s · Attack ${trim(numbers.attack)} · Defense ${trim(numbers.defense)} · ${weapon?.travel === 'air' ? `Movement ${numbers.movement}${airTurnsOf(weapon) === Infinity ? '' : `, in the air ${airTurnsOf(weapon) === 1 ? '1 turn' : `${airTurnsOf(weapon)} turns`}`}` : `Movement ${numbers.movement}`}`}
         {soldier === Soldier.Settlers ? (
           <>
             {' '}

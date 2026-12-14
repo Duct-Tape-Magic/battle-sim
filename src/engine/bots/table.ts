@@ -424,6 +424,11 @@ export interface MilitaryNumbers {
    * a turn it cost. At 0 every unit is kept, as before 14 December 2026.
    */
   readonly retire?: number
+  /**
+   * A ship that carries and can fight (the frigate, since 14 December 2026): at 0.5 or more, with nobody aboard, it attacks an
+   * enemy beside it at the chance a warship asks, before it goes about its carrying. At 0 a ship that carries never attacks.
+   */
+  readonly broadside?: number
   /** With `retire`, at 0.5 or more: only while it is at war with nobody it has met. In a war every unit is kept. */
   readonly retirePeace?: number
   /** With `retire`, at 0.5 or more: the units that hold its cities go the same way, by their Defense, but never the last in a city. */

@@ -557,10 +557,11 @@ export function razeCity(ground: Ground, game: GameState, hex: number): { game: 
 
 /**
  * How many turns an aircraft in the air has left to land, or null for any
- * other unit. At 1 it must be at a base when this turn ends.
+ * other unit, and for an aircraft that never has to land. At 1 it must be
+ * at a base when this turn ends.
  */
 export function turnsFromLoss(unit: Unit): number | null {
-  return unit.aloft === undefined ? null : Math.max(1, airTurns(unit) - unit.aloft)
+  return unit.aloft === undefined || airTurns(unit) === Infinity ? null : Math.max(1, airTurns(unit) - unit.aloft)
 }
 
 /**

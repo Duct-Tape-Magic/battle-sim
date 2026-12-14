@@ -89,6 +89,12 @@ export interface WeaponDef {
    * attacks no ship, and a lost attack costs it nothing. Absent for all but the destroyer.
    */
   readonly shells?: number
+  /**
+   * An aircraft that never has to land (the attack helicopter): no count of turns runs against it in the air. It attacks an
+   * aircraft in the air as it attacks anything else, and a lost attack costs it nothing, against an aircraft too: only a
+   * weapon made to shoot aircraft down (`FLAK`) shoots it down when it loses.
+   */
+  readonly hovers?: boolean
 }
 
 /**
@@ -505,7 +511,7 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     name: 'Anti-aircraft gun',
     kind: 'artillery',
     art: 'anti-aircraft-gun',
-    discovery: 'metal-aircraft',
+    discovery: 'flight',
     age: 2,
     attack: 10,
     defense: 20,
@@ -584,10 +590,11 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     movement: 6,
     travel: 'sea',
     supply: { kind: 'none' },
-    cost: 90,
-    carries: 0,
+    // (The user, 14 December 2026: "Allow Frigate to carry 4 units and up its cost to 120." It carried nobody and cost 90.)
+    cost: 120,
+    carries: 4,
     deepWater: true,
-    special: '',
+    special: 'Carries 4 land units',
   },
   {
     id: 27,
@@ -595,7 +602,9 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     name: 'Transport',
     kind: 'ship',
     art: 'transport',
-    discovery: 'steam-engine',
+    // Out of the game on 14 December 2026 (the user: "Delete Ironclad and Transport from the game"). One in a saved game is a
+    // frigate when the game is loaded (save.ts).
+    discovery: GONE_WEAPON,
     age: 2,
     attack: 0,
     defense: 30,
@@ -613,7 +622,8 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     name: 'Ironclad',
     kind: 'ship',
     art: 'ironclad',
-    discovery: 'ironclads',
+    // Out of the game on 14 December 2026, with the transport. One in a saved game is a frigate.
+    discovery: GONE_WEAPON,
     age: 2,
     attack: 72,
     defense: 36,
@@ -729,7 +739,8 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     name: 'Fighter',
     kind: 'aircraft',
     art: 'monoplane-fighter',
-    discovery: 'flight',
+    // Out of the game on 14 December 2026: the attack helicopter took the place of both fighters. One in a saved game is an attack helicopter.
+    discovery: GONE_WEAPON,
     age: 2,
     attack: 40,
     defense: 40,
@@ -747,7 +758,7 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     name: 'Bomber',
     kind: 'aircraft',
     art: 'heavy-bomber',
-    discovery: 'metal-aircraft',
+    discovery: 'flight',
     age: 2,
     attack: 45,
     defense: 30,
@@ -765,7 +776,8 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     name: 'Modern fighter',
     kind: 'aircraft',
     art: 'jet-fighter',
-    discovery: 'jet-engine',
+    // Out of the game on 14 December 2026, with the fighter.
+    discovery: GONE_WEAPON,
     age: 3,
     attack: 80,
     defense: 50,
@@ -783,7 +795,7 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     name: 'Modern bomber',
     kind: 'aircraft',
     art: 'jet-bomber',
-    discovery: 'heavy-jets',
+    discovery: 'jet-engine',
     age: 3,
     attack: 120,
     defense: 60,
@@ -801,7 +813,7 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     name: 'Support plane',
     kind: 'aircraft',
     art: 'support-plane',
-    discovery: 'metal-aircraft',
+    discovery: 'heavy-aircraft',
     age: 2,
     attack: 0,
     defense: 40,
@@ -821,7 +833,7 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     name: 'Air defense',
     kind: 'artillery',
     art: 'surface-to-air-missile',
-    discovery: 'rocketry',
+    discovery: 'heavy-aircraft',
     age: 3,
     attack: 25,
     defense: 40,
@@ -832,6 +844,32 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     carries: 0,
     deepWater: false,
     special: 'Attack and Defense tripled against aircraft',
+  },
+  {
+    // (The user, 14 December 2026: "Let's replace fighter and modern fighter. With one vehicle called attack helicopter. Attack
+    // helicopter gets four moves per turn. Attacks with a damage of 30. Can pick up one other unit. Has a sight of 3. And never
+    // has to land. It costs 400. As with the other aircraft, it does not die if it loses an attack. It only has to return to
+    // cities to refill its weapons. It carries 7 shots. Each attack costs 60." Defense 30, by dialog. And of aircraft: "it
+    // attacks aircraft for 30, and does not die if it looses. attacking aircraft works like attacking ground for it".)
+    id: 40,
+    key: 'attack-helicopter',
+    name: 'Attack helicopter',
+    kind: 'aircraft',
+    art: 'attack-helicopter',
+    discovery: 'helicopter',
+    age: 2,
+    attack: 30,
+    defense: 30,
+    movement: 4,
+    travel: 'air',
+    supply: { kind: 'none' },
+    cost: 400,
+    carries: 0,
+    deepWater: false,
+    special: 'Never has to land. Carries 1 land unit. Sees 3 hexes. Attacks aircraft in the air too',
+    sight: 3,
+    seats: 1,
+    hovers: true,
   },
 ]
 
@@ -845,7 +883,7 @@ export const WEAPONS: readonly WeaponDef[] = PLAIN_WEAPONS.map((weapon) => {
   return { ...weapon, attack: tunedNumber(weapon.attack, TUNING.attack[age] ?? 1), defense: tunedNumber(weapon.defense, TUNING.defense[age] ?? 1) }
 })
 
-/** The aircraft that are fighters: their Attack and Defense are doubled against other aircraft. */
+/** The aircraft that are fighters: their Attack and Defense are doubled against other aircraft. (Both are out of the game since 14 December 2026: no weapon made now is one.) */
 export const FIGHTERS: readonly string[] = ['fighter', 'jet-fighter']
 
 /**
@@ -875,6 +913,7 @@ export const AIRCRAFT_ATTACKS: Readonly<Record<string, number>> = {
   'jet-fighter': 2,
   'jet-bomber': 4,
   'support-plane': 0,
+  'attack-helicopter': 7,
 }
 
 /**
@@ -890,6 +929,8 @@ export const AIRCRAFT_TURNS: Readonly<Record<string, number>> = {
   'jet-fighter': 2,
   'jet-bomber': 3,
   'support-plane': 4,
+  // It never has to land.
+  'attack-helicopter': Infinity,
 }
 
 /**
@@ -904,6 +945,8 @@ export const AIRCRAFT_REFUEL: Readonly<Record<string, number>> = {
   'jet-fighter': 160,
   'jet-bomber': 800,
   'support-plane': 0,
+  // 60 an attack.
+  'attack-helicopter': 420,
 }
 
 /**
@@ -927,6 +970,11 @@ export const VEHICLE_REFILL: Readonly<Record<string, number>> = {
   'armored-car': 90,
   tank: 60,
   'modern-tank': 250,
+}
+
+/** Is this an aircraft that never has to land: the attack helicopter? */
+export function hoversOf(weapon: WeaponDef | null | undefined): boolean {
+  return weapon?.hovers === true
 }
 
 /** How far a ship of this weapon shells the land, in hexes. 0 for a weapon that does not. */

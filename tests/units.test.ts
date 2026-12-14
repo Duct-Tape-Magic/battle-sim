@@ -28,13 +28,13 @@ function differingPixels(a: Uint32Array, b: Uint32Array): number {
 }
 
 describe('the soldier and weapon tables', () => {
-  it('hold the four fighting types, Militia, two that carry no weapon, and 40 weapons, clubs to the Air defense', () => {
+  it('hold the four fighting types, Militia, two that carry no weapon, and 41 weapons, clubs to the attack helicopter', () => {
     expect(SOLDIERS).toHaveLength(7)
     expect(FIGHTERS_FOUR.map((type) => soldierDef(type).name)).toEqual(['Defenders', 'Attackers', 'Rangers', 'Operators'])
-    expect(WEAPONS).toHaveLength(40)
+    expect(WEAPONS).toHaveLength(41)
     const perKind = WEAPON_KINDS.map((kind) => WEAPONS.filter((weapon) => weapon.kind === kind).length)
-    expect(perKind).toEqual([10, 3, 8, 4, 9, 6])
-    // 25 of them fight on land, nine are ships and five are aircraft.
+    expect(perKind).toEqual([10, 3, 8, 4, 9, 7])
+    // 25 of them fight on land, nine are ships and seven are aircraft, counting those no longer made.
     expect(WEAPONS.filter((weapon) => weapon.travel !== 'sea' && weapon.travel !== 'air')).toHaveLength(25)
     expect(WEAPONS.filter((weapon) => weapon.travel === 'sea').map((weapon) => weapon.key)).toEqual([
       'galley',
@@ -117,9 +117,10 @@ describe('the soldier and weapon tables', () => {
   })
 
   it('give a fighting ship about half its Attack in Defense (decision 200)', () => {
-    const ships = ['frigate', 'ironclad', 'destroyer', 'submarine', 'battleship'].map((key) => weaponByKey(key))
-    expect(ships.map((ship) => [ship.attack, ship.defense, ship.cost])).toEqual([[43, 22, 90], [72, 36, 120], [55, 28, 360], [90, 45, 120], [180, 90, 360]])
-    expect(weaponByKey('transport')).toMatchObject({ attack: 0, defense: 30, cost: 200, carries: 8 })
+    const ships = ['frigate', 'destroyer', 'battleship'].map((key) => weaponByKey(key))
+    expect(ships.map((ship) => [ship.attack, ship.defense, ship.cost])).toEqual([[43, 22, 120], [55, 28, 360], [180, 90, 360]])
+    // The frigate is the ship that carries an army now: 4 land units.
+    expect(weaponByKey('frigate')).toMatchObject({ carries: 4 })
   })
 
   it('give machines to Operators and to nobody else, and everything else to the other three alike', () => {

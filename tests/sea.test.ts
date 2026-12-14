@@ -4,6 +4,7 @@ import { Soldier } from '../src/data/soldiers.ts'
 import { Terrain } from '../src/data/terrain.ts'
 import { DISCOVERIES, discoveryDef } from '../src/data/discoveries.ts'
 import { GONE_WEAPON, weaponByKey, weaponsNow } from '../src/data/weapons.ts'
+import { bringsOf } from '../src/engine/science/science.ts'
 import { seedFromString } from '../src/engine/core/rng.ts'
 import { yieldFor, yieldOf } from '../src/engine/city/city.ts'
 import { restSide, roomAboard, unitsAt } from '../src/engine/game/game.ts'
@@ -56,8 +57,10 @@ describe('a ship', () => {
     expect(isShip(unit(0, 0, MIDDLE))).toBe(false)
     expect(carriesOf(ship(0, 0, OFFSHORE, 'galley'))).toBe(2)
     expect(carriesOf(ship(0, 0, OFFSHORE, 'sailing-ship'))).toBe(3)
-    expect(carriesOf(ship(0, 0, OFFSHORE, 'transport'))).toBe(8)
-    expect(carriesOf(ship(0, 0, OFFSHORE, 'frigate'))).toBe(0)
+    // (The user, 14 December 2026: "Allow Frigate to carry 4 units and up its cost to 120.")
+    expect(carriesOf(ship(0, 0, OFFSHORE, 'frigate'))).toBe(4)
+    expect(weaponByKey('frigate')).toMatchObject({ carries: 4, cost: 120 })
+    expect(carriesOf(ship(0, 0, OFFSHORE, 'battleship'))).toBe(0)
     expect(carriesOf(unit(0, 0, MIDDLE))).toBe(0)
   })
 
@@ -144,8 +147,8 @@ describe('boarding', () => {
     // No ship, no step; and no boarding another nation's ship.
     expect(reachOf(ground, game(infantry), infantry).left[OFFSHORE]).toBe(-1)
     expect(reachOf(ground, game(infantry, ship(1, 1, OFFSHORE)), infantry).left[OFFSHORE]).toBe(-1)
-    // A frigate carries nobody.
-    expect(reachOf(ground, game(infantry, ship(1, 0, OFFSHORE, 'frigate')), infantry).left[OFFSHORE]).toBe(-1)
+    // A battleship carries nobody.
+    expect(reachOf(ground, game(infantry, ship(1, 0, OFFSHORE, 'battleship')), infantry).left[OFFSHORE]).toBe(-1)
   })
 
   it('fills a ship: a galley takes two units and no third', () => {
@@ -256,9 +259,6 @@ describe('a fight at sea', () => {
     const { game: after, report } = fight(ground, state, 0, MIDDLE, true)
     expect(report.destroyed.map((one) => one.id).sort()).toEqual([1, 2])
     expect(after.units[0].hex).toBe(OFFSHORE)
-    // A transport has no Attack, and fires on nothing.
-    const transport = ship(0, 0, OFFSHORE, 'transport')
-    expect(canAttack(ground, game(transport, unit(1, 1, MIDDLE)), transport, MIDDLE)).toBe(false)
   })
 
   it('finds a ship in port defended with the city, where only the defender falls', () => {
@@ -317,6 +317,17 @@ describe('a destroyer', () => {
     const won = fight(ground, state, 0, at(2, 4), true)
     expect(won.report.destroyed.map((one) => one.id)).toEqual([1])
     expect(won.game.units.map((one) => one.id)).toEqual([0, 2])
+  })
+
+  it('is in a game without the ironclad and the transport, and without the Ironclads discovery', () => {
+    // (The user, 14 December 2026: "Delete Ironclad and Transport from the game.")
+    expect(weaponByKey('ironclad').discovery).toBe(GONE_WEAPON)
+    expect(weaponByKey('transport').discovery).toBe(GONE_WEAPON)
+    expect(weaponsNow().filter((weapon) => weapon.travel === 'sea').map((weapon) => weapon.key)).toEqual(['galley', 'sailing-ship', 'frigate', 'destroyer', 'battleship', 'aircraft-carrier'])
+    expect(DISCOVERIES.map((one) => one.key)).not.toContain('ironclads')
+    expect(discoveryDef('steel-hulls').needs).toEqual(['steel', 'naval-gunnery'])
+    // Every discovery but The steam engine still brings something of its own.
+    expect(DISCOVERIES.filter((one) => bringsOf(one.key).length === 0).map((one) => one.key)).toEqual(['steam-engine'])
   })
 
   it('has taken the place of the submarine, which is out of the game', () => {

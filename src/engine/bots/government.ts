@@ -30,7 +30,7 @@ import { RATE_STEP } from '../../data/economy.ts'
 import type { Rates } from '../../data/economy.ts'
 import { GOVERNMENTS } from '../../data/governments.ts'
 import { Soldier } from '../../data/soldiers.ts'
-import { attacksOf, FIGHTERS, isFlak, weaponsNow } from '../../data/weapons.ts'
+import { attacksOf, FIGHTERS, hoversOf, isFlak, weaponsNow } from '../../data/weapons.ts'
 import type { WeaponDef } from '../../data/weapons.ts'
 import { WONDERS } from '../../data/wonders.ts'
 import { setRates } from '../city/build.ts'
@@ -317,7 +317,7 @@ export function bombersOf(game: GameState, nation: number): number {
   for (const unit of game.units) {
     if (unit.owner !== nation) continue
     const weapon = unitWeapon(unit)
-    if (weapon && weapon.travel === 'air' && !FIGHTERS.includes(weapon.key) && attacksOf(weapon) > 0) bombers++
+    if (weapon && weapon.travel === 'air' && !FIGHTERS.includes(weapon.key) && !hoversOf(weapon) && attacksOf(weapon) > 0) bombers++
   }
   return bombers
 }

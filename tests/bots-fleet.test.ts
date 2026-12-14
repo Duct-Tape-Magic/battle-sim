@@ -56,7 +56,7 @@ function twoCities(...units: Unit[]): { ground: Ground; state: GameState } {
   }
 }
 
-const AIR = { ...KNOWN, known: [...KNOWN.known, 'engine', 'flight', 'radio', 'electricity', 'metal-aircraft'] }
+const AIR = { ...KNOWN, known: [...KNOWN.known, 'engine', 'flight', 'radio', 'electricity', 'helicopter', 'heavy-aircraft'] }
 
 describe("the military bot's ships", () => {
   it('are ferries while every city to take lies over the sea, and warships for its ports', () => {
@@ -71,10 +71,10 @@ describe("the military bot's ships", () => {
     const ferried = {
       ...state,
       units: [...state.units, ship(2, 0, HOME, 'sailing-ship'), ship(3, 0, HOME, 'sailing-ship')],
-      science: [{ ...KNOWN, known: [...KNOWN.known, 'naval-gunnery'] }, KNOWN],
+      science: [{ ...KNOWN, known: [...KNOWN.known, 'steel-hulls'] }, KNOWN],
     }
     const one = craftOrder(ground, ferried, 0, port, withMilitary({ warships: 1 }), craftOf(ground, ferried, 0), 1)
-    expect(one).toEqual({ kind: 'unit', soldier: Soldier.Operator, weapon: weaponByKey('frigate').id })
+    expect(one).toEqual({ kind: 'unit', soldier: Soldier.Operator, weapon: weaponByKey('battleship').id })
     expect(craftOrder(ground, ferried, 0, port, withMilitary({ warships: 0 }), craftOf(ground, ferried, 0), 1)).toBeNull()
     // At peace with the nation over the water there is nothing to take there, and no ferry.
     const peace: GameState = { ...state, relations: [[Relation.Peace, Relation.Peace], [Relation.Peace, Relation.Peace]] }
@@ -112,7 +112,12 @@ describe("the military bot's ships", () => {
     const fights = playSide(met.ground, met.state, 0).steps.filter((step) => step.kind === 'fight')
     expect(fights.length).toBeGreaterThan(0)
     expect(fights[0].kind === 'fight' && fights[0].report.attacker.id).toBe(0)
-    const { ground, state } = world(ship(0, 0, HOME, 'frigate'), ...guards)
+    // That frigate carries, and nobody was aboard (`broadside`). With soldiers aboard it risks them too, and does not fire; nor with the rule off.
+    const laden = world(ship(0, 0, OFF_HOME, 'frigate'), ship(1, 1, at(4, 4)), unit(4, 0, OFF_HOME), ...guards)
+    expect(playSide(laden.ground, laden.state, 0).steps.filter((step) => step.kind === 'fight')).toEqual([])
+    const quiet = bots(met.state, withMilitary({ broadside: 0 }))
+    expect(playSide(met.ground, quiet, 0).steps.filter((step) => step.kind === 'fight')).toEqual([])
+    const { ground, state } = world(ship(0, 0, HOME, 'battleship'), ...guards)
     let now = state
     for (let turn = 0; turn < 3; turn++) now = restSide(playSide(ground, { ...now, turn: now.turn + 1 }, 0).game, 0)
     const frigate = unitById(now, 0)
@@ -120,7 +125,7 @@ describe("the military bot's ships", () => {
     expect(frigate && ground.neighbors.slice(frigate.hex * 6, frigate.hex * 6 + 6).includes(THEIRS)).toBe(true)
     // At peace it stays in port. (The port makes 1 Production, enough for the frigate alone: here the city's guard is
     // left out, or the frigate, the one unit there it may move, would step out of a city that cannot pay for both.)
-    const inPort = world(ship(0, 0, HOME, 'frigate'), guards[1])
+    const inPort = world(ship(0, 0, HOME, 'battleship'), guards[1])
     const peace: GameState = { ...inPort.state, relations: [[Relation.Peace, Relation.Peace], [Relation.Peace, Relation.Peace]] }
     expect(unitById(playSide(inPort.ground, peace, 0).game, 0)?.hex).toBe(HOME)
   })
@@ -139,22 +144,26 @@ describe("the military bot's ships", () => {
 })
 
 describe("the military bot's aircraft", () => {
-  it('are a share of its field units, bombers and fighters by its table', () => {
+  it('are a share of its field units by its table, and all bombers now that no fighter is made', () => {
     const { ground, state } = twoCities(...[0, 1, 2, 3, 4, 5, 6, 7, 8].map((id) => unit(id, 0, WEST)))
     const knowing = { ...state, science: [AIR, KNOWN] }
     const west = townAt(knowing, WEST)!
-    // Nine field units and a share of ten in a hundred: one aircraft, and of the first two a bomber and a fighter.
+    // Nine field units and a share of ten in a hundred: one aircraft, a bomber.
     const bomber = craftOrder(ground, knowing, 0, west, FIRST_BOTS, craftOf(ground, knowing, 0), 9)
     expect(bomber).toEqual({ kind: 'unit', soldier: Soldier.Operator, weapon: weaponByKey('bomber').id })
     const one = { ...knowing, units: [...knowing.units, plane(20, 0, WEST)] }
     expect(craftOrder(ground, one, 0, west, FIRST_BOTS, craftOf(ground, one, 0), 9)).toBeNull()
-    expect(craftOrder(ground, one, 0, west, FIRST_BOTS, craftOf(ground, one, 0), 20)).toEqual({ kind: 'unit', soldier: Soldier.Operator, weapon: weaponByKey('fighter').id })
+    // No fighter is made any more: where its table would have a fighter it builds another bomber.
+    expect(craftOrder(ground, one, 0, west, FIRST_BOTS, craftOf(ground, one, 0), 20)).toEqual({ kind: 'unit', soldier: Soldier.Operator, weapon: weaponByKey('bomber').id })
     // With no aircraft in its table it builds none; and none before it can.
     expect(craftOrder(ground, knowing, 0, west, withMilitary({ aircraft: 0 }), craftOf(ground, knowing, 0), 9)).toBeNull()
     expect(craftOrder(ground, state, 0, west, FIRST_BOTS, craftOf(ground, state, 0), 9)).toBeNull()
     const jets = { ...one, science: [{ ...AIR, known: [...AIR.known, 'jet-engine'] }, KNOWN] }
-    expect(betterCraft(jets, 0, plane(21, 0, WEST, 'fighter'), FIRST_BOTS)?.key).toBe('jet-fighter')
-    expect(betterCraft(one, 0, plane(21, 0, WEST, 'fighter'), FIRST_BOTS)).toBeNull()
+    expect(betterCraft(jets, 0, plane(21, 0, WEST), FIRST_BOTS)?.key).toBe('jet-bomber')
+    expect(betterCraft(one, 0, plane(21, 0, WEST), FIRST_BOTS)).toBeNull()
+    // An attack helicopter it builds none of, and counts as neither a bomber nor a support plane.
+    const heli = { ...knowing, units: [...knowing.units, plane(22, 0, WEST, 'attack-helicopter')] }
+    expect(craftOf(ground, heli, 0)).toMatchObject({ planes: 0, bombers: 0, aircraft: 0 })
   })
 
   it('are met with an anti-aircraft gun in a city an enemy aircraft it sees can reach', () => {
@@ -162,7 +171,8 @@ describe("the military bot's aircraft", () => {
     const { ground, state } = twoCities(plane(0, 1, at(3, 4)), unit(1, 0, WEST, Soldier.Defender, 'pike'))
     const knowing = { ...state, science: [AIR, AIR] }
     const west = townAt(knowing, WEST)!
-    const gun = { kind: 'unit', soldier: Soldier.Defender, weapon: weaponByKey('anti-aircraft-gun').id }
+    // (The best it can make against aircraft: with Heavy aircraft known, the Air defense.)
+    const gun = { kind: 'unit', soldier: Soldier.Defender, weapon: weaponByKey('air-defense').id }
     const unseen = { ...knowing, units: knowing.units.map((one) => (one.id === 0 ? { ...one, hex: EAST } : one)) }
     expect(craftOrder(ground, unseen, 0, west, withMilitary({ aircraft: 0 }), craftOf(ground, unseen, 0), 0)).toBeNull()
     expect(craftOrder(ground, knowing, 0, west, withMilitary({ aircraft: 0 }), craftOf(ground, knowing, 0), 0)).toEqual(gun)

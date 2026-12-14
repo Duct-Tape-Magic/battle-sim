@@ -15,15 +15,16 @@ import { Government, GOVERNMENTS } from '../../data/governments.ts'
 import { isShelved, isSoldier } from '../../data/soldiers.ts'
 import { GONE_WEAPON, weaponByKey, WEAPONS } from '../../data/weapons.ts'
 import type { GameState } from './game.ts'
+import { carriesOf, isLandUnit, isShip } from '../units/unit.ts'
 import type { Unit } from '../units/unit.ts'
 
 /** The party state, a government and a discovery the game no longer has: a save may still hold them. */
 /** Discoveries that are gone: the party state's, and four that brought nothing of their own (PLAN.md decision 163). */
-const GONE_DISCOVERIES: readonly string[] = ['party-state', 'herding', 'navigation', 'physics', 'computers']
+const GONE_DISCOVERIES: readonly string[] = ['party-state', 'herding', 'navigation', 'physics', 'computers', 'ironclads', 'rocketry', 'heavy-jets']
 /** The discoveries that have another name now, by the name a saved game may hold: Submarines is Bombardment (14 December 2026). */
-const RENAMED_DISCOVERIES: Readonly<Record<string, string>> = { submarines: 'bombardment' }
-/** What a unit with a weapon that is no longer made carries when its game is loaded, by the weapon's key. Any other such weapon was the biplane: a fighter. */
-const NOW_MADE: Readonly<Record<string, string>> = { 'rocket-launcher': 'howitzer', submarine: 'destroyer' }
+const RENAMED_DISCOVERIES: Readonly<Record<string, string>> = { submarines: 'bombardment', 'metal-aircraft': 'heavy-aircraft' }
+/** What a unit with a weapon that is no longer made carries when its game is loaded, by the weapon's key. Any other such weapon was a fighter (the biplane, the fighter, the modern fighter): an attack helicopter. */
+const NOW_MADE: Readonly<Record<string, string>> = { 'rocket-launcher': 'howitzer', submarine: 'destroyer', ironclad: 'frigate', transport: 'frigate' }
 
 /**
  * The version of the save format. Raise it whenever the shape of a game
@@ -136,7 +137,7 @@ export function loadGame(saved: unknown, hexes?: number): GameState | null {
   // A save from when there were biplanes (decision 198): each is a fighter now, and a city that was building one builds a fighter.
   // The same for the rocket launcher (12 December 2026): each is a howitzer now. And for the submarine (14 December 2026): a destroyer.
   const made = (weapon: number | null): number | null =>
-    weapon !== null && WEAPONS[weapon]?.discovery === GONE_WEAPON ? weaponByKey(NOW_MADE[WEAPONS[weapon].key] ?? 'fighter').id : weapon
+    weapon !== null && WEAPONS[weapon]?.discovery === GONE_WEAPON ? weaponByKey(NOW_MADE[WEAPONS[weapon].key] ?? 'attack-helicopter').id : weapon
   const rearmed = (unit: Unit): Unit => ({
     ...(made(unit.weapon) === unit.weapon ? unit : { ...unit, weapon: made(unit.weapon) }),
     ...(unit.cargo ? { cargo: unit.cargo.map(rearmed) } : {}),
@@ -145,6 +146,19 @@ export function loadGame(saved: unknown, hexes?: number): GameState | null {
     .filter((unit) => !noMore(unit.soldier))
     .map((unit) => (typeof unit.fortified === 'boolean' ? unit : { ...unit, fortified: unit.dugIn && unit.owner !== game.player }))
     .map((unit) => (made(unit.weapon) === unit.weapon && !unit.cargo ? unit : rearmed(unit)))
+  // A save from when there were transports, which carried 8 (14 December 2026): each is a frigate now, which carries 4. One at
+  // sea with more aboard than its nation's ships there carry now has a second frigate beside it: nobody drowns for the change.
+  const cityHexes = new Set(game.cities.flat())
+  const extra: Unit[] = []
+  let nextId = typeof game.nextId === 'number' ? game.nextId : units.reduce((most, unit) => Math.max(most, unit.id), -1) + 1
+  for (const old of game.units) {
+    if (old.weapon === null || WEAPONS[old.weapon]?.key !== 'transport' || cityHexes.has(old.hex)) continue
+    const there = [...units, ...extra].filter((unit) => unit.owner === old.owner && unit.hex === old.hex)
+    const seats = there.reduce((sum, unit) => sum + (isShip(unit) ? carriesOf(unit) : 0), 0)
+    const now = units.find((unit) => unit.id === old.id)
+    if (now && there.filter(isLandUnit).length > seats) extra.push({ ...now, id: nextId++ })
+  }
+  const fleet = extra.length > 0 ? [...units, ...extra] : units
   // A save from when there was a party state: the nation it ruled is a kingdom, a revolution toward it is called
   // off, and nobody knows or works on its discovery any more.
   const gone = (id: number): boolean => GOVERNMENTS[id] === undefined
@@ -167,10 +181,10 @@ export function loadGame(saved: unknown, hexes?: number): GameState | null {
         }
       : one,
   )
-  // A save from before the jets were set apart (12 December 2026): a nation that knew the jet engine keeps what it could build, so it
-  // knows Heavy jets too. And a nation at work on a discovery that now needs something it does not know chooses again.
+  // A nation that knew All-metal aircraft knows Heavy aircraft now, and with it The helicopter, which Heavy aircraft needs since
+  // 14 December 2026. And a nation at work on a discovery that now needs something it does not know chooses again.
   const jets = science
-    .map((one) => (file.tree === undefined && one.known.includes('jet-engine') && !one.known.includes('heavy-jets') ? { ...one, known: [...one.known, 'heavy-jets'] } : one))
+    .map((one) => (one.known.includes('heavy-aircraft') && !one.known.includes('helicopter') ? { ...one, known: [...one.known, 'helicopter'] } : one))
     .map((one) => {
       const toward = one.researching === null ? undefined : DISCOVERIES.find((each) => each.key === one.researching)
       return toward && !toward.needs.every((need) => one.known.includes(need)) ? { ...one, researching: null } : one
@@ -191,5 +205,5 @@ export function loadGame(saved: unknown, hexes?: number): GameState | null {
   // Huts: a save from before there were any has none, and a list that is not hexes and finds is dropped.
   const huts = Array.isArray(game.huts) ? game.huts.filter((hex) => typeof hex === 'number') : undefined
   const opened = Array.isArray(game.opened) ? game.opened.filter((find) => typeof find === 'object' && find !== null && typeof find.hex === 'number') : undefined
-  return { ...game, units, explored, government, revolution, science: jets, towns, sightings, huts, opened }
+  return { ...game, units: fleet, nextId, explored, government, revolution, science: jets, towns, sightings, huts, opened }
 }

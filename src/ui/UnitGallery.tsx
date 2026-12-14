@@ -219,7 +219,7 @@ function supplyNote(weapon: WeaponDef): string {
   const attacks = attacksOf(weapon)
   const turns = airTurnsOf(weapon)
   if (turns > 0) {
-    const air = `In the air ${turns === 1 ? '1 turn' : `${turns} turns`}, then must be back at a base.`
+    const air = turns === Infinity ? 'Comes back to a base only for its attacks.' : `In the air ${turns === 1 ? '1 turn' : `${turns} turns`}, then must be back at a base.`
     return attacks > 0 ? `${air} Makes ${attacks === 1 ? '1 attack' : `${attacks} attacks`} between refuels: ${refuelOf(weapon)} money${attacks === 1 ? '' : ' for all of them, a share of that for fewer'}.` : air
   }
   // A vehicle that counts its attacks.

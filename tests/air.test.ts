@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { discoveryDef } from '../src/data/discoveries.ts'
+import { DISCOVERIES, discoveryDef } from '../src/data/discoveries.ts'
 import { Improvement } from '../src/data/improvements.ts'
 import { RAIL_PERCENT } from '../src/data/land.ts'
 import { RAIL_TURNS, ROAD_STEP, Route } from '../src/data/routes.ts'
@@ -63,17 +63,19 @@ function bomb(ground: Ground, state: GameState, unitId: number, hex: number, won
 }
 
 describe('the aircraft', () => {
-  it('are five, flown by Aircrew, and two of them are fighters', () => {
+  it('are four, flown by Aircrew: two bombers, the support plane and the attack helicopter', () => {
     const aircraft = weaponsNow().filter((weapon) => weapon.kind === 'aircraft')
-    expect(aircraft.map((weapon) => weapon.key)).toEqual(['fighter', 'bomber', 'jet-fighter', 'jet-bomber', 'support-plane'])
-    expect(aircraft.map((weapon) => weapon.name)).toEqual(['Fighter', 'Bomber', 'Modern fighter', 'Modern bomber', 'Support plane'])
-    expect(aircraft.map((weapon) => [weapon.attack, weapon.defense, weapon.movement, weapon.cost])).toEqual([[40, 40, 8, 150], [45, 30, 8, 250], [80, 50, 14, 400], [120, 60, 10, 800], [0, 40, 8, 300]])
+    expect(aircraft.map((weapon) => weapon.key)).toEqual(['bomber', 'jet-bomber', 'support-plane', 'attack-helicopter'])
+    expect(aircraft.map((weapon) => weapon.name)).toEqual(['Bomber', 'Modern bomber', 'Support plane', 'Attack helicopter'])
+    expect(aircraft.map((weapon) => [weapon.attack, weapon.defense, weapon.movement, weapon.cost])).toEqual([[45, 30, 8, 250], [120, 60, 10, 800], [0, 40, 8, 300], [30, 30, 4, 400]])
+    // The two fighters went on 14 December 2026: the attack helicopter took their place. The rules for a fighter stay, for no weapon made now.
     expect(FIGHTERS).toEqual(['fighter', 'jet-fighter'])
+    expect(FIGHTERS.map((key) => weaponByKey(key).discovery)).toEqual([GONE_WEAPON, GONE_WEAPON])
     // The biplane is no longer made (decision 198): it keeps its place in the table, and no list has it.
-    expect(WEAPONS).toHaveLength(40)
+    expect(WEAPONS).toHaveLength(41)
     // The rocket launcher went the same way on 12 December 2026.
-    // (37 since the submarine went, on 14 December 2026.)
-    expect(weaponsNow()).toHaveLength(37)
+    // (34 since the submarine, the ironclad, the transport and the two fighters went and the attack helicopter came, on 14 December 2026.)
+    expect(weaponsNow()).toHaveLength(34)
     expect(weaponByKey('rocket-launcher').discovery).toBe(GONE_WEAPON)
     expect(weaponByKey('biplane').discovery).toBe(GONE_WEAPON)
     expect(isAircraft(plane(0, 0, WEST))).toBe(true)
@@ -86,27 +88,32 @@ describe('the aircraft', () => {
     expect(rangeOf(unit(0, 0, WEST))).toBe(0)
   })
 
-  it('come with Flight, All-metal aircraft, The jet engine and Heavy jets, and the carrier with Naval aviation', () => {
-    expect(bringsOf('flight')).toEqual(['Fighter'])
-    expect(bringsOf('metal-aircraft')).toEqual(['Anti-aircraft gun', 'Bomber', 'Support plane'])
-    // The Modern fighter comes before the Modern bomber, and the Air defense before both.
-    expect(bringsOf('rocketry')).toEqual(['Air defense'])
-    expect(bringsOf('jet-engine')).toEqual(['Modern fighter'])
-    expect(bringsOf('heavy-jets')).toEqual(['Modern bomber'])
-    expect(discoveryDef('jet-engine').needs).toEqual(['metal-aircraft', 'rocketry'])
-    expect(discoveryDef('heavy-jets').needs).toEqual(['jet-engine'])
+  it('come with four discoveries, each its own, and the carrier with Naval aviation', () => {
+    // (The user, 14 December 2026: "The aircraft discoveries should be flight, which brings the bomber. Then helicopter, which
+    // brings the heli. Then heavy aircraft, which brings the support plane. Then jet engine, which brings the modern bomber. Get
+    // rid of the filler. No more heavy jets. allow anti-aircraft gun with flight. Allow air defense With Heavy aircraft. Delete rocketry.")
+    expect(bringsOf('flight')).toEqual(['Anti-aircraft gun', 'Bomber'])
+    expect(bringsOf('helicopter')).toEqual(['Attack helicopter'])
+    expect(bringsOf('heavy-aircraft')).toEqual(['Support plane', 'Air defense'])
+    expect(bringsOf('jet-engine')).toEqual(['Modern bomber'])
+    expect(discoveryDef('helicopter')).toMatchObject({ name: 'The helicopter', needs: ['flight'] })
+    expect(discoveryDef('heavy-aircraft')).toMatchObject({ name: 'Heavy aircraft', needs: ['helicopter', 'radio'] })
+    expect(discoveryDef('jet-engine').needs).toEqual(['heavy-aircraft', 'combined-arms'])
+    for (const gone of ['metal-aircraft', 'rocketry', 'heavy-jets']) expect(DISCOVERIES.map((one) => one.key)).not.toContain(gone)
     expect(bringsOf('naval-aviation')).toEqual(['Aircraft carrier'])
   })
 
   it('are flown by Operators only, and Operators carry nothing a soldier holds', () => {
     const { state } = twoCities(field())
     const knowing = learn(learn(learn(state, 0, 'engine'), 0, 'flight'), 0, 'steel')
-    const fighter = weaponByKey('fighter').id
+    const fighter = weaponByKey('bomber').id
     expect(orderBar(state, 0, WEST, { kind: 'unit', soldier: Soldier.Operator, weapon: fighter })).toBe('not yet discovered')
     expect(orderBar(knowing, 0, WEST, { kind: 'unit', soldier: Soldier.Operator, weapon: fighter })).toBe('')
     expect(orderBar(knowing, 0, WEST, { kind: 'unit', soldier: Soldier.Attacker, weapon: fighter })).toBe('only Operators run a machine')
     expect(orderBar(knowing, 0, WEST, { kind: 'unit', soldier: Soldier.Operator, weapon: weaponByKey('musket').id })).toBe('Operators run only vehicles, ships and aircraft')
-    const one = { ...knowing, units: [plane(0, 0, WEST, 'fighter'), unit(1, 0, WEST)] }
+    // A fighter is no longer made: nobody can order one, whatever the nation knows.
+    expect(orderBar(knowing, 0, WEST, { kind: 'unit', soldier: Soldier.Operator, weapon: weaponByKey('fighter').id })).not.toBe('')
+    const one = { ...knowing, units: [plane(0, 0, WEST), unit(1, 0, WEST)] }
     expect(rearmBar(one, 1, fighter)).toBe('only Operators run a machine')
     expect(rearmBar(one, 0, weaponByKey('musket').id)).toBe('Operators run only vehicles, ships and aircraft')
     expect(rearmBar(one, 0, weaponByKey('chariot').id)).toBe('an aircraft is re-armed as an aircraft')
@@ -129,7 +136,7 @@ describe('an aircraft over the map', () => {
   const ids = (units: readonly Unit[]): number[] => units.map((one) => one.id)
 
   it('flies a hex for each point of Movement over land and sea and over whatever stands there, and may not end over another nation', () => {
-    expect(AIRCRAFT_TURNS).toEqual({ fighter: 1, bomber: 2, 'jet-fighter': 2, 'jet-bomber': 3, 'support-plane': 4 })
+    expect(AIRCRAFT_TURNS).toEqual({ fighter: 1, bomber: 2, 'jet-fighter': 2, 'jet-bomber': 3, 'support-plane': 4, 'attack-helicopter': Infinity })
     expect(['fighter', 'bomber', 'jet-fighter', 'jet-bomber'].map((key) => weaponByKey(key).movement)).toEqual([8, 8, 14, 10])
     expect(airTurns(plane(0, 0, WEST))).toBe(2)
     expect(airTurns(unit(0, 0, WEST))).toBe(0)
@@ -348,9 +355,9 @@ describe('an air attack', () => {
   })
 
   it('is one of only so many, and the aircraft is then refuelled at a base for the money its weapon names', () => {
-    expect(AIRCRAFT_ATTACKS).toEqual({ fighter: 1, bomber: 3, 'jet-fighter': 2, 'jet-bomber': 4, 'support-plane': 0 })
+    expect(AIRCRAFT_ATTACKS).toEqual({ fighter: 1, bomber: 3, 'jet-fighter': 2, 'jet-bomber': 4, 'support-plane': 0, 'attack-helicopter': 7 })
     // The bombers' were doubled and made four times as much on 12 December 2026 (160 and 200).
-    expect(AIRCRAFT_REFUEL).toEqual({ fighter: 70, bomber: 320, 'jet-fighter': 160, 'jet-bomber': 800, 'support-plane': 0 })
+    expect(AIRCRAFT_REFUEL).toEqual({ fighter: 70, bomber: 320, 'jet-fighter': 160, 'jet-bomber': 800, 'support-plane': 0, 'attack-helicopter': 420 })
     expect(attacksOf(weaponByKey('bomber'))).toBe(3)
     expect(attacksOf(weaponByKey('musket'))).toBe(0)
     expect(attacksLeft(plane(0, 0, WEST))).toBe(3)
@@ -569,15 +576,15 @@ describe('an aircraft carrier', () => {
     const sailed = moveUnit(ground, full, 0, FURTHER)!.game
     expect([1, 2, 3, 4, 5, 6, 7, 8].map((id) => unitById(sailed, id)!.hex)).toEqual([1, 2, 3, 4, 5, 6, 7, 8].map(() => FURTHER))
     // Beside a ship built to carry soldiers, the land units that ship has room for take no place on the carrier.
-    const beside = port(ship(0, 0, OFFSHORE), ship(10, 0, OFFSHORE, 'transport'), ...five)
+    const beside = port(ship(0, 0, OFFSHORE), ship(10, 0, OFFSHORE, 'frigate'), ship(11, 0, OFFSHORE, 'frigate'), ...five)
     expect(roomToLand(beside, 0, OFFSHORE)).toBe(8)
     // A tank aboard with no attacks left is refilled as in a city (decision 203); aboard another ship it is not.
     const onCarrier = { ...port(ship(0, 0, OFFSHORE), { ...tank(1, OFFSHORE), fired: 4 }), treasury: [100, 0] }
     expect(refuelSide(onCarrier, 0)).toMatchObject({ paid: 60, units: 1, vehicles: 1 })
-    const onTransport = { ...port(ship(0, 0, OFFSHORE, 'transport'), { ...tank(1, OFFSHORE), fired: 4 }), treasury: [100, 0] }
-    expect(refuelSide(onTransport, 0)).toMatchObject({ paid: 0, units: 0 })
-    // Thirty turns aboard a transport and it is still there: no count of turns runs against it.
-    let atSea: GameState = onTransport
+    const onFrigate = { ...port(ship(0, 0, OFFSHORE, 'frigate'), { ...tank(1, OFFSHORE), fired: 4 }), treasury: [100, 0] }
+    expect(refuelSide(onFrigate, 0)).toMatchObject({ paid: 0, units: 0 })
+    // Thirty turns aboard a frigate and it is still there: no count of turns runs against it.
+    let atSea: GameState = onFrigate
     for (let turn = 0; turn < 30; turn++) atSea = restSide(atSea, 0)
     expect(unitById(atSea, 1)).toBeDefined()
     // It carries them over the water, and they are lost with it.
@@ -603,7 +610,7 @@ describe('an aircraft carrier', () => {
     expect(adrift(ground, [plane(1, 0, OFFSHORE)], new Set())).toHaveLength(1)
     expect(adrift(ground, [ship(0, 0, OFFSHORE), plane(1, 0, OFFSHORE)], new Set())).toEqual([])
     // A ship that carries soldiers is no base for it.
-    expect(adrift(ground, [ship(0, 0, OFFSHORE, 'transport'), plane(1, 0, OFFSHORE)], new Set())).toHaveLength(1)
+    expect(adrift(ground, [ship(0, 0, OFFSHORE, 'frigate'), plane(1, 0, OFFSHORE)], new Set())).toHaveLength(1)
     // One in the air over the water needs nothing under it.
     expect(adrift(ground, [{ ...plane(1, 0, OFFSHORE), aloft: 0 }], new Set())).toEqual([])
   })
@@ -784,7 +791,7 @@ describe('a railroad', () => {
 })
 
 describe("the computer's air force", () => {
-  const AIR = { ...KNOWN, known: [...KNOWN.known, 'engine', 'flight', 'radio', 'electricity', 'metal-aircraft'] }
+  const AIR = { ...KNOWN, known: [...KNOWN.known, 'engine', 'flight', 'radio', 'electricity', 'helicopter', 'heavy-aircraft'] }
 
   it('wants bombers by its cities, more at war, and a fighter or two', () => {
     const six = [0, 1, 2, 3, 4, 5].map((k) => at(k, 0))
@@ -795,23 +802,20 @@ describe("the computer's air force", () => {
     expect(airPlan(state, 1)).toEqual({ fighters: 0, bombers: 0 })
   })
 
-  it('orders a fighter, then bombers, and turns an old aircraft into a newer one of its kind', () => {
+  it('orders bombers, never a fighter or an attack helicopter, and turns an old bomber into a newer one', () => {
     const { state } = twoCities(field())
     const knowing = { ...state, science: [AIR, KNOWN] }
-    expect(aircraftFor(knowing, 0, true)!.key).toBe('fighter')
+    // No fighter is made any more; and the attack helicopter, which it knows, is neither to it.
+    expect(aircraftFor(knowing, 0, true)).toBeNull()
     expect(aircraftFor(knowing, 0, false)!.key).toBe('bomber')
-    expect(aircraftFor(state, 0, true)).toBeNull()
+    expect(aircraftFor(state, 0, false)).toBeNull()
     const plan = { fighters: 1, bombers: 1 }
-    expect(aircraftOrder(knowing, 0, townAt(knowing, WEST)!, plan)).toEqual({ kind: 'unit', soldier: Soldier.Operator, weapon: weaponByKey('fighter').id })
-    const one = { ...knowing, units: [plane(0, 0, WEST, 'fighter')] }
-    expect(aircraftOrder(one, 0, townAt(one, WEST)!, plan)).toEqual({ kind: 'unit', soldier: Soldier.Operator, weapon: weaponByKey('bomber').id })
-    expect(aircraftOrder({ ...one, units: [...one.units, plane(1, 0, WEST)] }, 0, townAt(one, WEST)!, plan)).toBeNull()
+    expect(aircraftOrder(knowing, 0, townAt(knowing, WEST)!, plan)).toEqual({ kind: 'unit', soldier: Soldier.Operator, weapon: weaponByKey('bomber').id })
+    const one = { ...knowing, units: [plane(1, 0, WEST)] }
+    expect(aircraftOrder(one, 0, townAt(one, WEST)!, plan)).toBeNull()
     expect(betterAircraft(one, 0, one.units[0])).toBeNull()
     const jets = { ...one, science: [{ ...AIR, known: [...AIR.known, 'jet-engine'] }, KNOWN] }
-    expect(betterAircraft(jets, 0, one.units[0])!.key).toBe('jet-fighter')
-    expect(betterAircraft(jets, 0, plane(1, 0, WEST))).toBeNull()
-    const heavy = { ...one, science: [{ ...AIR, known: [...AIR.known, 'jet-engine', 'heavy-jets'] }, KNOWN] }
-    expect(betterAircraft(heavy, 0, plane(1, 0, WEST))!.key).toBe('jet-bomber')
+    expect(betterAircraft(jets, 0, plane(1, 0, WEST))!.key).toBe('jet-bomber')
   })
 
   it('wants an anti-aircraft gun in a city an enemy aircraft can reach', () => {

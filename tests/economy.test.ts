@@ -1322,7 +1322,8 @@ describe('science', () => {
   })
 
   it('has a tree in which everything a discovery needs comes before it, in the same age or an earlier one', () => {
-    expect(DISCOVERIES).toHaveLength(63)
+    // (61 since 14 December 2026: Ironclads, Rocketry and Heavy jets went, and The helicopter came.)
+    expect(DISCOVERIES).toHaveLength(61)
     const seen = new Map<string, number>()
     for (const one of DISCOVERIES) {
       for (const need of one.needs) {
@@ -1351,11 +1352,10 @@ describe('science', () => {
   it('has a fixed price by its age, whatever the nation knows and whatever it learns first', () => {
     expect(AGE_PRICES).toEqual([40, 150, 400, 900, 1600, 2600])
     for (const one of DISCOVERIES) expect(priceOfDiscovery(one.key)).toBe(OWN_PRICES[one.key] ?? AGE_PRICES[one.age - 1])
-    // Four cost more than their age: the long road from the Modern tank to the jets (12 December 2026).
-    expect(OWN_PRICES).toEqual({ entrenchment: 6000, rocketry: 8000, 'jet-engine': 20000, 'heavy-jets': 24000 })
-    // From Combined arms to Heavy jets a nation must make Rocketry, the jet engine and Heavy jets: 52 turns at 1,000 science a turn.
-    expect(discoveryDef('rocketry').needs).toContain('combined-arms')
-    expect(priceOfDiscovery('rocketry') + priceOfDiscovery('jet-engine') + priceOfDiscovery('heavy-jets')).toBe(52000)
+    // Two cost more than their age (12 December 2026). Rocketry (8,000) and Heavy jets (24,000) did too, until they went on 14 December 2026.
+    expect(OWN_PRICES).toEqual({ entrenchment: 6000, 'jet-engine': 20000 })
+    // The jet engine still comes after the Modern tank: 20 turns at 1,000 science a turn from Combined arms and Heavy aircraft.
+    expect(discoveryDef('jet-engine').needs).toContain('combined-arms')
     // Dearer age by age, and each step smaller than the last: 3.75, 2.67, 2.25, 1.78 and 1.63 times.
     const steps = AGE_PRICES.slice(1).map((price, k) => price / AGE_PRICES[k])
     steps.forEach((step, k) => {
@@ -1364,7 +1364,8 @@ describe('science', () => {
     })
     // All but those four cost about what the whole tree did when the price went by how many a nation had made (62,025).
     const whole = DISCOVERIES.reduce((sum, one) => sum + priceOfDiscovery(one.key), 0)
-    expect(whole).toBe(56250 + 58000)
+    // (83,250 since 14 December 2026: Ironclads, Rocketry and Heavy jets went and The helicopter came.)
+    expect(whole).toBe(83250)
     // Choosing one changes the price of no other: Writing costs the same before Farming and after it, and after forty more.
     const toward = (state: GameState, key: string): number => discoveryCost(setResearch(state, 0, key), 0)
     expect(toward(fresh, 'writing')).toBe(40)
