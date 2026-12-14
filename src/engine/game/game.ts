@@ -115,6 +115,8 @@ export interface Town {
   readonly asked?: readonly number[]
   /** The city chooses its own city improvements (src/engine/city/governor.ts). Absent means it waits for orders. */
   readonly autoBuilds?: boolean
+  /** The share of its open land the player's Settlers on auto keep as forest, in percent, or -1 to leave its forest alone (src/engine/units/forest.ts). Absent means the nation's share. */
+  readonly forestShare?: number
 }
 
 /** A nation's revolution: the government it is changing to, and the turns until that begins. */
@@ -207,6 +209,8 @@ export interface GameState {
   readonly playbooks?: readonly (Playbook | null)[]
   /** For each nation its three bots play, the table they play by (see src/engine/bots/table.ts); null for a nation the old rivals play. */
   readonly bots?: readonly (BotTable | null)[]
+  /** The share of a city's open land the player's Settlers on auto keep as forest, in percent (src/engine/units/forest.ts). Absent, as in a game saved before there was one, means they leave forest alone. */
+  readonly forestShare?: number
   /** For each nation, the turns on which it lost a city of late, taken or destroyed (see `lossesOf`). */
   readonly losses?: readonly (readonly number[])[]
   /** For each such nation, the city its field army is going for together, or null (see src/engine/bots/campaign.ts). */
@@ -503,10 +507,10 @@ export function takeCity(game: GameState, nation: number, hex: number): GameStat
     ...game,
     ...(loser >= 0 ? lossesWith(game, loser) : {}),
     cities,
-    // What it was building is lost: its new holder gives it a new order, and it is off auto for what it builds.
+    // What it was building is lost: its new holder gives it a new order, and it is off auto for what it builds. Its forest goes by its new nation's share.
     towns: game.towns.map((town) => {
       if (town.hex !== hex) return town
-      const { autoBuilds: _was, ...rest } = town
+      const { autoBuilds: _was, forestShare: _share, ...rest } = town
       return { ...rest, shields: 0, build: null }
     }),
     // A nation that is finished has nothing more to say.

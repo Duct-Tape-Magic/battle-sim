@@ -968,6 +968,19 @@ select {
   accent-color: var(--accent);
 }
 
+/* The share of forest Settlers on auto keep: two lists, each with its words before it. */
+.forest-setting {
+  margin-top: 10px;
+}
+
+.forest-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
 /* The land a city works: the map's own hexes, with a ring on each one a citizen works. */
 .land-map {
   position: relative;

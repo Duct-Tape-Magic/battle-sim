@@ -14,7 +14,7 @@ import { AGE_PRICES, AGES, CATCH_UP_PERCENT, DISCOVERIES, OWN_PRICES } from '../
 import { DIFFICULTIES } from '../data/nations.ts'
 import { CELEBRATE_FROM, CONTENT_CITIZENS, END_TURN, REVOLT_TURNS, SCIENTIST_YIELD, SETTLERS_FOOD, SPECIALIST_YIELD, START_TREASURY, SUPERPOWER_SHARE, UNIT_SUPPORT, WINS_PER_PROMOTION } from '../data/economy.ts'
 import { CORRUPTION_MOST, GOVERNMENTS, REVOLUTION_TURNS, UNREST_STEP } from '../data/governments.ts'
-import { CLEAR, FARM_FOOD, GOLD, IMPROVE_TURNS, IMPROVE_TURNS_USUAL, MINE_PRODUCTION, PLANT, POOR_RULE_FROM, RAIL_PERCENT, RICH_TRADE_FROM, SPECIALS, TERRAIN_YIELD } from '../data/land.ts'
+import { CLEAR, FARM_FOOD, FOREST_SHARE_START, GOLD, IMPROVE_TURNS, IMPROVE_TURNS_USUAL, MINE_PRODUCTION, PLANT, POOR_RULE_FROM, RAIL_PERCENT, RICH_TRADE_FROM, SPECIALS, TERRAIN_YIELD } from '../data/land.ts'
 import { DUG_IN_PERCENT, ENTRENCHED_PERCENT, Terrain, terrainDef } from '../data/terrain.ts'
 import { RAIL_TURNS } from '../data/routes.ts'
 import { RANGER_HILLS_PERCENT, RANGER_MOUNTAIN_PERCENT, Soldier, soldierDef, TRAIN_TURNS } from '../data/soldiers.ts'
@@ -67,7 +67,7 @@ export const MANUAL: readonly Chapter[] = [
         'Press End turn (or Enter). The Science window comes up: choose Farming or Bronze working to work toward.',
         `Settlers need a city of 2 citizens and take one with them. Until they found a city they eat ${SETTLERS_FOOD} Food a turn from the city that built them, and if its store of Food runs out they are lost.`,
         'Found a second city a few hexes away, on grassland or plains, with a river, the sea or a special resource in reach. Keep doing this: more cities mean more of everything, until your government can rule no more of them in peace.',
-        'Set a unit of Settlers to Auto in a city. They lay roads and farmland, dig mines and clear jungle on its land by themselves, and go on to your nearest other city when it is done.',
+        'Set a unit of Settlers to Auto in a city. They lay roads and farmland, dig mines, clear jungle and keep a share of the land as forest by themselves, and go on to your nearest other city when it is done.',
         'When your cities grow and people turn unhappy, build a Temple, or move a little of your Trade to Luxury with the arrows in the top bar.',
         'Sooner or later a rival walks up and speaks. Peace lets you grow. War lets you take cities, if your army is the better one.',
         'Your rivals look for cities with nobody in them, and the first swords are about by turn 50. Clubs and spears do not hold against swords, and pikes do: learn Bronze working and then Drill early, and put Defenders with pikes in the cities a rival can reach.',
@@ -249,6 +249,7 @@ export const MANUAL: readonly Chapter[] = [
       text(`Settlers eat ${SETTLERS_FOOD} Food a turn from the city that built them, for as long as they are in the field, and cost it ${UNIT_SUPPORT} Production like any unit. A city with no Food left in its store loses its Settlers before it loses a citizen, and if the city is taken or razed its Settlers are lost with it. The Settlers you start with eat nothing.`),
       text('A special resource stays with its hex when the land changes, and becomes the resource of the new land: clear a forest with Game and you have plains with Horses.'),
       text('Tick Auto on a unit of Settlers in a city and they improve that city\'s land by themselves, the hexes its citizens work first. When it is done they go on to your nearest other city with land left to improve, and come off Auto only when there is none. An enemy unit can wreck what stands on a hex.'),
+      text(`Settlers on auto also keep a share of each city's land as forest. Of a city's forest, grassland, plains, jungle and wetland, so much is to be forest: where there is more they clear it, the forest that could be farmed first, and where there is less they plant it, jungle and wetland first and then the land that cannot be farmed. A new game starts at ${FOREST_SHARE_START}%. Under the city's land on the city screen you set the share for every city, and another for that city if you like; "Leave forest alone" stops it, and a game saved before there was a share starts there. A hex with a special resource is never changed and is not counted. Clearing takes Farming and planting takes Bronze working. The rivals' Settlers leave forest alone.`),
     ],
   },
   {

@@ -132,6 +132,8 @@ export const PLANT: Readonly<Record<number, LandWork>> = {
 /** The discoveries a nation needs before its Settlers can clear land, and plant forest. */
 export const CLEAR_DISCOVERY = 'farming'
 export const PLANT_DISCOVERY = 'bronze-working'
+/** The share of a city's open land the player's Settlers on auto keep as forest, in percent, as a new game sets it (src/engine/units/forest.ts). */
+export const FOREST_SHARE_START = 30
 
 /** Trade from a river through a hex of land, and from a road on open land. */
 export const RIVER_TRADE = 1

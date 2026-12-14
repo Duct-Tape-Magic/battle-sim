@@ -21,6 +21,8 @@ import { answerTalk, declareWar, meetingPlace } from '../engine/diplomacy/diplom
 import { buy, changeTrade, disband, orderName, rearm, rehome, rehomeBar, setAuto, setBuild, setRates, toggleWork } from '../engine/city/build.ts'
 import type { Trade } from '../engine/city/build.ts'
 import { allAutoBuilds, autoBuilds, setAutoBuilds } from '../engine/city/governor.ts'
+import { setCityForest, setNationForest } from '../engine/units/forest.ts'
+import type { ForestShare } from '../engine/units/forest.ts'
 import { budgetOf, partsBuilt, ratesOf } from '../engine/city/city.ts'
 import type { TurnEvent } from '../engine/city/turn.ts'
 import {
@@ -928,6 +930,20 @@ export function App() {
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [ground, game, selected, over],
+  )
+  const handleForest = useCallback(
+    (share: ForestShare | 'nation') => {
+      if (free()) setGame(setCityForest(game, game.player, selected, share))
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [game, selected, over],
+  )
+  const handleNationForest = useCallback(
+    (share: ForestShare) => {
+      if (free()) setGame(setNationForest(game, share))
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [game, over],
   )
   const handleAllAutoBuilds = useCallback(
     (on: boolean) => {
@@ -2021,6 +2037,8 @@ export function App() {
             onAuto={handleCityAuto}
             onAutoBuilds={handleAutoBuilds}
             onAllAutoBuilds={handleAllAutoBuilds}
+            onForest={handleForest}
+            onNationForest={handleNationForest}
             onToggleWork={handleToggleWork}
             onChangeTrade={handleChangeTrade}
           />

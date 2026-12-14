@@ -4,7 +4,7 @@ import { isAircraft, isLandUnit, isUnarmed, unitName, unitWeapon } from '../engi
 import type { Unit } from '../engine/units/unit.ts'
 import { paintUnit } from '../render/unitArt.ts'
 import { Picture } from './UnitGallery.tsx'
-import { BuildChoices, Buildings, BuildNow, Citizens, FoodStore, LandMap, People, Resources, sizeOf } from './CityPanel.tsx'
+import { BuildChoices, Buildings, BuildNow, Citizens, FoodStore, ForestSetting, LandMap, People, Resources, sizeOf } from './CityPanel.tsx'
 import type { CityProps } from './CityPanel.tsx'
 import { autoBuilds } from '../engine/city/governor.ts'
 
@@ -112,6 +112,7 @@ export function CityDialog(props: Props) {
         <section className="city-column is-land" aria-label="The city's land and its units">
           <div className="city-box">
             <LandMap {...props} />
+            {props.mine && <ForestSetting {...props} />}
           </div>
           <div className="city-box">
             <CityUnits units={units} aboard={props.aboard} city={town.hex} color={props.game.nations[props.game.player].color} onSelect={onSelectUnit} />

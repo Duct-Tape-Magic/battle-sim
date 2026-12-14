@@ -29,6 +29,7 @@ import { SPECIAL_RESOURCE } from '../map/types.ts'
 import { canImprove, canLayRail, knows, scienceOf } from '../science/science.ts'
 import type { LandChange } from '../map/development.ts'
 import { landOf, outputOf, yieldOf } from '../city/city.ts'
+import { forestWork } from './forest.ts'
 import { marchToward, routeTo, SPENT } from './movement.ts'
 import { isSettlers } from './unit.ts'
 import type { Build, Unit } from './unit.ts'
@@ -232,10 +233,14 @@ function foundCityNow(ground: Ground, game: GameState, unitId: number): { game: 
  * a road brings Trade; then jungle and wetland cleared to grassland, unless
  * the hex holds a special resource, which clearing would lose; and last a
  * railroad where it brings more of something: half again, rounded down, is
- * more only of what the hex gives 2 or more of. They leave forest alone.
- * Null for nothing.
+ * more only of what the hex gives 2 or more of. They leave forest alone,
+ * but for the player's, who first clear and plant to keep each city's land
+ * to the share of forest the player set (see forest.ts). Null for nothing.
  */
 export function autoBuild(ground: Ground, game: GameState, nation: number, hex: number): Build | null {
+  // The forest comes before anything else on its hex: land to be planted is not farmed first.
+  const forest = forestWork(ground, game, nation, hex)
+  if (forest) return forest
   // The answer comes of the land and of what the nation knows, and every Settlers of a nation asks about the same hexes in a turn: it is kept for both as they are.
   const known = scienceOf(game, nation).known
   if (!builds || builds.development !== ground.development || builds.map !== ground.map || builds.neighbors !== ground.neighbors || builds.known !== known) {

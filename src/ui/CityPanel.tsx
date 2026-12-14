@@ -23,6 +23,9 @@ import {
 } from '../engine/city/build.ts'
 import { asksOf } from '../engine/city/asks.ts'
 import { autoBuilds, GOVERNOR_TURNS, improvementFor, spareIncome } from '../engine/city/governor.ts'
+import { cityForest, FOREST_SHARES, forestPlan, nationForest } from '../engine/units/forest.ts'
+import type { ForestShare } from '../engine/units/forest.ts'
+import { canClear, canPlant } from '../engine/units/settlers.ts'
 import type { Ask, Need } from '../engine/city/asks.ts'
 import type { Trade } from '../engine/city/build.ts'
 import {
@@ -80,6 +83,10 @@ export interface CityProps {
   onAutoBuilds: (on: boolean) => void
   /** Put every city of the player on auto for what it builds, or take every one off. */
   onAllAutoBuilds: (on: boolean) => void
+  /** Set the share of the city's land Settlers on auto keep as forest: null to leave it alone, 'nation' to follow the nation's. */
+  onForest: (share: ForestShare | 'nation') => void
+  /** Set the share for every city that has none of its own. */
+  onNationForest: (share: ForestShare) => void
   onToggleWork: (land: number) => void
   /** Give one of the city's specialists the next trade. */
   onChangeTrade: (from: Trade) => void
@@ -548,6 +555,59 @@ export function LandMap({ ground, game, image, town, locked, onAuto, onToggleWor
         Auto: the city places its own citizens, and keeps enough off the land to stay in order.
       </label>
     </>
+  )
+}
+
+/** A share as a choice in a list, and back. */
+const shareValue = (share: ForestShare | 'nation'): string => (share === 'nation' ? 'nation' : share === null ? 'alone' : String(share))
+const shareOf = (value: string): ForestShare | 'nation' => (value === 'nation' ? 'nation' : value === 'alone' ? null : Number(value))
+
+/** How much of the city's land Settlers on auto keep as forest: the city's own share, and the nation's. */
+export function ForestSetting({ ground, game, town, locked, onForest, onNationForest }: Props) {
+  const nation = nationForest(game)
+  const plan = forestPlan(ground, game, game.player, town.hex)
+  const shares = FOREST_SHARES.map((share) => (
+    <option key={share} value={share}>
+      {share}% forest
+    </option>
+  ))
+  // What stands in the way of the work, if anything does.
+  const short = plan && plan.forest < plan.aim && !canPlant(game, game.player)
+  const over = plan && plan.forest > plan.aim && !canClear(game, game.player)
+  return (
+    <div className="forest-setting">
+      <label className="forest-row">
+        Forest, for Settlers on auto. This city:
+        <select value={shareValue(cityForest(town))} disabled={locked} onChange={(e) => onForest(shareOf(e.target.value))}>
+          <option value="nation">As every city ({nation === null ? 'left alone' : `${nation}%`})</option>
+          <option value="alone">Leave forest alone</option>
+          {shares}
+        </select>
+      </label>
+      <label className="forest-row">
+        Every city:
+        <select
+          value={shareValue(nation)}
+          disabled={locked}
+          onChange={(e) => {
+            const share = shareOf(e.target.value)
+            if (share !== 'nation') onNationForest(share)
+          }}
+        >
+          <option value="alone">Leave forest alone</option>
+          {shares}
+        </select>
+      </label>
+      <p className="muted">
+        {plan
+          ? `Of this city's ${plan.open} ${plan.open === 1 ? 'hex' : 'hexes'} of forest, grassland, plains, jungle and wetland, ${plan.forest} ${plan.forest === 1 ? 'is' : 'are'} forest. Settlers on auto ${
+              plan.forest === plan.aim ? `keep it at ${plan.aim}` : `make it ${plan.aim}, by ${plan.forest > plan.aim ? 'clearing' : 'planting'}`
+            }. A hex with a special resource is left as it is, and is not counted.`
+          : 'Settlers on auto leave the forest of this city as it is.'}
+        {short && ' Your Settlers cannot plant forest yet: that takes Bronze working.'}
+        {over && ' Your Settlers cannot clear forest yet: that takes Farming.'}
+      </p>
+    </div>
   )
 }
 

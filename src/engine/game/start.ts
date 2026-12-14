@@ -8,7 +8,7 @@
  * setup always give the same start.
  */
 
-import { SPECIALS } from '../../data/land.ts'
+import { FOREST_SHARE_START, SPECIALS } from '../../data/land.ts'
 import { SPECIAL_RESOURCE } from '../map/types.ts'
 import { SITE_NEAR, SITE_ON, SITE_RIVER, SITE_SPECIAL } from '../../data/cities.ts'
 import { START_RATES, START_TREASURY } from '../../data/economy.ts'
@@ -193,6 +193,8 @@ export function startGame(ground: Ground, setup: GameSetup): GameState {
     talks: [],
     difficulty: setup.difficulty,
     grades,
+    // A person's Settlers on auto keep a share of each city's land as forest from the start; the computer's nations have no share.
+    ...(setup.player >= 0 ? { forestShare: FOREST_SHARE_START } : {}),
     ...(setup.bots ? { bots: grades.map((grade, nation) => (nation === setup.player ? null : (TRAINED_BOTS[grade] ?? null))) } : {}),
     ...freshRule(nations.length),
   }
