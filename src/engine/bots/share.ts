@@ -16,6 +16,7 @@
 import { discoveryDef, priceOfDiscovery } from '../../data/discoveries.ts'
 import { hasMet, inPlay, lossesOf } from '../game/game.ts'
 import type { GameState } from '../game/game.ts'
+import { powerHeld } from '../game/power.ts'
 import { discoveryCost, openDiscoveries, scienceOf } from '../science/science.ts'
 import type { BotTable } from './table.ts'
 
@@ -110,4 +111,67 @@ export function shareNow(game: GameState, nation: number, table: BotTable): numb
   const usual = isAlone(game, nation, table) ? Math.min(inAge, table.government.shareAlone ?? 100) : inAge
   const share = Math.max(war, usual + table.government.shareLost * lossesOf(game, nation))
   return Math.max(0, Math.min(100, share))
+}
+
+/** Every nation's Power, kept while the units and the cities stand as they were. */
+const STANDINGS = new WeakMap<GameState['units'], { towns: GameState['towns']; cities: GameState['cities']; power: number[] }>()
+
+function standingsOf(game: GameState): { power: number[] } {
+  const kept = STANDINGS.get(game.units)
+  if (kept && kept.towns === game.towns && kept.cities === game.cities) return kept
+  const made = { towns: game.towns, cities: game.cities, power: game.nations.map((_, one) => powerHeld(game, one)) }
+  STANDINGS.set(game.units, made)
+  return made
+}
+
+/**
+ * The nation that is far ahead as a rival that teams up sees it (`teamAt`), or -1: the nation in play with the most Power, when
+ * that is at least its table's share of the next nation's and it is not the rival itself. The Power window shows a player the
+ * same of every nation. A rival short of its first cities joins nothing, and one without the number never does.
+ */
+export function farAhead(game: GameState, nation: number, table: BotTable): number {
+  const at = table.government.teamAt ?? 0
+  if (at <= 0) return -1
+  if ((game.cities[nation] ?? []).length < Math.round(table.cities.firstCities ?? 0)) return -1
+  const held = standingsOf(game).power
+  let top = -1
+  let most = -1
+  let next = -1
+  for (let one = 0; one < game.nations.length; one++) {
+    if (!inPlay(game, one)) continue
+    const has = held[one]
+    if (has > most) {
+      next = most
+      most = has
+      top = one
+    } else if (has > next) next = has
+  }
+  if (top < 0 || top === nation || next < 0) return -1
+  return most * 100 >= at * next ? top : -1
+}
+
+/**
+ * For the Power window: the lead the rivals of a game team up at, in parts in 100 (0 if none of them teams up), and the nation
+ * that is that far ahead of every other now, or -1.
+ */
+export function teamedOn(game: GameState): { readonly lead: number; readonly nation: number } {
+  let at = 0
+  for (const table of game.bots ?? []) {
+    const one = table?.government.teamAt ?? 0
+    if (one > 0 && (at === 0 || one < at)) at = one
+  }
+  if (at <= 0) return { lead: 0, nation: -1 }
+  const { power } = standingsOf(game)
+  let top = -1
+  let most = -1
+  let next = -1
+  for (let one = 0; one < game.nations.length; one++) {
+    if (!inPlay(game, one)) continue
+    if (power[one] > most) {
+      next = most
+      most = power[one]
+      top = one
+    } else if (power[one] > next) next = power[one]
+  }
+  return { lead: Math.round(at - 100), nation: top >= 0 && next >= 0 && most * 100 >= at * next ? top : -1 }
 }

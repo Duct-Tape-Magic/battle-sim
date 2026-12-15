@@ -35,7 +35,7 @@ import { keepSettlers, rehomeUnpaid } from '../ai/support.ts'
 import { fortifyRested } from '../units/fortify.ts'
 import { hangarOf, isSettlers } from '../units/unit.ts'
 import { gridDistance } from '../hex/grid.ts'
-import { bestSite, civicBuys, civicOrder, claimsOf, feedsSettlers, isCivic, landPlan, landToImprove, landWaiting, runCaravans, runSettlers, spareBuilding } from './cities.ts'
+import { atFirstCities, bestSite, civicBuys, civicOrder, claimsOf, feedsSettlers, firstCityPlan, isCivic, landPlan, landToImprove, landWaiting, runCaravans, runSettlers, spareBuilding } from './cities.ts'
 import { runBotDiplomacy } from './diplomacy.ts'
 import { carrierFirst, isCarrierOrder } from './fleet.ts'
 import { runInvasion } from './invasion.ts'
@@ -77,14 +77,17 @@ export function runOrders(ground: Ground, start: GameState, nation: number, tabl
   let settlers =
     game.units.filter((unit) => unit.owner === nation && isSettlers(unit)).length +
     towns.filter((town) => town.build?.kind === 'unit' && town.build.soldier === Soldier.Settlers && town.shields > 0).length
-  const mostSettlers = 1 + Math.floor(towns.length / Math.max(1, byAge(table.cities, 'settlersEvery', ageOf(game, nation))))
+  // At its first cities (`firstCities`): every city makes Settlers before anything else, each unit for a place of its own, and the military has no city.
+  // (Only while it knows of a place for one more city: a nation with nowhere left to settle goes on as any other.)
+  const opening = atFirstCities(game, nation, table) && towns.some((town) => bestSite(ground, game, nation, town.hex, table) >= 0)
+  const mostSettlers = opening ? towns.length : 1 + Math.floor(towns.length / Math.max(1, byAge(table.cities, 'settlersEvery', ageOf(game, nation))))
   const improve = landToImprove(ground, game, nation)
   // A table that keeps Settlers on the land (`landPer`): it may have as many more as its plan asks, beyond those for new cities.
   const land = landPlan(ground, game, nation, table)
   // Those on their way to the land count: the Settlers at no work, and those in work in its cities, beyond what its cities-to-be take.
   let tillers = Math.max(0, settlers - land.atWork - mostSettlers)
   // The places its Settlers and the cities building Settlers have taken: a city orders more only for a place still free.
-  const claimed = claimsOf(ground, game, nation, table)
+  const claimed = claimsOf(ground, game, nation, opening && (table.cities.claims ?? 0) < 0.5 ? { ...table, cities: { ...table.cities, claims: 1 } } : table)
   // Its wonders are built in the city that makes the most.
   const wonderCity = [...towns].sort((a, b) => made(b) - made(a) || a.hex - b.hex)[0].hex
 
@@ -117,7 +120,7 @@ export function runOrders(ground: Ground, start: GameState, nation: number, tabl
       if (wanted.kind === 'unit' && wanted.soldier === Soldier.Settlers) {
         settlers++
         if (settlers - land.atWork > mostSettlers) tillers++
-        if ((table.cities.claims ?? 0) >= 0.5) {
+        if (opening || (table.cities.claims ?? 0) >= 0.5) {
           const site = bestSite(ground, game, nation, town.hex, table, claimed)
           if (site >= 0) claimed.push(site)
         }
@@ -131,7 +134,8 @@ export function runOrders(ground: Ground, start: GameState, nation: number, tabl
     const site = bestSite(ground, game, nation, town.hex, table, claimed)
     return feedsSettlers(ground, game, town, site >= 0 ? gridDistance(ground.map, town.hex, site) : -1, table.cities)
   }
-  let owed = owedOf(game, nation) + (shareNow(game, nation, table) / 100) * total
+  // (At its first cities the military is owed nothing more.)
+  let owed = owedOf(game, nation) + (opening ? 0 : (shareNow(game, nation, table) / 100) * total)
   const open: Town[] = []
   const always = Math.round(table.cities.alwaysBuild ?? 0)
   // The first carrier (`carrierFirst`): started at once in the port that makes most, whatever that city was making, and kept in work.
@@ -175,7 +179,18 @@ export function runOrders(ground: Ground, start: GameState, nation: number, tabl
   // The open cities: the military has the first pick, the cities short of Defenders first and then those that make most.
   open.sort((a, b) => Number(shortOfGuards(staff, b.hex)) - Number(shortOfGuards(staff, a.hex)) || made(b) - made(a) || a.hex - b.hex)
   for (const town of open) {
-    const first = owed > 0 ? military(town) : null
+    if (opening) {
+      const plan = firstCityPlan(ground, game, nation, town, table, { output: outputs.get(town.hex) as Output, settlers: settlers < mostSettlers + land.atWork + land.more, claimed })
+      if (plan === 'settlers') {
+        give(town, { kind: 'unit', soldier: Soldier.Settlers, weapon: null })
+        continue
+      }
+      if (plan === 'save') {
+        game = order(game, nation, town, null)
+        continue
+      }
+    }
+    const first = owed > 0 && !opening ? military(town) : null
     if (first) {
       give(town, first)
       owed -= made(town)
@@ -195,7 +210,7 @@ export function runOrders(ground: Ground, start: GameState, nation: number, tabl
       continue
     }
     // The city bot wants nothing here: the military may have it, beyond its share.
-    const third = owed > 0 ? null : military(town)
+    const third = owed > 0 || (table.military.fillIn ?? 1) < 0.5 ? null : military(town)
     if (third) {
       give(town, third)
       owed -= made(town)

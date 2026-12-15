@@ -46,7 +46,7 @@ import { attacksLeft, countsAttacks, unitWeapon } from '../units/unit.ts'
 import { unitNumbers } from '../units/numbers.ts'
 import { buildingWorth, wonderWorth } from './cities.ts'
 import { bestLuxury } from './civics.ts'
-import { ageOf, luxuryInAge, taxInAge } from './share.ts'
+import { ageOf, farAhead, luxuryInAge, taxInAge } from './share.ts'
 import { shoreKnown } from './fleet.ts'
 import { fuelDue, invades, invasionOf, isBomber, peaceFor, strikeTarget } from './invasion.ts'
 import { knownOf, knownRoute } from './knows.ts'
@@ -340,7 +340,12 @@ export function botStance(ground: Ground, game: GameState, nation: number, other
   if (invades(table) && strikeTarget(game, nation) === other) return 'war'
   // The nation it means to invade, while it is still at war with it: peace, to deploy beside its cities in.
   if (invades(table) && peaceFor(game, nation, table) === other) return 'peace'
+  // Teaming up (`teamAt`): while another nation is far ahead, peace with every nation but that one.
+  const ahead = farAhead(game, nation, table)
+  if (ahead >= 0 && other !== ahead) return 'peace'
   if (!canMarchTo(ground, game, nation, other) && !canSailTo(ground, game, nation, other)) return 'peace'
+  // And war with the one ahead, whatever the strengths and its other wars, for a table that says so (`teamWar`).
+  if (ahead === other && (table.government.teamWar ?? 0) >= 0.5) return 'war'
   // The leader: a nation whose cities hold so much of the world is fought whatever the strengths.
   const leaderAt = table.government.leaderAt ?? 100
   if (leaderAt < 100) {

@@ -4,6 +4,7 @@ import { POWER_PER_CITIZEN } from '../data/economy.ts'
 import { inPlay } from '../engine/game/game.ts'
 import type { GameState } from '../engine/game/game.ts'
 import { powerHeld, powerLines, powerScale } from '../engine/game/power.ts'
+import { teamedOn } from '../engine/bots/share.ts'
 
 interface Props {
   game: GameState
@@ -37,6 +38,8 @@ export function PowerDialog({ game, onClose }: Props) {
     .map((nation, id) => ({ id, name: nation.name, power: powerHeld(game, id), out: !inPlay(game, id) }))
     .sort((a, b) => b.power - a.power)
   const marks = Array.from({ length: Math.round(top / step) + 1 }, (_, k) => k * step)
+  // The nation the rivals of this game team up on now, if they do that and one is far enough ahead.
+  const team = teamedOn(game)
 
   return (
     <div
@@ -54,6 +57,8 @@ export function PowerDialog({ game, onClose }: Props) {
           <Hint>
             What each nation holds: {POWER_PER_CITIZEN} for each citizen of its cities, and for each of its units the Production the unit
             cost.
+            {team.lead > 0 &&
+              ` While one nation holds ${team.lead} in 100 more than every other, it is far ahead: the rivals that team up keep peace with every other nation and make war on it.`}
           </Hint>
         </h2>
         {turns < 2 ? (
@@ -94,6 +99,7 @@ export function PowerDialog({ game, onClose }: Props) {
                 {one.name}
                 {one.id === game.player ? ' (you)' : ''}
                 {one.out ? ', out of the game' : ''}
+                {one.id === team.nation ? ', far ahead' : ''}
               </span>
               <span className="power-now">{one.power.toLocaleString('en-US')}</span>
             </li>

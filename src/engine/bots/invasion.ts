@@ -61,6 +61,7 @@ import type { Unit } from '../units/unit.ts'
 import { isFlak, shoreKnown } from './fleet.ts'
 import { forLand } from './government.ts'
 import { knownCities, knownOf, landsKnown } from './knows.ts'
+import { farAhead } from './share.ts'
 import type { BotTable } from './table.ts'
 
 export interface Invasion {
@@ -492,8 +493,11 @@ function choose(ground: Ground, game: GameState, nation: number, table: BotTable
   const numbers = table.military
   let best: Invasion | null = null
   let most = 0
+  // While a nation is far ahead (`teamAt`) it invades that one or nobody.
+  const ahead = farAhead(game, nation, table)
   for (let other = 0; other < game.nations.length; other++) {
     if (other === nation || !inPlay(game, other) || !hasMet(game, nation, other)) continue
+    if (ahead >= 0 && other !== ahead) continue
     const war = relationOf(game, nation, other) === Relation.War
     // A peace its government holds it to cannot be broken yet: it looks elsewhere.
     if (!war && warBar(game, nation, other) !== '') continue
@@ -532,6 +536,11 @@ export function runInvasion(ground: Ground, start: GameState, nation: number, ta
   }
   // The nation is gone, or it knows no city of it any more, or the city it set out from is lost: the plan is over.
   if (plan && (!inPlay(game, plan.target) || !ownsCity(game, nation, plan.muster) || citiesKnown(ground, game, nation, plan.target).length === 0)) plan = null
+  // Another nation has come to be far ahead (`teamAt`): the plan against this one is dropped.
+  if (plan) {
+    const ahead = farAhead(game, nation, table)
+    if (ahead >= 0 && plan.target !== ahead) plan = null
+  }
   if (!plan) return withInvasion(game, nation, choose(ground, game, nation, table, force))
 
   const way = wayTo(ground, game, nation, plan.target)

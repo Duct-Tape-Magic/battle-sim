@@ -25,13 +25,14 @@
  */
 
 import { Building, BUILDINGS, EXCHANGE_PERCENT, FACTORY_PERCENT, GRANARY_PERCENT, HARBOR_FOOD, LIBRARY_PERCENT, MARKET_PERCENT, UNIVERSITY_PERCENT, WORKSHOP_PERCENT } from '../../data/buildings.ts'
-import { FOOD_PER_CITIZEN, MOST_ROUTES, ROUTE_DISTANCE, ROUTE_TRADE, WATERWORKS_LIMIT } from '../../data/economy.ts'
+import { FOOD_PER_CITIZEN, MOST_ROUTES, ROUTE_DISTANCE, ROUTE_TRADE, SETTLERS_FOOD, WATERWORKS_LIMIT } from '../../data/economy.ts'
 import { Soldier } from '../../data/soldiers.ts'
 import { WONDERS } from '../../data/wonders.ts'
 import { buy, buyPrice, canSendSettlers, disband, orderBar, orderCost, orderName, wonderGranary } from '../city/build.ts'
-import { centerYield, complete, outputOf, townsOf, yieldOf } from '../city/city.ts'
+import { centerYield, complete, outputOf, ruledYield, townsOf, yieldOf } from '../city/city.ts'
+import { governmentOf } from '../city/government.ts'
 import type { Output } from '../city/city.ts'
-import { groundSince, holderOf, ownsCity, townAt, unitById } from '../game/game.ts'
+import { groundSince, holderOf, inPlay, ownsCity, Relation, relationOf, townAt, unitById } from '../game/game.ts'
 import type { BuildOrder, GameState, Ground, Town } from '../game/game.ts'
 import { gridDistance } from '../hex/grid.ts'
 import { forEachWithin } from '../hex/regions.ts'
@@ -200,8 +201,11 @@ export function bestSite(ground: Ground, game: GameState, nation: number, from: 
   const good = sitesFor(ground, guess ? 0 : table.cities.siteWorth, known.all ? gap : 1).worth
   let best = -1
   let most = -Infinity
+  // A nation at its first cities (`firstCities`) looks first for a place where a city could make Settlers at once.
+  let strict = atFirstCities(game, nation, table)
+  const make = table.cities.firstMake ?? FIRST_MAKE
   // Settlers short of Food look no further than they can get (`reach`).
-  forEachWithin(ground.neighbors, from, Math.min(table.cities.siteReach, reach), (hex) => {
+  const look = (): void => forEachWithin(ground.neighbors, from, Math.min(table.cities.siteReach, reach), (hex) => {
     let worth = good[hex]
     if (guess) {
       if (worth !== worth) return
@@ -221,11 +225,117 @@ export function bestSite(ground: Ground, game: GameState, nation: number, from: 
     const far = walk.at(hex)
     if (far === Infinity) return
     const score = worth - far / 4
-    if (score > most) {
+    if (score > most && (!strict || settlersYield(ground, game, nation, known, hex, make) >= 0)) {
       most = score
       best = hex
     }
   })
+  look()
+  if (strict && best < 0) {
+    strict = false
+    look()
+  }
+  return best
+}
+
+/** The Production a city of one citizen must make for a place to count as one where Settlers can be made at once, for a table that does not say (`firstMake`). */
+const FIRST_MAKE = 2
+
+/** Is the nation at its first cities (`firstCities`): fewer cities than its table says, and at war with nobody? */
+export function atFirstCities(game: GameState, nation: number, table: BotTable): boolean {
+  if ((game.cities[nation] ?? []).length >= Math.round(table.cities.firstCities ?? 0)) return false
+  for (let other = 0; other < game.nations.length; other++) {
+    if (other !== nation && inPlay(game, other) && relationOf(game, nation, other) === Relation.War) return false
+  }
+  return true
+}
+
+/**
+ * Could a city founded on a hex make Settlers at once, by the land the nation has seen? A city of one citizen there, with its
+ * citizen on one hex it has seen within reach, would have the Food Settlers eat to spare and make `make` Production: so it
+ * grows to the second citizen Settlers ask for, saves for them meanwhile, and feeds them once they are made.
+ */
+export function raisesSettlers(ground: Ground, game: GameState, nation: number, known: Known, hex: number, make: number): boolean {
+  return settlersYield(ground, game, nation, known, hex, make) >= 0
+}
+
+/**
+ * How good a place is for a city that is to make Settlers, by the land seen and under the nation's government: with its one
+ * citizen on the best hex for it, the Food it has to spare and the Production it makes beyond what such a city needs (the Food
+ * Settlers eat, and `make` Production), the shorter of the two counting. 0 or more: Settlers can be made there at once.
+ */
+function settlersYield(ground: Ground, game: GameState, nation: number, known: Known, hex: number, make: number): number {
+  const rule = governmentOf(game, nation)
+  const center = ruledYield(centerYield(ground, hex), rule)
+  let best = -Infinity
+  forEachWithin(ground.neighbors, hex, 2, (other) => {
+    if (other === hex || !(known.all || known.explored[other] === 1)) return
+    const gives = ruledYield(yieldOf(ground, other), rule)
+    const food = center.food + gives.food - FOOD_PER_CITIZEN - SETTLERS_FOOD
+    const production = center.production + gives.production - make
+    // Short of either, it is that far short; with both, the more it has of the two together the better.
+    const score = food < 0 || production < 0 ? Math.min(food, 0) + Math.min(production, 0) : food + production
+    if (score > best) best = score
+  })
+  return best
+}
+
+/**
+ * What a city of a nation at its first cities does before anything else: makes Settlers, if it may send them, they have a place
+ * and it can keep them on their way; saves what it makes for them, while it has one citizen and the Food to spare that Settlers
+ * eat; or builds as any city does (`other`).
+ */
+export function firstCityPlan(ground: Ground, game: GameState, nation: number, town: Town, table: BotTable, needs: { readonly output: Output; readonly settlers: boolean; readonly claimed: readonly number[] }): 'settlers' | 'save' | 'other' {
+  if (!needs.settlers) return 'other'
+  const site = bestSite(ground, game, nation, town.hex, table, needs.claimed)
+  if (site < 0) return 'other'
+  if (!canSendSettlers(town)) return needs.output.surplus >= SETTLERS_FOOD ? 'save' : 'other'
+  if (orderBar(game, nation, town.hex, { kind: 'unit', soldier: Soldier.Settlers, weapon: null }) !== '') return 'other'
+  return feedsSettlers(ground, game, town, gridDistance(ground.map, town.hex, site), table.cities) ? 'settlers' : 'other'
+}
+
+/** How far first Settlers look for a place to make Settlers in, in hexes from where they stand. */
+const FIRST_LOOK = 6
+
+/**
+ * Where the Settlers of a nation with no city yet go as they look for a place to make Settlers in: the nearest such place they
+ * have seen and can walk to (the hex they stand on, if it is one); or else, while they still look (`looking`), the hex beside
+ * them with most land not yet seen round it, so that they walk on; or else the place nearest to one for Settlers that they have
+ * seen. -1 with nowhere to go.
+ */
+function settlersPlace(ground: Ground, game: GameState, unit: Unit, gap: number, make: number, looking: boolean): number {
+  const known = knownOf(ground, game, unit.owner)
+  const walk = knownRoute(ground, 'foot', unit.hex, known)
+  const closed = othersSeen(ground, game, unit.owner)
+  let best = -1
+  // The next best: the place least short of what Settlers ask, a nearer one before a farther.
+  let next = -1
+  let least = -Infinity
+  forEachWithin(ground.neighbors, unit.hex, FIRST_LOOK, (hex) => {
+    if (!(known.all || known.explored[hex] === 1) || closed.has(hex) || !canFound(ground.map, ground.development, hex) || !roomFor(ground, known, hex, gap)) return
+    const far = walk.at(hex)
+    if (far === Infinity) return
+    const gives = settlersYield(ground, game, unit.owner, known, hex, make)
+    if (gives >= 0) {
+      if (best < 0 || far < walk.at(best)) best = hex
+    } else if (gives - far / 4 > least) {
+      least = gives - far / 4
+      next = hex
+    }
+  })
+  if (best >= 0) return best
+  if (!looking) return next
+  let most = -Infinity
+  for (let d = 0; d < 6; d++) {
+    const beside = ground.neighbors[unit.hex * 6 + d]
+    if (beside < 0 || isWater(ground, beside) || closed.has(beside) || walk.at(beside) === Infinity) continue
+    const { all, seen } = seenRound(ground, known, beside)
+    const score = (CAPITAL_LOOK * (all - seen)) / all + guessedWorth(ground, known, beside) / 100
+    if (score > most) {
+      most = score
+      best = beside
+    }
+  }
   return best
 }
 
@@ -690,13 +800,17 @@ export function runSettlers(start: Ground, before: GameState, nation: number, ta
       // A table that looks for its first place: for the first turns of the game its Settlers walk on, a hex a turn, until they stand
       // on a place that looks good enough. When the turns are up they found where they stand.
       const turnsLeft = Math.round(table.cities.capitalWalk ?? 0) - game.turn
-      if (turnsLeft > 0) {
-        const place = capitalSite(ground, game, unit, gap, table.cities.capitalFood ?? 0)
+      // (A table with first cities, `firstCities`: toward a place where a city could make Settlers at once, and when its turns of
+      // looking are up to the place nearest to that it has seen, for as many turns again at most.)
+      const firsts = Math.round(table.cities.firstCities ?? 0) > 0
+      if (turnsLeft > 0 || (firsts && turnsLeft > -Math.round(table.cities.capitalWalk ?? 0))) {
+        const seek = (one: Unit): number => (firsts ? settlersPlace(ground, game, one, gap, table.cities.firstMake ?? FIRST_MAKE, turnsLeft > 0) : capitalSite(ground, game, one, gap, table.cities.capitalFood ?? 0))
+        const place = seek(unit)
         if (place >= 0 && place !== unit.hex) {
           march(unit, place)
           const moved = unitById(game, id)
           // Come to a place that looks good: the city is founded this turn if the Settlers still can. If not, on they go next turn.
-          if (moved && fits(moved) && capitalSite(ground, game, moved, gap, table.cities.capitalFood ?? 0) === moved.hex) found(id)
+          if (moved && fits(moved) && seek(moved) === moved.hex) found(id)
           continue
         }
       }

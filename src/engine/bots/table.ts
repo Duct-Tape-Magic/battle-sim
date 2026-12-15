@@ -79,6 +79,16 @@ export interface GovernmentNumbers {
   readonly catchUp?: number
   readonly catchUpTax?: number
   readonly catchUpScience?: number
+  /**
+   * Teaming up (14 December 2026). A nation is far ahead while its Power, as the Power window shows it (60 a citizen and what
+   * each unit cost), is this many percent of the next nation's or more: 130 is a lead of 30 in 100. While another nation is far
+   * ahead, a rival with the number stands for peace with every nation but that one, plans no invasion of them, and with
+   * `teamWar` at 0.5 or more stands for war with the one ahead whenever it can reach it (at 0 it goes to war with it as with
+   * any nation, and invades it alone). A rival still short of its first cities (`firstCities`) joins nothing. At 0, or
+   * without the number, never.
+   */
+  readonly teamAt?: number
+  readonly teamWar?: number
   /** The highest government it will change to: 0 a chiefdom, 1 a kingdom, 2 a republic, 3 a democracy. */
   readonly rule: number
   /** It makes war on a nation it can march to once it is this strong beside it, in percent of the other's strength. */
@@ -180,6 +190,17 @@ export interface CityNumbers {
    * reach. At 0 Settlers are ordered and walk without a thought for Food.
    */
   readonly feedSettlers?: number
+  /**
+   * Its first cities (14 December 2026): while it has fewer cities than this, fights nobody and knows of a place for one more,
+   * its Settlers found a city only where a city could make Settlers at once (a city of one citizen with the Food Settlers eat to
+   * spare and `firstMake` Production, by the land it has seen), and every city of its that can makes Settlers before anything
+   * else, saving what it makes while it has one citizen; the military is owed no share meanwhile, and has a city only when the
+   * city can make no Settlers and wants nothing else. With no such place in reach by the land seen, the best place as its table
+   * reckons places. Its first Settlers look for such a place for `capitalWalk` turns, and then go to the place nearest to one
+   * that they have seen. At 0, or without the number, as before.
+   */
+  readonly firstCities?: number
+  readonly firstMake?: number
   /** For a table whose first Settlers look for a place (`capitalWalk`): at 0.5 or more they found where a city of one citizen would have this much Food to spare, by the land seen; at 0, where the place looks worth 10. */
   readonly capitalFood?: number
   /** While this many of its Settlers are not yet at work on the land, the next ones improve land even with a place for a city in reach. At 0 a city comes first, always. */
@@ -473,6 +494,8 @@ export interface MilitaryNumbers {
   readonly escorts?: number
   /** While it fights no nation it has met, it raises no more field units once it has this many for each of its cities. At 0 it raises them whatever it has. */
   readonly standing?: number
+  /** At 0 a city the city bot wants nothing for is not handed to the military beyond its share: it saves what it makes for its next order. Without the number (or at 1) the military has it, as before 14 December 2026. */
+  readonly fillIn?: number
   /**
    * A rival sees what a player in its place sees (knows.ts), so it has to
    * explore. `scouts`: the field units it keeps exploring, its fastest,
