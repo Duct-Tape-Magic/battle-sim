@@ -7,6 +7,7 @@ import { staffOf } from '../src/engine/bots/military.ts'
 import { runOrders } from '../src/engine/bots/play.ts'
 import { FIRST_BOTS, wholeTable } from '../src/engine/bots/table.ts'
 import type { BotTable } from '../src/engine/bots/table.ts'
+import { TRAINED_BOTS } from '../src/engine/bots/trained.ts'
 import { claimLand } from '../src/engine/city/build.ts'
 import { outputOf } from '../src/engine/city/city.ts'
 import { groundSince, Relation } from '../src/engine/game/game.ts'
@@ -58,6 +59,13 @@ describe('a place where a city could make Settlers at once', () => {
     seen[MIDDLE] = 1
     const blind = { ...state, explored: [seen, seen] }
     expect(raisesSettlers(rich, blind, 0, knownOf(rich, blind, 0), MIDDLE, 2)).toBe(false)
+  })
+})
+
+describe('the installed rivals', () => {
+  it('found first cities this way on levels 3 and 5, and not on level 1', () => {
+    expect(TRAINED_BOTS.map((one) => one.cities.firstCities ?? 0)).toEqual([0, 6, 6])
+    expect(TRAINED_BOTS.map((one) => one.cities.capitalWalk ?? 0)).toEqual([0, 10, 10])
   })
 })
 
