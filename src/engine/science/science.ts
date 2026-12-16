@@ -13,7 +13,7 @@ import { WONDERS } from '../../data/wonders.ts'
 import { BUILDINGS } from '../../data/buildings.ts'
 import type { BuildingDef } from '../../data/buildings.ts'
 import { IMPROVEMENTS, improvementDef } from '../../data/improvements.ts'
-import { CATCH_UP_PERCENT, DISCOVERIES, discoveryDef, priceOfDiscovery, startingDiscoveries } from '../../data/discoveries.ts'
+import { SHARED_BY, SHARED_PRICE_PARTS, DISCOVERIES, discoveryDef, priceOfDiscovery, startingDiscoveries } from '../../data/discoveries.ts'
 import type { DiscoveryDef } from '../../data/discoveries.ts'
 import { CLEAR_DISCOVERY, PLANT_DISCOVERY } from '../../data/land.ts'
 import { RAILROAD_DISCOVERY } from '../../data/routes.ts'
@@ -62,23 +62,18 @@ export function openDiscoveries(game: GameState, nation: number): DiscoveryDef[]
 
 /**
  * The science a discovery costs a nation (by default the one it works
- * toward): the fixed price of its age (`AGE_PRICES`), less for one that the
- * nations it has met already know (`CATCH_UP_PERCENT`). Nothing, for a
- * nation that works toward nothing.
+ * toward): the fixed price of its age (`AGE_PRICES`), or a third of it for
+ * one that two other nations know (`SHARED_BY`). Nothing, for a nation that
+ * works toward nothing.
  */
 export function discoveryCost(game: GameState, nation: number, key: string | null = scienceOf(game, nation).researching): number {
   if (key === null) return 0
   const full = priceOfDiscovery(key)
-  let met = 0
   let knowing = 0
-  for (let other = 0; other < game.nations.length; other++) {
-    // 0 is Relation.Unmet.
-    if (other === nation || (game.relations?.[nation]?.[other] ?? 0) === 0) continue
-    met++
-    if (scienceOf(game, other).known.includes(key)) knowing++
+  for (let other = 0; other < game.nations.length && knowing < SHARED_BY; other++) {
+    if (other !== nation && scienceOf(game, other).known.includes(key)) knowing++
   }
-  if (knowing === 0) return full
-  return Math.max(1, Math.round(full * (1 - (CATCH_UP_PERCENT * knowing) / (100 * met))))
+  return knowing >= SHARED_BY ? Math.max(1, Math.round(full / SHARED_PRICE_PARTS)) : full
 }
 
 /** Set what a nation works toward. Nothing changes if it cannot. What is stored carries over. */

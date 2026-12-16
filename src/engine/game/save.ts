@@ -205,5 +205,10 @@ export function loadGame(saved: unknown, hexes?: number): GameState | null {
   // Huts: a save from before there were any has none, and a list that is not hexes and finds is dropped.
   const huts = Array.isArray(game.huts) ? game.huts.filter((hex) => typeof hex === 'number') : undefined
   const opened = Array.isArray(game.opened) ? game.opened.filter((find) => typeof find === 'object' && find !== null && typeof find.hex === 'number') : undefined
-  return { ...game, units: fleet, nextId, explored, government, revolution, science: jets, towns, sightings, huts, opened }
+  // A save from before nations traded science (15 December 2026): its rivals trade as the rivals of a new game do, never with
+  // the nation far ahead in Power.
+  const bots = Array.isArray(game.bots)
+    ? game.bots.map((table) => (table && table.government.tradeScience === undefined ? { ...table, government: { ...table.government, tradeScience: 2 } } : table))
+    : game.bots
+  return { ...game, ...(bots ? { bots } : {}), units: fleet, nextId, explored, government, revolution, science: jets, towns, sightings, huts, opened }
 }

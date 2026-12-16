@@ -2,7 +2,11 @@ import { useEffect, useState } from 'react'
 import { Hint } from './Hint.tsx'
 import { DIFFICULTIES, personalityDef } from '../data/nations.ts'
 import { SUPERPOWER_SHARE } from '../data/economy.ts'
+import { discoveryDef } from '../data/discoveries.ts'
+import { TRADE_TURNS } from '../data/nations.ts'
 import { peaceBar } from '../engine/ai/diplomacyAi.ts'
+import { askTradeBar, takesInTrade } from '../engine/bots/diplomacy.ts'
+import { couldTake } from '../engine/diplomacy/trade.ts'
 import { GOVERNMENTS } from '../data/governments.ts'
 import { peaceWait, powerOf, warBar } from '../engine/diplomacy/diplomacy.ts'
 import { governmentOf } from '../engine/city/government.ts'
@@ -16,14 +20,19 @@ interface Props {
   locked: boolean
   onDeclareWar: (nation: number) => void
   onAskPeace: (nation: number) => void
+  /** Trade science with a nation: `takes` is the discovery the player takes. */
+  onTrade: (nation: number, takes: string) => void
   onClose: () => void
 }
 
 /** Every nation the player has met: how strong it is, how the two stand, and the buttons for war and peace. */
-export function NationsDialog({ game, locked, onDeclareWar, onAskPeace, onClose }: Props) {
+export function NationsDialog({ game, locked, onDeclareWar, onAskPeace, onTrade, onClose }: Props) {
   const player = game.player
   /** The nation the player has asked to declare war on, until they say they mean it. */
   const [warOn, setWarOn] = useState(-1)
+  /** The nation the player is choosing a trade of science with, and the discovery they have picked to take. */
+  const [tradeWith, setTradeWith] = useState(-1)
+  const [picked, setPicked] = useState('')
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -74,6 +83,10 @@ export function NationsDialog({ game, locked, onDeclareWar, onAskPeace, onClose 
               side declares is war for both. Strength is the Attack and Defense of every unit, and 5 for each city.
             </p>
             <p>
+              At peace two nations may trade science: one discovery each. Each takes what it chooses, from what the other knows and it
+              could learn now. Two nations trade, or one refuses the other, once in {TRADE_TURNS} turns.
+            </p>
+            <p>
               A nation whose cities hold {Math.round(SUPERPOWER_SHARE * 100)} in every 100 citizens in the world wins at once. Otherwise
               the game ends when turn 600 ends, and the highest score wins: 20 for each wonder, 10 for each discovery, and 1 for each
               citizen and armed unit. You meet a nation when a unit of yours stands next to one of its units or cities.
@@ -99,6 +112,10 @@ export function NationsDialog({ game, locked, onDeclareWar, onAskPeace, onClose 
             const cities = game.cities[nation].length
             const atPeace = relationOf(game, player, nation) === Relation.Peace
             const bar = atPeace ? warBar(game, player, nation) : peaceBar(game, nation)
+            const tradeBar = atPeace && alive ? askTradeBar(game, nation) : 'only at peace'
+            const choices = tradeBar === '' ? couldTake(game, player, nation) : []
+            const takes = choices.includes(picked) ? picked : (choices[0] ?? '')
+            const theirs = tradeBar === '' ? takesInTrade(game, nation, player) : null
             return (
               <li key={nation} className={alive ? undefined : 'is-gone'}>
                 <span className="nation-name">
@@ -136,15 +153,29 @@ export function NationsDialog({ game, locked, onDeclareWar, onAskPeace, onClose 
                             </button>
                           </>
                         ) : (
-                          <button
-                            type="button"
-                            className="button is-quiet"
-                            disabled={locked || bar !== ''}
-                            title={bar === '' ? undefined : `Cannot: ${bar}`}
-                            onClick={() => setWarOn(nation)}
-                          >
-                            Declare war
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              className="button"
+                              disabled={locked || tradeBar !== ''}
+                              title={tradeBar === '' ? 'One discovery each' : `Cannot: ${tradeBar}`}
+                              onClick={() => {
+                                setTradeWith(tradeWith === nation ? -1 : nation)
+                                setPicked('')
+                              }}
+                            >
+                              Trade science
+                            </button>
+                            <button
+                              type="button"
+                              className="button is-quiet"
+                              disabled={locked || bar !== ''}
+                              title={bar === '' ? undefined : `Cannot: ${bar}`}
+                              onClick={() => setWarOn(nation)}
+                            >
+                              Declare war
+                            </button>
+                          </>
                         )
                       ) : (
                         <button
@@ -158,6 +189,37 @@ export function NationsDialog({ game, locked, onDeclareWar, onAskPeace, onClose 
                         </button>
                       )}
                     </span>
+                    {tradeWith === nation && tradeBar === '' && takes !== '' && theirs !== null && (
+                      <span className="nation-trade">
+                        <label>
+                          You take{' '}
+                          <select value={takes} onChange={(e) => setPicked(e.target.value)}>
+                            {choices.map((key) => (
+                              <option key={key} value={key}>
+                                {discoveryDef(key).name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <span className="muted">
+                          {one.name} takes {discoveryDef(theirs).name}
+                        </span>
+                        <button
+                          type="button"
+                          className="button primary"
+                          disabled={locked}
+                          onClick={() => {
+                            onTrade(nation, takes)
+                            setTradeWith(-1)
+                          }}
+                        >
+                          Trade
+                        </button>
+                        <button type="button" className="button is-quiet" onClick={() => setTradeWith(-1)}>
+                          Cancel
+                        </button>
+                      </span>
+                    )}
                   </>
                 ) : (
                   <span className="muted">Destroyed</span>

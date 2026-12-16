@@ -10,8 +10,8 @@ import { GOVERNOR_TURNS } from '../engine/city/governor.ts'
 import { CITY_SIGHT } from '../engine/game/sight.ts'
 import { HUT_MONEY, HUTS_STANDARD } from '../engine/units/huts.ts'
 import { FORTRESS_PARTS, FORTRESS_PERCENT } from '../data/buildings.ts'
-import { AGE_PRICES, AGES, CATCH_UP_PERCENT, DISCOVERIES, OWN_PRICES } from '../data/discoveries.ts'
-import { DIFFICULTIES } from '../data/nations.ts'
+import { AGE_PRICES, AGES, DISCOVERIES, OWN_PRICES } from '../data/discoveries.ts'
+import { DIFFICULTIES, TRADE_TURNS } from '../data/nations.ts'
 import { CELEBRATE_FROM, CONTENT_CITIZENS, END_TURN, REVOLT_TURNS, SCIENTIST_YIELD, SETTLERS_FOOD, SPECIALIST_YIELD, START_TREASURY, SUPERPOWER_SHARE, UNIT_SUPPORT, WINS_PER_PROMOTION } from '../data/economy.ts'
 import { CORRUPTION_MOST, GOVERNMENTS, REVOLUTION_TURNS, UNREST_STEP } from '../data/governments.ts'
 import { CLEAR, FARM_FOOD, FOREST_SHARE_START, GOLD, IMPROVE_TURNS, IMPROVE_TURNS_USUAL, MINE_PRODUCTION, PLANT, POOR_RULE_FROM, RAIL_PERCENT, RICH_TRADE_FROM, SPECIALS, TERRAIN_YIELD } from '../data/land.ts'
@@ -187,7 +187,7 @@ export const MANUAL: readonly Chapter[] = [
     title: 'Science',
     blocks: [
       text(
-        `The science of all your cities adds up toward one discovery you have chosen in the Science window (L). Each discovery needs one or two earlier ones. Every discovery has a fixed price by its age, whatever you learn first, so choosing one changes the price of no other: ${AGE_PRICES.map((price, age) => `${price.toLocaleString('en-US')} science in the age of ${AGES[age].name.toLowerCase()}`).join(', ')}. The early ones come quickly and the last ones take the whole game; the straight line to a late weapon is no cheaper than its discoveries are. Two at the very end cost far more than their age: Entrenchment ${OWN_PRICES['entrenchment'].toLocaleString('en-US')} and the jet engine ${OWN_PRICES['jet-engine'].toLocaleString('en-US')} (the Modern bomber). Four discoveries bring aircraft: Flight the Bomber and the anti-aircraft gun, The helicopter the attack helicopter, Heavy aircraft the support plane and the Air defense, and the jet engine the Modern bomber. A discovery that the nations you have met already know costs less: ${CATCH_UP_PERCENT}% less when every one of them knows it, and less in proportion when some do, so a nation that falls behind catches up.`,
+        `The science of all your cities adds up toward one discovery you have chosen in the Science window (L). Each discovery needs one or two earlier ones. Every discovery has a fixed price by its age, whatever you learn first, so choosing one changes the price of no other: ${AGE_PRICES.map((price, age) => `${price.toLocaleString('en-US')} science in the age of ${AGES[age].name.toLowerCase()}`).join(', ')}. The early ones come quickly and the last ones take the whole game; the straight line to a late weapon is no cheaper than its discoveries are. Two at the very end cost far more than their age: Entrenchment ${OWN_PRICES['entrenchment'].toLocaleString('en-US')} and the jet engine ${OWN_PRICES['jet-engine'].toLocaleString('en-US')} (the Modern bomber). Four discoveries bring aircraft: Flight the Bomber and the anti-aircraft gun, The helicopter the attack helicopter, Heavy aircraft the support plane and the Air defense, and the jet engine the Modern bomber. A discovery that two other nations know costs you a third of its price, whether you have met them or not, so a nation that falls behind catches up.`,
       ),
       text(`There are ${DISCOVERIES.length} discoveries in six ages, from Farming to the jet engine. A discovery brings weapons, buildings, wonders, governments or things Settlers can build. The window says what each one brings and what it leads to.`),
       text('Libraries and Universities raise a city\'s science. So do citizens set to study.'),
@@ -310,6 +310,7 @@ export const MANUAL: readonly Chapter[] = [
         'A strong nation may ask a price for peace.',
         `A peace made or paid for holds each side by its own government: ${GOVERNMENTS.map((one) => `a ${one.name.toLowerCase()} ${one.peaceHold === 0 ? 'can break it at once' : `after ${one.peaceHold} turns`}`).join(', ')}. Paying a price for a peace you already have starts the count again.`,
         'War one side declares is war for both: the other need not wait to fight back.',
+        `At peace you can trade science from the Nations window: one discovery each. You choose what you take, from what the other nation knows and you could learn now, and it chooses the same way. A rival may offer you a trade too, and trades with any nation but the one far ahead of every other in Power. Two nations trade, or one refuses the other, once in ${TRADE_TURNS} turns.`,
       ),
     ],
   },

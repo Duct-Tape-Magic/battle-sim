@@ -202,7 +202,7 @@ export const DIFFICULTIES: readonly DifficultyDef[] = [
   { name: 'Sergeant', text: "Two rivals in three play as well as a Recruit's. The third is one of a Captain's." },
   { name: 'Captain', text: 'Every rival is the best that training found: it settles fast, makes for the Republic early and knows which weapons to make for.' },
   { name: 'Colonel', text: "Two rivals in three play as well as a Captain's. The third is one of a Marshal's." },
-  { name: 'Marshal', text: "Every rival plans its wars: it scouts a nation, gathers a force and strikes its cities all at once, by land, sea and air. It founds its first cities where they can make Settlers at once, and they make Settlers first. It works out its Luxury for We Love the President's Day, and turns to science when the nations it has met are ahead of it. While one nation holds 30 in 100 more Power than every other, it keeps peace with the rest and makes war on that one." },
+  { name: 'Marshal', text: "Every rival plans its wars: it scouts a nation, gathers a force and strikes its cities all at once, by land, sea and air. It founds its first cities where they can make Settlers at once, and they make Settlers first. It works out its Luxury for We Love the President's Day, and turns to science when two other nations already know all it could learn next. While one nation holds 30 in 100 more Power than every other, it keeps peace with the rest and makes war on that one." },
 ]
 
 /**
@@ -256,6 +256,8 @@ export const LEAST_TRIBUTE = 50
 export const TALK_TURNS = 8
 /** It keeps a peace at least this many turns. */
 export const PEACE_TURNS = 16
+/** Two nations trade science, or one refuses the other, once in this many turns (engine/diplomacy/trade.ts). */
+export const TRADE_TURNS = 8
 /** Sure that it wants war, it goes to war this often a turn, in percent; less sure, less often. */
 export const WAR_CHANCE_PERCENT = 10
 /** In a nation's strength, each of its cities counts for this much; each unit counts its Attack and Defense. */

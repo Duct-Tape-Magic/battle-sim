@@ -71,10 +71,10 @@ export interface GovernmentNumbers {
   /** In that choice, at 0.5 or more: Luxury may take the tax as well as the science, while its invasion asks for no money. */
   readonly loveAll?: number
   /**
-   * Catching up (14 December 2026): once this share of the discoveries open to it, in percent, is known already to a nation it
-   * has met, it puts its Trade into science: its tax is `catchUpTax` in every age (raised only as its keep asks), and its cities
+   * Catching up (14 December 2026): once this share of the discoveries open to it, in percent, is known already to two other
+   * nations (from 15 December 2026; before, to a nation it had met), it puts its Trade into science: its tax is `catchUpTax` in every age (raised only as its keep asks), and its cities
    * count a point of science at `catchUpScience` when they choose what to build. It reads this from the prices in its Science
-   * window, as a player does: a discovery a nation it has met knows costs less. At 0, or without the number, it never does.
+   * window, as a player does: a discovery two other nations know costs a third. At 0, or without the number, it never does.
    */
   readonly catchUp?: number
   readonly catchUpTax?: number
@@ -89,6 +89,13 @@ export interface GovernmentNumbers {
    */
   readonly teamAt?: number
   readonly teamWar?: number
+  /**
+   * Trading science (15 December 2026; diplomacy/trade.ts). At 1 it trades a discovery for a discovery with any nation it is
+   * at peace with, whenever the two can: it offers, and it agrees when asked. At 2 the same, but never with the nation that is
+   * far ahead in Power (`teamAt` in 100 of the next nation's, or 130 for a table without that number). It takes the discovery
+   * that would cost it most. At 0, or without the number, it never trades.
+   */
+  readonly tradeScience?: number
   /** The highest government it will change to: 0 a chiefdom, 1 a kingdom, 2 a republic, 3 a democracy. */
   readonly rule: number
   /** It makes war on a nation it can march to once it is this strong beside it, in percent of the other's strength. */

@@ -1877,6 +1877,17 @@ select {
   gap: 4px;
 }
 
+/* Choosing a trade of science with a nation: what you take, what it takes, and the two buttons, under the nation's row. */
+.nation-trade {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
 /* ---------- The city screen ---------- */
 
 /* It covers the whole map: the bar above stays, so the rates can be set with the city open. */

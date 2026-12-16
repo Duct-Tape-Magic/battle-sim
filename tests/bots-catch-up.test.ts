@@ -12,27 +12,36 @@ import { game } from './field.ts'
  * A rival that catches up (14 December 2026; the user: "The enemies are going
  * to need to be able to progress faster in the tech tree to be competitive
  * with human players"). It reads how far behind it is from the prices in its
- * Science window, as a player does.
+ * Science window, as a player does: from 15 December 2026 a discovery that
+ * two other nations know costs a third.
  */
-const met = (state: GameState): GameState => ({ ...state, relations: [[Relation.Unmet, Relation.Peace], [Relation.Peace, Relation.Unmet]] })
-/** Nation 1 knows everything that is open to nation 0, or only the first `count` of them. */
-function ahead(state: GameState, count = Infinity): GameState {
+/** Three nations: the first has met the second and never the third. */
+const met = (state: GameState): GameState => ({
+  ...state,
+  nations: [...state.nations, state.nations[1]],
+  science: [...state.science, state.science[1]],
+  relations: [[Relation.Unmet, Relation.Peace, Relation.Unmet], [Relation.Peace, Relation.Unmet, Relation.Unmet], [Relation.Unmet, Relation.Unmet, Relation.Unmet]],
+})
+/** The nations named (the second and the third, without names) know everything that is open to nation 0, or only the first `count` of them. */
+function ahead(state: GameState, count = Infinity, who: readonly number[] = [1, 2]): GameState {
   let now = state
   openDiscoveries(state, 0).slice(0, count).forEach((one) => {
-    for (const need of one.needs) now = learn(now, 1, need)
-    now = learn(now, 1, one.key)
+    for (const nation of who) {
+      for (const need of one.needs) now = learn(now, nation, need)
+      now = learn(now, nation, one.key)
+    }
   })
   return now
 }
 const table = (catchUp: number): BotTable => wholeTable({ ...FIRST_BOTS, government: { ...FIRST_BOTS.government, tax: 30, catchUp, catchUpTax: 0, catchUpScience: 1.5 } })
 
 describe('a rival that catches up', () => {
-  it('is not behind a nation it has not met, whatever that nation knows', () => {
-    const unmet: GameState = { ...game(), relations: [[Relation.Unmet, Relation.Unmet], [Relation.Unmet, Relation.Unmet]] }
-    expect(behindShare(ahead(unmet), 0)).toBe(0)
+  it('is not behind one nation alone, whatever that nation knows: the price is the full one', () => {
+    expect(behindShare(ahead(met(game()), Infinity, [1]), 0)).toBe(0)
+    expect(behindShare(ahead(met(game()), Infinity, [2]), 0)).toBe(0)
   })
 
-  it('is behind by the share of its open discoveries that a nation it has met knows: they cost it less', () => {
+  it('is behind by the share of its open discoveries that two other nations know: they cost it less', () => {
     const state = ahead(met(game()))
     const open = openDiscoveries(state, 0)
     expect(open.length).toBeGreaterThan(1)

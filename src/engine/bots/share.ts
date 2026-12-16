@@ -28,8 +28,8 @@ export function ageOf(game: GameState, nation: number): number {
 }
 
 /**
- * The share of the discoveries open to a nation that a nation it has met knows already, in percent. It is what the prices in
- * its Science window tell it: such a discovery costs less (`discoveryCost`). 0 with nothing open.
+ * The share of the discoveries open to a nation that two other nations know already, in percent. It is what the prices in
+ * its Science window tell it: such a discovery costs a third (`discoveryCost`). 0 with nothing open.
  */
 export function behindShare(game: GameState, nation: number): number {
   const open = openDiscoveries(game, nation)
@@ -133,6 +133,15 @@ export function farAhead(game: GameState, nation: number, table: BotTable): numb
   const at = table.government.teamAt ?? 0
   if (at <= 0) return -1
   if ((game.cities[nation] ?? []).length < Math.round(table.cities.firstCities ?? 0)) return -1
+  const top = leaderBy(game, at)
+  return top === nation ? -1 : top
+}
+
+/** The lead a nation is far ahead at when a table names none: 130 is 30 in 100 (the user's number of 14 December 2026). */
+export const FAR_AHEAD = 130
+
+/** The nation in play whose Power is at least `at` in 100 of the next nation's, or -1: with one nation in play, nobody. */
+export function leaderBy(game: GameState, at: number): number {
   const held = standingsOf(game).power
   let top = -1
   let most = -1
@@ -146,7 +155,7 @@ export function farAhead(game: GameState, nation: number, table: BotTable): numb
       top = one
     } else if (has > next) next = has
   }
-  if (top < 0 || top === nation || next < 0) return -1
+  if (top < 0 || next < 0) return -1
   return most * 100 >= at * next ? top : -1
 }
 
@@ -161,17 +170,5 @@ export function teamedOn(game: GameState): { readonly lead: number; readonly nat
     if (one > 0 && (at === 0 || one < at)) at = one
   }
   if (at <= 0) return { lead: 0, nation: -1 }
-  const { power } = standingsOf(game)
-  let top = -1
-  let most = -1
-  let next = -1
-  for (let one = 0; one < game.nations.length; one++) {
-    if (!inPlay(game, one)) continue
-    if (power[one] > most) {
-      next = most
-      most = power[one]
-      top = one
-    } else if (power[one] > next) next = power[one]
-  }
-  return { lead: Math.round(at - 100), nation: top >= 0 && next >= 0 && most * 100 >= at * next ? top : -1 }
+  return { lead: Math.round(at - 100), nation: leaderBy(game, at) }
 }

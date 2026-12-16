@@ -4,6 +4,7 @@
  * Kept apart from the screen so the wording can be tested by itself.
  */
 
+import { discoveryDef } from '../data/discoveries.ts'
 import { Relation, relationOf } from '../engine/game/game.ts'
 import type { GameState, Talk } from '../engine/game/game.ts'
 
@@ -56,6 +57,14 @@ export function talkText(game: GameState, talk: Talk): TalkText {
           yes: `Pay ${talk.money} for peace`,
           no: 'Refuse: stay at war',
         }
+  }
+  if (talk.kind === 'trade') {
+    return {
+      title: `${name} offers a trade of science`,
+      text: `${who} offers to trade science with you: one discovery each. It takes ${talk.takes === undefined ? 'one of yours' : discoveryDef(talk.takes).name}.`,
+      yes: 'Trade',
+      no: 'Refuse',
+    }
   }
   return {
     title: `${name} wants war`,

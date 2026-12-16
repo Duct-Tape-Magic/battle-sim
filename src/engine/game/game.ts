@@ -61,14 +61,16 @@ export const Relation = {
 /**
  * What a rival's ruler has said to the player and waits to have answered:
  * an offer of peace, peace for a price (or, between nations at peace, the
- * price of keeping it), or word that it is war.
+ * price of keeping it), word that it is war, or an offer to trade science.
  */
 export interface Talk {
   /** The nation that speaks. */
   readonly from: number
-  readonly kind: 'peace' | 'tribute' | 'war'
+  readonly kind: 'peace' | 'tribute' | 'war' | 'trade'
   /** What it asks, for a tribute. */
   readonly money: number
+  /** For a trade of science: the discovery it would take from the player, by its key. */
+  readonly takes?: string
 }
 
 /**
@@ -186,6 +188,8 @@ export interface GameState {
    * with no turn noted, as in a game saved before this rule, is free.
    */
   readonly peaceFrom?: readonly (readonly number[])[]
+  /** The turn each pair of nations last traded science, or one refused the other: `traded[a][b]`, the same both ways (diplomacy/trade.ts). */
+  readonly traded?: readonly (readonly number[])[]
   /** What rivals have said to the player, not yet answered. */
   readonly talks: readonly Talk[]
   /**

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Building, BUILDINGS, buildingDef, FORTRESS_PARTS, FORTRESS_PERCENT, partsOf } from '../src/data/buildings.ts'
-import { AGE_PRICES, CATCH_UP_PERCENT, DISCOVERIES, discoveryDef, OWN_PRICES, priceOfDiscovery, startingDiscoveries } from '../src/data/discoveries.ts'
+import { AGE_PRICES, DISCOVERIES, discoveryDef, OWN_PRICES, priceOfDiscovery, SHARED_BY, SHARED_PRICE_PARTS, startingDiscoveries } from '../src/data/discoveries.ts'
 import { CONTENT_CITIZENS, END_TURN, START_RATES, SUPERPOWER_SHARE, turnName, UNIT_SUPPORT, WATERWORKS_LIMIT } from '../src/data/economy.ts'
 import { CORRUPTION_MOST, corruptionOf, Government, GOVERNMENTS, governmentDef, UNREST_STEP, unrestOf } from '../src/data/governments.ts'
 import { Improvement } from '../src/data/improvements.ts'
@@ -1389,8 +1389,9 @@ describe('science', () => {
     })
   })
 
-  it('costs less for a discovery the nations it has met know: half when all of them do, in proportion when some do', () => {
-    expect(CATCH_UP_PERCENT).toBe(50)
+  it('costs a third for a discovery two other nations know, met or not', () => {
+    // The user, 15 December 2026: "Once two civilizations have a science then all the others can discover it at one third the cost."
+    expect([SHARED_BY, SHARED_PRICE_PARTS]).toEqual([2, 3])
     // Four nations. The first works toward Coinage, which costs 150; it has met the second and the third,
     // one at war and one at peace, and never the fourth.
     const nine = ['farming', 'bronze-working', 'bowmaking', 'masonry', 'rites', 'writing', 'oars', 'riding', 'mining']
@@ -1411,18 +1412,22 @@ describe('science', () => {
       ],
     })
     expect(priceOfDiscovery('coinage')).toBe(150)
-    // Nobody it has met knows Coinage: full price, whether it asks of Coinage or of what it works toward.
+    // Nobody knows Coinage: full price, whether it asks of Coinage or of what it works toward.
     expect(discoveryCost(world(), 0)).toBe(150)
     expect(discoveryCost(world(), 0, 'coinage')).toBe(150)
-    // Both it has met know it: half. One of the two: a quarter off, to the nearest whole number.
-    expect(discoveryCost(world(1, 2), 0)).toBe(75)
-    expect(discoveryCost(world(1), 0)).toBe(113)
-    expect(discoveryCost(world(2), 0, 'coinage')).toBe(113)
-    // The nation it has never met counts for nothing, knowing or not.
-    expect(discoveryCost(world(3), 0)).toBe(150)
-    expect(discoveryCost(world(1, 2, 3), 0)).toBe(75)
-    // Another discovery nobody knows is full price.
+    // One other nation knows it: still full price. The second to learn it pays what the first paid.
+    expect(discoveryCost(world(1), 0)).toBe(150)
+    expect(discoveryCost(world(3), 0, 'coinage')).toBe(150)
+    // Two know it: a third, whether it has met them or not.
+    expect(discoveryCost(world(1, 2), 0)).toBe(50)
+    expect(discoveryCost(world(2, 3), 0)).toBe(50)
+    expect(discoveryCost(world(1, 2, 3), 0)).toBe(50)
+    // To a nation that knows it, the others are those who count: the third nation pays a third, the second of two the full price.
+    expect(discoveryCost(world(1, 2), 3, 'coinage')).toBe(50)
+    expect(discoveryCost(world(1), 2, 'coinage')).toBe(150)
+    // Another discovery nobody knows is full price, and a third is to the nearest whole number.
     expect(discoveryCost(world(1, 2), 0, 'drill')).toBe(150)
+    expect([40, 400, 2600, 20000].map((price) => Math.round(price / SHARED_PRICE_PARTS))).toEqual([13, 133, 867, 6667])
   })
 
   it('fills a store turn by turn, and a full store makes the discovery', () => {

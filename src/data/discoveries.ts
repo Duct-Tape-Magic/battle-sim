@@ -154,12 +154,16 @@ export function startingDiscoveries(): string[] {
 export const AGE_PRICES: readonly number[] = [40, 150, 400, 900, 1600, 2600]
 
 /**
- * A discovery the nations a nation has met already know costs it less: this
- * much less, in percent, when every one of them knows it, and in proportion
- * when some do (one of three: a third of it). The nation that is behind
- * catches up; the one ahead pays full price for what nobody knows yet.
+ * A discovery that two nations know costs every other nation a third of its
+ * price (the user, 15 December 2026: "Once two civilizations have a science
+ * then all the others can discover it at one third the cost"). Any two
+ * nations, met or not, and a nation out of the game still counts: once it is
+ * so, it stays so. The first nation and the second pay the full price.
+ * Until then a discovery cost a nation up to half less by how many of the
+ * nations it had met knew it.
  */
-export const CATCH_UP_PERCENT = 50
+export const SHARED_BY = 2
+export const SHARED_PRICE_PARTS = 3
 
 /**
  * The discoveries that cost more than their age (12 December 2026): Entrenchment and The jet engine. Rocketry (8,000) and

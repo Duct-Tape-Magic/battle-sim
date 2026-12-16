@@ -3,8 +3,8 @@
  * the hard one, by their grade. They are the rivals of every difficulty
  * level. Written by tools/install-bots.ts: do not change it by hand.
  *
- * The easy one is players/day-12-level-3.json, the medium one players/day-13-level-5.json, the hard one players/day-14d-level-5.json.
- * From 13 December 2026 the three are: the champion of 8 December 2026 (it was level 3, and is level 1 now), the best of the night of 10 December 2026 with the Republic sought early (it was level 5, and is level 3 now), and the rival of 13 December 2026 that plans its invasions and works out its Luxury (level 5). The table the bots began training with, players/bots-first.json, is in no level now. From 14 December 2026 the level 5 rival keeps Settlers on the land its citizens work once it has 16 cities (landPer 1, landFrom 16, landSpare 1): 0.549 and 0.546 against the one before it on standard six-nation worlds, 0.496 on small four-nation worlds. Later that day it catches up (catchUp 100, catchUpTax 0, catchUpScience 1.5): while every discovery open to it is known to a nation it has met, it takes no tax but what its keep asks and counts science at 1.5 in what its cities build; 0.504 against the one before it on standard four-nation worlds, 0.500 with six nations. And that evening its first cities (firstCities 6, capitalWalk 10): while it has fewer than six, fights nobody and knows of a place for one more, it founds a city only where a city of one citizen has 2 Food to spare and makes 2 Production, and its cities make Settlers before anything else; 0.735 against the one before it on standard four-nation worlds, 0.708 with six nations. And that night it teams up (teamAt 130, teamWar 1): while another nation holds 30 in 100 more Power than every other, it stands for peace with the rest, plans no invasion of them, and stands for war with that one; five such rivals beside one of the stronger rival won 419 of 560 standard six-nation games against 386 without the number, and against the rival before it 0.524 on standard four-nation worlds, 0.511 with six nations.
+ * The easy one is players/day-15-level-1.json, the medium one players/day-15-level-3.json, the hard one players/day-15-level-5.json.
+ * From 13 December 2026 the three are: the champion of 8 December 2026 (it was level 3, and is level 1 now), the best of the night of 10 December 2026 with the Republic sought early (it was level 5, and is level 3 now), and the rival of 13 December 2026 that plans its invasions and works out its Luxury (level 5). The table the bots began training with, players/bots-first.json, is in no level now. From 14 December 2026 the level 5 rival keeps Settlers on the land its citizens work once it has 16 cities (landPer 1, landFrom 16, landSpare 1): 0.549 and 0.546 against the one before it on standard six-nation worlds, 0.496 on small four-nation worlds. Later that day it catches up (catchUp 100, catchUpTax 0, catchUpScience 1.5): while every discovery open to it is known to a nation it has met, it takes no tax but what its keep asks and counts science at 1.5 in what its cities build; 0.504 against the one before it on standard four-nation worlds, 0.500 with six nations. And that evening its first cities (firstCities 6, capitalWalk 10): while it has fewer than six, fights nobody and knows of a place for one more, it founds a city only where a city of one citizen has 2 Food to spare and makes 2 Production, and its cities make Settlers before anything else; 0.735 against the one before it on standard four-nation worlds, 0.708 with six nations. And that night it teams up (teamAt 130, teamWar 1): while another nation holds 30 in 100 more Power than every other, it stands for peace with the rest, plans no invasion of them, and stands for war with that one; five such rivals beside one of the stronger rival won 419 of 560 standard six-nation games against 386 without the number, and against the rival before it 0.524 on standard four-nation worlds, 0.511 with six nations. From 15 December 2026 all three trade science (tradeScience 2): a discovery for a discovery with any nation they are at peace with, but never with the nation that is 30 in 100 ahead in Power; the tables are otherwise the three before (players/day-12-level-3.json, players/day-13-level-5.json, players/day-14d-level-5.json). Always trading scored 0.517 against not trading and this rule 0.512, on standard four-nation worlds; this rule 0.509 against always.
  */
 
 import type { BotTable } from './table.ts'
@@ -52,7 +52,8 @@ export const TRAINED_BOTS: readonly BotTable[] = [
       "learnSea": 0,
       "aloneFrom": 0,
       "shareAlone": 100,
-      "aloneSea": 0
+      "aloneSea": 0,
+      "tradeScience": 2
     },
     "cities": {
       "food": 1,
@@ -214,7 +215,8 @@ export const TRAINED_BOTS: readonly BotTable[] = [
       "learnSea": 0,
       "aloneFrom": 0,
       "shareAlone": 100,
-      "aloneSea": 0
+      "aloneSea": 0,
+      "tradeScience": 2
     },
     "cities": {
       "food": 0.395,
@@ -384,7 +386,8 @@ export const TRAINED_BOTS: readonly BotTable[] = [
       "catchUpTax": 0,
       "catchUpScience": 1.5,
       "teamAt": 130,
-      "teamWar": 1
+      "teamWar": 1,
+      "tradeScience": 2
     },
     "cities": {
       "food": 0.395,

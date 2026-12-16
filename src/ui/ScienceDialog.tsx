@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { Hint } from './Hint.tsx'
-import { AGE_PRICES, AGES, CATCH_UP_PERCENT, DISCOVERIES, discoveryDef, priceOfDiscovery } from '../data/discoveries.ts'
+import { AGE_PRICES, AGES, DISCOVERIES, discoveryDef, priceOfDiscovery } from '../data/discoveries.ts'
 import { budgetOf, ratesOf } from '../engine/city/city.ts'
 import type { GameState, Ground } from '../engine/game/game.ts'
 import { bringsOf, discoveryCost, leadsTo, openDiscoveries, scienceOf } from '../engine/science/science.ts'
@@ -63,8 +63,7 @@ export function ScienceDialog({ ground, game, locked, onResearch, onClose }: Pro
             Your cities turn the science share of their Trade into discoveries. Every discovery has a fixed price by its age, whatever you
             learn first: {AGE_PRICES.map((price) => price.toLocaleString('en-US')).join(', ')} science for the six ages in turn. Two at
             the end cost far more: Entrenchment {priceOfDiscovery('entrenchment').toLocaleString('en-US')} and the jet engine{' '}
-            {priceOfDiscovery('jet-engine').toLocaleString('en-US')}. One that the nations you have met already know costs less:{' '}
-            {CATCH_UP_PERCENT}% less when all of them know it.
+            {priceOfDiscovery('jet-engine').toLocaleString('en-US')}. One that two other nations know costs a third of its price.
           </Hint>
         </h2>
         <p className="muted">

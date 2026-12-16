@@ -16,6 +16,7 @@ import { discoveryDef } from '../data/discoveries.ts'
 import { Improvement, improvementDef } from '../data/improvements.ts'
 import { terrainDef } from '../data/terrain.ts'
 import { askPeace, settleMeetings } from '../engine/ai/diplomacyAi.ts'
+import { askTrade } from '../engine/bots/diplomacy.ts'
 import type { TurnStep } from '../engine/ai/skirmishAi.ts'
 import { answerTalk, declareWar, meetingPlace } from '../engine/diplomacy/diplomacy.ts'
 import { buy, changeTrade, disband, orderName, rearm, rehome, rehomeBar, setAuto, setBuild, setRates, toggleWork } from '../engine/city/build.ts'
@@ -1455,12 +1456,14 @@ export function App() {
 
   /** Answer what a rival's ruler has said. */
   const handleAnswer = useCallback(
-    (from: number, yes: boolean) => {
+    (from: number, yes: boolean, takes?: string) => {
       if (fighting.current) return
-      const next = answerTalk(game, from, yes)
+      const next = answerTalk(game, from, yes, takes)
       if (next === game) return
       setGame(next)
       const name = game.nations[from]?.name ?? 'The rival'
+      const learned = scienceOf(next, game.player).known.find((key) => !scienceOf(game, game.player).known.includes(key))
+      if (learned !== undefined) setNews((list) => [...list, { text: `You traded science with ${name}: you learned ${discoveryDef(learned).name}.`, good: true }])
       const now = relationOf(next, game.player, from)
       const was = relationOf(game, game.player, from)
       if (now === Relation.Peace && was !== Relation.Peace) setNews((list) => [...list, { text: `You are at peace with ${name}.`, good: true }])
@@ -1476,6 +1479,20 @@ export function App() {
       if (!next) return
       setGame(next)
       setNews((list) => [...list, { text: `You declared war on ${game.nations[nation]?.name ?? 'a rival'}.`, good: false }])
+    },
+    [game, over, talk],
+  )
+
+  /** Trade science with a nation: the player takes the discovery named, and the nation takes what it likes best. */
+  const handleTrade = useCallback(
+    (nation: number, takes: string) => {
+      if (fighting.current || over || talk !== null) return
+      const next = askTrade(game, nation, takes)
+      if (!next) return
+      setGame(next)
+      const gave = scienceOf(next, nation).known.find((key) => !scienceOf(game, nation).known.includes(key))
+      const name = game.nations[nation]?.name ?? 'the rival'
+      setNews((list) => [...list, { text: `You traded science with ${name}: you learned ${discoveryDef(takes).name}${gave === undefined ? '' : `, and it learned ${discoveryDef(gave).name}`}.`, good: true }])
     },
     [game, over, talk],
   )
@@ -2084,6 +2101,7 @@ export function App() {
             locked={enemyMoving || over || talk !== null}
             onDeclareWar={handleDeclareWar}
             onAskPeace={handleAskPeace}
+            onTrade={handleTrade}
             onClose={closeNations}
           />
         )}

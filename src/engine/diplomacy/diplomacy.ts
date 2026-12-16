@@ -14,6 +14,7 @@
  * This file is the rules, the same for everyone.
  */
 
+import { tradeScience, withTraded } from './trade.ts'
 import { CITY_POWER, LEAST_TRIBUTE, TRIBUTE_PERCENT } from '../../data/nations.ts'
 import { governmentOf } from '../city/government.ts'
 import { hasMet, holderOf, inPlay, Relation, relationOf } from '../game/game.ts'
@@ -143,16 +144,22 @@ export function canPay(game: GameState, talk: Talk): boolean {
  * peace; yes to a price pays it, and makes or keeps the peace; no to either
  * is war (a rival asks a price of a nation it is at peace with only when it
  * is free to break that peace). Word that it is war needs no answer: either one puts it away.
+ * An offer to trade science: yes, with the discovery the player takes, makes the trade; no
+ * changes nothing between the two, and the rival does not ask again for a while.
  * Returns the game unchanged if the rival said nothing, or the player says
  * yes to a price it cannot pay.
  */
-export function answerTalk(game: GameState, from: number, yes: boolean): GameState {
+export function answerTalk(game: GameState, from: number, yes: boolean, takes?: string): GameState {
   const talk = talkFrom(game, from)
   if (!talk) return game
   const player = game.player
   if (yes && !canPay(game, talk)) return game
   const rest: GameState = { ...game, talks: game.talks.filter((other) => other !== talk) }
   if (talk.kind === 'war') return rest
+  if (talk.kind === 'trade') {
+    const done = yes && takes !== undefined && talk.takes !== undefined ? tradeScience(rest, player, from, takes, talk.takes) : null
+    return done ?? withTraded(rest, player, from)
+  }
   if (!yes) return withRelation(rest, player, from, Relation.War)
   const paid: GameState =
     talk.kind === 'tribute'
