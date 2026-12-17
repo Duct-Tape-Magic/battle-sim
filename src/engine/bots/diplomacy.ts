@@ -17,7 +17,7 @@
 
 import { PEACE_TURNS, TALK_TURNS } from '../../data/nations.ts'
 import { stanceOf } from '../ai/diplomacyAi.ts'
-import { declareWar, makePeace, talkFrom, turnsSinceTalk, withTalk, withTalked } from '../diplomacy/diplomacy.ts'
+import { declareWar, makePeace, talkFrom, truceWait, turnsSinceTalk, withTalk, withTalked } from '../diplomacy/diplomacy.ts'
 import { couldTake, tradeBar, tradeScience } from '../diplomacy/trade.ts'
 import { hasMet, inPlay, Relation, relationOf } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
@@ -92,7 +92,7 @@ export function runBotDiplomacy(ground: Ground, start: GameState, nation: number
     if (human && talkFrom(game, nation)) continue
     const stance = botStance(ground, game, nation, other, table)
     if (relationOf(game, nation, other) === Relation.War) {
-      if (stance === 'war' || turnsSinceTalk(game, nation, other) < TALK_TURNS) continue
+      if (stance === 'war' || turnsSinceTalk(game, nation, other) < TALK_TURNS || truceWait(game, nation, other) > 0) continue
       if (human) game = withTalk(withTalked(game, nation, other), { from: nation, kind: 'peace', money: 0 })
       else if (stanceOf(ground, game, other, nation).kind === 'peace') game = makePeace(game, nation, other)
       else game = withTalked(game, nation, other)

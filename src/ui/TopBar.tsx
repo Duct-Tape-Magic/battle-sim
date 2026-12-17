@@ -246,7 +246,7 @@ export function TopBar(props: Props) {
         type="button"
         className="button second-row"
         onClick={props.onOpenPower}
-        title={`The power graph: what every nation holds, turn by turn${props.keyOf('power')}`}
+        title={`The power graphs: every nation's armies, science and cities, turn by turn${props.keyOf('power')}`}
       >
         Power
       </button>

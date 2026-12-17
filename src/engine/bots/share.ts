@@ -16,7 +16,7 @@
 import { discoveryDef, priceOfDiscovery } from '../../data/discoveries.ts'
 import { hasMet, inPlay, lossesOf } from '../game/game.ts'
 import type { GameState } from '../game/game.ts'
-import { powerHeld } from '../game/power.ts'
+import { powerShares } from '../game/power.ts'
 import { discoveryCost, openDiscoveries, scienceOf } from '../science/science.ts'
 import type { BotTable } from './table.ts'
 
@@ -94,6 +94,16 @@ export function isAlone(game: GameState, nation: number, table: BotTable): boole
   return true
 }
 
+/** For so many turns after losing a city a nation arms: its tax is no less than its table's `taxLost`. */
+const ARMS_TURNS = 10
+
+/** The least tax its table asks while it arms after losing a city, in percent: 0 when it has lost none of late. */
+export function armsTax(game: GameState, nation: number, table: BotTable): number {
+  const tax = table.government.taxLost ?? 0
+  if (tax <= 0) return 0
+  return (game.losses?.[nation] ?? []).some((turn) => game.turn - turn < ARMS_TURNS) ? tax : 0
+}
+
 /** How many of its ships explore: what its table keeps for that, and `aloneScouts` if that is more while the nation is alone. */
 export function seaScoutsOf(game: GameState, nation: number, table: BotTable): number {
   const usual = Math.max(0, Math.round(table.military.seaScouts ?? 1))
@@ -113,21 +123,10 @@ export function shareNow(game: GameState, nation: number, table: BotTable): numb
   return Math.max(0, Math.min(100, share))
 }
 
-/** Every nation's Power, kept while the units and the cities stand as they were. */
-const STANDINGS = new WeakMap<GameState['units'], { towns: GameState['towns']; cities: GameState['cities']; power: number[] }>()
-
-function standingsOf(game: GameState): { power: number[] } {
-  const kept = STANDINGS.get(game.units)
-  if (kept && kept.towns === game.towns && kept.cities === game.cities) return kept
-  const made = { towns: game.towns, cities: game.cities, power: game.nations.map((_, one) => powerHeld(game, one)) }
-  STANDINGS.set(game.units, made)
-  return made
-}
-
 /**
- * The nation that is far ahead as a rival that teams up sees it (`teamAt`), or -1: the nation in play with the most Power, when
- * that is at least its table's share of the next nation's and it is not the rival itself. The Power window shows a player the
- * same of every nation. A rival short of its first cities joins nothing, and one without the number never does.
+ * The nation that is far ahead as a rival that teams up sees it (`teamAt`), or -1: the nation in play with the most power, the
+ * three graphs of the Power window taken together (`powerShares`), when that is at least its table's share of the next nation's
+ * and it is not the rival itself. The Power window shows a player the same of every nation. A rival short of its first cities joins nothing, and one without the number never does.
  */
 export function farAhead(game: GameState, nation: number, table: BotTable): number {
   const at = table.government.teamAt ?? 0
@@ -140,9 +139,9 @@ export function farAhead(game: GameState, nation: number, table: BotTable): numb
 /** The lead a nation is far ahead at when a table names none: 130 is 30 in 100 (the user's number of 14 December 2026). */
 export const FAR_AHEAD = 130
 
-/** The nation in play whose Power is at least `at` in 100 of the next nation's, or -1: with one nation in play, nobody. */
+/** The nation in play whose power, the three graphs together, is at least `at` in 100 of the next nation's, or -1: with one nation in play, or before a turn has ended, nobody. */
 export function leaderBy(game: GameState, at: number): number {
-  const held = standingsOf(game).power
+  const held = powerShares(game)
   let top = -1
   let most = -1
   let next = -1
@@ -155,7 +154,7 @@ export function leaderBy(game: GameState, at: number): number {
       top = one
     } else if (has > next) next = has
   }
-  if (top < 0 || next < 0) return -1
+  if (top < 0 || next < 0 || most <= 0) return -1
   return most * 100 >= at * next ? top : -1
 }
 

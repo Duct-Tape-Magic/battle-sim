@@ -1447,8 +1447,8 @@ export function endPlayerTurn(land: Ground, start: GameState): TurnEnd {
     }
     game = restSide(game, nation)
   }
-  // The turn is over for everyone: what each nation holds goes on the power graph.
-  game = recordPower(game, start.turn)
+  // The turn is over for everyone: what each nation holds goes on the power graphs.
+  game = recordPower(ground, game, start.turn)
   // A game that has just ended stays on the turn it ended in.
   if (winnerOf(game) !== null) return { rested, steps, game, ground, events: [], income: 0, upkeep: 0 }
   // Turn 600 has ended: the scores are counted, and no turn begins.

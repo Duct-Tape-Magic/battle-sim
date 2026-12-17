@@ -12,6 +12,7 @@ import { DISCOVERIES } from '../src/data/discoveries.ts'
 import type { Science } from '../src/engine/game/game.ts'
 import { freshRule, groundOf } from '../src/engine/game/game.ts'
 import type { GameState, Ground, Town } from '../src/engine/game/game.ts'
+import type { PowerRecord } from '../src/engine/game/power.ts'
 import { emptyDevelopment } from '../src/engine/map/development.ts'
 import type { City } from '../src/engine/map/development.ts'
 import type { GameMap } from '../src/engine/map/types.ts'
@@ -65,6 +66,12 @@ export function settle(ground: Ground, ...hexes: number[]): Ground {
     })
   }
   return { ...ground, development: { ...ground.development, cities, cityAt } }
+}
+
+/** The power graphs of nations that hold so much each, the same on all three, as one turn has ended. */
+export function graphs(...held: number[]): PowerRecord {
+  const lines = held.map((one) => [one])
+  return { from: 0, military: lines, tech: lines, civil: lines }
 }
 
 /** A unit with all its Movement, not dug in. */

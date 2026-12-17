@@ -14,6 +14,7 @@ import { startSide } from '../src/engine/city/turn.ts'
 import { ageOf } from '../src/engine/bots/share.ts'
 import { groundOf, inPlay, restSide, scoreOf, townAt, winnerOf } from '../src/engine/game/game.ts'
 import type { GameState } from '../src/engine/game/game.ts'
+import { recordPower } from '../src/engine/game/power.ts'
 import { startGame } from '../src/engine/game/start.ts'
 import { scienceOf } from '../src/engine/science/science.ts'
 import { emptyDevelopment } from '../src/engine/map/development.ts'
@@ -120,6 +121,8 @@ export function playMatch(job: MatchJob): MatchResult {
       ground = side.ground
       game = restSide(side.game, nation)
     }
+    // The power graphs: the rivals go by them (`leaderBy` in src/engine/bots/share.ts).
+    game = recordPower(ground, game, turn)
   }
   const scores = game.nations.map((_, nation) => (inPlay(game, nation) ? scoreOf(game, nation) : 0))
   const winner = winnerOf(game) ?? -1

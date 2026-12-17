@@ -30,6 +30,7 @@ import { wonderDef } from '../../data/wonders.ts'
 import { drillOf, runDrill } from '../units/training.ts'
 import { groundSince, holderOf, ownsCity, refuelSide, withTown } from '../game/game.ts'
 import type { BuildOrder, GameState, Ground, Town } from '../game/game.ts'
+import { countScience } from '../game/power.ts'
 import { openDiscoveries, rivalKnows, runScience, scienceOf } from '../science/science.ts'
 import { adrift } from '../units/battle.ts'
 import { autoSettle, landLeft, nextAutoCity, workOn } from '../units/settlers.ts'
@@ -293,7 +294,8 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
   if (lost.length > 0) game = { ...game, units: game.units.filter((unit) => !lost.includes(unit)) }
 
   // 3. Science.
-  const studied = runScience(game, nation, science)
+  // (Counted before the discovery is made: a game saved before it was counted reckons it from what the nation knows.)
+  const studied = runScience(countScience(game, nation, science), nation, science)
   game = studied.game
   if (studied.discovered !== null) events.push({ kind: 'discovered', key: studied.discovered })
   if (scienceOf(game, nation).researching === null && (game.cities[nation]?.length ?? 0) > 0 && openDiscoveries(game, nation).length > 0) {

@@ -101,5 +101,5 @@ export function turnName(turn: number): string {
   return `Turn ${turn + 1}`
 }
 
-/** The power a nation holds for each citizen of its cities, on the power graph. Its units count for what they cost. */
-export const POWER_PER_CITIZEN = 60
+/** A point of Production counts for this many on the civil power graph, where a point of money or of science counts for one. */
+export const CIVIL_PRODUCTION = 3

@@ -1,9 +1,9 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Hint } from './Hint.tsx'
-import { POWER_PER_CITIZEN } from '../data/economy.ts'
 import { inPlay } from '../engine/game/game.ts'
 import type { GameState } from '../engine/game/game.ts'
-import { powerHeld, powerLines, powerScale } from '../engine/game/power.ts'
+import { lastPower, powerLines, powerScale } from '../engine/game/power.ts'
+import type { PowerKind } from '../engine/game/power.ts'
 import { teamedOn } from '../engine/bots/share.ts'
 
 interface Props {
@@ -18,8 +18,26 @@ const RIGHT = 12
 const TOP = 10
 const BOTTOM = 26
 
-/** The power graph: what every nation holds, turn by turn, a line to each in its own color. */
+/** The three graphs, with what each counts. */
+const GRAPHS: readonly { readonly kind: PowerKind; readonly name: string; readonly counts: string }[] = [
+  {
+    kind: 'military',
+    name: 'Military',
+    counts:
+      'What every unit is worth in battle, by its Attack, Defense, Movement, and attacks a turn. Defenders with clubs count 3, a tank 242 and an attack helicopter 284.',
+  },
+  { kind: 'tech', name: 'Tech', counts: 'All the science the nation has made so far.' },
+  {
+    kind: 'civil',
+    name: 'Civil',
+    counts:
+      'What the cities put out: three times their Production before units are paid, and the money and science their Trade would make at half tax and half science, buildings included.',
+  },
+]
+
+/** The power graphs: every nation's military, tech or civil power, turn by turn, a line to each in its own color. */
 export function PowerDialog({ game, onClose }: Props) {
+  const [kind, setKind] = useState<PowerKind>('military')
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') onClose()
@@ -28,14 +46,15 @@ export function PowerDialog({ game, onClose }: Props) {
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
+  const shown = GRAPHS.find((one) => one.kind === kind) ?? GRAPHS[0]
   const colorOf = (nation: number): string => `#${(game.nations[nation]?.color ?? 0x888888).toString(16).padStart(6, '0')}`
-  const { from, lines } = powerLines(game)
+  const { from, lines } = powerLines(game, kind)
   const turns = Math.max(0, ...lines.map((line) => line.values.length))
   const { top, step } = powerScale(Math.max(1, ...lines.flatMap((line) => line.values)))
   const x = (k: number): number => LEFT + (turns > 1 ? (k * (WIDTH - LEFT - RIGHT)) / (turns - 1) : 0)
   const y = (value: number): number => HEIGHT - BOTTOM - (value * (HEIGHT - TOP - BOTTOM)) / top
   const now = game.nations
-    .map((nation, id) => ({ id, name: nation.name, power: powerHeld(game, id), out: !inPlay(game, id) }))
+    .map((nation, id) => ({ id, name: nation.name, power: lastPower(game, kind, id), out: !inPlay(game, id) }))
     .sort((a, b) => b.power - a.power)
   const marks = Array.from({ length: Math.round(top / step) + 1 }, (_, k) => k * step)
   // The nation the rivals of this game team up on now, if they do that and one is far enough ahead.
@@ -55,16 +74,29 @@ export function PowerDialog({ game, onClose }: Props) {
         <h2 className="panel-title">
           Power{' '}
           <Hint>
-            What each nation holds: {POWER_PER_CITIZEN} for each citizen of its cities, and for each of its units the Production the unit
-            cost.
+            {shown.counts}
             {team.lead > 0 &&
-              ` While one nation holds ${team.lead} in 100 more than every other, it is far ahead: the rivals that team up keep peace with every other nation and make war on it.`}
+              ` A nation is far ahead while it leads every other by ${team.lead} in 100, its shares of the three graphs added up: the rivals that team up keep peace with the rest and make war on it.`}
           </Hint>
         </h2>
+        <div className="pedia-tabs" role="tablist" aria-label="Graphs">
+          {GRAPHS.map((one) => (
+            <button
+              key={one.kind}
+              type="button"
+              role="tab"
+              aria-selected={one.kind === kind}
+              className={one.kind === kind ? 'button is-on' : 'button'}
+              onClick={() => setKind(one.kind)}
+            >
+              {one.name}
+            </button>
+          ))}
+        </div>
         {turns < 2 ? (
           <p className="muted">The graph begins when two turns have ended{from > 0 ? ` (this game's record starts at turn ${from + 1})` : ''}.</p>
         ) : (
-          <svg className="power-graph" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label="Power of every nation, turn by turn">
+          <svg className="power-graph" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={`${shown.name} power of every nation, turn by turn`}>
             {marks.map((mark) => (
               <g key={mark}>
                 <line x1={LEFT} x2={WIDTH - RIGHT} y1={y(mark)} y2={y(mark)} className="power-rule" />

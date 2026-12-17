@@ -3,12 +3,12 @@ import { Hint } from './Hint.tsx'
 import { DIFFICULTIES, personalityDef } from '../data/nations.ts'
 import { SUPERPOWER_SHARE } from '../data/economy.ts'
 import { discoveryDef } from '../data/discoveries.ts'
-import { TRADE_TURNS } from '../data/nations.ts'
+import { BROKEN_PEACE_TURNS, TRADE_TURNS } from '../data/nations.ts'
 import { peaceBar } from '../engine/ai/diplomacyAi.ts'
 import { askTradeBar, takesInTrade } from '../engine/bots/diplomacy.ts'
 import { couldTake } from '../engine/diplomacy/trade.ts'
 import { GOVERNMENTS } from '../data/governments.ts'
-import { peaceWait, powerOf, warBar } from '../engine/diplomacy/diplomacy.ts'
+import { peaceWait, powerOf, truceWait, warBar } from '../engine/diplomacy/diplomacy.ts'
 import { governmentOf } from '../engine/city/government.ts'
 import { hasMet, inPlay, Relation, relationOf, scoreOf } from '../engine/game/game.ts'
 import type { GameState } from '../engine/game/game.ts'
@@ -56,6 +56,11 @@ export function NationsDialog({ game, locked, onDeclareWar, onAskPeace, onTrade,
 
   /** How long each government keeps a peace: "a chiefdom can break it at once, a kingdom after 3 turns". */
   const holds = GOVERNMENTS.map((one) => `a ${one.name.toLowerCase()} ${one.peaceHold === 0 ? 'can break it at once' : `after ${one.peaceHold} turns`}`).join(', ')
+  /** How long the player and a nation must fight on before they can make peace, since one of them broke the last one, or ''. */
+  const noPeace = (nation: number): string => {
+    const wait = truceWait(game, player, nation)
+    return wait <= 0 ? '' : `No peace for ${wait === 1 ? '1 more turn' : `${wait} more turns`}`
+  }
   /** How long the player's own government still holds it to its peace with a nation, in words, or ''. */
   const held = (nation: number): string => {
     const wait = peaceWait(game, player, nation)
@@ -80,7 +85,7 @@ export function NationsDialog({ game, locked, onDeclareWar, onAskPeace, onTrade,
             <p>
               You are at war with a nation until you meet it and make peace. At peace neither of you may attack the other, walk into the
               other's cities or wreck the other's land. A peace made or paid for holds each side by its own government: {holds}. War one
-              side declares is war for both. Strength is the Attack and Defense of every unit, and 5 for each city.
+              side declares is war for both. Once a peace is broken, the two cannot make peace again for {BROKEN_PEACE_TURNS} turns. Strength is the Attack and Defense of every unit, and 5 for each city.
             </p>
             <p>
               At peace two nations may trade science: one discovery each. Each takes what it chooses, from what the other knows and it
@@ -133,6 +138,7 @@ export function NationsDialog({ game, locked, onDeclareWar, onAskPeace, onTrade,
                     </span>
                     <span className={atPeace ? 'nation-relation' : 'nation-relation is-war'}>{relationName(game, nation)}</span>
                     {atPeace && held(nation) !== '' && <span className="muted nation-held">{held(nation)}</span>}
+                    {!atPeace && noPeace(nation) !== '' && <span className="muted nation-held">{noPeace(nation)}</span>}
                     <span className="nation-action">
                       {atPeace ? (
                         warOn === nation ? (

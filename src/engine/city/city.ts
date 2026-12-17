@@ -53,6 +53,7 @@ import {
   SPECIALIST_YIELD,
   SCIENTIST_YIELD,
   START_RATES,
+  CIVIL_PRODUCTION,
   UNIT_SUPPORT,
   WATERWORKS_LIMIT,
 } from '../../data/economy.ts'
@@ -303,6 +304,11 @@ export interface Output {
   readonly tax: number
   readonly science: number
   readonly luxury: number
+  /**
+   * What it adds to the civil power graph (game/power.ts): the Production it makes before its units are paid, times
+   * `CIVIL_PRODUCTION`, and the money and science its Trade would come to at half tax and half science. 0 in disorder.
+   */
+  readonly civil: number
   /** What its buildings cost its nation each turn. */
   readonly upkeep: number
   /** What its nation's size has cost it: so much in a hundred, and the Production and Trade that came to (already taken off). */
@@ -447,6 +453,13 @@ function tally(
   luxury = Math.floor((luxury * (100 + markets + wonder('taxPercent'))) / 100)
   const libraries = has(town, Building.Library) ? LIBRARY_PERCENT + (has(town, Building.University) ? UNIVERSITY_PERCENT : 0) : 0
   science = Math.floor((science * (100 + libraries + wonder('sciencePercent'))) / 100)
+  // The same at half tax and half science, whatever the rates are: what the civil power graph counts.
+  const halfScience = Math.round(trade / 2) + sci1 * SCIENTIST_YIELD + wonder('science')
+  const halfTax = trade - Math.round(trade / 2) + tax1 * SPECIALIST_YIELD + wonder('tax')
+  const civil =
+    production * CIVIL_PRODUCTION +
+    Math.floor((halfTax * (100 + markets + wonder('taxPercent'))) / 100) +
+    Math.floor((halfScience * (100 + libraries + wonder('sciencePercent'))) / 100)
   // A nation in the middle of a revolution makes no science.
   if (holder >= 0 && revolutionOf(game, holder)) science = 0
 
@@ -516,6 +529,7 @@ function tally(
     tax: disorder ? 0 : tax,
     science: disorder ? 0 : science,
     luxury,
+    civil: disorder ? 0 : civil,
     upkeep,
     corruption,
   }

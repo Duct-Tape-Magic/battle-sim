@@ -8,6 +8,8 @@
  *   long as its government holds it to: a chiefdom not at all, a kingdom 3
  *   turns, a republic 6, a democracy 15, counted from the turn the peace
  *   was made or last paid for. War one side declares is war for both.
+ * - Once a peace is broken the two cannot make peace again for 5 turns,
+ *   whoever broke it.
  * - There are no alliances.
  *
  * What a nation the computer plays chooses to do is in ai/diplomacyAi.ts.
@@ -15,7 +17,7 @@
  */
 
 import { tradeScience, withTraded } from './trade.ts'
-import { CITY_POWER, LEAST_TRIBUTE, TRIBUTE_PERCENT } from '../../data/nations.ts'
+import { BROKEN_PEACE_TURNS, CITY_POWER, LEAST_TRIBUTE, TRIBUTE_PERCENT } from '../../data/nations.ts'
 import { governmentOf } from '../city/government.ts'
 import { hasMet, holderOf, inPlay, Relation, relationOf } from '../game/game.ts'
 import type { GameState, Ground, Talk } from '../game/game.ts'
@@ -35,11 +37,19 @@ function withPeaceFrom(game: GameState, a: number, b: number): GameState {
 /** No turn noted for a peace: it holds nobody. */
 const NO_PEACE_TURN = -1
 
-/** The game with two nations standing a new way with one another, as of this turn. A peace that begins is noted as made now. */
+/** The game with it noted that the peace of two nations was broken this turn: they cannot make it again for a while. */
+function withBroken(game: GameState, a: number, b: number): GameState {
+  const table = game.broken ?? game.nations.map(() => game.nations.map(() => NO_PEACE_TURN))
+  return { ...game, broken: setPair(table, a, b, game.turn) }
+}
+
+/** The game with two nations standing a new way with one another, as of this turn. A peace that begins is noted as made now, and one that ends as broken now. */
 export function withRelation(game: GameState, a: number, b: number, relation: number): GameState {
-  const begins = relation === Relation.Peace && relationOf(game, a, b) !== Relation.Peace
+  const was = relationOf(game, a, b)
+  const begins = relation === Relation.Peace && was !== Relation.Peace
   const next: GameState = { ...game, relations: setPair(game.relations, a, b, relation), spoke: setPair(game.spoke, a, b, game.turn) }
-  return begins ? withPeaceFrom(next, a, b) : next
+  if (begins) return withPeaceFrom(next, a, b)
+  return was === Relation.Peace && relation === Relation.War ? withBroken(next, a, b) : next
 }
 
 /** The game with it noted that two nations talked this turn, whatever came of it. */
@@ -62,6 +72,13 @@ export function peaceWait(game: GameState, nation: number, other: number): numbe
   const from = game.peaceFrom?.[nation]?.[other] ?? NO_PEACE_TURN
   if (from < 0) return 0
   return Math.max(0, governmentOf(game, nation).peaceHold - (game.turn - from))
+}
+
+/** How many turns more two nations at war must wait before they can make peace, since one of them broke the last one. 0 when they can. */
+export function truceWait(game: GameState, a: number, b: number): number {
+  const from = game.broken?.[a]?.[b] ?? NO_PEACE_TURN
+  if (from < 0 || relationOf(game, a, b) === Relation.Peace) return 0
+  return Math.max(0, BROKEN_PEACE_TURNS - (game.turn - from))
 }
 
 /** Why a nation cannot declare war on another, or '' if it can. */

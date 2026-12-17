@@ -8,7 +8,9 @@ import { bestSite, colonistsWaiting, colonyFor } from '../src/engine/bots/cities
 import { colonySite } from '../src/engine/bots/colonies.ts'
 import { craftOf, craftOrder } from '../src/engine/bots/fleet.ts'
 import { runRates } from '../src/engine/bots/government.ts'
+import { shortOfGuards, staffOf } from '../src/engine/bots/military.ts'
 import { ageOf, luxuryInAge, shareInAge, shareNow, taxInAge } from '../src/engine/bots/share.ts'
+import { TRAINED_BOTS } from '../src/engine/bots/trained.ts'
 import { cityGapOf, FIRST_BOTS, wholeTable } from '../src/engine/bots/table.ts'
 import type { BotTable } from '../src/engine/bots/table.ts'
 import { ratesOf } from '../src/engine/city/city.ts'
@@ -108,6 +110,49 @@ describe("the military's share of Production", () => {
     expect(shareNow({ ...taken, turn: 50 + LOSS_MEMORY }, 0, ages)).toBe(10)
     // Never over all of it.
     expect(shareNow(razed, 0, withGovernment({ share: 90, shareLost: 15 }))).toBe(100)
+  })
+})
+
+describe('a rival that arms after losing a city', () => {
+  const arms = withGovernment({ tax: 30, luxury: 0, taxLost: 60 })
+  const { ground, state } = twoRealms()
+  const now = knowing({ ...state, turn: 50 }, firstOf(1))
+  const taken = takeCity(now, 1, SOUTH)
+
+  it('sets its tax no lower than its table says for ten turns, and then goes back', () => {
+    expect(ratesOf(runRates(ground, now, 0, arms), 0).tax).toBe(30)
+    expect(ratesOf(runRates(ground, taken, 0, arms), 0)).toEqual({ tax: 60, luxury: 0, science: 40 })
+    expect(ratesOf(runRates(ground, { ...taken, turn: 59 }, 0, arms), 0).tax).toBe(60)
+    expect(ratesOf(runRates(ground, { ...taken, turn: 60 }, 0, arms), 0).tax).toBe(30)
+    // The nation that took it does not, and neither does a rival without the number.
+    expect(ratesOf(runRates(ground, taken, 1, arms), 1).tax).toBe(30)
+    expect(ratesOf(runRates(ground, taken, 0, withGovernment({ tax: 30, luxury: 0 })), 0).tax).toBe(30)
+  })
+
+  it('is every rival of the levels', () => {
+    expect(TRAINED_BOTS.map((one) => [one.government.shareLost, one.government.taxLost])).toEqual([[15, 60], [15, 60], [15, 60]])
+  })
+})
+
+describe('a rival that keeps a city held while a stranger stands by', () => {
+  const peace = [[Relation.Unmet, Relation.Peace], [Relation.Peace, Relation.Unmet]]
+  const beside = (hex: number): { ground: Ground; state: GameState } => {
+    const { ground, state } = twoRealms(unit(0, 1, hex))
+    return { ground, state: { ...state, relations: peace } }
+  }
+  const short = (hex: number, wary: number): boolean => {
+    const { ground, state } = beside(hex)
+    return shortOfGuards(staffOf(ground, state, 0, withMilitary({ guards: 0, guardsNear: 0, homeGuards: 0, wary })), SOUTH)
+  }
+
+  it('wants a unit in a city with an army of a nation at peace within two hexes, and not for one further off', () => {
+    expect(short(at(2, 8), 1)).toBe(true)
+    expect(short(at(4, 8), 1)).toBe(false)
+    expect(short(at(2, 8), 0)).toBe(false)
+  })
+
+  it('is the level 5 rival only', () => {
+    expect(TRAINED_BOTS.map((one) => one.military.wary ?? 0)).toEqual([0, 0, 1])
   })
 })
 

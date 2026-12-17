@@ -26,6 +26,7 @@ import { airTurns, carriesOf, countsAttacks, hangarOf, isAircraft, isAloft, isLa
 import type { HutFind } from '../units/huts.ts'
 import type { Unit } from '../units/unit.ts'
 import type { Playbook } from '../ai/playbook.ts'
+import type { PowerRecord } from './power.ts'
 import type { Campaign } from '../bots/campaign.ts'
 import type { Invasion } from '../bots/invasion.ts'
 import type { BotTable } from '../bots/table.ts'
@@ -188,6 +189,12 @@ export interface GameState {
    * with no turn noted, as in a game saved before this rule, is free.
    */
   readonly peaceFrom?: readonly (readonly number[])[]
+  /**
+   * The turn one of each pair of nations last broke their peace: `broken[a][b]`,
+   * the same both ways. The two cannot make peace again for a while from then
+   * (see `truceWait`). A pair with no turn noted is free to.
+   */
+  readonly broken?: readonly (readonly number[])[]
   /** The turn each pair of nations last traded science, or one refused the other: `traded[a][b]`, the same both ways (diplomacy/trade.ts). */
   readonly traded?: readonly (readonly number[])[]
   /** What rivals have said to the player, not yet answered. */
@@ -205,10 +212,10 @@ export interface GameState {
   readonly difficulty: number
   /** For each nation, which player the computer plays it as (see Grade): dealt by the level when the game starts. */
   readonly grades?: readonly number[]
-  /** For each nation, the power it held at the end of each turn from `powerFrom` on (see power.ts). */
-  readonly power?: readonly (readonly number[])[]
-  /** The turn the record of power begins with. */
-  readonly powerFrom?: number
+  /** Every nation's military, tech and civil power at the end of each turn (see power.ts). */
+  readonly powers?: PowerRecord
+  /** For each nation, all the science it has made so far (see `scienceMade` in power.ts). */
+  readonly scienceMade?: readonly number[]
   /** For each nation, the playbook the computer plays it by, where that is not the usual one (see src/engine/ai/playbook.ts). */
   readonly playbooks?: readonly (Playbook | null)[]
   /** For each nation its three bots play, the table they play by (see src/engine/bots/table.ts); null for a nation the old rivals play. */

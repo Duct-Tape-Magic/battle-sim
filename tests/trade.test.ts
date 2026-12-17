@@ -8,11 +8,10 @@ import { answerTalk, talkFrom } from '../src/engine/diplomacy/diplomacy.ts'
 import { couldTake, tradeBar, tradeScience, turnsSinceTrade, withTraded } from '../src/engine/diplomacy/trade.ts'
 import { Relation, relationOf } from '../src/engine/game/game.ts'
 import type { GameState } from '../src/engine/game/game.ts'
-import { powerHeld } from '../src/engine/game/power.ts'
 import { loadGame, saveGame } from '../src/engine/game/save.ts'
 import { discoveryCost, scienceOf } from '../src/engine/science/science.ts'
 import { talkText } from '../src/ui/diplomacyText.ts'
-import { at, field, game, settle, town } from './field.ts'
+import { graphs, at, field, game, settle, town } from './field.ts'
 
 /**
  * Trading science (15 December 2026). The user: "I want there to be a science trade option allowed where nations that have
@@ -122,9 +121,8 @@ describe('a rival asked to trade science', () => {
     expect(tradesWith(world(), 1, 0, null)).toBe(false)
     expect(tradesWith(world(), 1, 0, table(1))).toBe(true)
     expect(tradesWith(world(), 1, 0, table(2))).toBe(true)
-    // 13 citizens against 10: 30 in 100 ahead in Power.
-    const led = world({ towns: [town(WEST, 13), town(EAST, 10)] })
-    expect([powerHeld(led, 0), powerHeld(led, 1)]).toEqual([780, 600])
+    // More than 30 in 100 ahead on the power graphs.
+    const led = world({ powers: graphs(14, 10) })
     expect(tradesWith(led, 1, 0, table(1))).toBe(true)
     expect(tradesWith(led, 1, 0, table(2))).toBe(false)
     // The nation ahead trades with the one behind.
@@ -142,7 +140,7 @@ describe('a rival asked to trade science', () => {
   it('tells the player why it will not', () => {
     expect(askTradeBar(world({ bots: [null, table(0)] }), 1)).toBe('it does not trade')
     expect(askTrade(world({ bots: [null, table(0)] }), 1, 'writing')).toBeNull()
-    const led = world({ towns: [town(WEST, 13), town(EAST, 10)], bots: [null, table(2)] })
+    const led = world({ powers: graphs(14, 10), bots: [null, table(2)] })
     expect(askTradeBar(led, 1)).toBe('it does not trade with a nation far ahead')
     expect(askTradeBar(world({ talks: [{ from: 1, kind: 'peace', money: 0 }] }), 1)).toBe('it waits for your answer')
   })
@@ -187,7 +185,7 @@ describe('a rival that trades science, at the start of its turn', () => {
     // Not when the other's table does not trade, nor when the other is far ahead for a table that minds.
     const alone = runBotDiplomacy(ground, world({ player: -1, bots: [table(0), table(1)] }), 1, table(1))
     expect(scienceOf(alone, 1).known).toEqual(world().science[1].known)
-    const led = world({ player: -1, towns: [town(WEST, 13), town(EAST, 10)], bots: [table(1), table(2)] })
+    const led = world({ player: -1, powers: graphs(14, 10), bots: [table(1), table(2)] })
     expect(scienceOf(runBotDiplomacy(ground, led, 1, table(2)), 1).known).toEqual(world().science[1].known)
   })
 

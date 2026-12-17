@@ -40,6 +40,12 @@ export interface GovernmentNumbers {
   /** Points added to that share for each city the nation has lost in the last twenty turns. */
   readonly shareLost: number
   /**
+   * The least tax it sets, in percent, for the ten turns after it has lost a city, taken or destroyed: the money buys the units
+   * its cities have in work. (With half its cities making too little to keep one more unit, a larger share of the Production
+   * raises hardly any.) 0 or left out, its tax goes on as it was.
+   */
+  readonly taxLost?: number
+  /**
    * The tax and the Luxury it sets, in percent, for each of the six ages,
    * as the share goes: `tax` and `luxury` in the first, `tax2` and
    * `luxury2` in the second and so on; what the two leave is science, so
@@ -80,8 +86,8 @@ export interface GovernmentNumbers {
   readonly catchUpTax?: number
   readonly catchUpScience?: number
   /**
-   * Teaming up (14 December 2026). A nation is far ahead while its Power, as the Power window shows it (60 a citizen and what
-   * each unit cost), is this many percent of the next nation's or more: 130 is a lead of 30 in 100. While another nation is far
+   * Teaming up (14 December 2026). A nation is far ahead while its power, the three graphs of the Power window taken together
+   * (`powerShares`), is this many percent of the next nation's or more: 130 is a lead of 30 in 100. While another nation is far
    * ahead, a rival with the number stands for peace with every nation but that one, plans no invasion of them, and with
    * `teamWar` at 0.5 or more stands for war with the one ahead whenever it can reach it (at 0 it goes to war with it as with
    * any nation, and invades it alone). A rival still short of its first cities (`firstCities`) joins nothing. At 0, or
@@ -92,7 +98,7 @@ export interface GovernmentNumbers {
   /**
    * Trading science (15 December 2026; diplomacy/trade.ts). At 1 it trades a discovery for a discovery with any nation it is
    * at peace with, whenever the two can: it offers, and it agrees when asked. At 2 the same, but never with the nation that is
-   * far ahead in Power (`teamAt` in 100 of the next nation's, or 130 for a table without that number). It takes the discovery
+   * far ahead in power (`teamAt` in 100 of the next nation's, or 130 for a table without that number). It takes the discovery
    * that would cost it most. At 0, or without the number, it never trades.
    */
   readonly tradeScience?: number

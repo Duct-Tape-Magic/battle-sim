@@ -13,6 +13,7 @@ import {
   Personality,
   PERSONALITIES,
   TALK_TURNS,
+  BROKEN_PEACE_TURNS,
 } from '../src/data/nations.ts'
 import { Government, GOVERNMENTS, REVOLUTION_TURNS } from '../src/data/governments.ts'
 import { Soldier, START_DEFENDERS } from '../src/data/soldiers.ts'
@@ -35,6 +36,7 @@ import {
   powerOf,
   strengthBeside,
   tributeFrom,
+  truceWait,
   warBar,
 } from '../src/engine/diplomacy/diplomacy.ts'
 import { atWar, groundAfter, groundOf, hasMet, inPlay, Relation, relationOf, unitById, winnerOf } from '../src/engine/game/game.ts'
@@ -260,6 +262,31 @@ describe('a peace that is made', () => {
     // A new peace is a new count.
     const again = makePeace({ ...broken, turn: 30 }, 0, 1)
     expect(peaceWait(again, 0, 1)).toBe(15)
+  })
+
+  it('once broken cannot be made again for five turns, whoever broke it and whoever asks', () => {
+    const { ground, state } = realm(false, ...army(0, 0, 3, 0), ...army(10, 1, 3, 8))
+    expect(BROKEN_PEACE_TURNS).toBe(5)
+    for (const breaker of [0, 1]) {
+      const broken = declareWar({ ...makePeace({ ...state, turn: 3 }, 0, 1), turn: 10 }, breaker, 1 - breaker)!
+      expect(truceWait(broken, 0, 1)).toBe(5)
+      expect(truceWait(broken, 1, 0)).toBe(5)
+      const next = { ...broken, turn: 11 }
+      expect(peaceBar(next, 1)).toBe('the peace was broken: 4 more turns of war')
+      expect(askPeace(ground, next, 1)).toBeNull()
+      expect(peaceBar({ ...broken, turn: 14 }, 1)).toBe('the peace was broken: 1 more turn of war')
+      expect(peaceBar({ ...broken, turn: 15 }, 1)).toBe('')
+      // A peace made then can be broken again, and counts anew.
+      const again = declareWar({ ...makePeace({ ...broken, turn: 15 }, 0, 1), turn: 40 }, 0, 1)!
+      expect(truceWait(again, 0, 1)).toBe(5)
+    }
+  })
+
+  it('leaves two nations that met at war, or saved before the rule, free to make peace', () => {
+    expect(truceWait({ ...game(unit(0, 0, at(0, 0)), unit(1, 1, at(8, 8))), turn: 1 }, 0, 1)).toBe(0)
+    const broken = declareWar({ ...peaceAfter(0, Government.Chiefdom), turn: 12 }, 0, 1)!
+    const { broken: _none, ...saved } = broken
+    expect(truceWait(saved, 0, 1)).toBe(0)
   })
 
   it('counts again from a tribute paid to keep it', () => {

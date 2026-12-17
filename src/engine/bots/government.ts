@@ -46,7 +46,7 @@ import { attacksLeft, countsAttacks, unitWeapon } from '../units/unit.ts'
 import { unitNumbers } from '../units/numbers.ts'
 import { buildingWorth, wonderWorth } from './cities.ts'
 import { bestLuxury } from './civics.ts'
-import { ageOf, farAhead, luxuryInAge, taxInAge } from './share.ts'
+import { ageOf, armsTax, farAhead, luxuryInAge, taxInAge } from './share.ts'
 import { shoreKnown } from './fleet.ts'
 import { fuelDue, invades, invasionOf, isBomber, peaceFor, strikeTarget } from './invasion.ts'
 import { knownOf, knownRoute } from './knows.ts'
@@ -84,12 +84,12 @@ export function runRates(ground: Ground, start: GameState, nation: number, table
   const short = invades(table) && plan !== null && plan.phase !== 'rest' && fuelDue(start, nation, table) > (start.treasury[nation] ?? 0)
   // (With the air plan the fuel it keeps money for is some turns' worth for all its bombers, `airChest`: its tax is up from the day the plan is made.)
   const dry = short || (striking && start.units.some((unit) => unit.owner === nation && isBomber(unit) && countsAttacks(unit) && attacksLeft(unit) <= 0))
-  const tax = whole(Math.max(taxInAge(table, age), striking ? (table.military.invadeTax ?? 0) : 0, dry ? (table.military.airTax ?? 100) : 0))
+  const tax = whole(Math.max(taxInAge(table, age), striking ? (table.military.invadeTax ?? 0) : 0, dry ? (table.military.airTax ?? 100) : 0, armsTax(start, nation, table)))
   // A government whose cities celebrate has a Luxury of its own.
   // And a table that works it out (`lovePlan`, civics.ts) sets what brings most this turn: high while its cities can celebrate and grow, low when not.
   const loves = (table.government.lovePlan ?? 0) > 0 && governmentOf(start, nation).celebrates
   // (With `loveAll` it may take the tax too, while no strike and no fuel asks for money.)
-  const lowest = (table.government.loveAll ?? 0) >= 0.5 && !striking && !dry ? 0 : tax
+  const lowest = (table.government.loveAll ?? 0) >= 0.5 && !striking && !dry && armsTax(start, nation, table) <= 0 ? 0 : tax
   const luxury = loves ? bestLuxury(ground, start, nation, table, tax, table.government.lovePlan ?? 0, lowest) : Math.min(whole(governmentOf(start, nation).celebrates ? table.government.celebrate : luxuryInAge(table, age)), 100 - tax)
   let rates: Rates = { tax: Math.min(tax, 100 - luxury), luxury, science: 100 - Math.min(tax, 100 - luxury) - luxury }
   let game = setRates(start, nation, rates)

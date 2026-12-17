@@ -111,7 +111,8 @@ export function loadGame(saved: unknown, hexes?: number): GameState | null {
   const file = saved as Partial<SavedGame>
   if (file.app !== 'battle-sim' || typeof file.game !== 'object' || file.game === null) return null
   if (file.version !== SAVE_VERSION) return null
-  const game = file.game
+  // (The one power graph of before 17 December 2026 is dropped: there are three now, and they begin where the game stands.)
+  const { power: _power, powerFrom: _from, ...game } = file.game as SavedGame['game'] & { power?: unknown; powerFrom?: unknown }
   const lists: unknown[] = [
     game.nations,
     game.units,

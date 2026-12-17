@@ -11,7 +11,7 @@ import { CITY_SIGHT } from '../engine/game/sight.ts'
 import { HUT_MONEY, HUTS_STANDARD } from '../engine/units/huts.ts'
 import { FORTRESS_PARTS, FORTRESS_PERCENT } from '../data/buildings.ts'
 import { AGE_PRICES, AGES, DISCOVERIES, OWN_PRICES } from '../data/discoveries.ts'
-import { DIFFICULTIES, TRADE_TURNS } from '../data/nations.ts'
+import { BROKEN_PEACE_TURNS, DIFFICULTIES, TRADE_TURNS } from '../data/nations.ts'
 import { CELEBRATE_FROM, CONTENT_CITIZENS, END_TURN, REVOLT_TURNS, SCIENTIST_YIELD, SETTLERS_FOOD, SPECIALIST_YIELD, START_TREASURY, SUPERPOWER_SHARE, UNIT_SUPPORT, WINS_PER_PROMOTION } from '../data/economy.ts'
 import { CORRUPTION_MOST, GOVERNMENTS, REVOLUTION_TURNS, UNREST_STEP } from '../data/governments.ts'
 import { CLEAR, FARM_FOOD, FOREST_SHARE_START, GOLD, IMPROVE_TURNS, IMPROVE_TURNS_USUAL, MINE_PRODUCTION, PLANT, POOR_RULE_FROM, RAIL_PERCENT, RICH_TRADE_FROM, SPECIALS, TERRAIN_YIELD } from '../data/land.ts'
@@ -88,7 +88,7 @@ export const MANUAL: readonly Chapter[] = [
         'You are out of the game when you lose your last city.',
       ),
       text('The Nations window (N) shows every nation you have met, its score and how you stand with it.'),
-      text('The Power window (Shift+G) draws a line for every nation over the turns: 60 for each citizen of its cities, and for each of its units the Production the unit cost. It marks a nation far ahead while that nation holds 30 in 100 more than every other and the rivals of the game team up on such a nation.'),
+      text('The Power window (Shift+G) has three graphs, with a line for every nation over the turns. Military adds up what each unit is worth in battle: 3 for Defenders with clubs, 242 for a tank, 284 for an attack helicopter. Tech is all the science a nation has made so far. Civil is what its cities put out: three times their Production before units are paid, and the money and science their Trade would make at half tax and half science. A nation is marked far ahead while its shares of the three, added up, are 30 in 100 more than any other nation has, in a game whose rivals team up on such a nation.'),
     ],
   },
   {
@@ -310,7 +310,8 @@ export const MANUAL: readonly Chapter[] = [
         'A strong nation may ask a price for peace.',
         `A peace made or paid for holds each side by its own government: ${GOVERNMENTS.map((one) => `a ${one.name.toLowerCase()} ${one.peaceHold === 0 ? 'can break it at once' : `after ${one.peaceHold} turns`}`).join(', ')}. Paying a price for a peace you already have starts the count again.`,
         'War one side declares is war for both: the other need not wait to fight back.',
-        `At peace you can trade science from the Nations window: one discovery each. You choose what you take, from what the other nation knows and you could learn now, and it chooses the same way. A rival may offer you a trade too, and trades with any nation but the one far ahead of every other in Power. Two nations trade, or one refuses the other, once in ${TRADE_TURNS} turns.`,
+        `Once a peace is broken, the two nations cannot make peace again for ${BROKEN_PEACE_TURNS} turns, whoever broke it.`,
+        `At peace you can trade science from the Nations window: one discovery each. You choose what you take, from what the other nation knows and you could learn now, and it chooses the same way. A rival may offer you a trade too, and trades with any nation but the one far ahead of every other on the power graphs. Two nations trade, or one refuses the other, once in ${TRADE_TURNS} turns.`,
       ),
     ],
   },
@@ -318,7 +319,7 @@ export const MANUAL: readonly Chapter[] = [
     key: 'levels',
     title: 'Difficulty, worlds and saves',
     blocks: [
-      text(`New game opens the new game menu every time, with a new random world filled in; nothing starts until you press its button. There you choose your nation, how many rivals you face, the size of the world and the difficulty: ${DIFFICULTIES.map((one) => one.name).join(', ')}. A rival is one of three players: one from the middle of training, one that is the best that training found and founds its first cities where they can make Settlers at once, with Settlers the first thing they make, and one that founds its first cities the same way, plans its wars (it scouts a nation, gathers a force beside its cities or aboard ships, and strikes them all at once), works out its Luxury every turn, and teams up: while one nation holds 30 in 100 more Power than every other, it keeps peace with the rest and makes war on that one. A Recruit's rivals are all the first, a Captain's all the second, a Marshal's all the third. A Sergeant meets two of the first in three and one of the second, a Colonel two of the second in three and one of the third; which rival is the odd one changes with the world, and you are not told. No level gives them more income or lower prices than you have, and every rival knows only the land its own units have seen, as you do.`),
+      text(`New game opens the new game menu every time, with a new random world filled in; nothing starts until you press its button. There you choose your nation, how many rivals you face, the size of the world and the difficulty: ${DIFFICULTIES.map((one) => one.name).join(', ')}. A rival is one of three players: one from the middle of training, one that is the best that training found and founds its first cities where they can make Settlers at once, with Settlers the first thing they make, and one that founds its first cities the same way, plans its wars (it scouts a nation, gathers a force beside its cities or aboard ships, and strikes them all at once), works out its Luxury every turn, and teams up: while one nation is 30 in 100 ahead of every other on the power graphs, it keeps peace with the rest and makes war on that one. A Recruit's rivals are all the first, a Captain's all the second, a Marshal's all the third. A Sergeant meets two of the first in three and one of the second, a Colonel two of the second in three and one of the third; which rival is the odd one changes with the world, and you are not told. No level gives them more income or lower prices than you have, and every rival knows only the land its own units have seen, as you do.`),
       text('A world is made from its seed: the same seed and size always give the same world. The page address holds both, so a link opens the same world.'),
       text(`A few huts stand about every world: ${HUTS_STANDARD} on a standard one, fewer on a small one and more on a large one, far apart and away from where the nations start. The first land unit of any nation to walk onto a hut finds one of three things, each as likely as the others: an advanced tribe that joins the nation as a new city on that hex, ${HUT_MONEY} money, or a discovery it could have worked toward. Nothing bad is ever in a hut, and once opened it is gone.`),
       text('There are three sizes of world: small, standard, and large, which has half as much land again as the standard one. Every nation starts at a place drawn by lot from all the land of the world, yours too. Some games you start beside a rival; some games you start alone on a continent, and meet nobody until you have ships.'),

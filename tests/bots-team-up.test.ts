@@ -7,15 +7,14 @@ import { FIRST_BOTS, wholeTable } from '../src/engine/bots/table.ts'
 import type { BotTable } from '../src/engine/bots/table.ts'
 import { freshRule, Relation } from '../src/engine/game/game.ts'
 import type { GameState } from '../src/engine/game/game.ts'
-import { powerHeld } from '../src/engine/game/power.ts'
 import { Soldier } from '../src/data/soldiers.ts'
-import { at, field, game, settle, SIZE, town, unit } from './field.ts'
+import { at, field, game, graphs, settle, SIZE, town, unit } from './field.ts'
 
 /**
  * Teaming up (14 December 2026). The user: "Let's build a team-up effect for anyone who has a large lead, where the rivals team
  * up on people who have a large lead." And: "A large lead counts as a 30% lead above any other nation. Team up means that the
  * other rivals don't fight as much, and they tend to attack the nation that's ahead." A rival with `teamAt`: while another
- * nation's Power is that share of the next nation's or more, it stands for peace with every nation but that one, plans no
+ * nation's power (the three graphs together, since 17 December 2026) is that share of the next nation's or more, it stands for peace with every nation but that one, plans no
  * invasion of them, and (`teamWar`) stands for war with the one ahead.
  */
 const table = (government: Partial<BotTable['government']> = {}, cities: Partial<BotTable['cities']> = {}): BotTable =>
@@ -26,7 +25,7 @@ const EAST = at(7, 4)
 const ground = settle(field(), WEST, MID, EAST)
 const all = (value: number): number[][] => [0, 1, 2].map(() => [value, value, value])
 
-/** Three nations at peace, each with one city of so many citizens, and the units named. */
+/** Three nations at peace, each with one city of so many citizens, their power graphs as their citizens, and the units named. */
 function world(citizens: readonly [number, number, number], ...units: ReturnType<typeof unit>[]): GameState {
   const two = game(...units)
   const known = new Uint8Array(SIZE * SIZE).fill(1)
@@ -44,23 +43,23 @@ function world(citizens: readonly [number, number, number], ...units: ReturnType
     drills: [Soldier.Defender, Soldier.Defender, Soldier.Defender],
     relations: all(Relation.Peace),
     spoke: all(0),
+    powers: graphs(...citizens),
   }
 }
 
 describe('the nation that is far ahead', () => {
   it('is the one whose Power is 30 in 100 above the next, to every nation but itself', () => {
-    // 13 citizens against 10: 780 Power against 600, a lead of 30 in 100 exactly.
-    const led = world([10, 3, 13])
-    expect([powerHeld(led, 0), powerHeld(led, 2)]).toEqual([600, 780])
+    const led = world([10, 3, 14])
     expect([farAhead(led, 0, table()), farAhead(led, 1, table()), farAhead(led, 2, table())]).toEqual([2, 2, -1])
     // 12 against 10 is not enough.
     expect(farAhead(world([10, 3, 12]), 0, table())).toBe(-1)
   })
 
-  it('counts units by what they cost, as the Power window does', () => {
-    const armed = world([10, 3, 12], unit(1, 2, EAST), unit(2, 2, EAST))
-    expect(powerHeld(armed, 2)).toBeGreaterThanOrEqual(780)
-    expect(farAhead(armed, 0, table())).toBe(2)
+  it('goes by the ends of the lines in the Power window, and is nobody before a turn has ended', () => {
+    const led = world([10, 3, 12])
+    expect(farAhead({ ...led, powers: graphs(10, 3, 14) }, 0, table())).toBe(2)
+    expect(farAhead({ ...led, powers: graphs(14, 3, 10) }, 1, table())).toBe(0)
+    expect(farAhead({ ...world([10, 3, 14]), powers: undefined }, 1, table())).toBe(-1)
   })
 
   it('is nobody to a rival without the number, or one short of its first cities', () => {
@@ -117,15 +116,15 @@ describe('a rival while another nation is far ahead', () => {
 
 describe('the Power window of a game whose rivals team up', () => {
   it('names the lead they team up at, and the nation that far ahead', () => {
-    const led = world([10, 3, 13])
+    const led = world([10, 3, 14])
     expect(teamedOn({ ...led, bots: [null, table(), table()] })).toEqual({ lead: 30, nation: 2 })
     // The player far ahead is named as any nation is.
-    expect(teamedOn({ ...world([13, 3, 10]), player: 0, bots: [null, table(), table()] })).toEqual({ lead: 30, nation: 0 })
+    expect(teamedOn({ ...world([14, 3, 10]), player: 0, bots: [null, table(), table()] })).toEqual({ lead: 30, nation: 0 })
     expect(teamedOn({ ...world([10, 3, 12]), bots: [null, table(), table()] })).toEqual({ lead: 30, nation: -1 })
   })
 
   it('says nothing in a game whose rivals do not', () => {
-    const led = world([10, 3, 13])
+    const led = world([10, 3, 14])
     expect(teamedOn(led)).toEqual({ lead: 0, nation: -1 })
     expect(teamedOn({ ...led, bots: [null, table({ teamAt: 0 }), wholeTable(FIRST_BOTS)] })).toEqual({ lead: 0, nation: -1 })
   })

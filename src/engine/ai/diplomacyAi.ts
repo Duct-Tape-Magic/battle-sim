@@ -36,6 +36,7 @@ import {
   strengthBeside,
   talkFrom,
   tributeFrom,
+  truceWait,
   turnsSinceTalk,
   warBar,
   withRelation,
@@ -194,7 +195,7 @@ export function runDiplomacy(ground: Ground, start: GameState, nation: number): 
     if (human && talkFrom(game, nation)) continue
 
     if (relationOf(game, nation, other) === Relation.War) {
-      if (turnsSinceTalk(game, nation, other) < book.talkTurns) continue
+      if (turnsSinceTalk(game, nation, other) < book.talkTurns || truceWait(game, nation, other) > 0) continue
       const stance = stanceOf(ground, game, nation, other, reach)
       if (stance.kind === 'war') continue
       if (human) {
@@ -236,6 +237,8 @@ export function peaceBar(game: GameState, other: number): string {
   if (!hasMet(game, player, other)) return 'you have not met'
   if (relationOf(game, player, other) === Relation.Peace) return 'already at peace'
   if (talkFrom(game, other)) return 'it waits for your answer'
+  const wait = truceWait(game, player, other)
+  if (wait > 0) return `the peace was broken: ${wait} more ${wait === 1 ? 'turn' : 'turns'} of war`
   if (turnsSinceTalk(game, player, other) < 1) return 'you have talked this turn'
   return ''
 }

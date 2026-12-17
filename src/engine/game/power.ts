@@ -1,48 +1,109 @@
 /**
- * The power a nation holds, and the record of it turn by turn for the power
- * graph (PLAN.md, section 0.6).
+ * The three powers of a nation, and the record of them turn by turn for
+ * the power graphs (PLAN.md, section 0.6; the user, 17 December 2026).
  *
- * Power is what a nation has to show for itself: so much for each citizen
- * of its cities, and for each of its units what the unit cost to build.
+ * - Military: what every unit it has is worth in battle (units/worth.ts).
+ * - Tech: all the science it has made so far.
+ * - Civil: what its cities put out. Three times the Production they make,
+ *   before their units are paid, and the money and the science their Trade
+ *   would come to at half tax and half science, so that a Library or a
+ *   Market hall counts for what it adds.
  */
 
-import { POWER_PER_CITIZEN } from '../../data/economy.ts'
-import { unitCost } from '../city/build.ts'
-import type { GameState } from './game.ts'
+import { priceOfDiscovery } from '../../data/discoveries.ts'
+import { outputOf } from '../city/city.ts'
+import { militaryWorth } from '../units/worth.ts'
+import { inPlay } from './game.ts'
+import type { GameState, Ground } from './game.ts'
 
-/** A nation's power now: 60 for each citizen, and the Production each of its units cost, soldiers and weapon. */
-export function powerHeld(game: GameState, nation: number): number {
-  const held = game.cities[nation] ?? []
-  let power = 0
-  for (const town of game.towns) if (held.includes(town.hex)) power += town.citizens * POWER_PER_CITIZEN
-  for (const unit of game.units) if (unit.owner === nation) power += unitCost(unit.soldier, unit.weapon)
-  return power
+/** The three graphs, in the order the Power window shows them. */
+export const POWER_KINDS = ['military', 'tech', 'civil'] as const
+export type PowerKind = (typeof POWER_KINDS)[number]
+
+/** The record: for each kind and each nation, its power at the end of each turn from `from` on. */
+export type PowerRecord = { readonly from: number } & Readonly<Record<PowerKind, readonly (readonly number[])[]>>
+
+/**
+ * All the science a nation has made so far. A game saved before it was
+ * counted starts from the full prices of what the nation knows and what it
+ * has put toward the next discovery.
+ */
+export function scienceMade(game: GameState, nation: number): number {
+  const counted = game.scienceMade?.[nation]
+  if (counted !== undefined) return counted
+  const science = game.science[nation]
+  return science ? science.known.reduce((sum, key) => sum + priceOfDiscovery(key), science.beakers) : 0
+}
+
+/** The game with the science a nation has just made counted. */
+export function countScience(game: GameState, nation: number, made: number): GameState {
+  return { ...game, scienceMade: game.nations.map((_, one) => scienceMade(game, one) + (one === nation ? Math.max(0, made) : 0)) }
+}
+
+/** Every nation's three powers as the game stands. */
+export function powersNow(ground: Ground, game: GameState): Readonly<Record<PowerKind, readonly number[]>> {
+  const civil = game.nations.map(() => 0)
+  game.nations.forEach((_, nation) => {
+    const held = new Set(game.cities[nation] ?? [])
+    if (held.size > 0) for (const town of game.towns) if (held.has(town.hex)) civil[nation] += outputOf(ground, game, town).civil
+  })
+  return { military: militaryWorth(game.units, game.nations.length), tech: game.nations.map((_, nation) => scienceMade(game, nation)), civil }
 }
 
 /**
- * Write down every nation's power as `turn` ends. The record begins with
- * the first turn written down: a game saved before there was a record
- * begins it where it stands.
+ * Write down every nation's powers as `turn` ends. The record begins with
+ * the first turn written down: a game saved before there was one begins it
+ * where it stands.
  */
-export function recordPower(game: GameState, turn: number): GameState {
-  const before = game.power
-  return {
-    ...game,
-    powerFrom: before ? (game.powerFrom ?? 0) : turn,
-    power: game.nations.map((_, nation) => [...(before?.[nation] ?? []), powerHeld(game, nation)]),
-  }
+export function recordPower(ground: Ground, game: GameState, turn: number): GameState {
+  const before = game.powers
+  const now = powersNow(ground, game)
+  const longer = (kind: PowerKind): number[][] => game.nations.map((_, nation) => [...(before?.[kind][nation] ?? []), now[kind][nation]])
+  return { ...game, powers: { from: before?.from ?? turn, military: longer('military'), tech: longer('tech'), civil: longer('civil') } }
 }
 
-/** One nation's line on the graph: its power at the end of each turn from `from` on. */
+/** One nation's line on a graph: its power at the end of each turn from `from` on. */
 export interface PowerLine {
   readonly nation: number
   readonly values: readonly number[]
 }
 
-/** The record as lines, one for each nation, and the turn the record begins with. Empty before the first turn has ended. */
-export function powerLines(game: GameState): { readonly from: number; readonly lines: readonly PowerLine[] } {
-  const record = game.power ?? []
-  return { from: game.powerFrom ?? 0, lines: record.map((values, nation) => ({ nation, values })) }
+/** One graph's lines, one for each nation, and the turn the record begins with. Empty before the first turn has ended. */
+export function powerLines(game: GameState, kind: PowerKind): { readonly from: number; readonly lines: readonly PowerLine[] } {
+  return { from: game.powers?.from ?? 0, lines: (game.powers?.[kind] ?? []).map((values, nation) => ({ nation, values })) }
+}
+
+/** What a nation's power was when the last turn ended: the end of its line. 0 before the first turn has ended. */
+export function lastPower(game: GameState, kind: PowerKind, nation: number): number {
+  return game.powers?.[kind][nation]?.at(-1) ?? 0
+}
+
+/** The shares of each record, worked out once: a record never changes. */
+const SHARES = new WeakMap<PowerRecord, Map<string, readonly number[]>>()
+
+/**
+ * Each nation's power with the three graphs taken together, by the ends of
+ * their lines: its share of all the military power in the world, its share
+ * of the tech and its share of the civil, added up. A nation out of the
+ * game has none. (Every mix of the three was tried for the rivals' choice
+ * of the nation far ahead, 17 December 2026: no mix won more than another.)
+ */
+export function powerShares(game: GameState): readonly number[] {
+  if (!game.powers) return game.nations.map(() => 0)
+  let kept = SHARES.get(game.powers)
+  if (!kept) SHARES.set(game.powers, (kept = new Map()))
+  const playing = game.nations.map((_, nation) => inPlay(game, nation))
+  const key = playing.map(Number).join('')
+  const had = kept.get(key)
+  if (had) return had
+  const shares = game.nations.map(() => 0)
+  for (const kind of POWER_KINDS) {
+    const held = playing.map((plays, nation) => (plays ? lastPower(game, kind, nation) : 0))
+    const all = held.reduce((sum, one) => sum + one, 0)
+    if (all > 0) held.forEach((one, nation) => (shares[nation] += one / all))
+  }
+  kept.set(key, shares)
+  return shares
 }
 
 /** The most lines the power graph's scale is ruled with, above the one at nothing. */
