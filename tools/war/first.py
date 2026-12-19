@@ -1,7 +1,7 @@
 """What each strike of the first table took on its first turn. Use: python3 tools/war/first.py <name> [list]"""
 import json, glob, sys, statistics as st
 rows = []
-for f in sorted(glob.glob(f'day-13/{sys.argv[1]}-*.json')): rows += json.load(open(f))
+for f in sorted(glob.glob(f'experiments/day-13/{sys.argv[1]}-*.json')): rows += json.load(open(f))
 recs = []
 for r in rows:
     ev = r['plans']

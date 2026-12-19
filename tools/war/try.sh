@@ -14,7 +14,7 @@ for pair in sys.argv[2:]:
     if k.startswith('g.'): part, k = 'government', k[2:]
     elif k.startswith('c.'): part, k = 'cities', k[2:]
     t[part][k] = float(v)
-h = open(f'day-13/{name}.json', 'w'); json.dump(t, h); h.close()
+h = open(f'experiments/day-13/{name}.json', 'w'); json.dump(t, h); h.close()
 PY
-line=$(node tools/duel.ts day-13/$name.json day-13/base.json $games 14 ${SIZE:-small} ${NATIONS:-4} ${FROM:-0} 2>&1 | tail -2 | tr '\n' ' ' | sed -e 's/day-13\///g' -e 's/, by points (2 for a win before turn 600 ends, 1 for a win when it ends)//' -e 's/ (0.500 is even)//')
-echo "$(date +%H:%M) $name [$*] ${games}g ${SIZE:-small}/${NATIONS:-4}: $line" | tee -a day-13/results.txt
+line=$(node tools/duel.ts experiments/day-13/$name.json experiments/day-13/base.json $games 14 ${SIZE:-small} ${NATIONS:-4} ${FROM:-0} 2>&1 | tail -2 | tr '\n' ' ' | sed -e 's/day-13\///g' -e 's/, by points (2 for a win before turn 600 ends, 1 for a win when it ends)//' -e 's/ (0.500 is even)//')
+echo "$(date +%H:%M) $name [$*] ${games}g ${SIZE:-small}/${NATIONS:-4}: $line" | tee -a experiments/day-13/results.txt

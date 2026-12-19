@@ -105,7 +105,7 @@ const nameOf = (file: string): string => file.replace(/^.*\//, '').replace(/\.js
 const read = (file: string): BotTable => wholeTable(JSON.parse(readFileSync(file, 'utf8')) as BotTable)
 
 function folderOf(folder: string): { dir: URL; say(line: string): void } {
-  const dir = new URL(`../${TRIAL ? 'league-trial' : folder}/`, import.meta.url)
+  const dir = new URL(`../${TRIAL ? 'experiments/league-trial' : folder}/`, import.meta.url)
   mkdirSync(dir, { recursive: true })
   return {
     dir,

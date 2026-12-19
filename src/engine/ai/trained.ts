@@ -3,7 +3,7 @@
  * table (the easy one) they are the rivals of every difficulty level.
  * Written by tools/install-levels.ts: do not change it by hand.
  *
- * The medium one is night-3/levels/level-3.json, the hard one night-3/levels/level-5.json.
+ * The medium one is experiments/night-3/levels/level-3.json, the hard one experiments/night-3/levels/level-5.json.
  * Stand-ins until the day's training is over.
  */
 

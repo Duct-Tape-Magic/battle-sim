@@ -13,7 +13,7 @@ declare const process: { readonly argv: readonly string[] }
 const [name = 'land4'] = process.argv.slice(2)
 interface Row { g: number; winner: number | null; gone: number[]; marks: Record<string, ({ cities: number } | null)[]> }
 const rows: Row[] = []
-for (const file of readdirSync('day-13')) if (file.startsWith(`${name}-`) && file.endsWith('.json')) rows.push(...(JSON.parse(readFileSync(`day-13/${file}`, 'utf8')) as Row[]))
+for (const file of readdirSync('day-13')) if (file.startsWith(`${name}-`) && file.endsWith('.json')) rows.push(...(JSON.parse(readFileSync(`experiments/day-13/${file}`, 'utf8')) as Row[]))
 const buckets = new Map<string, { n: number; cities: number; one: number; won: number; dead: number }>()
 const better = new Map<string, number>()
 for (const row of rows) {

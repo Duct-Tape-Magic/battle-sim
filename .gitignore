@@ -4,3 +4,9 @@ coverage/
 .DS_Store
 *.local
 .claude/
+.vitest/
+
+# Training runs from day 10 on stay on the computer that made them
+experiments/day-1[0-9]*/
+experiments/day-[2-9][0-9]*/
+experiments/*-trial/

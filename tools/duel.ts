@@ -26,7 +26,7 @@
  *
  * as in `marshal+stack25+city25` or `marshal+memory6+aim10`. A name that
  * ends in `.json` is a playbook read from that file, such as the
- * tournament's `tourney/final.json`.
+ * tournament's `experiments/tourney/final.json`.
  *
  * The games are on small worlds of four nations, two seats to each
  * playbook, every world played twice with the seats changed over, and

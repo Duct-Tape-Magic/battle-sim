@@ -1,7 +1,7 @@
 """The games the first table lost or did not win, one line a first-table nation. Use: python3 tools/war/losses.py <name> [all]"""
 import json, glob, sys, collections, statistics as st
 rows = []
-for f in sorted(glob.glob(f'day-13/{sys.argv[1]}-*.json')): rows += json.load(open(f))
+for f in sorted(glob.glob(f'experiments/day-13/{sys.argv[1]}-*.json')): rows += json.load(open(f))
 def strikes(r, n): return [e[0] for e in r['plans'] if e[1] == n and e[2] == 'strike']
 def deploys(r, n): return [e[0] for e in r['plans'] if e[1] == n and e[2] in ('deploy', 'muster')]
 kinds = collections.Counter(); deaths = []; never = 0; total = 0

@@ -4,20 +4,20 @@
 // The patch: { "weapons": { "spear": { "defense": 4 } }, "soldiers": { "1": { "attackPercent": 25 } }, "buildings": { "11": { "cost": 30 } } }
 import { readFileSync } from 'node:fs'
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads'
-import { BUILDINGS } from '../../src/data/buildings.ts'
-import { DISCOVERIES } from '../../src/data/discoveries.ts'
-import { FIRST_DIFFICULTY, NATIONS, PERSONALITIES } from '../../src/data/nations.ts'
-import { SOLDIERS } from '../../src/data/soldiers.ts'
-import { WEAPONS } from '../../src/data/weapons.ts'
-import { playSide } from '../../src/engine/ai/skirmishAi.ts'
-import { startSide } from '../../src/engine/city/turn.ts'
-import { groundOf, inPlay, restSide, winnerOf } from '../../src/engine/game/game.ts'
-import { startGame } from '../../src/engine/game/start.ts'
-import { emptyDevelopment } from '../../src/engine/map/development.ts'
-import { generateMap, mapSettings } from '../../src/engine/map/generator.ts'
-import { isLandUnit, isUnarmed, unitWeapon } from '../../src/engine/units/unit.ts'
+import { BUILDINGS } from '../../../src/data/buildings.ts'
+import { DISCOVERIES } from '../../../src/data/discoveries.ts'
+import { FIRST_DIFFICULTY, NATIONS, PERSONALITIES } from '../../../src/data/nations.ts'
+import { SOLDIERS } from '../../../src/data/soldiers.ts'
+import { WEAPONS } from '../../../src/data/weapons.ts'
+import { playSide } from '../../../src/engine/ai/skirmishAi.ts'
+import { startSide } from '../../../src/engine/city/turn.ts'
+import { groundOf, inPlay, restSide, winnerOf } from '../../../src/engine/game/game.ts'
+import { startGame } from '../../../src/engine/game/start.ts'
+import { emptyDevelopment } from '../../../src/engine/map/development.ts'
+import { generateMap, mapSettings } from '../../../src/engine/map/generator.ts'
+import { isLandUnit, isUnarmed, unitWeapon } from '../../../src/engine/units/unit.ts'
 
-const ROOT = decodeURIComponent(new URL('../../', import.meta.url).pathname)
+const ROOT = decodeURIComponent(new URL('../../../', import.meta.url).pathname)
 const patch = JSON.parse((isMainThread ? process.argv[2] : workerData.patch) || '{}')
 for (const [key, change] of Object.entries(patch.weapons ?? {})) Object.assign(WEAPONS.find((one) => one.key === key), change)
 for (const [key, change] of Object.entries(patch.discoveries ?? {})) Object.assign(DISCOVERIES.find((one) => one.key === key), change)

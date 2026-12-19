@@ -1,7 +1,7 @@
 """A run of long games in short: who won, the late game by side, the strikes with bombers. Use: python3 tools/war/six.py <name>"""
 import json, glob, sys, statistics as st
 rows = []
-for f in sorted(glob.glob(f'day-13/{sys.argv[1]}-*.json')): rows += json.load(open(f))
+for f in sorted(glob.glob(f'experiments/day-13/{sys.argv[1]}-*.json')): rows += json.load(open(f))
 won = lambda s: sum(1 for r in rows if r['winner'] is not None and r['side'][r['winner']] == s)
 early = lambda s: sum(1 for r in rows if r['winner'] is not None and r['side'][r['winner']] == s and r['turn'] < 600)
 print('games', len(rows), '| first won', won(0), f'({early(0)} before turn 600)', '| second won', won(1), f'({early(1)} before 600)', '| none', sum(1 for r in rows if r['winner'] is None), '| mean end %.0f' % st.mean(r['turn'] for r in rows))

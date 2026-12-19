@@ -1,7 +1,7 @@
 # The response to bombing: how each side fared from the air in recorded games. Use: python3 tools/war/resp.py <name>
 import json, glob, sys, statistics as st
 rows=[]
-for f in sorted(glob.glob('day-13/%s-*.json' % sys.argv[1])): rows+=json.load(open(f))
+for f in sorted(glob.glob('experiments/day-13/%s-*.json' % sys.argv[1])): rows+=json.load(open(f))
 W=lambda r: None if r['winner'] is None else r['side'][r['winner']]
 print('games',len(rows),'| first won',sum(1 for r in rows if W(r)==0),'| second won',sum(1 for r in rows if W(r)==1),'| none',sum(1 for r in rows if W(r) is None))
 for sd,nm in ((0,'first '),(1,'second')):

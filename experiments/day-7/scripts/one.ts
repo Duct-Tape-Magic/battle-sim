@@ -1,22 +1,22 @@
 /**
  * One game, played here and now so that anything that goes wrong shows: the seats take the tables named, in turn.
- *   node day-7/scripts/one.ts <seed> <table.json> <table.json> ...
+ *   node experiments/day-7/scripts/one.ts <seed> <table.json> <table.json> ...
  * Says every 50 turns what each seat holds.
  */
 import { readFileSync } from 'node:fs'
-import { NATIONS, FIRST_DIFFICULTY } from '../../src/data/nations.ts'
-import { playSide } from '../../src/engine/ai/skirmishAi.ts'
-import { isBotTable, wholeTable } from '../../src/engine/bots/table.ts'
-import { isAircraft, isShip } from '../../src/engine/units/unit.ts'
-import { startSide } from '../../src/engine/city/turn.ts'
-import { chosenGovernment } from '../../src/engine/city/government.ts'
-import { groundOf, inPlay, restSide, scoreOf, winnerOf } from '../../src/engine/game/game.ts'
-import type { GameState } from '../../src/engine/game/game.ts'
-import { startGame } from '../../src/engine/game/start.ts'
-import { emptyDevelopment } from '../../src/engine/map/development.ts'
-import { generateMap, mapSettings } from '../../src/engine/map/generator.ts'
-import { scienceOf } from '../../src/engine/science/science.ts'
-import { isMilitary } from '../../src/engine/units/unit.ts'
+import { NATIONS, FIRST_DIFFICULTY } from '../../../src/data/nations.ts'
+import { playSide } from '../../../src/engine/ai/skirmishAi.ts'
+import { isBotTable, wholeTable } from '../../../src/engine/bots/table.ts'
+import { isAircraft, isShip } from '../../../src/engine/units/unit.ts'
+import { startSide } from '../../../src/engine/city/turn.ts'
+import { chosenGovernment } from '../../../src/engine/city/government.ts'
+import { groundOf, inPlay, restSide, scoreOf, winnerOf } from '../../../src/engine/game/game.ts'
+import type { GameState } from '../../../src/engine/game/game.ts'
+import { startGame } from '../../../src/engine/game/start.ts'
+import { emptyDevelopment } from '../../../src/engine/map/development.ts'
+import { generateMap, mapSettings } from '../../../src/engine/map/generator.ts'
+import { scienceOf } from '../../../src/engine/science/science.ts'
+import { isMilitary } from '../../../src/engine/units/unit.ts'
 
 declare const process: { readonly argv: readonly string[] }
 const [seed = 'one', ...files] = process.argv.slice(2)

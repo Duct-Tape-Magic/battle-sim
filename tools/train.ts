@@ -20,13 +20,13 @@
  *
  * Every fourth generation the champion plays the 1.0 playbook on 40 worlds
  * kept for that, and is put among the earlier champions. Everything is
- * saved after each generation in the `training` folder, so a run that is
+ * saved after each generation in the `experiments/training` folder, so a run that is
  * stopped carries on where it was when started again.
  *
  * When the time is nearly up it averages the champions of the last ten
  * generations into the final table, makes the three tables between that and
  * the 1.0 playbook, plays all four against the 1.0 playbook on worlds never
- * used before, and writes `training/report.txt` and `training/result.json`.
+ * used before, and writes `experiments/training/report.txt` and `experiments/training/result.json`.
  */
 
 import { mkdirSync, readFileSync, writeFileSync, existsSync, appendFileSync } from 'node:fs'
@@ -163,7 +163,7 @@ interface State {
   failed: number
 }
 
-const DIR = new URL(TRIAL ? '../training-trial/' : '../training/', import.meta.url)
+const DIR = new URL(TRIAL ? '../experiments/training-trial/' : '../experiments/training/', import.meta.url)
 const STATE_FILE = new URL('state.json', DIR)
 const PROGRESS_FILE = new URL('progress.txt', DIR)
 
@@ -325,7 +325,7 @@ async function main(): Promise<void> {
       : `${clock()}  Carrying on from generation ${state.generation}.`,
   )
   // Whatever happens, the run does not go on past its time: ten minutes over, it is stopped where it stands.
-  // What it had found is in training/state.json, and starting it again writes the report.
+  // What it had found is in experiments/training/state.json, and starting it again writes the report.
   setTimeout(() => {
     say(`${clock()}  Out of time: stopped.`)
     process.exit(1)
@@ -457,5 +457,5 @@ async function finish(
   out.push('(Science is in tens of points: 4 means 40% of Trade to science.)')
   writeFileSync(new URL('report.txt', DIR), `${out.join('\n')}\n`)
   writeFileSync(STATE_FILE, JSON.stringify(state))
-  say(`${clock()}  Done. The report is in training/report.txt and the five tables in training/result.json.`)
+  say(`${clock()}  Done. The report is in experiments/training/report.txt and the five tables in experiments/training/result.json.`)
 }

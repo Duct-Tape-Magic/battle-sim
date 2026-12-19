@@ -29,7 +29,7 @@ for share in 35 50 60 70 85; do
 done
 node tools/blend.ts marshal marshal 1 $folder/old-marshal.json
 cp players/night-start.json $folder/night-start.json
-cp night-1/final.json $folder/night-1.json
+cp experiments/night-1/final.json $folder/night-1.json
 
 echo "TABLE                 against the easy player     the hard player against it"
 for name in numbers-35 numbers-35-lance numbers-50 numbers-50-lance numbers-60 numbers-60-lance numbers-70 numbers-70-lance numbers-85 numbers-85-lance old-marshal night-start night-1; do

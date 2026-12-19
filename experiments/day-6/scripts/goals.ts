@@ -1,7 +1,7 @@
 /**
  * Other lists of weapons to make for, each played against the table itself:
  *
- *   node day-6/scripts/goals.ts <table json> [games] [workers]
+ *   node experiments/day-6/scripts/goals.ts <table json> [games] [workers]
  *
  * Small worlds, four nations, two seats each, to turn 600. A line for each list: its score against the table
  * (0.500 is even), its wins, the table's wins and the average length of the games.

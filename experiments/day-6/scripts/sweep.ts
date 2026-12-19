@@ -1,7 +1,7 @@
 /**
  * One number of a table changed at a time, each change played against the table itself:
  *
- *   node day-6/scripts/sweep.ts <table json> [games] [workers] [only these numbers, comma separated]
+ *   node experiments/day-6/scripts/sweep.ts <table json> [games] [workers] [only these numbers, comma separated]
  *
  * Small worlds, four nations, two seats each, to turn 600. Prints a line for each change: its score against the table
  * (0.500 is even), its wins, the table's wins and the average length of the games.

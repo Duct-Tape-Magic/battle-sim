@@ -1,8 +1,8 @@
-"""How the invasions of a run went. Use: python3 tools/war/plans.py <name>   (reads day-13/<name>-*.json)"""
+"""How the invasions of a run went. Use: python3 tools/war/plans.py <name>   (reads experiments/day-13/<name>-*.json)"""
 import json, glob, sys, statistics as st
 name = sys.argv[1]
 rows = []
-for f in sorted(glob.glob(f'day-13/{name}-*.json')):
+for f in sorted(glob.glob(f'experiments/day-13/{name}-*.json')):
     rows += json.load(open(f))
 won0 = sum(1 for r in rows if r['winner'] is not None and r['side'][r['winner']] == 0)
 won1 = sum(1 for r in rows if r['winner'] is not None and r['side'][r['winner']] == 1)

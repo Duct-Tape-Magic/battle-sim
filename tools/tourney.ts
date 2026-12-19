@@ -8,7 +8,7 @@
  * It keeps one table of numbers, the champion. That starts as the Marshal
  * with every new behaviour switched on at the settings first tried, or as
  * the table in the file named last, such as the final table of an earlier
- * tournament: `node tools/tourney.ts 60 14 tourney-2 tourney/final.json`.
+ * tournament: `node tools/tourney.ts 60 14 experiments/tourney-2 experiments/tourney/final.json`.
  * Each generation:
  *
  * - it makes 16 candidates, each the champion with every number nudged a
@@ -27,7 +27,7 @@
  *
  * Every third generation the champion plays the starting table on worlds
  * kept for that: this is how progress shows. Everything is saved after
- * each generation in the folder (`tourney` unless another is named), so a
+ * each generation in the folder (`experiments/tourney` unless another is named), so a
  * run that is stopped carries on where it was when started again.
  *
  * When the time is nearly up it averages the champions of the last five
@@ -55,7 +55,7 @@ declare function setTimeout(run: () => void, after: number): { unref(): void }
 const MARSHAL = LEVEL_PLAYBOOKS[4]
 
 /** The folder the run is kept in, and the file of the table it starts from, if one is named. */
-const FOLDER = process.argv[4] ?? 'tourney'
+const FOLDER = process.argv[4] ?? 'experiments/tourney'
 const START_FILE = process.argv[5] ?? ''
 
 /** The first fully built rival: the Marshal with every new behaviour on, at the settings first tried. */
@@ -234,7 +234,7 @@ interface State {
   failed: number
 }
 
-const DIR = new URL(TRIAL ? '../tourney-trial/' : `../${FOLDER}/`, import.meta.url)
+const DIR = new URL(TRIAL ? '../experiments/tourney-trial/' : `../${FOLDER}/`, import.meta.url)
 const STATE_FILE = new URL('state.json', DIR)
 const PROGRESS_FILE = new URL('progress.txt', DIR)
 

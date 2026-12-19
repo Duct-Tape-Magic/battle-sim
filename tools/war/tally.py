@@ -3,7 +3,7 @@ import json, glob, sys, statistics as st
 
 def load(name):
     rows = []
-    for f in sorted(glob.glob(f'day-13/{name}-*.json')):
+    for f in sorted(glob.glob(f'experiments/day-13/{name}-*.json')):
         try: rows += json.load(open(f))
         except Exception as e: print('bad file', f, e)
     return rows

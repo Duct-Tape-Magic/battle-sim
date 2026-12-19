@@ -302,7 +302,7 @@ interface State {
   changed: boolean
 }
 
-const DIR = new URL(TRIAL ? '../night-trial/' : `../${FOLDER}/`, import.meta.url)
+const DIR = new URL(TRIAL ? '../experiments/night-trial/' : `../${FOLDER}/`, import.meta.url)
 const STATE_FILE = new URL('state.json', DIR)
 const PROGRESS_FILE = new URL('progress.txt', DIR)
 

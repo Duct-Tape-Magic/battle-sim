@@ -2,16 +2,16 @@
 //   node lead.ts <playbook json> <games> <workers> [nations] [size]
 import { readFileSync } from 'node:fs'
 import { isMainThread, parentPort, Worker } from 'node:worker_threads'
-import { FIRST_DIFFICULTY, NATIONS } from '../../src/data/nations.ts'
-import { playSide } from '../../src/engine/ai/skirmishAi.ts'
-import { startSide } from '../../src/engine/city/turn.ts'
-import { groundOf, inPlay, restSide, winnerOf } from '../../src/engine/game/game.ts'
-import { powerHeld } from '../../src/engine/game/power.ts'
-import { startGame } from '../../src/engine/game/start.ts'
-import { emptyDevelopment } from '../../src/engine/map/development.ts'
-import { generateMap, mapSettings } from '../../src/engine/map/generator.ts'
+import { FIRST_DIFFICULTY, NATIONS } from '../../../src/data/nations.ts'
+import { playSide } from '../../../src/engine/ai/skirmishAi.ts'
+import { startSide } from '../../../src/engine/city/turn.ts'
+import { groundOf, inPlay, restSide, winnerOf } from '../../../src/engine/game/game.ts'
+import { powerHeld } from '../../../src/engine/game/power.ts'
+import { startGame } from '../../../src/engine/game/start.ts'
+import { emptyDevelopment } from '../../../src/engine/map/development.ts'
+import { generateMap, mapSettings } from '../../../src/engine/map/generator.ts'
 
-const ROOT = decodeURIComponent(new URL('../../', import.meta.url).pathname)
+const ROOT = decodeURIComponent(new URL('../../../', import.meta.url).pathname)
 const STEP = 25
 function play(job) {
   const map = generateMap(mapSettings(job.seed, job.size))

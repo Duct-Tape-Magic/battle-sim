@@ -1,7 +1,7 @@
 /**
  * Each discovery a table may make for, one at a time, played against the table itself:
  *
- *   node day-6/scripts/tech-sweep.ts <table json> [games] [workers]
+ *   node experiments/day-6/scripts/tech-sweep.ts <table json> [games] [workers]
  *
  * Tried after no weapon goal (0) and after the first (1). Small worlds, four nations, to turn 600. 0.500 is even.
  */

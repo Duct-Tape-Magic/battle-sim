@@ -1,22 +1,22 @@
 /**
  * Watch one nation of a game turn by turn: what its cities build, what units it has, what it works toward.
- *   node day-7/scripts/watch.ts <seed> <seat> <every> <until> <table.json> <table.json> ...
+ *   node experiments/day-7/scripts/watch.ts <seed> <seat> <every> <until> <table.json> <table.json> ...
  */
 import { readFileSync } from 'node:fs'
-import { NATIONS, FIRST_DIFFICULTY } from '../../src/data/nations.ts'
-import { playSide } from '../../src/engine/ai/skirmishAi.ts'
-import { isBotTable, owedOf } from '../../src/engine/bots/table.ts'
-import { orderName } from '../../src/engine/city/build.ts'
-import { outputOf, ratesOf } from '../../src/engine/city/city.ts'
-import { startSide } from '../../src/engine/city/turn.ts'
-import { chosenGovernment } from '../../src/engine/city/government.ts'
-import { groundOf, inPlay, relationOf, restSide, winnerOf } from '../../src/engine/game/game.ts'
-import type { GameState } from '../../src/engine/game/game.ts'
-import { startGame } from '../../src/engine/game/start.ts'
-import { emptyDevelopment } from '../../src/engine/map/development.ts'
-import { generateMap, mapSettings } from '../../src/engine/map/generator.ts'
-import { scienceOf } from '../../src/engine/science/science.ts'
-import { unitName } from '../../src/engine/units/unit.ts'
+import { NATIONS, FIRST_DIFFICULTY } from '../../../src/data/nations.ts'
+import { playSide } from '../../../src/engine/ai/skirmishAi.ts'
+import { isBotTable, owedOf } from '../../../src/engine/bots/table.ts'
+import { orderName } from '../../../src/engine/city/build.ts'
+import { outputOf, ratesOf } from '../../../src/engine/city/city.ts'
+import { startSide } from '../../../src/engine/city/turn.ts'
+import { chosenGovernment } from '../../../src/engine/city/government.ts'
+import { groundOf, inPlay, relationOf, restSide, winnerOf } from '../../../src/engine/game/game.ts'
+import type { GameState } from '../../../src/engine/game/game.ts'
+import { startGame } from '../../../src/engine/game/start.ts'
+import { emptyDevelopment } from '../../../src/engine/map/development.ts'
+import { generateMap, mapSettings } from '../../../src/engine/map/generator.ts'
+import { scienceOf } from '../../../src/engine/science/science.ts'
+import { unitName } from '../../../src/engine/units/unit.ts'
 
 declare const process: { readonly argv: readonly string[] }
 const [seed = 'one', seatText = '0', everyText = '10', untilText = '100', ...files] = process.argv.slice(2)
