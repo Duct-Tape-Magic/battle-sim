@@ -101,6 +101,7 @@ import { fortifyRested } from '../units/fortify.ts'
 import { rehomeUnpaid } from './support.ts'
 import { END_TURN } from '../../data/economy.ts'
 import { talkFrom } from '../diplomacy/diplomacy.ts'
+import { withoutStaleOffers } from '../diplomacy/trade.ts'
 import { runDiplomacy, settleMeetings } from './diplomacyAi.ts'
 import { runEconomy, runSettlers } from './economy.ts'
 import { BLIND_ODDS, BOMBER_DARES, FIGHTER_DARES, FOLLOW_UP, frontDistance, wantsCarrier } from './air.ts'
@@ -1456,6 +1457,7 @@ export function endPlayerTurn(land: Ground, start: GameState): TurnEnd {
     return { rested, steps, game: { ...game, turn: start.turn + 1 }, ground, events: [], income: 0, upkeep: 0 }
   }
   const began = startSide(ground, { ...game, turn: start.turn + 1 }, start.player)
-  const met = settleMeetings(began.ground, began.game)
+  // An offer of a trade made in a rival's turn may be for what the player's cities have discovered since.
+  const met = withoutStaleOffers(settleMeetings(began.ground, began.game))
   return { rested, steps, game: met, ground: began.ground, events: began.events, income: began.income, upkeep: began.upkeep }
 }

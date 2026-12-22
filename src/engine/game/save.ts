@@ -15,6 +15,7 @@ import { Government, GOVERNMENTS } from '../../data/governments.ts'
 import { isShelved, isSoldier } from '../../data/soldiers.ts'
 import { GONE_WEAPON, weaponByKey, WEAPONS } from '../../data/weapons.ts'
 import type { GameState } from './game.ts'
+import { withoutStaleOffers } from '../diplomacy/trade.ts'
 import { carriesOf, isLandUnit, isShip } from '../units/unit.ts'
 import type { Unit } from '../units/unit.ts'
 
@@ -211,5 +212,6 @@ export function loadGame(saved: unknown, hexes?: number): GameState | null {
   const bots = Array.isArray(game.bots)
     ? game.bots.map((table) => (table && table.government.tradeScience === undefined ? { ...table, government: { ...table.government, tradeScience: 2 } } : table))
     : game.bots
-  return { ...game, ...(bots ? { bots } : {}), units: fleet, nextId, explored, government, revolution, science: jets, towns, sightings, huts, opened }
+  // A save from before 22 December 2026 may hold an offer of a trade that can no longer be made.
+  return withoutStaleOffers({ ...game, ...(bots ? { bots } : {}), units: fleet, nextId, explored, government, revolution, science: jets, towns, sightings, huts, opened })
 }

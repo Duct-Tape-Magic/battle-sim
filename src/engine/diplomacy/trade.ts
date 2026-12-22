@@ -16,7 +16,7 @@
 
 import { TRADE_TURNS } from '../../data/nations.ts'
 import { hasMet, inPlay, LONG_AGO, Relation, relationOf } from '../game/game.ts'
-import type { GameState } from '../game/game.ts'
+import type { GameState, Talk } from '../game/game.ts'
 import { learn, openDiscoveries, scienceOf } from '../science/science.ts'
 
 /** What a nation could take from another in a trade: the discoveries open to it that the other knows, by their keys. */
@@ -54,6 +54,18 @@ export function tradeBar(game: GameState, nation: number, other: number): string
   if (couldTake(game, nation, other).length === 0) return 'it knows nothing you could learn now'
   if (couldTake(game, other, nation).length === 0) return 'you know nothing it could learn now'
   return ''
+}
+
+/**
+ * The game without the offers of a trade to the player that can no longer be made (22 December 2026). A rival offers in its
+ * own turn, and the offer waits for the player: by then the player may have discovered the one thing the rival had to give,
+ * or the rival what it asked for. Nothing is noted of an offer withdrawn, so the rival may offer again on its next turn.
+ */
+export function withoutStaleOffers(game: GameState): GameState {
+  const stands = (talk: Talk): boolean =>
+    talk.kind !== 'trade' ||
+    (talk.takes !== undefined && tradeBar(game, game.player, talk.from) === '' && couldTake(game, talk.from, game.player).includes(talk.takes))
+  return game.talks.every(stands) ? game : { ...game, talks: game.talks.filter(stands) }
 }
 
 /**

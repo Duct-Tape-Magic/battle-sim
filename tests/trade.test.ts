@@ -4,8 +4,9 @@ import { askTrade, askTradeBar, runBotDiplomacy, takesInTrade, tradesWith } from
 import { FIRST_BOTS, wholeTable } from '../src/engine/bots/table.ts'
 import { TRAINED_BOTS } from '../src/engine/bots/trained.ts'
 import type { BotTable } from '../src/engine/bots/table.ts'
+import { endPlayerTurn } from '../src/engine/ai/skirmishAi.ts'
 import { answerTalk, talkFrom } from '../src/engine/diplomacy/diplomacy.ts'
-import { couldTake, tradeBar, tradeScience, turnsSinceTrade, withTraded } from '../src/engine/diplomacy/trade.ts'
+import { couldTake, tradeBar, tradeScience, turnsSinceTrade, withoutStaleOffers, withTraded } from '../src/engine/diplomacy/trade.ts'
 import { Relation, relationOf } from '../src/engine/game/game.ts'
 import type { GameState } from '../src/engine/game/game.ts'
 import { loadGame, saveGame } from '../src/engine/game/save.ts'
@@ -174,6 +175,41 @@ describe('a rival that trades science, at the start of its turn', () => {
     expect(scienceOf(refused, 1).known).toEqual(world().science[1].known)
     expect(runBotDiplomacy(ground, refused, 1, table(1)).talks).toEqual([])
     expect(runBotDiplomacy(ground, { ...refused, turn: refused.turn + TRADE_TURNS }, 1, table(1)).talks).toHaveLength(1)
+  })
+
+  it('withdraws an offer the player can no longer take up, and may offer again', () => {
+    const offered = runBotDiplomacy(ground, world(), 1, table(1))
+    expect(withoutStaleOffers(offered)).toBe(offered)
+    // The player has discovered all that the rival could give since (the user's report of 22 December 2026).
+    const [mine, theirs] = offered.science
+    const learned = { ...offered, science: [{ ...mine, known: [...mine.known, 'writing', 'coinage'] }, theirs] }
+    expect(couldTake(learned, 0, 1)).toEqual([])
+    expect(withoutStaleOffers(learned).talks).toEqual([])
+    // No refusal is noted: the pair is as free to trade as before.
+    expect(turnsSinceTrade(withoutStaleOffers(learned), 0, 1)).toBe(turnsSinceTrade(world(), 0, 1))
+    // Or the rival has found out what it asked for.
+    const found = { ...offered, science: [mine, { ...theirs, known: [...theirs.known, 'riding'] }] }
+    expect(withoutStaleOffers(found).talks).toEqual([])
+    // A save that holds such an offer is read without it; other talk stays.
+    const read = (state: GameState) => loadGame(JSON.parse(JSON.stringify(saveGame(state, 'a world', 'small'))))!
+    expect(read(learned).talks).toEqual([])
+    expect(read(offered).talks).toHaveLength(1)
+    const peace = { ...learned, talks: [{ from: 1, kind: 'peace' as const, money: 0 }] }
+    expect(withoutStaleOffers(peace)).toBe(peace)
+  })
+
+  it('withdraws an offer at the start of the turn the player makes the discovery themselves', () => {
+    // The player lacks only Coinage of what the rival knows, and has the science for it in store.
+    const near = world({
+      science: [
+        { known: ['bronze-working', 'mining', 'riding', 'writing'], researching: 'coinage', beakers: 1000 },
+        { known: ['bronze-working', 'writing', 'coinage'], researching: null, beakers: 0 },
+      ],
+    })
+    expect(runBotDiplomacy(ground, near, 1, table(1)).talks).toHaveLength(1)
+    const next = endPlayerTurn(ground, near).game
+    expect(scienceOf(next, 0).known).toContain('coinage')
+    expect(next.talks.filter((talk) => talk.kind === 'trade' && couldTake(next, 0, 1).length === 0)).toEqual([])
   })
 
   it('trades with another rival when both tables trade, each taking what it likes best', () => {
