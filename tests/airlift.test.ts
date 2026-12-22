@@ -42,7 +42,7 @@ function loaded(ground = field()): { ground: Ground; state: GameState } {
 describe('a support plane', () => {
   it('has no attack, sees six hexes, flies four turns, and is never refuelled', () => {
     const weapon = weaponByKey('support-plane')
-    expect(weapon).toMatchObject({ attack: 0, defense: 40, movement: 8, cost: 300, sight: 6, seats: 3, discovery: 'heavy-aircraft' })
+    expect(weapon).toMatchObject({ attack: 0, defense: 30, movement: 8, cost: 300, sight: 6, seats: 3, discovery: 'heavy-aircraft' })
     expect(AIRCRAFT_TURNS['support-plane']).toBe(4)
     expect(attacksOf(weapon)).toBe(0)
     expect(AIRCRAFT_REFUEL['support-plane']).toBe(0)

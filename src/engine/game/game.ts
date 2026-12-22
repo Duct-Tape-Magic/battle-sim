@@ -120,6 +120,8 @@ export interface Town {
   readonly autoBuilds?: boolean
   /** The share of its open land the player's Settlers on auto keep as forest, in percent, or -1 to leave its forest alone (src/engine/units/forest.ts). Absent means the nation's share. */
   readonly forestShare?: number
+  /** The turn a building of it was last sold: one sale a city a turn (`sell` in src/engine/city/build.ts). Absent means never. */
+  readonly soldOn?: number
 }
 
 /** A nation's revolution: the government it is changing to, and the turns until that begins. */

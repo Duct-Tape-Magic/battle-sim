@@ -67,7 +67,7 @@ describe('the aircraft', () => {
     const aircraft = weaponsNow().filter((weapon) => weapon.kind === 'aircraft')
     expect(aircraft.map((weapon) => weapon.key)).toEqual(['bomber', 'jet-bomber', 'support-plane', 'attack-helicopter'])
     expect(aircraft.map((weapon) => weapon.name)).toEqual(['Bomber', 'Modern bomber', 'Support plane', 'Attack helicopter'])
-    expect(aircraft.map((weapon) => [weapon.attack, weapon.defense, weapon.movement, weapon.cost])).toEqual([[45, 30, 8, 250], [120, 60, 10, 800], [0, 40, 8, 300], [30, 30, 4, 600]])
+    expect(aircraft.map((weapon) => [weapon.attack, weapon.defense, weapon.movement, weapon.cost])).toEqual([[33, 24, 8, 250], [69, 41, 10, 800], [0, 30, 8, 300], [24, 24, 4, 600]])
     // The two fighters went on 14 December 2026: the attack helicopter took their place. The rules for a fighter stay, for no weapon made now.
     expect(FIGHTERS).toEqual(['fighter', 'jet-fighter'])
     expect(FIGHTERS.map((key) => weaponByKey(key).discovery)).toEqual([GONE_WEAPON, GONE_WEAPON])
@@ -593,8 +593,9 @@ describe('an aircraft carrier', () => {
   })
 
   it('is very hard to sink, costs a great deal, and sees three hexes; a battleship sees two', () => {
-    expect(weaponByKey('aircraft-carrier')).toMatchObject({ attack: 12, defense: 600, cost: 1000, sight: 3 })
-    expect(weaponByKey('battleship')).toMatchObject({ attack: 180, defense: 90, cost: 360, sight: 2 })
+    // (Defense 600, and the battleship 180 and 90, until the late weapons were pulled down on 21 December 2026.)
+    expect(weaponByKey('aircraft-carrier')).toMatchObject({ attack: 12, defense: 230, cost: 1000, sight: 3 })
+    expect(weaponByKey('battleship')).toMatchObject({ attack: 93, defense: 47, cost: 360, sight: 2 })
     const sea = field((map) => map.terrain.fill(Terrain.Ocean))
     const sees = (key: string, col: number): number => sightOf(sea, game(ship(0, 0, at(0, 0), key)), 0).visible[at(col, 0)]
     expect([sees('aircraft-carrier', 3), sees('aircraft-carrier', 4)]).toEqual([1, 0])

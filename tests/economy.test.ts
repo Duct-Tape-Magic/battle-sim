@@ -23,6 +23,9 @@ import {
   rearmPrice,
   rehome,
   rehomeBar,
+  sell,
+  sellBar,
+  sellPrice,
   setAuto,
   setBuild,
   setRates,
@@ -1060,6 +1063,35 @@ describe('a build order', () => {
     expect(buyBar(working, 1, HOME)).toBe('not your city')
     const turn = startSide(ground, bought, 0)
     expect(turn.game.units).toHaveLength(1)
+  })
+
+  it('sells a building for the Production it cost, one a city a turn', () => {
+    for (const one of BUILDINGS) expect(sellPrice(one.id)).toBe(one.cost)
+    const start = realm(built(town(HOME), Building.Temple, Building.Granary))
+    const sold = sell(start, 0, HOME, Building.Temple) as GameState
+    expect(sold.treasury[0]).toBe(150 + 40)
+    expect(has(townAt(sold, HOME)!, Building.Temple)).toBe(false)
+    expect(has(townAt(sold, HOME)!, Building.Granary)).toBe(true)
+    expect(sellBar(sold, 0, HOME, Building.Granary)).toBe('one sale a turn')
+    expect(sell(sold, 0, HOME, Building.Granary)).toBeNull()
+    // The next turn it sells another.
+    expect(sellBar({ ...sold, turn: sold.turn + 1 }, 0, HOME, Building.Granary)).toBe('')
+    expect(sellBar(start, 1, HOME, Building.Temple)).toBe('not your city')
+    expect(sellBar(start, 0, HOME, Building.Factory)).toBe('the city has none')
+    expect(sell(start, 0, HOME, Building.Factory)).toBeNull()
+  })
+
+  it('sells a building another one needs after it, and a Fortress a part at a time', () => {
+    const learned = realm(built(town(HOME), Building.Library, Building.University))
+    expect(sellBar(learned, 0, HOME, Building.Library)).toBe('its University needs it')
+    expect(sellBar(learned, 0, HOME, Building.University)).toBe('')
+    // Nor one that what the city is building needs.
+    const working = realm({ ...built(town(HOME), Building.Workshop), build: building(Building.Factory) })
+    expect(sellBar(working, 0, HOME, Building.Workshop)).toBe('the Factory in work needs it')
+    const walled = realm({ ...town(HOME), buildings: town(HOME).buildings.map((had, id) => (id === Building.Fortress ? 3 : had)) })
+    const sold = sell(walled, 0, HOME, Building.Fortress) as GameState
+    expect(partsBuilt(townAt(sold, HOME)!, Building.Fortress)).toBe(2)
+    expect(sold.treasury[0]).toBe(150 + 60)
   })
 
   it('turns out Conscripts, Regulars with a Barracks and Veterans with an Academy', () => {

@@ -19,7 +19,7 @@ import { askPeace, settleMeetings } from '../engine/ai/diplomacyAi.ts'
 import { askTrade } from '../engine/bots/diplomacy.ts'
 import type { TurnStep } from '../engine/ai/skirmishAi.ts'
 import { answerTalk, declareWar, meetingPlace } from '../engine/diplomacy/diplomacy.ts'
-import { buy, changeTrade, disband, orderName, rearm, rehome, rehomeBar, setAuto, setBuild, setRates, toggleWork } from '../engine/city/build.ts'
+import { buy, changeTrade, disband, orderName, rearm, rehome, rehomeBar, sell, setAuto, setBuild, setRates, toggleWork } from '../engine/city/build.ts'
 import type { Trade } from '../engine/city/build.ts'
 import { allAutoBuilds, autoBuilds, setAutoBuilds } from '../engine/city/governor.ts'
 import { setCityForest, setNationForest } from '../engine/units/forest.ts'
@@ -927,6 +927,18 @@ export function App() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game, selected, over])
+  const handleSell = useCallback(
+    (building: number) => {
+      if (!free()) return
+      const next = sell(game, game.player, selected, building)
+      if (next) {
+        setGame(next)
+        playSound('build')
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [game, selected, over],
+  )
   const handleAutoBuilds = useCallback(
     (on: boolean) => {
       if (free()) setGame(setAutoBuilds(ground, game, game.player, selected, on))
@@ -2054,6 +2066,7 @@ export function App() {
             onClose={closeCity}
             onSetBuild={handleSetBuild}
             onBuy={handleBuy}
+            onSell={handleSell}
             onAuto={handleCityAuto}
             onAutoBuilds={handleAutoBuilds}
             onAllAutoBuilds={handleAllAutoBuilds}

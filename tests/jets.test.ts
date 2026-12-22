@@ -90,11 +90,12 @@ describe('entrenchment', () => {
 })
 
 describe('the Air defense', () => {
-  it('comes with Heavy aircraft and is twice the anti-aircraft gun, for less than twice its cost', () => {
+  it('comes with Heavy aircraft and is well above the anti-aircraft gun, for less than twice its cost', () => {
     const gun = weaponByKey('anti-aircraft-gun')
     const battery = weaponByKey('air-defense')
-    expect([gun.attack, gun.defense, gun.movement, gun.cost]).toEqual([10, 20, 3, 120])
-    expect([battery.attack, battery.defense, battery.movement, battery.cost]).toEqual([25, 40, 3, 200])
+    // (10 and 20, and 25 and 40, twice the gun, until the late weapons were pulled down on 21 December 2026.)
+    expect([gun.attack, gun.defense, gun.movement, gun.cost]).toEqual([10, 18, 3, 120])
+    expect([battery.attack, battery.defense, battery.movement, battery.cost]).toEqual([21, 30, 3, 200])
     expect(battery.name).toBe('Air defense')
     expect(battery.discovery).toBe('heavy-aircraft')
     expect(gun.discovery).toBe('flight')
@@ -110,9 +111,9 @@ describe('the Air defense', () => {
     const state = world([bomber, battery])
     const raid = oddsBetween(ground, bomber, battery, state)
     expect(raid.bonuses).toContainEqual({ label: 'Air defense against an aircraft', percent: ANTI_AIRCRAFT_PERCENT })
-    // Defenders hold it at 40 and a half again, tripled: 180 against the Modern bomber's 120, where the gun's 90 loses more often than not.
-    expect(raid.chance).toBeCloseTo(120 / 300)
-    expect(oddsBetween(ground, bomber, unit(2, 1, OPEN, Soldier.Defender, 'anti-aircraft-gun'), state).chance).toBeCloseTo(120 / 210)
+    // Defenders hold it at 30 and a half again, tripled: 135 against the Modern bomber's 69, and the gun at 81.
+    expect(raid.chance).toBeCloseTo(69 / 204)
+    expect(oddsBetween(ground, bomber, unit(2, 1, OPEN, Soldier.Defender, 'anti-aircraft-gun'), state).chance).toBeCloseTo(69 / 150)
     expect(fliesAway(bomber, battery)).toBe(false)
     expect(strikesAir(battery)).toBe(true)
     expect(oddsBetween(ground, battery, bomber, state).attackBonuses).toEqual([{ label: 'Air defense against an aircraft', percent: ANTI_AIRCRAFT_PERCENT }])

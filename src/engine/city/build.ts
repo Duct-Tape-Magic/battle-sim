@@ -13,7 +13,7 @@
  */
 
 import { watched } from '../game/watch.ts'
-import { Building, buildingDef } from '../../data/buildings.ts'
+import { Building, buildingDef, BUILDINGS } from '../../data/buildings.ts'
 import {
   BUY_BUILDING,
   BUY_FROM_NOTHING_TIMES,
@@ -169,6 +169,38 @@ function buyNow(game: GameState, nation: number, hex: number): GameState | null 
   const price = buyPrice(game, nation, town) as number
   const paid = { ...game, treasury: game.treasury.map((money, owner) => (owner === nation ? money - price : money)) }
   return withTown(paid, { ...town, shields: orderCost(game, nation, town.build as BuildOrder) })
+}
+
+/**
+ * What a building sells for (21 December 2026, the user's): 1 money for each point of Production it cost, as in Civ 1. A
+ * Fortress sells a part at a time, at a part's cost.
+ */
+export function sellPrice(building: number): number {
+  return buildingDef(building).cost
+}
+
+/**
+ * Why a nation cannot sell a building of a city, or '' if it can. A city sells one building a turn, whoever holds it. A
+ * building another one there needs is not sold first, nor one the order in work needs. Wonders are never sold.
+ */
+export function sellBar(game: GameState, nation: number, hex: number, building: number): string {
+  const town = townAt(game, hex)
+  if (!town || !ownsCity(game, nation, hex)) return 'not your city'
+  if (!BUILDINGS[building] || !has(town, building)) return 'the city has none'
+  if (town.soldOn === game.turn) return 'one sale a turn'
+  const needing = BUILDINGS.find((other) => other.needs === building && has(town, other.id))
+  if (needing) return `its ${needing.name} needs it`
+  if (town.build?.kind === 'building' && buildingDef(town.build.building).needs === building) return `the ${buildingDef(town.build.building).name} in work needs it`
+  return ''
+}
+
+/** Sell a building of a city, or one part of its Fortress: the money comes at once. Null if it cannot. */
+export function sell(game: GameState, nation: number, hex: number, building: number): GameState | null {
+  if (sellBar(game, nation, hex, building) !== '') return null
+  const town = townAt(game, hex) as Town
+  const price = sellPrice(building)
+  const paid = { ...game, treasury: game.treasury.map((money, owner) => (owner === nation ? money + price : money)) }
+  return withTown(paid, { ...town, buildings: town.buildings.map((had, id) => (id === building ? Math.max(0, had - 1) : had)), soldOn: game.turn })
 }
 
 /** How many turns until a city's order is done at what it makes now, or null if it never will be. */

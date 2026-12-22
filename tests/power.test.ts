@@ -29,12 +29,15 @@ describe('what a unit is worth in battle', () => {
 
   it('puts a hundred Defenders with clubs about level with an attack helicopter', () => {
     expect(club).toBe(3)
-    expect(worth('attack-helicopter') / club).toBeGreaterThan(80)
+    // (Above 80 until the late weapons were pulled down on 21 December 2026: the helicopter is worth 80 clubs now, not 100.)
+    expect(worth('attack-helicopter') / club).toBeGreaterThan(70)
     expect(worth('attack-helicopter') / club).toBeLessThan(120)
   })
 
   it('puts helicopters and bombers far above any unit on foot', () => {
-    for (const weapon of ['bomber', 'jet-bomber', 'attack-helicopter']) expect(worth(weapon)).toBeGreaterThan(4 * worth('assault-rifle', Soldier.Attacker))
+    // (Four times, until the assault rifle's Defense went from 20 to 70 on 21 December 2026: the first bomber is three times it now.)
+    for (const weapon of ['jet-bomber', 'attack-helicopter']) expect(worth(weapon)).toBeGreaterThan(4 * worth('assault-rifle', Soldier.Attacker))
+    expect(worth('bomber')).toBeGreaterThan(3 * worth('assault-rifle', Soldier.Attacker))
   })
 
   it('goes up from each weapon to the one that follows it', () => {

@@ -113,12 +113,12 @@ describe('the soldier and weapon tables', () => {
       expect(weapon.supply.kind).toBe('none')
       if (weapon.kind !== 'aircraft') expect(attacksOf(weapon) > 0).toBe(weapon.kind === 'vehicle' && weapon.key !== 'chariot')
     }
-    expect(weaponByKey('aircraft-carrier').defense).toBe(600)
+    expect(weaponByKey('aircraft-carrier').defense).toBe(230)
   })
 
   it('give a fighting ship about half its Attack in Defense (decision 200)', () => {
     const ships = ['frigate', 'destroyer', 'battleship'].map((key) => weaponByKey(key))
-    expect(ships.map((ship) => [ship.attack, ship.defense, ship.cost])).toEqual([[43, 22, 120], [55, 28, 360], [180, 90, 360]])
+    expect(ships.map((ship) => [ship.attack, ship.defense, ship.cost])).toEqual([[32, 16, 120], [38, 19, 360], [93, 47, 360]])
     // The frigate is the ship that carries an army now: 4 land units.
     expect(weaponByKey('frigate')).toMatchObject({ carries: 4 })
   })
@@ -140,21 +140,22 @@ describe('the soldier and weapon tables', () => {
 describe('the three numbers of a unit', () => {
   const rifle = weaponByKey('rifle')
 
-  it('have the Tank defend at 30 for 110, the Modern tank defend at 50 and the Bomber attack at 45 (12 December 2026)', () => {
-    expect([weaponByKey('tank').defense, weaponByKey('modern-tank').defense]).toEqual([30, 50])
+  it('have the Tank defend at 24 for 110, the Modern tank defend at 36 and the Bomber attack at 33', () => {
+    // (30, 50 and 45 from 12 December 2026 until the late weapons were pulled down on 21 December.)
+    expect([weaponByKey('tank').defense, weaponByKey('modern-tank').defense]).toEqual([24, 36])
     expect([weaponByKey('armored-car').cost, weaponByKey('tank').cost, weaponByKey('modern-tank').cost]).toEqual([100, 110, 200])
-    expect([weaponByKey('fighter').attack, weaponByKey('bomber').attack, weaponByKey('jet-bomber').attack]).toEqual([40, 45, 120])
+    expect([weaponByKey('fighter').attack, weaponByKey('bomber').attack, weaponByKey('jet-bomber').attack]).toEqual([40, 33, 69])
   })
 
   it('are the weapon\'s own for Operators, who have no bonus', () => {
-    expect(unitNumbers(Soldier.Operator, weaponByKey('tank'))).toEqual({ attack: 122, defense: 30, movement: 4 })
+    expect(unitNumbers(Soldier.Operator, weaponByKey('tank'))).toEqual({ attack: 70, defense: 24, movement: 4 })
   })
 
   it('shift with the soldier type: Defense +50% for Defenders, Attack +50% for Attackers, 1 more Movement for Rangers', () => {
-    // The rifle is Attack 24, Defense 14, Movement 2.
-    expect(unitNumbers(Soldier.Attacker, rifle)).toEqual({ attack: 36, defense: 14, movement: 2 })
-    expect(unitNumbers(Soldier.Defender, rifle)).toEqual({ attack: 24, defense: 21, movement: 2 })
-    expect(unitNumbers(Soldier.Ranger, rifle)).toEqual({ attack: 24, defense: 14, movement: 3 })
+    // The rifle is Attack 21, Defense 17, Movement 2.
+    expect(unitNumbers(Soldier.Attacker, rifle)).toEqual({ attack: 31.5, defense: 17, movement: 2 })
+    expect(unitNumbers(Soldier.Defender, rifle)).toEqual({ attack: 21, defense: 25.5, movement: 2 })
+    expect(unitNumbers(Soldier.Ranger, rifle)).toEqual({ attack: 21, defense: 17, movement: 3 })
   })
 
   it('give Rangers their Movement whatever they carry', () => {
@@ -257,9 +258,18 @@ describe('unit pictures', () => {
     expect(weaponByKey('musket').age).toBe(1)
     expect(weaponByKey('machine-gun').age).toBe(2)
     expect(weaponByKey('assault-rifle').age).toBe(3)
-    // The user's numbers of 14 December 2026: the assault rifle attacks at 50 and moves 3; the machine gun is a nest, and defends at 20.
-    expect(weaponByKey('assault-rifle')).toMatchObject({ attack: 50, defense: 20, movement: 3 })
-    expect(weaponByKey('machine-gun')).toMatchObject({ name: 'Machine gun nest', attack: 8, defense: 20, movement: 1 })
+    // The user's numbers of 14 December 2026: the assault rifle attacks at 50 and moves 3; the machine gun is a nest.
+    // Late guards, 21 December 2026: the rifle defends at 18 (it was 14), the nest at 40 (20) and the assault rifle at 70 (20).
+    // Then, the same day, every weapon from rifling and steel on was pulled down toward the early ones: what its Attack and
+    // its Defense had above 13 by one curve, so that the modern tank attacks at 87 and not 165.
+    expect(weaponByKey('rifle')).toMatchObject({ attack: 21, defense: 17 })
+    expect(weaponByKey('assault-rifle')).toMatchObject({ attack: 36, defense: 46, movement: 3 })
+    expect(weaponByKey('machine-gun')).toMatchObject({ name: 'Machine gun nest', attack: 8, defense: 30, movement: 1 })
+    // The howitzer, the same day: a cheap weapon to attack with that moves 2. It moved 1 and cost 140.
+    expect(weaponByKey('howitzer')).toMatchObject({ attack: 36, defense: 4, movement: 2, cost: 50 })
+    expect([weaponByKey('armored-car').attack, weaponByKey('tank').attack, weaponByKey('modern-tank').attack, weaponByKey('field-gun').attack]).toEqual([45, 70, 87, 31])
+    // The weapons before them are as they were.
+    expect([weaponByKey('musket').defense, weaponByKey('sabre-and-pistol').attack, weaponByKey('cannon').attack]).toEqual([13, 20, 24])
     const pictures = ([0, 1, 2, 3] as const).map((era) => paintSoldier(Soldier.Attacker, era, TILE))
     for (let era = 1; era < pictures.length; era++) {
       expect(differingPixels(pictures[era - 1].pixels, pictures[era].pixels), `era ${era}`).toBeGreaterThan(0)

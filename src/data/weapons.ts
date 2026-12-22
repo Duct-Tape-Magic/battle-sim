@@ -240,8 +240,10 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     art: 'breech-loading-rifle',
     discovery: 'rifling',
     age: 1,
-    attack: 24,
-    defense: 14,
+    attack: 21, // 24 until the late weapons were pulled down (21 December 2026)
+    // (Late guards, 21 December 2026, the user's go-ahead on my numbers: the best attacker of the day has about an even chance
+    // against one fortified unit of Defenders in a city, as up to the musket. The rifle's Defense was 14.)
+    defense: 17, // 18 until the late weapons were pulled down (21 December 2026)
     movement: 2,
     travel: 'foot',
     supply: { kind: 'none' },
@@ -261,7 +263,8 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     discovery: 'automatic-fire',
     age: 2,
     attack: 8,
-    defense: 20,
+    // (Late guards, 21 December 2026: it was 20.)
+    defense: 30, // 40 until the late weapons were pulled down (21 December 2026)
     movement: 1,
     travel: 'foot',
     supply: { kind: 'none' },
@@ -279,8 +282,9 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     discovery: 'small-arms',
     age: 3,
     // (The user's numbers of 14 December 2026: Attack 50 and Movement 3. They were 42 and 2.)
-    attack: 50,
-    defense: 20,
+    attack: 36, // 50 until the late weapons were pulled down (21 December 2026)
+    // (Late guards, 21 December 2026: its Defense was 20.)
+    defense: 46, // 70 until the late weapons were pulled down (21 December 2026)
     movement: 3,
     travel: 'foot',
     supply: { kind: 'none' },
@@ -369,7 +373,7 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     art: 'armored-car',
     discovery: 'engine',
     age: 2,
-    attack: 68,
+    attack: 45, // 68 until the late weapons were pulled down (21 December 2026)
     defense: 12,
     movement: 6,
     travel: 'wheeled',
@@ -387,8 +391,8 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     art: 'medium-tank',
     discovery: 'tracked-vehicles',
     age: 3,
-    attack: 122,
-    defense: 30,
+    attack: 70, // 122 until the late weapons were pulled down (21 December 2026)
+    defense: 24, // 30 until the late weapons were pulled down (21 December 2026)
     movement: 4,
     travel: 'tracked',
     supply: { kind: 'none' },
@@ -405,8 +409,8 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     art: 'modern-tank',
     discovery: 'combined-arms',
     age: 3,
-    attack: 165,
-    defense: 50,
+    attack: 87, // 165 until the late weapons were pulled down (21 December 2026)
+    defense: 36, // 50 until the late weapons were pulled down (21 December 2026)
     movement: 4,
     travel: 'tracked',
     supply: { kind: 'none' },
@@ -477,7 +481,7 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     art: 'quick-firing-gun',
     discovery: 'steel',
     age: 2,
-    attack: 41,
+    attack: 31, // 41 until the late weapons were pulled down (21 December 2026)
     defense: 4,
     movement: 2,
     travel: 'wheeled',
@@ -495,12 +499,14 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     art: 'heavy-howitzer',
     discovery: 'high-explosives',
     age: 2,
-    attack: 50,
+    attack: 36, // 50 until the late weapons were pulled down (21 December 2026)
     defense: 4,
-    movement: 1,
+    // (The user, 21 December 2026: "lets let the howitzer move 2 and be a cheap offensive weapon", and asked the numbers:
+    // its Attack stays 50 and it costs 50. It moved 1 and cost 140, and was never built.)
+    movement: 2,
     travel: 'wheeled',
     supply: { kind: 'none' },
-    cost: 140,
+    cost: 50,
     carries: 0,
     deepWater: false,
     special: 'The defender gets no bonus from a city or fort',
@@ -514,7 +520,7 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     discovery: 'flight',
     age: 2,
     attack: 10,
-    defense: 20,
+    defense: 18, // 20 until the late weapons were pulled down (21 December 2026)
     movement: 3,
     travel: 'wheeled',
     supply: { kind: 'none' },
@@ -580,13 +586,15 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
   {
     id: 26,
     key: 'frigate',
+    // (The user, 21 December 2026: the frigate comes down with the late weapons, by the same curve, so that the destroyer is
+    // the better ship. It was Attack 43, Defense 22.)
     name: 'Frigate',
     kind: 'ship',
     art: 'frigate',
     discovery: 'naval-gunnery',
     age: 1,
-    attack: 43,
-    defense: 22,
+    attack: 32,
+    defense: 16,
     movement: 6,
     travel: 'sea',
     supply: { kind: 'none' },
@@ -647,8 +655,8 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     // "lets up the sight range of the destroyer so that it can see everyting in attack range": it sees 3 hexes, where it saw 1.)
     discovery: 'bombardment',
     age: 2,
-    attack: 55,
-    defense: 28,
+    attack: 38, // 55 until the late weapons were pulled down (21 December 2026)
+    defense: 19, // 28 until the late weapons were pulled down (21 December 2026): half its Attack, as decision 200 has it
     movement: 8,
     travel: 'sea',
     supply: { kind: 'none' },
@@ -667,8 +675,8 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     art: 'battleship',
     discovery: 'steel-hulls',
     age: 2,
-    attack: 180,
-    defense: 90,
+    attack: 93, // 180 until the late weapons were pulled down (21 December 2026)
+    defense: 47, // 90 until the late weapons were pulled down (21 December 2026): half its Attack, as decision 200 has it
     movement: 6,
     travel: 'sea',
     supply: { kind: 'none' },
@@ -707,7 +715,7 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     discovery: 'naval-aviation',
     age: 2,
     attack: 12,
-    defense: 600,
+    defense: 230, // 600 until the late weapons were pulled down (21 December 2026)
     movement: 7,
     travel: 'sea',
     supply: { kind: 'none' },
@@ -762,8 +770,8 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     art: 'heavy-bomber',
     discovery: 'flight',
     age: 2,
-    attack: 45,
-    defense: 30,
+    attack: 33, // 45 until the late weapons were pulled down (21 December 2026)
+    defense: 24, // 30 until the late weapons were pulled down (21 December 2026)
     movement: 8,
     travel: 'air',
     supply: { kind: 'none' },
@@ -799,8 +807,8 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     art: 'jet-bomber',
     discovery: 'jet-engine',
     age: 3,
-    attack: 120,
-    defense: 60,
+    attack: 69, // 120 until the late weapons were pulled down (21 December 2026)
+    defense: 41, // 60 until the late weapons were pulled down (21 December 2026)
     movement: 10,
     travel: 'air',
     supply: { kind: 'none' },
@@ -818,7 +826,7 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     discovery: 'heavy-aircraft',
     age: 2,
     attack: 0,
-    defense: 40,
+    defense: 30, // 40 until the late weapons were pulled down (21 December 2026)
     movement: 8,
     travel: 'air',
     supply: { kind: 'none' },
@@ -837,8 +845,8 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     art: 'surface-to-air-missile',
     discovery: 'heavy-aircraft',
     age: 3,
-    attack: 25,
-    defense: 40,
+    attack: 21, // 25 until the late weapons were pulled down (21 December 2026)
+    defense: 30, // 40 until the late weapons were pulled down (21 December 2026)
     movement: 3,
     travel: 'wheeled',
     supply: { kind: 'none' },
@@ -861,8 +869,8 @@ const PLAIN_WEAPONS: readonly WeaponDef[] = [
     art: 'attack-helicopter',
     discovery: 'helicopter',
     age: 2,
-    attack: 30,
-    defense: 30,
+    attack: 24, // 30 until the late weapons were pulled down (21 December 2026)
+    defense: 24, // 30 until the late weapons were pulled down (21 December 2026)
     movement: 4,
     travel: 'air',
     supply: { kind: 'none' },

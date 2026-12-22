@@ -51,9 +51,10 @@ function fight(ground: Ground, state: GameState, unitId: number, hex: number, wo
 }
 
 describe('the attack helicopter', () => {
-  it('has the numbers the user gave it, and comes with The helicopter', () => {
+  it('has the numbers the user gave it, pulled down with the late weapons, and comes with The helicopter', () => {
     const weapon = weaponByKey('attack-helicopter')
-    expect(weapon).toMatchObject({ name: 'Attack helicopter', attack: 30, defense: 30, movement: 4, cost: 600, sight: 3, seats: 1, discovery: 'helicopter' })
+    // (Attack 30 and Defense 30 until 21 December 2026.)
+    expect(weapon).toMatchObject({ name: 'Attack helicopter', attack: 24, defense: 24, movement: 4, cost: 600, sight: 3, seats: 1, discovery: 'helicopter' })
     expect(attacksOf(weapon)).toBe(7)
     // 60 an attack: 420 for all seven, and a share of that for fewer.
     expect(refuelOf(weapon)).toBe(420)
@@ -99,7 +100,7 @@ describe('the attack helicopter', () => {
 
   it('is unharmed when it loses to a ground unit, and destroys what it beats', () => {
     const { ground, state } = world(heli(0, 0, OUT), unit(1, 1, NEXT, Soldier.Defender, 'rifle'))
-    expect(oddsAgainst(ground, state, state.units[0], NEXT)?.attack).toBe(30)
+    expect(oddsAgainst(ground, state, state.units[0], NEXT)?.attack).toBe(24)
     const lost = fight(ground, state, 0, NEXT, false)
     expect(lost.report.destroyed).toEqual([])
     expect(lost.game.units.map((one) => one.id)).toEqual([0, 1])
@@ -108,14 +109,14 @@ describe('the attack helicopter', () => {
     expect(won.report.destroyed.map((one) => one.id)).toEqual([1])
   })
 
-  it('attacks an aircraft in the air as it attacks anything else: at 30, and unharmed if it loses', () => {
+  it('attacks an aircraft in the air as it attacks anything else: at 24, and unharmed if it loses', () => {
     const bomber = { ...unit(1, 1, NEXT, Soldier.Operator, 'bomber'), aloft: 0 }
     const { ground, state } = world(heli(0, 0, OUT), bomber)
     expect(strikesAir(state.units[0])).toBe(true)
     expect(canAttack(ground, state, state.units[0], NEXT)).toBe(true)
     // No doubling against aircraft, as a fighter had.
     const odds = oddsAgainst(ground, state, state.units[0], NEXT)
-    expect(odds?.attack).toBe(30)
+    expect(odds?.attack).toBe(24)
     expect(odds?.attackBonuses).toEqual([])
     expect(fliesAway(state.units[0], bomber)).toBe(true)
     const lost = fight(ground, state, 0, NEXT, false)

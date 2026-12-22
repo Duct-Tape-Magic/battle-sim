@@ -220,8 +220,8 @@ describe('a fight at sea', () => {
     const state = game(frigate, ship(1, 1, OFFSHORE), unit(2, 1, OFFSHORE, Soldier.Defender, 'pike'), unit(3, 1, OFFSHORE))
     const odds = oddsAgainst(ground, state, frigate, OFFSHORE)
     expect(odds?.defender.id).toBe(1)
-    // The frigate's 43 against the galley's 1.
-    expect(odds?.chance).toBeCloseTo(43 / 44)
+    // The frigate's 32 against the galley's 1.
+    expect(odds?.chance).toBeCloseTo(32 / 33)
     const { game: after, report } = fight(ground, state, 0, OFFSHORE, true)
     expect(report.destroyed.map((one) => one.id).sort()).toEqual([1, 2, 3])
     // The winner stays where it was, one Movement the poorer.
@@ -285,7 +285,7 @@ describe('a destroyer', () => {
     expect(canAttack(ground, state, destroyer, at(2, 4))).toBe(true)
     expect(canAttack(ground, state, destroyer, at(1, 4))).toBe(false)
     expect(targetsOf(ground, state, destroyer)).toEqual([at(2, 4), MIDDLE])
-    expect(oddsAgainst(ground, state, destroyer, at(2, 4))?.attack).toBe(55)
+    expect(oddsAgainst(ground, state, destroyer, at(2, 4))?.attack).toBe(38)
     // (The user, 14 December 2026: "lets up the sight range of the destroyer so that it can see everyting in attack range".)
     // Alone it sees as far as it fires, and no further.
     const alone = game(destroyer, unit(1, 1, MIDDLE), unit(2, 1, at(2, 4)), unit(3, 1, at(1, 4)))

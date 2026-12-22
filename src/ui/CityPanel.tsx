@@ -13,6 +13,8 @@ import type { WeaponDef } from '../data/weapons.ts'
 import {
   buyBar,
   buyPrice,
+  sellBar,
+  sellPrice,
   canSendSettlers,
   orderBar,
   orderCost,
@@ -79,6 +81,8 @@ export interface CityProps {
   onSetBuild: (order: BuildOrder) => void
   /** Finish what the city is building at once, for money. */
   onBuy: () => void
+  /** Sell one of the city's buildings, or a part of its Fortress. */
+  onSell: (building: number) => void
   onAuto: (auto: boolean) => void
   /** Put the city on auto for what it builds, or take it off. */
   onAutoBuilds: (on: boolean) => void
@@ -942,9 +946,49 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
   )
 }
 
+/** Sells a building of the player's city: its price on the button, and a second click to be sure. */
+function SellButton({
+  game,
+  town,
+  building,
+  locked,
+  asking,
+  onAsk,
+  onSell,
+}: {
+  game: GameState
+  town: Town
+  building: number
+  locked: boolean
+  asking: boolean
+  onAsk: (building: number) => void
+  onSell: (building: number) => void
+}) {
+  const bar = sellBar(game, game.player, town.hex, building)
+  const price = sellPrice(building)
+  return (
+    <button
+      type="button"
+      className={asking ? 'button is-on' : 'button'}
+      disabled={locked || bar !== ''}
+      title={bar !== '' ? `Cannot sell: ${bar}.` : asking ? 'Click again to sell it.' : `Sells it for ${price} money. A city sells one building a turn.`}
+      onClick={() => {
+        if (!asking) return onAsk(building)
+        onAsk(-1)
+        onSell(building)
+      }}
+      onBlur={() => asking && onAsk(-1)}
+    >
+      {asking ? `Sure? ${price}` : `Sell ${price}`}
+    </button>
+  )
+}
+
 /** The buildings the city has. */
-export function Buildings({ game, town }: Props) {
+export function Buildings({ game, town, mine, locked, onSell }: Props) {
   const built = BUILDINGS.filter((building) => has(town, building.id))
+  // Selling is asked twice: the first click arms the button, the second sells.
+  const [asking, setAsking] = useState(-1)
   const wonders = wondersIn(game, town.hex)
   return (
     <>
@@ -975,6 +1019,7 @@ export function Buildings({ game, town }: Props) {
                 <span className="muted"> upkeep {building.upkeep * partsBuilt(town, building.id)}</span>{' '}
                 <Hint label={`What the ${building.name} does`}>{building.effect}.</Hint>
               </span>
+              {mine && <SellButton game={game} town={town} building={building.id} locked={locked} asking={asking === building.id} onAsk={setAsking} onSell={onSell} />}
             </li>
           ))}
         </ul>
