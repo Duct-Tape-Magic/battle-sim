@@ -209,11 +209,20 @@ export function loadGame(saved: unknown, hexes?: number): GameState | null {
   const opened = Array.isArray(game.opened) ? game.opened.filter((find) => typeof find === 'object' && find !== null && typeof find.hex === 'number') : undefined
   // Watchtowers: a list that is not hexes and nations is dropped.
   const towers = Array.isArray(game.towers) ? game.towers.filter((one) => typeof one === 'object' && one !== null && typeof one.hex === 'number' && typeof one.owner === 'number') : undefined
+  // Battle results: a line that is not a count of a kind of unit there is, between two nations of the game, is dropped.
+  const nation = (id: unknown): boolean => typeof id === 'number' && game.nations[id] !== undefined
+  const battles = Array.isArray(game.battles)
+    ? game.battles.filter(
+        (one) =>
+          typeof one === 'object' && one !== null && nation(one.owner) && nation(one.by) && isSoldier(one.soldier) &&
+          (one.weapon === null || WEAPONS[one.weapon] !== undefined) && typeof one.count === 'number' && one.count > 0,
+      )
+    : undefined
   // A save from before nations traded science (15 December 2026): its rivals trade as the rivals of a new game do, never with
   // the nation far ahead in Power.
   const bots = Array.isArray(game.bots)
     ? game.bots.map((table) => (table && table.government.tradeScience === undefined ? { ...table, government: { ...table.government, tradeScience: 2 } } : table))
     : game.bots
   // A save from before 22 December 2026 may hold an offer of a trade that can no longer be made.
-  return withoutStaleOffers({ ...game, ...(bots ? { bots } : {}), units: fleet, nextId, explored, government, revolution, science: jets, towns, sightings, huts, opened, ...(towers ? { towers } : {}) })
+  return withoutStaleOffers({ ...game, ...(bots ? { bots } : {}), units: fleet, nextId, explored, government, revolution, science: jets, towns, sightings, huts, opened, ...(towers ? { towers } : {}), ...(battles ? { battles } : {}) })
 }

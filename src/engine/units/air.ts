@@ -37,10 +37,11 @@
 import { watched } from '../game/watch.ts'
 import { nextUint32 } from '../core/rng.ts'
 import { gridDistance } from '../hex/grid.ts'
-import { atWar, razeCity, refuelled, roomToLand, towerBase, townAt, unitById } from '../game/game.ts'
+import { atWar, holderOf, razeCity, refuelled, roomToLand, towerBase, townAt, unitById } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
 import { afterWin, ATTACK_COST, defenseOf, raidNoted } from './battle.ts'
 import type { Odds } from './battle.ts'
+import { withResults } from './results.ts'
 import { reachOf, SPENT } from './movement.ts'
 import type { Knowledge, Reach } from './movement.ts'
 import { airTurns, attacksLeft, fliesAway, hangarOf, isAircraft, numbersOf } from './unit.ts'
@@ -159,7 +160,7 @@ function bombCityNow(ground: Ground, game: GameState, unitId: number, hex: numbe
         rng,
         units: game.units.filter((other) => other.id !== unitId).map((other) => (other.id === odds.defender.id ? afterWin(other) : other)),
       }
-      return { game: downed, ground, report: { unit, city: hex, odds, roll, won, razed: false, destroyed: [unit], refuel: 0 } }
+      return { game: withResults(downed, unit.owner, odds.defender.owner, [unit]), ground, report: { unit, city: hex, odds, roll, won, razed: false, destroyed: [unit], refuel: 0 } }
     }
     const landing = refuelled({ ...game, rng, units: game.units.map((other) => (other.id === unitId ? after(other) : other)) }, unitId)
     return { game: landing.game, ground, report: { unit, city: hex, odds, roll, won, razed: false, destroyed: [], refuel: landing.paid } }
@@ -173,7 +174,9 @@ function bombCityNow(ground: Ground, game: GameState, unitId: number, hex: numbe
     return { game: landing.game, ground, report: { unit, city: hex, odds, roll, won, razed: false, destroyed: [], refuel: landing.paid } }
   }
   const razed = razeCity(ground, next, hex)
-  const landing = refuelled(razed.game, unitId)
+  // What stood in the city and is gone with it was destroyed in battle; what a finished nation had elsewhere was not.
+  const counted = withResults(razed.game, unit.owner, holderOf(game, hex), razed.lost.filter((one) => one.hex === hex))
+  const landing = refuelled(counted, unitId)
   return { game: landing.game, ground: razed.ground, report: { unit, city: hex, odds, roll, won, razed: true, destroyed: razed.lost, refuel: landing.paid } }
 }
 

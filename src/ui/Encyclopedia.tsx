@@ -28,12 +28,14 @@ import { MOBILITY_CLASSES, MOBILITY_LABELS, TERRAIN, Terrain, terrainDef } from 
 import { WONDERS } from '../data/wonders.ts'
 import type { GameState } from '../engine/game/game.ts'
 import { bringsOf, leadsTo } from '../engine/science/science.ts'
+import { BattleResultsPage } from './BattleResults.tsx'
 import { UnitsPage } from './UnitGallery.tsx'
 import { YourUnitsPage } from './YourUnits.tsx'
 
 /** The pages of the encyclopedia, in the order of their tabs. */
 const PAGES = [
   { key: 'yours', name: 'Your units' },
+  { key: 'battles', name: 'Battle results' },
   { key: 'units', name: 'Units' },
   { key: 'discoveries', name: 'Discoveries' },
   { key: 'wonders', name: 'Wonders' },
@@ -44,7 +46,7 @@ const PAGES = [
 type PageKey = (typeof PAGES)[number]['key']
 
 interface Props {
-  /** The game as it stands: the first page counts the player's units. */
+  /** The game as it stands: the first two pages count the player's units and battles. */
   game: GameState
   /** What the player's nation has discovered, and what it works toward: both are marked in the tree. */
   known: readonly string[]
@@ -55,8 +57,9 @@ interface Props {
 /**
  * The encyclopedia: everything in the game and what it does, in one window
  * (PLAN.md, decision 201). Its pages are read from the game's own tables, so
- * none of them can say something the rules do not. The first page is the
- * one that is about the game being played: the units the player has.
+ * none of them can say something the rules do not. The first two pages are
+ * about the game being played: the units the player has, and those lost and
+ * destroyed in battle.
  */
 export function Encyclopedia({ game, known, researching, onClose }: Props) {
   const [page, setPage] = useState<PageKey>('yours')
@@ -93,6 +96,7 @@ export function Encyclopedia({ game, known, researching, onClose }: Props) {
       </header>
       <div className="gallery-body" role="tabpanel" aria-label={PAGES.find((one) => one.key === page)?.name}>
         {page === 'yours' && <YourUnitsPage game={game} />}
+        {page === 'battles' && <BattleResultsPage game={game} />}
         {page === 'units' && <UnitsPage />}
         {page === 'discoveries' && <DiscoveriesPage known={known} researching={researching} />}
         {page === 'wonders' && <WondersPage />}

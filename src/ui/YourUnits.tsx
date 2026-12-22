@@ -17,6 +17,17 @@ export interface RosterRow {
   readonly levels: readonly number[]
 }
 
+/** What a kind of unit is called: "Defenders with pike", "Settlers". */
+export function kindName(soldier: number, weapon: number | null): string {
+  return weapon === null ? soldierDef(soldier).name : `${soldierDef(soldier).name} with ${weaponDef(weapon).name.toLowerCase()}`
+}
+
+/** The order of kinds of unit in a table: that of the soldiers' list, and then the weapons'. */
+export function byKind(a: { soldier: number; weapon: number | null }, b: { soldier: number; weapon: number | null }): number {
+  const order = (soldier: number): number => SOLDIERS.findIndex((def) => def.id === soldier)
+  return order(a.soldier) - order(b.soldier) || (a.weapon ?? -1) - (b.weapon ?? -1)
+}
+
 /**
  * A nation's units, counted: a row for each kind of soldier with each
  * weapon it has, in the order of the soldiers' list and then the weapons',
@@ -34,13 +45,7 @@ export function rosterOf(game: GameState, nation: number): RosterRow[] {
     for (const aboard of cargoOf(unit)) count(aboard)
   }
   for (const unit of game.units) if (unit.owner === nation) count(unit)
-  const order = (soldier: number): number => SOLDIERS.findIndex((def) => def.id === soldier)
-  return [...rows.values()]
-    .sort((a, b) => order(a.soldier) - order(b.soldier) || (a.weapon ?? -1) - (b.weapon ?? -1))
-    .map((row) => ({
-      ...row,
-      name: row.weapon === null ? soldierDef(row.soldier).name : `${soldierDef(row.soldier).name} with ${weaponDef(row.weapon).name.toLowerCase()}`,
-    }))
+  return [...rows.values()].sort(byKind).map((row) => ({ ...row, name: kindName(row.soldier, row.weapon) }))
 }
 
 /** The first page of the encyclopedia: the units the player's nation has, kind by kind, and how well trained they are. */

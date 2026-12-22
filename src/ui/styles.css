@@ -2440,6 +2440,31 @@ select {
   min-width: 60%;
 }
 
+/* Two rows of headings that stay in place together. The borders are each cell's own: shared ones let the rows behind show through. */
+.pedia-table.results {
+  border-collapse: separate;
+  border-spacing: 0;
+  border-left: 1px solid var(--line);
+}
+
+.pedia-table.results th,
+.pedia-table.results td {
+  border-width: 0 1px 1px 0;
+}
+
+.pedia-table.results thead {
+  position: sticky;
+  top: 0;
+}
+
+.pedia-table.results thead th {
+  position: static;
+}
+
+.pedia-table.results thead tr:first-child th {
+  border-top-width: 1px;
+}
+
 .pedia-table tfoot th,
 .pedia-table tfoot td {
   background: var(--panel-raised);
