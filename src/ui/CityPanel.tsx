@@ -34,6 +34,8 @@ import type { Trade } from '../engine/city/build.ts'
 import {
   townsOf,
   afieldOf,
+  awayFrom,
+  unhappyPerUnit,
   canGrow,
   centerYield,
   complete,
@@ -302,6 +304,7 @@ export function People({ ground, game, town }: Props) {
   const { mood } = outputOf(ground, game, town)
   const rule = governmentOf(game, game.player)
   const afield = afieldOf(game, game.player)
+  const away = awayFrom(game, town.hex, game.player)
   const specialists = mood.entertainers + mood.taxmen + mood.scientists
   return (
     <>
@@ -334,9 +337,9 @@ export function People({ ground, game, town }: Props) {
         <p className="muted">
           {mood.unrest} unhappy because of your army{' '}
           <Hint>
-            You have {afield} military {afield === 1 ? 'unit' : 'units'} outside your cities, and a {rule.name.toLowerCase()} holds{' '}
-            {rule.peaceUnits === 0 ? 'none' : rule.peaceUnits} there in peace. Every {UNREST_STEP} beyond, or part of {UNREST_STEP}, make 1
-            more citizen unhappy in every city. Bring units into your cities, disband some, or change your government.
+            {rule.peaceUnits === null
+              ? `${away} military ${away === 1 ? 'unit' : 'units'} homed here ${away === 1 ? 'is' : 'are'} outside your cities, and in a ${rule.name.toLowerCase()} each makes ${unhappyPerUnit(game, game.player, town.hex)} unhappy here. Bring them into any city of yours, give them another home, or disband them.`
+              : `You have ${afield} military ${afield === 1 ? 'unit' : 'units'} outside your cities, and a ${rule.name.toLowerCase()} holds ${rule.peaceUnits} there in peace. Every ${UNREST_STEP} beyond, or part of ${UNREST_STEP}, make 1 more citizen unhappy in every city. Bring units into your cities, disband some, or change your government.`}
           </Hint>
         </p>
       )}
@@ -344,14 +347,9 @@ export function People({ ground, game, town }: Props) {
         <p className="muted">
           Army outside your cities: {afield}, the most in peace{' '}
           <Hint>
-            Your {rule.name.toLowerCase()} holds {rule.peaceUnits === 0 ? 'no' : rule.peaceUnits} military units outside your cities in
+            Your {rule.name.toLowerCase()} holds {rule.peaceUnits} military units outside your cities in
             peace: one more and every city has another unhappy citizen. Units standing in a city of yours do not count.
           </Hint>
-        </p>
-      )}
-      {mood.war > 0 && (
-        <p className="muted">
-          {mood.war} unhappy because of the war <Hint>A {rule.name.toLowerCase()} bears war badly.</Hint>
         </p>
       )}
       {mood.calmed.length > 0 && (
@@ -825,10 +823,16 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
           }}
           aria-label="Soldiers"
         >
-          {soldiers.map((one) => (
-            <option key={one.id} value={one.id}>
-              {one.name} ({one.cost})
-            </option>
+          {[false, true].map((unarmed) => (
+            <optgroup key={String(unarmed)} label={unarmed ? 'Not military' : 'Military'}>
+              {soldiers
+                .filter((one) => carriesNoWeapon(one.id) === unarmed)
+                .map((one) => (
+                  <option key={one.id} value={one.id}>
+                    {one.name} ({one.cost})
+                  </option>
+                ))}
+            </optgroup>
           ))}
         </select>
         {!settlers && weapon && (
@@ -845,7 +849,7 @@ export function BuildChoices({ ground, game, town, locked, onSetBuild }: Props) 
         {soldier === Soldier.Settlers
           ? 'Attack 0 · Defense 1 · Movement 2'
           : settlers
-            ? soldierDef(soldier).name
+            ? `Attack ${numbers.attack} · Defense ${numbers.defense} · Movement ${numbers.movement}`
           : `${trainingDef(training).name}s · Attack ${trim(numbers.attack)} · Defense ${trim(numbers.defense)} · ${weapon?.travel === 'air' ? `Movement ${numbers.movement}${airTurnsOf(weapon) === Infinity ? '' : `, in the air ${airTurnsOf(weapon) === 1 ? '1 turn' : `${airTurnsOf(weapon)} turns`}`}` : `Movement ${numbers.movement}`}`}
         {soldier === Soldier.Settlers ? (
           <>

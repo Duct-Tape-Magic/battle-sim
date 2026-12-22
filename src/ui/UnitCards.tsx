@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Hint } from './Hint.tsx'
 import { Improvement } from '../data/improvements.ts'
-import { trainingDef } from '../data/soldiers.ts'
+import { TOWER_SIGHT, trainingDef } from '../data/soldiers.ts'
 import { DUG_IN_PERCENT, ENTRENCHED_PERCENT } from '../data/terrain.ts'
 import { airTurnsOf, attacksOf } from '../data/weapons.ts'
 import { rearmBar, rearmPrice, rehomeBar } from '../engine/city/build.ts'
@@ -35,6 +35,9 @@ interface Props {
   /** Why the selected Settlers cannot found a city here, '' if they can, or null if the selected unit is not Settlers. */
   foundBar: string | null
   onFound: () => void
+  /** Why the selected Sentinel cannot build a watchtower here, '' if it can, or null if the selected unit is no Sentinel. */
+  towerBar: string | null
+  onTower: () => void
   /** The name of the city the selected Settlers work for on auto, or would if put on it. '' if you hold none. */
   autoCity: string
   onAuto: (auto: boolean) => void
@@ -123,6 +126,8 @@ function NationCards({
   onWork,
   foundBar,
   onFound,
+  towerBar,
+  onTower,
   autoCity,
   onAuto,
   onDisband,
@@ -242,6 +247,20 @@ function NationCards({
           </label>
         </div>
       )}
+      {chosen && towerBar !== null && (
+        <div className="unit-order">
+          <div className="order-buttons">
+            <button type="button" className="button" disabled={locked || towerBar !== ''} title={towerBar === '' ? undefined : `Cannot: ${towerBar}`} onClick={onTower}>
+              Build a watchtower{keyOf('found')}
+            </button>
+            <Hint>
+              It stands at once and for good, and sees {TOWER_SIGHT} hexes every way. Your aircraft can land there and
+              refuel, and tanks and armored cars are refilled there. The Sentinel is used up. An enemy land unit that walks onto it takes it.
+            </Hint>
+          </div>
+          {towerBar !== '' && towerBar !== 'no Movement left' && <span className="muted">No watchtower here: {towerBar}.</span>}
+        </div>
+      )}
       {chosen && isCaravan(chosen) && (
         <div className="unit-order">
           <div className="order-buttons">
@@ -347,7 +366,7 @@ function NationCards({
             {hovers(chosen) ? 'Never has to land' : `In the air ${airTurnsOf(unitWeapon(chosen)) === 1 ? '1 turn' : `${airTurnsOf(unitWeapon(chosen))} turns`}`} · {attacksOf(unitWeapon(chosen))}{' '}
             {attacksOf(unitWeapon(chosen)) === 1 ? 'attack' : 'attacks'}{' '}
             <Hint label="How aircraft fly and fight">
-            An aircraft flies over land and sea, a hex for each point of Movement. Its base is a city or an aircraft carrier of
+            An aircraft flies over land and sea, a hex for each point of Movement. Its base is a city, a watchtower or an aircraft carrier of
             yours, ringed in green: right-click one where your own units stand to land there.{' '}
             {hovers(chosen)
               ? 'It never has to land: it comes back to a base only for its attacks. Click an enemy beside it, ringed in red, to attack: each attack takes a point of Movement. It attacks an aircraft in the air as it attacks anything else. If it loses, nothing happens: only an anti-aircraft gun or an Air defense shoots it down.'
@@ -400,14 +419,14 @@ function NationCards({
           How to move{' '}
           <Hint>
           <span className="mouse-only">
-            Click a hex with a green dot to move there, or an enemy ringed in red to attack it. Right-click to move in
+            Click a hex with a red dot to move there, or an enemy ringed in red to attack it. Right-click to move in
             with your own units. The keys step one hex: up{keyOf('move-nw')}
             {keyOf('move-ne')}, across{keyOf('move-w')}
             {keyOf('move-e')}, down{keyOf('move-sw')}
             {keyOf('move-se')}.
           </span>
           <span className="touch-only">
-            Tap a hex with a green dot to move there, or an enemy ringed in red to attack it. Press and hold to move in
+            Tap a hex with a red dot to move there, or an enemy ringed in red to attack it. Press and hold to move in
             with your own units.
           </span>
           </Hint>
@@ -494,7 +513,7 @@ function emptyLine(game: GameState, unit: Unit): string {
   if (isAircraft(unit)) return isAloft(unit) ? `No attacks left: refuelled at a base for ${price} money` : `No attacks left: needs ${price} money to refuel`
   return atBase(game, unit)
     ? `No attacks left: needs ${price} money to be refilled`
-    : `No attacks left: refilled in a city of yours or aboard an aircraft carrier for ${price} money`
+    : `No attacks left: refilled in a city or at a watchtower of yours, or aboard an aircraft carrier for ${price} money`
 }
 
 /** Give the selected unit, which stands in a city of yours, another weapon the nation knows how to make. */

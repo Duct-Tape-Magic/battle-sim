@@ -5,7 +5,7 @@
  * one.
  */
 
-import { Soldier, soldierDef, Training, trainingDef } from '../../data/soldiers.ts'
+import { SENTINEL_SIGHT, Soldier, soldierDef, Training, trainingDef } from '../../data/soldiers.ts'
 import type { SoldierId } from '../../data/soldiers.ts'
 import type { MobilityClass } from '../../data/terrain.ts'
 import { airTurnsOf, attacksOf, FIGHTERS, HANGAR, hoversOf, isFlak, shellsOf, weaponDef } from '../../data/weapons.ts'
@@ -139,18 +139,23 @@ export function killsOf(unit: Unit): number {
   return unit.kills ?? (unit.made === undefined ? (unit.beaten ?? 0) : 0)
 }
 
-/** Does the unit carry no weapon? Settlers and caravans: they do not fight, and count for no army. */
+/** Does the unit carry no weapon? Settlers, Sentinels and caravans: they do not fight, and count for no army. */
 export function isUnarmed(unit: Unit): boolean {
   return unit.weapon === null
 }
 
 /**
- * Is this a military unit? One that can attack: not Settlers or a caravan,
- * and not a ship that only carries. Military units are the ones a
- * nation pays to keep, and the ones that weigh on the city that raised them.
+ * Is this a military unit? One that can attack: not Settlers, a Sentinel, a
+ * caravan or a support plane, which only carries. Every unit costs its home
+ * city Production; only a military unit makes citizens unhappy.
  */
 export function isMilitary(unit: Unit): boolean {
   return numbersOf(unit).attack > 0
+}
+
+/** How far the unit itself sees, in hexes, whatever land it stands on: 0 for one that sees as far as its land lets it. */
+export function ownSight(unit: Unit): number {
+  return unit.soldier === Soldier.Sentinel ? SENTINEL_SIGHT : (unitWeapon(unit)?.sight ?? 0)
 }
 
 /** Are these Settlers, who build and found cities? */

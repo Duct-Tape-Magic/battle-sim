@@ -10,7 +10,8 @@
  * drawn at a whole number of screen pixels per art pixel so the pixel art
  * never blurs. It is redrawn only when something changes, which is kind to
  * phone batteries; the one thing that keeps it drawing is a selected unit,
- * whose green ring turns, or a unit on the march.
+ * whose green ring turns, or a unit on the march. A riot in a city on screen
+ * redraws it only as often as its picture changes.
  */
 
 import { clamp, mod } from '../engine/core/math.ts'
@@ -30,6 +31,7 @@ import {
   pixelToIndex,
   ROW_STEP,
 } from './pixelHex.ts'
+import { RIOT_FRAME, RIOT_FRAMES, riotPixels } from './riotArt.ts'
 import { viewScale } from './viewScale.ts'
 
 /** The part of the world on screen, in art pixels. */
@@ -176,6 +178,9 @@ export class MapView {
   } | null = null
   /** Hexes marked as ones the selected unit may attack. */
   private targets: readonly number[] = []
+  /** The cities in disorder: a riot plays over each. */
+  private riots: readonly number[] = []
+  private riotTimer = 0
   /** 1 on every hex the player has seen, or null when the whole world is known. */
   private explored: Uint8Array | null = null
   /** The fog: a picture the size of the world, dark over every hex not yet seen. */
@@ -240,6 +245,8 @@ export class MapView {
   /** The ring round a unit that may be attacked, from its dimmest to its brightest. */
   private readonly targetRings: readonly HTMLCanvasElement[]
   private readonly bursts: readonly HTMLCanvasElement[]
+  /** The pictures of a riot, drawn when the first city riots. */
+  private riotSprites: readonly HTMLCanvasElement[] = []
   private readonly spinRings: readonly PixelList[]
 
   constructor(canvas: HTMLCanvasElement, events: MapViewEvents = {}) {
@@ -291,6 +298,7 @@ export class MapView {
     this.cancelHold()
     if (this.frame !== 0) cancelAnimationFrame(this.frame)
     this.frame = 0
+    window.clearTimeout(this.riotTimer)
     this.resizeObserver.disconnect()
     const canvas = this.canvas
     canvas.removeEventListener('pointerdown', this.onPointerDown)
@@ -426,6 +434,14 @@ export class MapView {
     if (this.marks.length === 0 && hexes.length === 0 && this.bases.length === 0 && bases.length === 0) return
     this.marks = hexes
     this.bases = bases
+    this.invalidate()
+  }
+
+  /** The cities in disorder: a riot plays over each of them. */
+  setRiots(hexes: readonly number[]): void {
+    if (this.riots.length === 0 && hexes.length === 0) return
+    this.riots = hexes
+    if (this.riotSprites.length === 0) this.riotSprites = Array.from({ length: RIOT_FRAMES }, (_, frame) => pixelsToCanvas(riotPixels(frame), HEX_W, HEX_H))
     this.invalidate()
   }
 
@@ -947,6 +963,7 @@ export class MapView {
         if (unit.raised) this.drawRaised(unit.picture, unit.hex, copies, oy, s)
         else this.drawOnHex(unit.picture, unit.hex, copies, oy, s)
       }
+      if (this.riots.length > 0) this.drawRiots(fought, copies, oy, s)
       for (const hex of this.bases) this.drawOnHex(this.baseRing, hex, copies, oy, s)
       if (this.march) this.drawMarch(copies, oy, s, mapW)
       if (this.clash) this.drawClash(copies, oy, s, mapW)
@@ -1008,6 +1025,23 @@ export class MapView {
   /** Draw a hex-sized picture on a hex. */
   private drawOnHex(sprite: HTMLCanvasElement, index: number, copies: readonly number[], oy: number, s: number): void {
     this.placesOf(index, copies, oy, s, (x, y) => this.ctx.drawImage(sprite, x, y, HEX_W * s, HEX_H * s))
+  }
+
+  /** The riots, over the city and any unit in it, each a little out of step with the next. */
+  private drawRiots(fought: number, copies: readonly number[], oy: number, s: number): void {
+    const beat = Math.floor(performance.now() / RIOT_FRAME)
+    let shown = false
+    for (const hex of this.riots) {
+      if (hex === fought) continue
+      const sprite = this.riotSprites[(beat + hex * 3) % RIOT_FRAMES]
+      this.placesOf(hex, copies, oy, s, (x, y) => {
+        shown = true
+        this.ctx.drawImage(sprite, x, y, HEX_W * s, HEX_H * s)
+      })
+    }
+    window.clearTimeout(this.riotTimer)
+    // With none on screen nothing is drawn again until the view moves.
+    if (shown) this.riotTimer = window.setTimeout(() => this.requestFrame(), RIOT_FRAME)
   }
 
   /** An aircraft in the air: its picture a little above the hex, and its shadow on the ground under it. */
@@ -1454,11 +1488,11 @@ function solidHex(color: number): HTMLCanvasElement {
   return pixelsToCanvas(pixels, HEX_W, HEX_H)
 }
 
-/** A small green dot in the middle of a hex: "the selected unit may go here". */
+/** A small red dot in the middle of a hex: "the selected unit may go here". Red, since green was lost against forest (the user, 22 December 2026). */
 function markSprite(): HTMLCanvasElement {
   const pixels = new Uint32Array(HEX_PIXELS)
-  const dot = ['.kk.', 'kGGk', 'kGGk', '.kk.']
-  const inks: Record<string, number> = { k: rgba(0x0b1220, 150), G: rgba(0x6ff08f, 245) }
+  const dot = ['.kk.', 'kRRk', 'kRRk', '.kk.']
+  const inks: Record<string, number> = { k: rgba(0x0b1220, 190), R: rgba(0xff3b30, 255) }
   const left = (HEX_W - dot[0].length) / 2
   const top = (HEX_H - dot.length) / 2
   dot.forEach((line, y) => {

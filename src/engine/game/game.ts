@@ -24,6 +24,7 @@ import type { GameMap } from '../map/types.ts'
 import { attacksOf, refuelOf } from '../../data/weapons.ts'
 import { airTurns, carriesOf, countsAttacks, hangarOf, isAircraft, isAloft, isLandUnit, isShip, landed, numbersOf, unitWeapon } from '../units/unit.ts'
 import type { HutFind } from '../units/huts.ts'
+import type { Tower } from '../units/towers.ts'
 import type { Unit } from '../units/unit.ts'
 import type { Playbook } from '../ai/playbook.ts'
 import type { PowerRecord } from './power.ts'
@@ -206,6 +207,8 @@ export interface GameState {
    * keeps this as the game is played and writes it into every save; the rules never read it.
    */
   readonly sightings?: readonly (readonly [number, number])[]
+  /** The watchtowers that stand, and who sees from each (units/towers.ts). Absent means none. */
+  readonly towers?: readonly Tower[]
   /** The hexes of the huts nobody has opened yet (units/huts.ts). A game from before there were huts has none. */
   readonly huts?: readonly number[]
   /** What was found in every hut opened so far, in order: a handful in a whole game. */
@@ -417,13 +420,24 @@ export function roomAboard(game: GameState, nation: number, hex: number): number
 }
 
 /**
+ * Is this hex a watchtower the nation can use as a base (22 December 2026,
+ * the user's)? One it holds, with no city on the hex and no unit of another
+ * nation standing at it. Aircraft land there and vehicles are refilled there
+ * as in a city.
+ */
+export function towerBase(game: GameState, nation: number, hex: number): boolean {
+  if (!game.towers || !game.towers.some((tower) => tower.hex === hex && tower.owner === nation)) return false
+  return townAt(game, hex) === null && (unitsByHex(game.units).get(hex) ?? []).every((unit) => unit.owner === nation)
+}
+
+/**
  * How many more aircraft a nation can base on a hex: any number in a city
- * it holds, three for each of its aircraft carriers on water, less the
+ * it holds and at a watchtower of its own (`towerBase`), three for each of its aircraft carriers on water, less the
  * aircraft already aboard them. None anywhere else. An aircraft in the air
  * over the hex takes up no place.
  */
 export function roomToLand(game: GameState, nation: number, hex: number): number {
-  if (ownsCity(game, nation, hex)) return Infinity
+  if (ownsCity(game, nation, hex) || towerBase(game, nation, hex)) return Infinity
   let room = 0
   let carried = 0
   let soldiers = 0
@@ -644,12 +658,12 @@ export function refillPrice(unit: Unit, attacks: number): number {
 
 /**
  * Is the unit where it can be refuelled? An aircraft at its base, which is
- * anywhere it is not in the air; a vehicle in a city of its nation, or on a
+ * anywhere it is not in the air; a vehicle in a city or at a watchtower of its nation, or on a
  * hex where one of its nation's aircraft carriers stands (decision 203).
  */
 export function atBase(game: GameState, unit: Unit): boolean {
   if (isAircraft(unit)) return !isAloft(unit)
-  if (ownsCity(game, unit.owner, unit.hex)) return true
+  if (ownsCity(game, unit.owner, unit.hex) || towerBase(game, unit.owner, unit.hex)) return true
   return (unitsByHex(game.units).get(unit.hex) ?? []).some((other) => other.owner === unit.owner && hangarOf(other) > 0)
 }
 
@@ -670,7 +684,7 @@ export function setDown(game: GameState, planeId: number): GameState {
  * A unit that counts its attacks is at its base and has made some of them: it is given them back there and then, each for
  * its share of the whole price (`refillPrice`), whether or not it has any left. With too little money for all of them it
  * gets back as many as the money pays for, and waits for the rest (see `refuelSide`). `paid` is what it cost: 0 if nothing
- * was done. Nothing is done for an aircraft in the air, or for a vehicle away from its nation's cities and carriers.
+ * was done. Nothing is done for an aircraft in the air, or for a vehicle away from its nation's cities, watchtowers and carriers.
  */
 export function refuelled(game: GameState, unitId: number): { game: GameState; paid: number } {
   const unit = game.units.find((other) => other.id === unitId)

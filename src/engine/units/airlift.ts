@@ -62,7 +62,6 @@ export function getOffBar(ground: Ground, game: GameState, planeId: number, unit
   if (ownsCity(game, plane.owner, hex)) return ''
   const land = terrainDef(ground.map.terrain[hex])
   if (land.water) return 'not over water'
-  if (!isAloft(plane)) return 'not here'
   if (holderOf(game, hex) >= 0) return 'not into a city of another nation'
   if (game.units.some((other) => other.hex === hex && other.owner !== plane.owner && !isAloft(other))) return 'units of another nation stand there'
   const mobility = mobilityOf(unit)

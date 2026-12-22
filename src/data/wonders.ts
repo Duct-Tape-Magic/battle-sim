@@ -36,7 +36,7 @@ export type WonderEffect =
   | 'cityDefense'
   | 'attack'
   /** A war makes nobody unhappy, whatever the government. */
-  | 'calmWar'
+  | 'calmUnits'
 
 export interface WonderDef {
   readonly id: number
@@ -83,7 +83,7 @@ export const WONDERS: readonly WonderDef[] = [
   // 4. Gunpowder
   w(9, 'grand-arsenal', 'The Grand Arsenal', 4, 'cannon-founding', 340, 'barracks', 1, 'Units built in any city of yours are Regulars, as with a Barracks'),
   w(10, 'printing-house', 'The Printing House', 4, 'printing', 340, 'science', 2, '+2 science in every city of yours'),
-  w(11, 'assembly-hall', 'The Assembly Hall', 4, 'parliament', 340, 'calmWar', 1, 'A war makes none of your citizens unhappy, whatever your government'),
+  w(11, 'assembly-hall', 'The Assembly Hall', 4, 'parliament', 340, 'calmUnits', 1, 'Each military unit outside your cities makes 1 citizen fewer unhappy in its home city: none in a republic, and 1 in a democracy'),
   // 5. Steam and steel
   w(12, 'great-ironworks', 'The Great Ironworks', 5, 'chemistry', 440, 'productionPercent', 8, '+8% Production in every city of yours'),
   w(13, 'great-exhibition', 'The Great Exhibition', 5, 'factory-system', 440, 'production', 2, '+2 Production in every city of yours'),

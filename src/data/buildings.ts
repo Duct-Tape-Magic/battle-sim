@@ -76,10 +76,10 @@ const b = (
 ): BuildingDef => ({ id, key, name, cost, upkeep, discovery, needs, content, effect })
 
 export const BUILDINGS: readonly BuildingDef[] = [
-  b(Building.Barracks, 'barracks', 'Barracks', 40, 1, 'feudal-levy', 'Units built here are Regulars, not Conscripts'),
+  b(Building.Barracks, 'barracks', 'Barracks', 40, 1, 'feudal-levy', 'Units built here are Regulars, not Conscripts, and no pirates raid the city'),
   b(Building.Academy, 'academy', 'Academy', 100, 2, 'standing-army', 'Units built here are Veterans', Building.Barracks),
-  b(Building.Granary, 'granary', 'Granary', 60, 1, 'farming', 'The city keeps half its Food when it grows'),
-  b(Building.Waterworks, 'waterworks', 'Waterworks', 100, 2, 'engineering', 'Lets the city grow past 10 citizens'),
+  b(Building.Granary, 'granary', 'Granary', 60, 1, 'farming', 'The city keeps half its Food when it grows, and no famine strikes it'),
+  b(Building.Waterworks, 'waterworks', 'Waterworks', 100, 2, 'engineering', 'Lets the city grow past 10 citizens, and no plague or fire strikes it'),
   b(Building.Temple, 'temple', 'Temple', 40, 1, 'rites', 'Makes 2 unhappy citizens content', null, 2),
   b(Building.Theater, 'theater', 'Theater', 60, 1, 'philosophy', 'Makes 3 unhappy citizens content', null, 3),
   b(Building.Stadium, 'stadium', 'Stadium', 100, 2, 'engineering', 'Makes 4 unhappy citizens content', null, 4),

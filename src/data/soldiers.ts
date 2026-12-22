@@ -29,6 +29,8 @@ export const Soldier = {
   Caravan: 5,
   /** The numbers are written into saved games. 6 was the Envoy, which is gone: a save that holds one drops it, so 6 is never used again. */
   Militia: 7,
+  /** Sentinels build watchtowers (22 December 2026, the user's; src/engine/units/towers.ts). */
+  Sentinel: 8,
 } as const
 
 export type SoldierId = (typeof Soldier)[keyof typeof Soldier]
@@ -37,7 +39,7 @@ export type SoldierId = (typeof Soldier)[keyof typeof Soldier]
 export const FIGHTERS_FOUR: readonly SoldierId[] = [Soldier.Defender, Soldier.Attacker, Soldier.Ranger, Soldier.Operator]
 
 /** Soldier types that carry no weapon: a unit of them is its men alone, and does not fight. */
-export const UNARMED: readonly number[] = [Soldier.Settlers, Soldier.Caravan]
+export const UNARMED: readonly number[] = [Soldier.Settlers, Soldier.Caravan, Soldier.Sentinel]
 
 /**
  * Soldier types that are out of the game for now: no city can be set to
@@ -140,6 +142,11 @@ export function trainingDef(id: number): TrainingDef {
 const BY_HAND: readonly WeaponKind[] = ['hand', 'horse', 'artillery']
 const MACHINES: readonly WeaponKind[] = ['vehicle', 'ship', 'aircraft']
 
+/** How far a Sentinel sees from open ground, in hexes, where other units see 1. */
+export const SENTINEL_SIGHT = 2
+/** How far a watchtower sees, in hexes, whatever land it stands on. */
+export const TOWER_SIGHT = 7
+
 /** What a Ranger adds to its Attack when it attacks from hills, and from a mountain, in percent. */
 export const RANGER_HILLS_PERCENT = 100
 export const RANGER_MOUNTAIN_PERCENT = 200
@@ -239,6 +246,19 @@ export const SOLDIERS: readonly SoldierDef[] = [
     discovery: null,
     special: 'Add nothing to what their weapon gives, and your nation cannot train them.',
   },
+  {
+    id: Soldier.Sentinel,
+    key: 'sentinel',
+    name: 'Sentinel',
+    goodAt: 'Keeping watch',
+    attackPercent: 0,
+    defensePercent: 0,
+    movement: 0,
+    carries: [],
+    cost: 40,
+    discovery: 'mathematics',
+    special: 'Carries no weapon: Attack 0, Defense 0, Movement 3 on foot. Sees 2 hexes. Builds a watchtower where it stands, which sees 7 hexes, is a base for aircraft and refills vehicles, and stands for good. Building it uses the Sentinel up.',
+  },
 ]
 
 const BY_ID = new Map<number, SoldierDef>(SOLDIERS.map((def) => [def.id, def]))
@@ -249,7 +269,7 @@ export function isSoldier(id: number): boolean {
 }
 
 /** The order the types are listed in: those that fight, then the rest. */
-const LISTED: readonly SoldierId[] = [Soldier.Defender, Soldier.Attacker, Soldier.Ranger, Soldier.Operator, Soldier.Militia, Soldier.Settlers, Soldier.Caravan]
+const LISTED: readonly SoldierId[] = [Soldier.Defender, Soldier.Attacker, Soldier.Ranger, Soldier.Operator, Soldier.Militia, Soldier.Settlers, Soldier.Sentinel, Soldier.Caravan]
 
 /** The soldier types the game has now: every one but the shelved, in the order they are listed. */
 export const SOLDIERS_NOW: readonly SoldierDef[] = LISTED.map((id) => soldierDef(id)).filter((def) => !isShelved(def.id))

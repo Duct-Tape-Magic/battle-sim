@@ -7,7 +7,7 @@
  * these, in battle.
  */
 
-import { soldierDef, Training, trainingDef } from '../../data/soldiers.ts'
+import { Soldier, soldierDef, Training, trainingDef } from '../../data/soldiers.ts'
 import type { WeaponDef } from '../../data/weapons.ts'
 
 export interface UnitNumbers {
@@ -18,13 +18,15 @@ export interface UnitNumbers {
 
 /** What soldiers with no weapon at all amount to. Settlers are always like this. */
 export const UNARMED: UnitNumbers = { attack: 0, defense: 1, movement: 2 }
+/** A Sentinel: it cannot fight at all, and whoever attacks it wins. */
+export const SENTINEL: UnitNumbers = { attack: 0, defense: 0, movement: 3 }
 
 export function unitNumbers(
   soldierId: number,
   weapon: WeaponDef | null,
   training: number = Training.Regular,
 ): UnitNumbers {
-  if (!weapon) return UNARMED
+  if (!weapon) return soldierId === Soldier.Sentinel ? SENTINEL : UNARMED
   const soldier = soldierDef(soldierId)
   const level = trainingDef(training)
   return {

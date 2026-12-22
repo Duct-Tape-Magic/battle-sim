@@ -290,6 +290,45 @@ export function hutPixels(): Uint32Array {
   return pixels
 }
 
+/** A watchtower, from the side: a roofed platform on a timber frame, with a flag. F is the flag, in its holder's colour. */
+const TOWER_ROWS: readonly string[] = [
+  '......kFFFF...',
+  '......kFFFF...',
+  '......kFF.....',
+  '......k.......',
+  '....kkkkk.....',
+  '...kYyYyYk....',
+  '..kkkkkkkkk...',
+  '...k.....k....',
+  '..kbbbbbbbk...',
+  '..kBBBBBBBk...',
+  '...kbkkkbk....',
+  '...kb.k.bk....',
+  '...kbk.kbk....',
+  '..kb.k.k.bk...',
+  '..kbkkkkkbk...',
+  '..kbk...kbk...',
+  '.kb.......bk..',
+  '.kk.......kk..',
+]
+
+/** Paler timber than a hut's, so that it shows against dark forest. */
+const TOWER_INK: Readonly<Record<string, number>> = { ...HUT_INK, b: rgb(0xd9ae6c), B: rgb(0xa9753f) }
+
+/** A watchtower in the middle of its hex, with its holder's flag (0xRRGGBB): the land shows all round it. */
+export function towerPixels(color: number): Uint32Array {
+  const pixels = new Uint32Array(UNIT_W * UNIT_H)
+  const left = Math.floor((UNIT_W - TOWER_ROWS[0].length) / 2)
+  const top = Math.floor((UNIT_H - TOWER_ROWS.length) / 2)
+  TOWER_ROWS.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) {
+      const ink = row[x] === 'F' ? rgb(color) : TOWER_INK[row[x]]
+      if (ink !== undefined) pixels[(top + y) * UNIT_W + left + x] = ink
+    }
+  })
+  return pixels
+}
+
 const cache = new Map<string, HTMLCanvasElement>()
 
 /** The picture of a unit, or of the stack it tops, as something a canvas can draw. Greyed if it is fortified. */
@@ -322,6 +361,17 @@ export function citySprite(citizens: number, color: number | null, walls = 0): H
   let sprite = cache.get(key)
   if (!sprite) {
     sprite = pixelsToCanvas(cityPixels(citizens, color, walls), UNIT_W, UNIT_H)
+    cache.set(key, sprite)
+  }
+  return sprite
+}
+
+/** A watchtower with its holder's flag, as something a canvas can draw. */
+export function towerSprite(color: number): HTMLCanvasElement {
+  const key = `tower/${color}`
+  let sprite = cache.get(key)
+  if (!sprite) {
+    sprite = pixelsToCanvas(towerPixels(color), UNIT_W, UNIT_H)
     cache.set(key, sprite)
   }
   return sprite

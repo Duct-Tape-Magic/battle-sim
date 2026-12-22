@@ -10,14 +10,15 @@ import { GOVERNOR_TURNS } from '../engine/city/governor.ts'
 import { CITY_SIGHT } from '../engine/game/sight.ts'
 import { HUT_MONEY, HUTS_STANDARD } from '../engine/units/huts.ts'
 import { FORTRESS_PARTS, FORTRESS_PERCENT } from '../data/buildings.ts'
-import { AGE_PRICES, AGES, DISCOVERIES, OWN_PRICES } from '../data/discoveries.ts'
+import { DISASTER_TURNS, PIRATES_MONEY } from '../data/disasters.ts'
+import { AGE_PRICES, AGES, DISCOVERIES, discoveryDef, OWN_PRICES } from '../data/discoveries.ts'
 import { BROKEN_PEACE_TURNS, DIFFICULTIES, TRADE_TURNS } from '../data/nations.ts'
 import { CELEBRATE_FROM, CONTENT_CITIZENS, END_TURN, REVOLT_TURNS, SCIENTIST_YIELD, SETTLERS_FOOD, SPECIALIST_YIELD, START_TREASURY, SUPERPOWER_SHARE, UNIT_SUPPORT, WINS_PER_PROMOTION } from '../data/economy.ts'
 import { CORRUPTION_MOST, GOVERNMENTS, REVOLUTION_TURNS, UNREST_STEP } from '../data/governments.ts'
 import { CLEAR, FARM_FOOD, FOREST_SHARE_START, GOLD, IMPROVE_TURNS, IMPROVE_TURNS_USUAL, MINE_PRODUCTION, PLANT, POOR_RULE_FROM, RAIL_PERCENT, RICH_TRADE_FROM, SPECIALS, TERRAIN_YIELD } from '../data/land.ts'
 import { DUG_IN_PERCENT, ENTRENCHED_PERCENT, Terrain, terrainDef } from '../data/terrain.ts'
 import { RAIL_TURNS } from '../data/routes.ts'
-import { RANGER_HILLS_PERCENT, RANGER_MOUNTAIN_PERCENT, Soldier, soldierDef, TRAIN_TURNS } from '../data/soldiers.ts'
+import { RANGER_HILLS_PERCENT, RANGER_MOUNTAIN_PERCENT, SENTINEL_SIGHT, TOWER_SIGHT, Soldier, soldierDef, TRAIN_TURNS } from '../data/soldiers.ts'
 import { airTurnsOf, attacksOf, HANGAR, refuelOf, weaponByKey, weaponsNow } from '../data/weapons.ts'
 
 /** A stretch of a chapter: a paragraph, a list of points, or numbered steps. */
@@ -101,7 +102,7 @@ export const MANUAL: readonly Chapter[] = [
         'Give each unit an order: move it, Fortify it (F), tell it No orders for this turn (Space), or Wait (W) to come back to it after the others. You may end the turn at any time: units that still wait are left where they are.',
         'When you end the turn your rivals move. Each move your units and cities can see is shown in turn: the view glides to it and the unit walks its way, a tenth of a second for each move. The End turn button reads Skip moves meanwhile: press it (or Enter) to have the rest made at once.',
         'Click a hex to see what it is. Click a hex with your units to select one; click it again for the next unit there.',
-        'With a unit selected, the hexes it can reach have a green dot. Click one to go there. An enemy it can attack is ringed in red: click it to attack.',
+        'With a unit selected, the hexes it can reach have a red dot. Click one to go there. An enemy it can attack is ringed in red: click it to attack.',
         'Or step one hex with the keys: Q and E go up, A and D across, Z and C down. The number pad does the same with 7 and 9, 4 and 6, 1 and 3. A step onto an enemy attacks it.',
         'To move in with your own units, or to board a ship, right-click the hex (press and hold on a touch screen), or step there with a key.',
         'Click a city of yours to take a unit from it. Double-click the city to open its screen (or press O).',
@@ -127,6 +128,16 @@ export const MANUAL: readonly Chapter[] = [
       text('Buy finishes the order for money, and it is ready next turn: 3 money for each Production still missing on a unit, 2 on a building, 4 on a wonder, and double if nothing has gone in yet.'),
       text('Sell, beside a building in the city screen, sells it for 1 money for each Production it cost: the price is on the button, and the money comes at once. A city sells one building a turn. A building another one needs is sold after it: the University before the Library, the Academy before the Barracks, the Exchange before the Market hall, the Factory before the Workshop. A Fortress sells a part at a time. Wonders are never sold.'),
       text(`Auto, under what the city builds, lets a city choose its own city improvements: it never asks you what to build, and it always builds one while any is left. It works out what each improvement would bring over the next ${GOVERNOR_TURNS} turns, a point of Food, Production, money and science each counting one, and builds the one that brings most for the turns it takes, of those that bring more than their upkeep. With none that does yet, it builds the most useful: the one that brings most against its upkeep at the size the city is growing to, the cheaper of equals. It does not look at your income, so watch your Money: a nation that cannot pay loses a building. It never builds a Granary while you hold the Great Storehouse. It builds no units, no wonders and no Barracks, Academy or Fortress: order one of those by hand and the city builds it once, then chooses again. All cities on auto and All cities off set every city you hold at once; a city you found or take later starts off auto.`),
+      text(`Natural disasters strike every nation alike, about once in ${DISASTER_TURNS} turns, at one of its cities:`),
+      points(
+        'Famine empties the store of Food and takes a citizen. A Granary keeps it out.',
+        'Plague takes a quarter of the citizens. A Waterworks keeps it out.',
+        'Fire destroys a building, or one part of a Fortress. A Waterworks keeps it out.',
+        'Flood strikes a city on a river: it empties the store of Food and takes a citizen. Nothing keeps it out.',
+        'Earthquake strikes a city on hills, or beside hills or a mountain: it destroys a building, or one part of a Fortress. Nothing keeps it out.',
+        `Pirates raid a city on the coast: they take all its stored Production, and ${PIRATES_MONEY} money for each of its citizens. A Barracks keeps them out.`,
+      ),
+      text('A disaster never takes the last citizen, a wonder, or a building that another one in the city needs. The Great Storehouse counts as a Granary in every city of yours, and the Grand Arsenal as a Barracks.'),
       text('The city screen covers the map. The citizens stand in a row across the top. On the left is what the city makes, a mark for each Food, Production and Trade, how its people feel, and its store of Food. In the middle is its land. On the right is what it builds, with Change and Buy, and its buildings.'),
       text('Click a hex of the land to put a citizen on it or take one off. A worked hex shows a mark for everything it gives. A citizen off the land entertains, collects tax or studies: click one in the row to change their trade. Leave Auto ticked and the city sees to this itself, and feeds itself first.'),
     ],
@@ -163,7 +174,7 @@ export const MANUAL: readonly Chapter[] = [
     blocks: [
       text(`The first ${CONTENT_CITIZENS} citizens of a city are content and the rest are unhappy. If a city has more unhappy citizens than happy ones it is in disorder: it makes no Production and no Trade until that is put right.`),
       text(`A city that the start of your turn finds in disorder ${REVOLT_TURNS} turns in a row revolts: it goes over to one of the nations you are at war with, picked by chance, and your units in it and the units it built go with it. At war with nobody, it stays yours, in disorder. A city left to place its own citizens keeps enough of them entertaining that it is never in disorder, so only a city whose citizens you place yourself can revolt.`),
-      text(`A big army is a weight on the whole nation. A military unit standing in a city of yours is at peace. Each government holds only so many outside your cities in peace, its standing army: ${GOVERNMENTS.map((one) => `a ${one.name.toLowerCase()} ${one.peaceUnits === 0 ? 'none' : one.peaceUnits}`).join(', ')}. For every ${UNREST_STEP} military units outside your cities beyond that, or part of ${UNREST_STEP}, one more citizen in every city of yours is unhappy instead of content. It does not matter which city raised a unit; a ship in port and an aircraft based in a city are in a city; Settlers and support planes, which cannot attack, do not count. Every military unit is still paid for, in a city or out of it (see Money). The city screen says how many.`),
+      text(`Military units outside your cities make citizens unhappy, in peace and at war. In ${GOVERNMENTS.filter((one) => one.afieldUnhappy > 0).map((one) => `a ${one.name.toLowerCase()} each makes ${one.afieldUnhappy}`).join(' and in ')} unhappy in the city it is homed to; the Assembly Hall takes 1 off that. A unit with no home, such as those you began with, upsets nobody. ${GOVERNMENTS.filter((one) => one.peaceUnits !== null).map((one) => `A ${one.name.toLowerCase()} holds ${one.peaceUnits} outside its cities in peace`).join(', and ').replace(', and A', ', and a')}: for every ${UNREST_STEP} beyond, or part of ${UNREST_STEP}, one more citizen is unhappy in every city of yours. A unit in any city of yours upsets nobody, and a ship in port and an aircraft based in a city are in a city. Settlers, Sentinels and support planes are not military units: they cannot attack, and they make nobody unhappy anywhere. Every military unit is still paid for, in a city or out of it (see Money). The city screen says how many.`),
       text(`A big nation is corrupt, and how corrupt goes by its government. For each city beyond those the government rules well, every city of yours loses some of its Production and of its Trade, up to ${CORRUPTION_MOST}%: ${GOVERNMENTS.map((one) => `a ${one.name.toLowerCase()} ${one.corruption}% for each city past ${one.ruledCities}`).join(', ')}. With 20 cities a chiefdom loses ${16 * 3}% of everything, a kingdom ${14 * 2}%, a republic ${12}% and a democracy nothing. A Courthouse halves the loss in its city. The city screen says what it comes to.`),
       points(
         'Every 2 Luxury make one content citizen happy, or one unhappy citizen content.',
@@ -209,10 +220,12 @@ export const MANUAL: readonly Chapter[] = [
         `Every ${WINS_PER_PROMOTION} wins, attacking or defending, a unit goes up a level, as far as Elite (140%). A unit that attacks a stack and destroys it counts a win for every unit of the stack.`,
         `Training raises it too. In the Training window (T) you choose one of the four types that can be trained (Defenders, Attackers, Rangers, Operators; not Militia): every unit of that type goes up a level after ${TRAIN_TURNS} turns of training. A unit keeps the turns it has trained when you turn to another type. Training costs nothing.`,
         'A unit standing in a city of yours can be re-armed with a newer weapon for money. It keeps its soldiers, its training and its wins.',
-        `Armored cars and tanks make only so many attacks before they must be refilled: ${weaponsNow().filter((weapon) => weapon.travel !== 'air' && attacksOf(weapon) > 0).map((weapon) => `the ${weapon.name.toLowerCase()} ${attacksOf(weapon)}, for ${refuelOf(weapon)} money`).join('; ')}. A vehicle with none left still moves and defends, and is never lost for it. It is refilled in a city of yours, or aboard an aircraft carrier of yours, as soon as you have the money: when it comes in, or at the start of a turn. One that has made only some of its attacks is refilled too, for that share of the price.`,
+        `Armored cars and tanks make only so many attacks before they must be refilled: ${weaponsNow().filter((weapon) => weapon.travel !== 'air' && attacksOf(weapon) > 0).map((weapon) => `the ${weapon.name.toLowerCase()} ${attacksOf(weapon)}, for ${refuelOf(weapon)} money`).join('; ')}. A vehicle with none left still moves and defends, and is never lost for it. It is refilled in a city or at a watchtower of yours, or aboard an aircraft carrier of yours, as soon as you have the money: when it comes in, or at the start of a turn. One that has made only some of its attacks is refilled too, for that share of the price.`,
         'Any number of units share a hex. Outside a city or a fort, a stack that loses its fight is lost whole.',
       ),
       text('Settlers carry no weapon and cannot fight.'),
+      text(`A Sentinel comes with ${discoveryDef(soldierDef(Soldier.Sentinel).discovery ?? '').name} and costs ${soldierDef(Soldier.Sentinel).cost}. It has no Attack and no Defense, so whatever attacks it destroys it. It moves 3 and sees ${SENTINEL_SIGHT} hexes, where other units see 1. On any land but a city it builds a watchtower (B), at once, and is used up. A watchtower sees ${TOWER_SIGHT} hexes every way for as long as the game lasts. It is a base too, as a city is: any number of your aircraft can land there and are refuelled, and a tank or an armored car that comes to it is refilled, for the same money. Nothing destroys it, but a land unit of a nation at war with its holder takes it by walking onto it. Units in forest and jungle stay hidden from it unless they are on the next hex.`),
+      text('Settlers, Sentinels and support planes are not military units: they cannot attack, and they make no citizen unhappy (see Happy and unhappy citizens).'),
     ],
   },
   {
@@ -272,7 +285,7 @@ export const MANUAL: readonly Chapter[] = [
     key: 'aircraft',
     title: 'Aircraft',
     blocks: [
-      text(`Aircrew fly aircraft. An aircraft flies over the map like any unit, over land and sea alike, a hex for each point of its Movement, and over whatever stands there. Its base is a city of yours, any number of them, or an aircraft carrier, which has ${HANGAR} places that its aircraft share with the land units aboard: ending its move there it lands. Anywhere else it is in the air.`),
+      text(`Aircrew fly aircraft. An aircraft flies over the map like any unit, over land and sea alike, a hex for each point of its Movement, and over whatever stands there. Its base is a city or a watchtower of yours, any number of them, or an aircraft carrier, which has ${HANGAR} places that its aircraft share with the land units aboard: ending its move there it lands. Anywhere else it is in the air.`),
       points(
         `An aircraft may be in the air only so many turns: ${weaponsNow().filter((weapon) => weapon.travel === 'air' && airTurnsOf(weapon) !== Infinity).map((weapon) => `the ${weapon.name.toLowerCase()} ${airTurnsOf(weapon)}`).join(', ')}. At 1 it must land in the turn it takes off; at 3 it may end two turns in the air and must land in the third. One that ends the last of its turns away from a base is lost. The attack helicopter never has to land. The hexes marked for a selected aircraft are those it can fly to and still get home from, and its bases are ringed in green.`,
         'It attacks an enemy on the hex beside it, ringed in red, on land or at sea. Each attack takes a point of Movement, and it may make several in a turn. It is one roll, as in any fight. If it wins, what it attacked is destroyed. If a ground unit or a ship beats it, nothing happens: the aircraft is unharmed.',
@@ -288,7 +301,7 @@ export const MANUAL: readonly Chapter[] = [
       ),
       points(
         `The support plane makes no attacks and is never refuelled. It sees ${weaponByKey('support-plane').sight} hexes every way, where other units see 1, and carries ${weaponByKey('support-plane').seats} land units of any kind.`,
-        'A unit goes aboard a plane that is where the unit is: in a city of yours where the plane stands, or out in the field with the plane in the air over it. Select the unit and choose Board, or select the plane and choose Pick up. An attack helicopter carries a unit the same way. Aboard, it is on no hex: it defends nothing, and it is lost if the plane is. A unit fortified in a city is woken there first.',
+        'A unit goes aboard a plane that is where the unit is: in a city of yours or at a watchtower of yours where the plane stands, or out in the field with the plane in the air over it. Select the unit and choose Board, or select the plane and choose Pick up. An attack helicopter carries a unit the same way. Aboard, it is on no hex: it defends nothing, and it is lost if the plane is. A unit fortified in a city is woken there first.',
         'It gets off on the land the plane is over (the buttons on the plane\'s card), if no unit or city of another nation is there and it is land the unit can cross. All aboard get off when the plane lands in a city of yours. A unit that gets off moves no more that turn.',
       ),
     ],

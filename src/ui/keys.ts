@@ -39,7 +39,7 @@ export const KEY_ACTIONS: readonly KeyAction[] = [
   { id: 'order-2', group: 'Units', label: 'Second order listed', keys: ['2'] },
   { id: 'order-3', group: 'Units', label: 'Third order listed', keys: ['3'] },
   { id: 'order-4', group: 'Units', label: 'Fourth order listed', keys: ['4'] },
-  { id: 'found', group: 'Settlers', label: 'Found a city', keys: ['B'] },
+  { id: 'found', group: 'Settlers', label: 'Found a city, or build a watchtower with a Sentinel', keys: ['B'] },
   { id: 'road', group: 'Settlers', label: 'Build a road, or a railroad over a road', keys: ['R'] },
   { id: 'farmland', group: 'Settlers', label: 'Lay farmland', keys: ['I'] },
   { id: 'mine', group: 'Settlers', label: 'Dig a mine', keys: ['M'] },

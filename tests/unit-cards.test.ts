@@ -27,6 +27,8 @@ const cards = (state: GameState, selectedId: number): string =>
       onWork: nothing,
       foundBar: null,
       onFound: nothing,
+      towerBar: null,
+      onTower: nothing,
       autoCity: '',
       onAuto: nothing,
       onDisband: nothing,

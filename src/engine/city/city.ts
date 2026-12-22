@@ -85,8 +85,8 @@ import { improvedAs, SPECIAL_SHIELD, specialOf } from '../map/types.ts'
 import type { GameMap } from '../map/types.ts'
 import { isMilitary, numbersOf, withCargo } from '../units/unit.ts'
 import type { Unit } from '../units/unit.ts'
-import { atWarNow, governmentOf, revolutionOf } from './government.ts'
-import { wondersFor } from './wonders.ts'
+import { governmentOf, revolutionOf } from './government.ts'
+import { wondersFor, wonderSum } from './wonders.ts'
 
 export type { Yield } from '../../data/land.ts'
 
@@ -260,9 +260,7 @@ export interface Mood {
   readonly happy: number
   readonly content: number
   readonly unhappy: number
-  /** Citizens made unhappy by a war their government cannot make them bear. They are counted in `unhappy` too. */
-  readonly war: number
-  /** Citizens born unhappy because their nation has more military units than its government holds in peace. They are counted in `unhappy` too. */
+  /** Citizens unhappy because of the military units outside the nation's cities (`unrestIn`). They are counted in `unhappy` too. */
   readonly unrest: number
   /** Citizens who work no land. They are neither happy nor unhappy. */
   readonly entertainers: number
@@ -347,6 +345,8 @@ interface UnitIndex {
   readonly settlers: Map<number, number>
   /** Military units outside their nation's cities, by nation. */
   readonly afield: Map<number, number>
+  /** The same units by `placeKey` of their home and their owner. */
+  readonly away: Map<number, number>
   /** A bit for the owner of every unit. */
   readonly owners: number
 }
@@ -360,6 +360,7 @@ function unitIndex(game: GameState): UnitIndex {
   const homed = new Map<number, Unit[]>()
   const settlers = new Map<number, number>()
   const afield = new Map<number, number>()
+  const away = new Map<number, number>()
   let owners = 0
   // The units aboard a support plane are counted for their home city, which pays for each as for any unit; they stand nowhere.
   const onMap = new Set<Unit>(game.units)
@@ -369,7 +370,11 @@ function unitIndex(game: GameState): UnitIndex {
     if (attack) {
       const at = placeKey(unit.hex, unit.owner)
       armed.set(at, (armed.get(at) ?? 0) + 1)
-      if (holderOf(game, unit.hex) !== unit.owner) afield.set(unit.owner, (afield.get(unit.owner) ?? 0) + 1)
+      if (holderOf(game, unit.hex) !== unit.owner) {
+        afield.set(unit.owner, (afield.get(unit.owner) ?? 0) + 1)
+        const from = placeKey(unit.home, unit.owner)
+        if (unit.home >= 0) away.set(from, (away.get(from) ?? 0) + 1)
+      }
     }
     const home = placeKey(unit.home, unit.owner)
     const list = homed.get(home)
@@ -377,7 +382,7 @@ function unitIndex(game: GameState): UnitIndex {
     else homed.set(home, [unit])
     if (unit.soldier === Soldier.Settlers) settlers.set(home, (settlers.get(home) ?? 0) + 1)
   }
-  const index = { cities: game.cities, armed, homed, settlers, afield, owners }
+  const index = { cities: game.cities, armed, homed, settlers, afield, away, owners }
   UNIT_INDEXES.set(game.units, index)
   return index
 }
@@ -463,16 +468,15 @@ function tally(
   // A nation in the middle of a revolution makes no science.
   if (holder >= 0 && revolutionOf(game, holder)) science = 0
 
-  // The mood of those who work the land. Under some governments a war makes more of them unhappy.
+  // The mood of those who work the land. The military units outside the nation's cities beyond those its government holds in
+  // peace leave fewer of them content; where each weighs on its own home, it is counted below, on top of what the buildings calm.
   const workers = town.citizens - idle
-  const weary = rule && rule.warUnhappy > 0 && wonder('calmWar') <= 0 && atWarNow(game, holder) ? rule.warUnhappy : 0
-  // A nation with more military units outside its cities than its government holds in peace has fewer content citizens in every city.
-  const over = rule ? unrestOf(rule, afieldOf(game, holder)) : 0
-  const born = Math.max(0, CONTENT_CITIZENS - over)
-  let content = Math.min(workers, Math.max(0, born - weary))
+  const over = unrestIn(game, town.hex, holder)
+  const each = rule !== null && rule.afieldUnhappy > 0
+  const born = Math.max(0, CONTENT_CITIZENS - (each ? 0 : over))
+  let content = Math.min(workers, born)
   let unhappy = workers - content
-  const war = Math.min(workers - content, Math.min(weary, born))
-  const unrest = Math.min(workers, CONTENT_CITIZENS) - Math.min(workers, born)
+  let unrest = Math.min(workers, CONTENT_CITIZENS) - Math.min(workers, born)
   let happy = 0
   for (let steps = Math.floor(luxury / LUXURY_PER_STEP); steps > 0; steps--) {
     if (content > 0) {
@@ -498,6 +502,14 @@ function tally(
     upkeep += building.upkeep * partsBuilt(town, building.id)
     if (building.content > 0) calm(building.name, building.content)
   }
+  // Every unit counts, however many: a content citizen first, and a happy one when no other is left.
+  if (each) {
+    unrest = Math.min(over, content + happy)
+    const gone = Math.min(content, unrest)
+    content -= gone
+    happy -= unrest - gone
+    unhappy += unrest
+  }
   for (const one of wonders) if (one.effect === 'content') calm(one.name, one.amount)
   if (rule && rule.calmPerUnit > 0) {
     const garrison = garrisonOf(game, town, holder)
@@ -517,7 +529,7 @@ function tally(
   const eaten = town.citizens * FOOD_PER_CITIZEN + settlers
   return {
     worked,
-    mood: { happy, content, unhappy, war, unrest, entertainers, taxmen: tax1, scientists: sci1, disorder, celebrating, calmed },
+    mood: { happy, content, unhappy, unrest, entertainers, taxmen: tax1, scientists: sci1, disorder, celebrating, calmed },
     food,
     eaten,
     surplus: food - eaten,
@@ -716,8 +728,8 @@ export function landClaims(ground: Ground, game: GameState, town: Town): number[
  * game that differs in nothing an output is worked out from. That is: the
  * city, the land, who holds which city, the rates, governments,
  * revolutions, wonders and relations, and of the units only how many keep
- * order in the city, how many Settlers it feeds, how many military units it
- * has raised and which nations are still in play.
+ * order in the city, how many Settlers it feeds, what the military units
+ * outside the nation's cities cost it and which nations are still in play.
  */
 interface KeptOutput extends KeptLand {
   game: GameState
@@ -754,11 +766,10 @@ function sameTown(a: Town, b: Town): boolean {
   )
 }
 
-/** What of the units an output depends on: the armed units of its holder in the city, the units it built (it pays for them), the Settlers it feeds, the content citizens its holder's military units outside its cities cost every city, and the nations in play, one bit each. */
+/** What of the units an output depends on: the armed units of its holder in the city, the units it built (it pays for them), the Settlers it feeds, the content citizens the military units outside its holder's cities cost it, and the nations in play, one bit each. */
 function unitsFor(game: GameState, town: Town): { garrison: number; supported: number; settlers: number; over: number; alive: number } {
   const holder = holderOf(game, town.hex)
   const index = unitIndex(game)
-  const rule = holder >= 0 ? governmentOf(game, holder) : null
   let alive = index.owners
   game.cities.forEach((held, nation) => {
     if (held.length > 0) alive |= 1 << nation
@@ -768,7 +779,7 @@ function unitsFor(game: GameState, town: Town): { garrison: number; supported: n
     garrison: index.armed.get(here) ?? 0,
     supported: index.homed.get(here)?.length ?? 0,
     settlers: index.settlers.get(here) ?? 0,
-    over: rule ? unrestOf(rule, index.afield.get(holder) ?? 0) : 0,
+    over: unrestIn(game, town.hex, holder),
     alive,
   }
 }
@@ -909,6 +920,30 @@ export function militaryOf(game: GameState, nation: number): number {
  */
 export function afieldOf(game: GameState, nation: number): number {
   return unitIndex(game).afield.get(nation) ?? 0
+}
+
+/** The military units homed to a city that are outside its nation's cities. */
+export function awayFrom(game: GameState, hex: number, nation: number): number {
+  return unitIndex(game).away.get(placeKey(hex, nation)) ?? 0
+}
+
+/** The citizens one military unit outside its nation's cities makes unhappy in the city it is homed to: what the government says, and 1 fewer with the Assembly Hall. */
+export function unhappyPerUnit(game: GameState, nation: number, hex: number): number {
+  const rule = governmentOf(game, nation)
+  return rule.afieldUnhappy > 0 ? Math.max(0, rule.afieldUnhappy - wonderSum(game, nation, hex, 'calmUnits')) : 0
+}
+
+/**
+ * How many citizens of a city are born unhappy because of its nation's
+ * military units outside its cities. In a republic and a democracy each unit
+ * weighs on the city it is homed to; a chiefdom and a kingdom hold so many
+ * in peace, and those beyond weigh on every city.
+ */
+function unrestIn(game: GameState, hex: number, holder: number): number {
+  if (holder < 0) return 0
+  const rule = governmentOf(game, holder)
+  if (rule.afieldUnhappy > 0) return awayFrom(game, hex, holder) * unhappyPerUnit(game, holder, hex)
+  return unrestOf(rule, afieldOf(game, holder))
 }
 
 export function budgetOf(ground: Ground, game: GameState, nation: number): Budget {

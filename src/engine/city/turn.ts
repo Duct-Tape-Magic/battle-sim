@@ -21,6 +21,7 @@
  *    city with land left, and come off auto when there is none.
  * 6. Training: the units of the type the nation trains have trained a turn
  *    more, and rise a level after ten (see units/training.ts).
+ * 7. Now and then a natural disaster strikes one of the cities (see disasters.ts).
  */
 
 import { Building, BUILDINGS, GRANARY_PERCENT } from '../../data/buildings.ts'
@@ -39,6 +40,8 @@ import type { Build, Unit } from '../units/unit.ts'
 import { canSendSettlers, claimLand, orderCost, trainingAt } from './build.ts'
 import { autoBuilds, improvementFor } from './governor.ts'
 import { canGrow, complete, growthNeed, has, inDisorder, outputOf, partsBuilt, supportedBy, townsOf } from './city.ts'
+import { runDisaster } from './disasters.ts'
+import type { DisasterEvent } from './disasters.ts'
 import { runRevolution } from './government.ts'
 import { runRevolts } from './revolt.ts'
 import type { RevoltEvent } from './revolt.ts'
@@ -57,6 +60,8 @@ export type TurnEvent =
   | { readonly kind: 'homeless'; readonly unit: Unit; readonly hex: number }
   /** A building the nation could not pay for is lost. */
   | { readonly kind: 'ruined'; readonly hex: number; readonly building: number }
+  /** A natural disaster has struck a city, or a building of it has kept one out. */
+  | DisasterEvent
   | { readonly kind: 'starved'; readonly hex: number; readonly citizens: number }
   | { readonly kind: 'grew'; readonly hex: number; readonly citizens: number }
   /** A city that celebrates We Love the President's Day grew by a citizen without a full store. */
@@ -334,11 +339,16 @@ export function startSide(start: Ground, before: GameState, nation: number): Sid
   game = drill.game
   if (drill.promoted.length > 0) events.push({ kind: 'trained', soldier: drillOf(game, nation), units: drill.promoted.length })
 
+  // 7. A natural disaster, now and then.
+  const struck = runDisaster(ground, game, nation)
+  game = struck.game
+  if (struck.event !== null) events.push(struck.event)
+
   for (const town of townsOf(game, nation)) {
     const on = inDisorder(ground, game, town)
     if (troubled.has(town.hex) && troubled.get(town.hex) !== on) events.push({ kind: 'disorder', hex: town.hex, on })
   }
-  // 7. The player's cities ask for what they need.
+  // 8. The player's cities ask for what they need.
   if (nation === game.player) {
     const asking = newAsks(ground, game, nation)
     game = asking.game

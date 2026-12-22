@@ -45,7 +45,7 @@ export function whyNot(ground: Ground, game: GameState, unit: Unit, hex: number)
   if (others.length > 0) {
     if (numbersOf(unit).attack <= 0) return `${unitName(unit)} cannot attack.`
     if (countsAttacks(unit) && attacksLeft(unit) <= 0) {
-      return `${unitName(unit)} has no attacks left. It is refilled in a city of yours or aboard an aircraft carrier, for ${refuelPrice(unit)} money; until then it moves and defends.`
+      return `${unitName(unit)} has no attacks left. It is refilled in a city or at a watchtower of yours, or aboard an aircraft carrier, for ${refuelPrice(unit)} money; until then it moves and defends.`
     }
     // A ship that shells the land (the destroyer): what it may not fire on, and why.
     const shells = shellRange(unit)

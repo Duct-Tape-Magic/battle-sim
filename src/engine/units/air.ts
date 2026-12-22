@@ -3,8 +3,8 @@
  *
  * An aircraft flies over the map like any unit, a hex for each point of its
  * Movement, over land and water and over whatever stands there (see
- * movement.ts). Its base is a city of its nation or an aircraft carrier,
- * three to a carrier. Away from one it is in the air, and it may be there
+ * movement.ts). Its base is a city or a watchtower of its nation, or an
+ * aircraft carrier, three to a carrier. Away from one it is in the air, and it may be there
  * only so many turns (`AIRCRAFT_TURNS`): one that ends the last of them in
  * the air is lost (`restSide` in game.ts).
  *
@@ -37,7 +37,7 @@
 import { watched } from '../game/watch.ts'
 import { nextUint32 } from '../core/rng.ts'
 import { gridDistance } from '../hex/grid.ts'
-import { atWar, razeCity, refuelled, roomToLand, townAt, unitById } from '../game/game.ts'
+import { atWar, razeCity, refuelled, roomToLand, towerBase, townAt, unitById } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
 import { afterWin, ATTACK_COST, defenseOf, raidNoted } from './battle.ts'
 import type { Odds } from './battle.ts'
@@ -51,9 +51,10 @@ export function canFly(unit: Unit): boolean {
   return isAircraft(unit) && unit.movesLeft >= SPENT
 }
 
-/** The hexes where a nation's aircraft can land: its cities, and the water where a carrier of its has room. */
+/** The hexes where a nation's aircraft can land: its cities, its watchtowers, and the water where a carrier of its has room. */
 export function basesOf(game: GameState, nation: number): number[] {
   const list: number[] = [...(game.cities[nation] ?? [])]
+  for (const tower of game.towers ?? []) if (tower.owner === nation && towerBase(game, nation, tower.hex)) list.push(tower.hex)
   for (const other of game.units) {
     if (other.owner !== nation || hangarOf(other) <= 0 || list.includes(other.hex)) continue
     if (roomToLand(game, nation, other.hex) > 0) list.push(other.hex)

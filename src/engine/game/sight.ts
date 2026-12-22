@@ -6,14 +6,17 @@
  *   known for good.
  * - A city sees the land round it, `CITY_SIGHT` hexes every way, whether
  *   anybody stands in it or not (PLAN.md, decision 188).
+ * - A watchtower sees `TOWER_SIGHT` hexes every way for whoever holds it.
  * - Another side's units show only while one of your units or cities can
  *   see the hex they stand on. Forest and jungle hide the units in them
  *   from everyone who is not on the next hex.
  */
 
+import { TOWER_SIGHT } from '../../data/soldiers.ts'
 import { terrainDef } from '../../data/terrain.ts'
 import { gridDistance } from '../hex/grid.ts'
-import { unitWeapon } from '../units/unit.ts'
+import { ownSight } from '../units/unit.ts'
+import type { Tower } from '../units/towers.ts'
 import type { Unit } from '../units/unit.ts'
 import { atWar } from './game.ts'
 import type { GameState, Ground } from './game.ts'
@@ -61,6 +64,18 @@ export interface Sight {
   readonly near: Uint8Array
 }
 
+/** The hexes a watchtower sees, kept for each tower. */
+const TOWER_SIGHTS = new WeakMap<Tower, { readonly ground: Ground['map']; readonly hexes: readonly number[] }>()
+
+function towerSight(ground: Ground, tower: Tower): readonly number[] {
+  const kept = TOWER_SIGHTS.get(tower)
+  if (kept && kept.ground === ground.map) return kept.hexes
+  const hexes: number[] = []
+  eachHexWithin(ground, tower.hex, TOWER_SIGHT, (hex) => hexes.push(hex))
+  TOWER_SIGHTS.set(tower, { ground: ground.map, hexes })
+  return hexes
+}
+
 /** What a list of cities sees between them, kept for the list: a nation's list is a new one whenever it gains or loses a city. */
 const CITY_SIGHTS = new WeakMap<readonly number[], { readonly ground: Ground['map']; readonly visible: Uint8Array; readonly near: Uint8Array }>()
 
@@ -88,20 +103,20 @@ function citySight(ground: Ground, cities: readonly number[]): { readonly visibl
  * makes a new list whenever a unit moves, comes or goes, so a list never
  * changes under the sights kept for it.
  */
-const SIGHTS = new WeakMap<readonly Unit[], { readonly ground: Ground['map']; readonly sights: (Sight | undefined)[]; readonly cities: (readonly number[] | undefined)[] }>()
+const SIGHTS = new WeakMap<readonly Unit[], { readonly ground: Ground['map']; readonly sights: (Sight | undefined)[]; readonly cities: (readonly number[] | undefined)[]; readonly towers: (GameState['towers'] | null)[] }>()
 
 const NO_CITIES: readonly number[] = []
 
-/** What a nation's units and cities can see between them. The answer is kept: nobody may change the arrays in it. */
+/** What a nation's units, cities and watchtowers can see between them. The answer is kept: nobody may change the arrays in it. */
 export function sightOf(ground: Ground, game: GameState, nation: number): Sight {
   let kept = SIGHTS.get(game.units)
   if (!kept || kept.ground !== ground.map) {
-    kept = { ground: ground.map, sights: [], cities: [] }
+    kept = { ground: ground.map, sights: [], cities: [], towers: [] }
     SIGHTS.set(game.units, kept)
   }
   const cities = game.cities[nation] ?? NO_CITIES
   const known = kept.sights[nation]
-  if (known && kept.cities[nation] === cities) return known
+  if (known && kept.cities[nation] === cities && kept.towers[nation] === game.towers) return known
 
   const { neighbors } = ground
   const n = ground.map.width * ground.map.height
@@ -109,11 +124,21 @@ export function sightOf(ground: Ground, game: GameState, nation: number): Sight 
   const fromCities = cities.length > 0 ? citySight(ground, cities) : null
   const visible = fromCities ? fromCities.visible.slice() : new Uint8Array(n)
   const near = fromCities ? fromCities.near.slice() : new Uint8Array(n)
+  for (const tower of game.towers ?? []) {
+    if (tower.owner !== nation) continue
+    for (const hex of towerSight(ground, tower)) visible[hex] = 1
+    // From the tower itself, as from a unit, nothing hides on its own hex or the six beside it.
+    near[tower.hex] = 1
+    for (let d = 0; d < 6; d++) {
+      const beside = neighbors[tower.hex * 6 + d]
+      if (beside >= 0) near[beside] = 1
+    }
+  }
   const done = new Uint8Array(n)
   for (const unit of game.units) {
     if (unit.owner !== nation) continue
     // From hills or a mountain it sees further, and a few units see further than the rest wherever they are.
-    const far = Math.max(sightFrom(ground, unit.hex), unitWeapon(unit)?.sight ?? 0)
+    const far = Math.max(sightFrom(ground, unit.hex), ownSight(unit))
     if (done[unit.hex] >= far) continue
     done[unit.hex] = far
     // The hex and the six beside it, which every unit sees.
@@ -134,6 +159,7 @@ export function sightOf(ground: Ground, game: GameState, nation: number): Sight 
   const sight: Sight = { nation, visible, near }
   kept.sights[nation] = sight
   kept.cities[nation] = cities
+  kept.towers[nation] = game.towers
   return sight
 }
 

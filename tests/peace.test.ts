@@ -188,7 +188,8 @@ describe('governments', () => {
 
   it('say how big a standing army the nation holds in peace', () => {
     expect(GOVERNMENTS.map((one) => one.name)).toEqual(['Chiefdom', 'Kingdom', 'Republic', 'Democracy'])
-    expect(GOVERNMENTS.map((one) => one.peaceUnits)).toEqual([6, 8, 6, 0])
+    expect(GOVERNMENTS.map((one) => one.peaceUnits)).toEqual([6, 8, null, null])
+    expect(GOVERNMENTS.map((one) => one.afieldUnhappy)).toEqual([0, 0, 1, 2])
   })
 
   it('give a republic and a democracy 1 Trade more from every hex that gives any', () => {
@@ -207,20 +208,42 @@ describe('governments', () => {
     expect(outputOf(coast, ruledBy(state, Government.Kingdom), working).trade).toBe(7)
   })
 
-  it('make a war hard to bear for a republic and a democracy, and let units keep order elsewhere', () => {
+  it('make each military unit outside the cities weigh on the city it is homed to, in a republic and a democracy, at war or not', () => {
     const five: Town = { ...town(HOME, 5), auto: false, worked: landOf(ground, HOME).slice(0, 5) }
-    const state = withTowns(world(unit(0, 0, HOME), unit(1, 0, HOME)), (one) => (one.hex === HOME ? five : one))
+    const from = (home: number, ...units: Unit[]): Unit[] => units.map((one) => ({ ...one, home }))
+    const armed = (...units: Unit[]) => withTowns(world(...units), (one) => (one.hex === HOME ? five : one))
     const mood = (now: GameState) => outputOf(ground, now, five).mood
-    // A chiefdom at war: three content, two unhappy, and the two units make both content.
-    expect(mood(state)).toMatchObject({ content: 5, unhappy: 0, war: 0, disorder: false })
-    // A republic at war: two content, three unhappy, one of them by the war, and units calm nobody.
-    expect(mood(ruledBy(state, Government.Republic))).toMatchObject({ content: 2, unhappy: 3, war: 1, disorder: true })
-    // A democracy's two units stand in the city, at peace: three content, and the war makes two of those unhappy.
-    expect(mood(ruledBy(state, Government.Democracy))).toMatchObject({ content: 1, unhappy: 4, war: 2, unrest: 0 })
-    // At peace the war weighs on nobody.
-    expect(mood({ ...ruledBy(state, Government.Republic), relations: PEACE })).toMatchObject({ content: 3, unhappy: 2, war: 0 })
-    // The Assembly Hall takes the weight of war away.
-    expect(mood(standing(ruledBy(state, Government.Democracy), 'assembly-hall', FAR))).toMatchObject({ content: 3, unhappy: 2, war: 0 })
+    const [republic, democracy] = [Government.Republic, Government.Democracy]
+    const out = (count: number) => armed(...from(HOME, ...Array.from({ length: count }, (_, id) => unit(id, 0, at(id, 8)))))
+    // Three content and two unhappy, and war alone changes nothing.
+    expect(mood(ruledBy(out(0), republic))).toMatchObject({ content: 3, unhappy: 2, unrest: 0 })
+    // Each unit outside makes one unhappy in a republic and two in a democracy, at peace as at war.
+    expect(mood(ruledBy(out(1), republic))).toMatchObject({ content: 2, unhappy: 3, unrest: 1 })
+    expect(mood(ruledBy({ ...out(1), relations: PEACE }, republic))).toMatchObject({ unrest: 1 })
+    expect(mood(ruledBy(out(2), republic))).toMatchObject({ content: 1, unhappy: 4, unrest: 2 })
+    expect(mood(ruledBy(out(1), democracy))).toMatchObject({ content: 1, unhappy: 4, unrest: 2 })
+    // The Assembly Hall takes one off for each unit: none left in a republic, one each in a democracy.
+    expect(mood(standing(ruledBy(out(2), republic), 'assembly-hall', FAR))).toMatchObject({ content: 3, unrest: 0 })
+    expect(mood(standing(ruledBy(out(2), democracy), 'assembly-hall', FAR))).toMatchObject({ content: 1, unrest: 2 })
+    // Only its own units, and only outside the cities: not one another city raised, one with no home, or one in any city of the nation.
+    for (const other of [from(FAR, unit(0, 0, at(0, 8))), [unit(0, 0, at(0, 8))], from(HOME, unit(0, 0, FAR)), from(HOME, unit(0, 0, HOME))]) {
+      expect(mood(ruledBy(armed(...other), democracy))).toMatchObject({ content: 3, unhappy: 2, unrest: 0 })
+    }
+    // Units that are not military upset nobody.
+    const calm = [Soldier.Settlers, Soldier.Sentinel].map((soldier, id) => ({ ...unit(id, 0, at(id, 8)), soldier, weapon: null }))
+    expect(mood(ruledBy(armed(...from(HOME, ...calm)), democracy)).unrest).toBe(0)
+  })
+
+  it('count every unit, on top of what the buildings calm', () => {
+    const temple = town(HOME, 5).buildings.map((had, id) => (id === Building.Temple ? 1 : had))
+    const five: Town = { ...town(HOME, 5), auto: false, worked: landOf(ground, HOME).slice(0, 5), buildings: temple }
+    const mood = (count: number) => {
+      const units = Array.from({ length: count }, (_, id) => ({ ...unit(id, 0, at(id, 8)), home: HOME }))
+      const state = withTowns(world(...units), (one) => (one.hex === HOME ? five : one))
+      return outputOf(ground, ruledBy(state, Government.Republic), five).mood
+    }
+    // The Temple makes all five content, and each unit upsets one of them, down to the last.
+    expect([0, 1, 3, 5, 7].map((count) => mood(count).unhappy)).toEqual([0, 1, 3, 5, 5])
   })
 
 })

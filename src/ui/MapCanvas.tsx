@@ -24,6 +24,8 @@ interface Props {
   bases: readonly number[]
   /** Hexes the selected unit may attack. */
   targets: readonly number[]
+  /** Cities in disorder: a riot plays over each. */
+  riots: readonly number[]
   /** 1 on every hex the player has seen: the rest of the world is hidden. */
   explored: Uint8Array
   /** The hex a new world opens on, or -1 for the middle of its largest land. */
@@ -51,6 +53,7 @@ export function MapCanvas({
   marks,
   bases,
   targets,
+  riots,
   explored,
   focus,
   onTap,
@@ -127,6 +130,10 @@ export function MapCanvas({
   useEffect(() => {
     viewRef.current?.setTargets(targets)
   }, [targets])
+
+  useEffect(() => {
+    viewRef.current?.setRiots(riots)
+  }, [riots])
 
   return <canvas ref={canvasRef} className="map-canvas" aria-label="World map" />
 }

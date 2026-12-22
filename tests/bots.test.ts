@@ -81,10 +81,15 @@ describe('the three bots', () => {
   it('raise more units the greater the share of Production their government gives the military', () => {
     const armedWith = (share: number): number => {
       // Counted at turn 40, before the wars of the armed worlds have thinned their armies out.
-      const { game } = play(botGame('bots-share', [withShare(share), withShare(share), withShare(share), withShare(share)]), 40)
-      // With a share of nothing the military is never owed anything: it has a city only when the city bot wants nothing there.
-      if (share === 0) for (let nation = 0; nation < 4; nation++) expect(owedOf(game, nation)).toBeLessThanOrEqual(0)
-      return game.units.filter(isMilitary).length
+      // Over six worlds: in one alone a unit more or less is luck (sixteen of them gave 184, 190 and 208).
+      let units = 0
+      for (let k = 0; k < 6; k++) {
+        const { game } = play(botGame(`count-${k}`, [withShare(share), withShare(share), withShare(share), withShare(share)]), 40)
+        // With a share of nothing the military is never owed anything: it has a city only when the city bot wants nothing there.
+        if (share === 0) for (let nation = 0; nation < 4; nation++) expect(owedOf(game, nation)).toBeLessThanOrEqual(0)
+        units += game.units.filter(isMilitary).length
+      }
+      return units
     }
     const none = armedWith(0)
     const half = armedWith(50)

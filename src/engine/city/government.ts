@@ -8,7 +8,6 @@
 
 import { Government, governmentDef, GOVERNMENTS, REVOLUTION_TURNS } from '../../data/governments.ts'
 import type { GovernmentDef } from '../../data/governments.ts'
-import { inPlay, Relation, relationOf } from '../game/game.ts'
 import type { GameState, Revolution } from '../game/game.ts'
 
 /** The revolution a nation is in the middle of, or null. */
@@ -30,11 +29,6 @@ export function governmentOf(game: GameState, nation: number): GovernmentDef {
 export function governmentsOf(game: GameState, nation: number): GovernmentDef[] {
   const known = game.science?.[nation]?.known ?? []
   return GOVERNMENTS.filter((one) => one.discovery === null || known.includes(one.discovery))
-}
-
-/** Is the nation at war with a nation still in play? */
-export function atWarNow(game: GameState, nation: number): boolean {
-  return game.nations.some((_, other) => other !== nation && relationOf(game, nation, other) === Relation.War && inPlay(game, other))
 }
 
 /** Why a nation cannot start a revolution toward a government, or '' if it can. */

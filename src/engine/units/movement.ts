@@ -66,7 +66,8 @@ import { routeAt } from '../map/development.ts'
 import { explore, exploreCities, seesHex, seesUnit, sightOf } from '../game/sight.ts'
 import type { Sight } from '../game/sight.ts'
 import { openHut } from './huts.ts'
-import { hangarOf, holdOf, isAircraft, isAloft, isLandUnit, isShip, landed, mobilityOf, numbersOf, standsAs, unitWeapon } from './unit.ts'
+import { takeTower } from './towers.ts'
+import { hangarOf, holdOf, isAircraft, isAloft, isLandUnit, isShip, landed, mobilityOf, numbersOf, ownSight, standsAs } from './unit.ts'
 import type { Mobility, Unit } from './unit.ts'
 
 /** Movement smaller than this counts as none: road costs do not add up to round numbers. */
@@ -679,7 +680,7 @@ function flyOnce(ground: Ground, game: GameState, unit: Unit, hex: number): Move
   const remaining = plan.left[at]
   const flown: Unit = { ...unit, hex: at, movesLeft: remaining < SPENT ? 0 : remaining, fortified: false, dugIn: false, job: null }
   const moved: Unit = roomToLand(game, unit.owner, at) > 0 ? landed(flown) : { ...flown, aloft: unit.aloft ?? 0 }
-  const seen = explore(ground, game.explored[unit.owner], path, unitWeapon(unit)?.sight ?? 0)
+  const seen = explore(ground, game.explored[unit.owner], path, ownSight(unit))
   const after: GameState = {
     ...game,
     units: game.units.map((other) => (other.id === unit.id ? moved : other)),
@@ -863,6 +864,9 @@ function moveOnce(ground: Ground, game: GameState, unitId: number, hex: number):
     }
   }
 
+  // And one that walks onto an enemy's watchtower takes it.
+  if (isLandUnit(unit) && after.towers !== undefined) for (let k = 1; k < path.length; k++) after = takeTower(land, after, unit.owner, path[k])
+
   const remaining = plan.left[planned[reached]]
   const moved: Unit = {
     ...unit,
@@ -892,7 +896,7 @@ function moveOnce(ground: Ground, game: GameState, unitId: number, hex: number):
   }
   // What the unit saw on its way, on top of what its nation knew (a tribe's new city has looked about it already): as far as
   // it sees, which for a battleship is 2 hexes and for a carrier or a destroyer 3.
-  const seen = explore(ground, after.explored[unit.owner], path, unitWeapon(unit)?.sight ?? 0)
+  const seen = explore(ground, after.explored[unit.owner], path, ownSight(unit))
   const went: GameState = {
     ...after,
     units: after.units.map((other) =>

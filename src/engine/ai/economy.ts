@@ -604,7 +604,7 @@ function orderFor(
 export function unitRoom(game: GameState, nation: number): number {
   const over = playbookOf(game, nation).unitsOver
   if (over === undefined) return Infinity
-  return chosenGovernment(game, nation).peaceUnits + over - afieldOf(game, nation)
+  return (chosenGovernment(game, nation).peaceUnits ?? 0) + over - afieldOf(game, nation)
 }
 
 /** Run the nation's cities for this turn. */

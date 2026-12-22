@@ -223,7 +223,7 @@ function supplyNote(weapon: WeaponDef): string {
     return attacks > 0 ? `${air} Makes ${attacks === 1 ? '1 attack' : `${attacks} attacks`} between refuels: ${refuelOf(weapon)} money${attacks === 1 ? '' : ' for all of them, a share of that for fewer'}.` : air
   }
   // A vehicle that counts its attacks.
-  if (attacks > 0) return `Makes ${attacks} attacks between refills, in a city of yours or aboard an aircraft carrier: ${refuelOf(weapon)} money for all of them, a share of that for fewer.`
+  if (attacks > 0) return `Makes ${attacks} attacks between refills, in a city or at a watchtower of yours, or aboard an aircraft carrier: ${refuelOf(weapon)} money for all of them, a share of that for fewer.`
   return ''
 }
 

@@ -28,8 +28,8 @@ function differingPixels(a: Uint32Array, b: Uint32Array): number {
 }
 
 describe('the soldier and weapon tables', () => {
-  it('hold the four fighting types, Militia, two that carry no weapon, and 41 weapons, clubs to the attack helicopter', () => {
-    expect(SOLDIERS).toHaveLength(7)
+  it('hold the four fighting types, Militia, three that carry no weapon, and 41 weapons, clubs to the attack helicopter', () => {
+    expect(SOLDIERS).toHaveLength(8)
     expect(FIGHTERS_FOUR.map((type) => soldierDef(type).name)).toEqual(['Defenders', 'Attackers', 'Rangers', 'Operators'])
     expect(WEAPONS).toHaveLength(41)
     const perKind = WEAPON_KINDS.map((kind) => WEAPONS.filter((weapon) => weapon.kind === kind).length)
@@ -73,7 +73,7 @@ describe('the soldier and weapon tables', () => {
 
   it('number every row by its place and give every weapon its own key', () => {
     // Soldier types keep the numbers written into saved games: 6 was the Envoy, which is gone, and is never used again.
-    expect(SOLDIERS.map((soldier) => soldier.id)).toEqual([0, 1, 2, 3, 4, 5, 7])
+    expect(SOLDIERS.map((soldier) => soldier.id)).toEqual([0, 1, 2, 3, 4, 5, 7, 8])
     for (const soldier of SOLDIERS) expect(soldierDef(soldier.id)).toBe(soldier)
     expect(isSoldier(6)).toBe(false)
     WEAPONS.forEach((weapon, index) => expect(weapon.id).toBe(index))

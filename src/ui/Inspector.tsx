@@ -1,4 +1,5 @@
 import { HUT_MONEY } from '../engine/units/huts.ts'
+import { TOWER_SIGHT } from '../data/soldiers.ts'
 import { Hint } from './Hint.tsx'
 import { useEffect, useMemo, useRef } from 'react'
 import type { ReactNode } from 'react'
@@ -32,13 +33,15 @@ interface Props {
   known?: boolean
   /** A hut nobody has opened stands on the selected hex. */
   hut?: boolean
+  /** The name of the nation that holds the watchtower on the selected hex, '' with none. */
+  tower?: string
   /** Everything about the city on the selected hex, if there is one. */
   cityPanel?: ReactNode
   onClose: () => void
 }
 
 /** The panel that explains the selected hex. Nothing is shown when no hex is selected. */
-export function Inspector({ map, image, development, index, units, known = true, hut = false, cityPanel, onClose }: Props) {
+export function Inspector({ map, image, development, index, units, known = true, hut = false, tower = '', cityPanel, onClose }: Props) {
   const neighbors = useMemo(() => buildNeighborTable(map), [map])
   if (index < 0 || index >= map.terrain.length) {
     return null
@@ -93,6 +96,15 @@ export function Inspector({ map, image, development, index, units, known = true,
             {city && `${CITY_SIZES[city.size].name}${city.capital ? ', a capital' : ''} · `}Hex {col}, {row}
           </div>
           {city && <p className="inspector-notes">Stands on {def.name.toLowerCase()}</p>}
+          {tower !== '' && (
+            <p className="inspector-notes">
+              A watchtower of {tower}{' '}
+              <Hint>
+                It sees {TOWER_SIGHT} hexes every way for the nation that holds it, whose aircraft land and refuel at it and whose tanks and armored cars are refilled there. It is never destroyed. A land unit of a nation at war with
+                that one takes it by walking onto it.
+              </Hint>
+            </p>
+          )}
           {hut && (
             <p className="inspector-notes">
               A hut{' '}

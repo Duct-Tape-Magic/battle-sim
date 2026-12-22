@@ -11,9 +11,9 @@ It runs entirely in the browser. There is no server and no account.
 ## What is in it
 
 - **A world from a seed.** Continents, mountain chains, climate bands and rivers, in original pixel art painted by code. The same seed and size always give the same world, and a link to it opens it again. Three sizes, with a few huts to find.
-- **Cities.** Citizens work the land for Food, Production and Trade. A city builds one thing at a time, and money can finish it. Sixteen buildings, happy and unhappy citizens, entertainers, tax collectors and scientists.
+- **Cities.** Citizens work the land for Food, Production and Trade. A city builds one thing at a time, and money can finish it. Sixteen buildings, natural disasters, happy and unhappy citizens, entertainers, tax collectors and scientists.
 - **Science.** 61 discoveries in six ages, from Farming to the jet engine. Each brings weapons, buildings, wonders, governments or things Settlers can build. A discovery two nations know costs every other nation a third, and nations at peace trade discoveries.
-- **Units.** A unit is soldiers plus a weapon: 34 weapons, of them 6 ships and 4 aircraft, carried by Defenders, Attackers, Rangers, Militia or Operators. A fight is one roll, and the loser is destroyed. Units rise in level by winning and by training.
+- **Units.** A unit is soldiers plus a weapon: 34 weapons, of them 6 ships and 4 aircraft, carried by Defenders, Attackers, Rangers, Militia or Operators. Sentinels carry none: they build watchtowers that see 7 hexes. A fight is one roll, and the loser is destroyed. Units rise in level by winning and by training.
 - **The sea and the air.** Galleys to battleships and aircraft carriers, landings from ships, destroyers that shell the land. Bombers fly from cities and carriers to attack and to bomb cities; support planes and attack helicopters carry land units.
 - **Governments, wonders and peace.** Four governments, 18 wonders, and war and peace with rulers who speak for themselves. A broken peace means five turns of war.
 - **Rivals.** One to seven nations run by the computer, each with a personality, at five levels of difficulty from Recruit to Marshal. Their play was tuned by having them play each other.
@@ -28,7 +28,7 @@ You win the moment your cities hold 85 in every 100 citizens in the world, by be
 |---|---|---|
 | Move the map | Two-finger swipe on a trackpad, the scroll wheel (Shift for sideways) or the arrow keys | Drag |
 | Select a hex or a unit | Click it; click again for the next unit there | Tap it |
-| Move or attack | Click a hex with a green dot, or an enemy ringed in red. Or step with `Q` `E`, `A` `D`, `Z` `C` | Tap it |
+| Move or attack | Click a hex with a red dot, or an enemy ringed in red. Or step with `Q` `E`, `A` `D`, `Z` `C` | Tap it |
 | Move in with your own units, board a ship | Right-click | Press and hold |
 | Open a city | Double-click it, or `O` | Tap it twice |
 | End the turn | `Enter`, or End turn | End turn |

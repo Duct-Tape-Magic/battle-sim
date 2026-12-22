@@ -716,16 +716,15 @@ describe('a nation with more military units than its government holds in peace',
     expect(GOVERNMENTS.map((one) => [one.name, one.peaceUnits])).toEqual([
       ['Chiefdom', 6],
       ['Kingdom', 8],
-      ['Republic', 6],
-      ['Democracy', 0],
+      ['Republic', null],
+      ['Democracy', null],
     ])
     const unrest = (government: number, units: number): number => unrestOf(governmentDef(government), units)
     // A chiefdom holds 6: none up to there, 1 from the seventh unit to the tenth, 2 from the eleventh, 3 from the fifteenth.
     expect([0, 6, 7, 10, 11, 14, 15].map((units) => unrest(Government.Chiefdom, units))).toEqual([0, 0, 1, 1, 2, 2, 3])
     expect([8, 9, 12, 13].map((units) => unrest(Government.Kingdom, units))).toEqual([0, 1, 1, 2])
-    expect([6, 7, 10, 11].map((units) => unrest(Government.Republic, units))).toEqual([0, 1, 1, 2])
-    // A democracy holds none: its first unit brings unrest.
-    expect([0, 1, 4, 5, 8, 9].map((units) => unrest(Government.Democracy, units))).toEqual([0, 1, 1, 2, 2, 3])
+    // In a republic and a democracy units weigh on their own homes instead (tests/peace.test.ts).
+    for (const free of [Government.Republic, Government.Democracy]) expect(unrest(free, 50)).toBe(0)
   })
 
   it('has fewer content citizens in a city, wherever outside its cities the units stand and whichever city raised them', () => {
@@ -740,13 +739,11 @@ describe('a nation with more military units than its government holds in peace',
     expect(mood(11)).toMatchObject({ content: 1, unhappy: 5, unrest: 2 })
     expect(mood(15)).toMatchObject({ content: 0, unhappy: 6, unrest: 3 })
     expect(mood(18)).toMatchObject({ content: 0, unhappy: 6, unrest: 3 })
-    // A kingdom holds 8, a republic 6, a democracy none.
+    // A kingdom holds 8. In a republic and a democracy these units, which no city built, upset nobody.
     expect(mood(8, Government.Kingdom)).toMatchObject({ content: 3, unhappy: 3, unrest: 0 })
     expect(mood(9, Government.Kingdom)).toMatchObject({ content: 2, unhappy: 4, unrest: 1 })
-    expect(mood(6, Government.Republic)).toMatchObject({ content: 3, unhappy: 3, unrest: 0 })
-    expect(mood(7, Government.Republic)).toMatchObject({ content: 2, unhappy: 4, unrest: 1 })
-    expect(mood(0, Government.Democracy)).toMatchObject({ content: 3, unhappy: 3, unrest: 0 })
-    expect(mood(1, Government.Democracy)).toMatchObject({ content: 2, unhappy: 4, unrest: 1 })
+    expect(mood(18, Government.Republic)).toMatchObject({ content: 3, unhappy: 3, unrest: 0 })
+    expect(mood(18, Government.Democracy)).toMatchObject({ content: 3, unhappy: 3, unrest: 0 })
     // The number of its cities troubles nobody: twelve cities, and three citizens content as before.
     expect(outputOf(ground, holding(armed(6), 12), six).mood).toMatchObject({ content: 3, unhappy: 3, unrest: 0 })
     // Settlers, caravans and the units of another nation are not counted.
@@ -790,10 +787,11 @@ describe('a military unit standing in a city of its nation', () => {
     expect(outputOf(ground, state, three).mood).toMatchObject({ content: 3, unhappy: 0, unrest: 0 })
     // The same eleven all outside its cities: two citizens unhappy for them in every city.
     expect(outputOf(ground, realm(three, ...far(11)), three).mood).toMatchObject({ unrest: 2 })
-    // A democracy holds none outside its cities, and any number within them.
+    // A democracy keeps any number within its cities, and minds each one outside.
     const free = ruledBy(realm(three, ...within(5)), Government.Democracy)
     expect(outputOf(ground, free, three).mood).toMatchObject({ unrest: 0 })
-    expect(outputOf(ground, ruledBy(realm(three, ...within(5), ...far(1)), Government.Democracy), three).mood).toMatchObject({ unrest: 1 })
+    const one = far(1).map((each) => ({ ...each, home: HOME }))
+    expect(outputOf(ground, ruledBy(realm(three, ...within(5), ...one), Government.Democracy), three).mood).toMatchObject({ unrest: 2 })
   })
 
   it('is paid for by the city that built it, in Production, wherever it is, and never in money', () => {
@@ -1350,7 +1348,7 @@ describe('science', () => {
       'galley',
       'sailing-ship',
     ])
-    expect(soldiersOf(state, 0).map((soldier) => soldier.name)).toEqual(['Defenders', 'Attackers', 'Rangers', 'Operators', 'Militia', 'Settlers'])
+    expect(soldiersOf(state, 0).map((soldier) => soldier.name)).toEqual(['Defenders', 'Attackers', 'Rangers', 'Operators', 'Militia', 'Settlers', 'Sentinel'])
   })
 
   it('has a tree in which everything a discovery needs comes before it, in the same age or an earlier one', () => {

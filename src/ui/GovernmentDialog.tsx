@@ -3,7 +3,7 @@ import { Hint } from './Hint.tsx'
 import { discoveryDef } from '../data/discoveries.ts'
 import { corruptionOf, GOVERNMENTS, REVOLUTION_TURNS, UNREST_STEP, unrestOf } from '../data/governments.ts'
 import { WONDERS } from '../data/wonders.ts'
-import { afieldOf } from '../engine/city/city.ts'
+import { afieldOf, unhappyPerUnit } from '../engine/city/city.ts'
 import { chosenGovernment, governmentOf, revolutionBar, revolutionOf } from '../engine/city/government.ts'
 import { wonderCity, wonderHolder } from '../engine/city/wonders.ts'
 import { hasMet } from '../engine/game/game.ts'
@@ -46,6 +46,7 @@ export function GovernmentDialog({ game, locked, cityName, onRevolution, onClose
   const held = game.cities[player]?.length ?? 0
   const afield = afieldOf(game, player)
   const unrest = unrestOf(ruling, afield)
+  const perUnit = unhappyPerUnit(game, player, -1)
   const corrupt = corruptionOf(ruling, held)
   const mine = WONDERS.filter((wonder) => wonderHolder(game, wonder.id) === player).length
   /** Where a wonder stands, in words. */
@@ -83,12 +84,12 @@ export function GovernmentDialog({ game, locked, cityName, onRevolution, onClose
             : `Your nation is a ${now.name.toLowerCase()}`}
         </p>
         <p className={unrest > 0 ? 'is-warning' : 'muted'}>
-          Army outside your cities: {afield} of {ruling.peaceUnits} in peace
+          Army outside your cities: {ruling.peaceUnits === null ? afield : `${afield} of ${ruling.peaceUnits} in peace`}
           {unrest > 0 && ` · ${unrest} more unhappy in every city`}{' '}
           <Hint>
-            A {ruling.name.toLowerCase()} holds {ruling.peaceUnits === 0 ? 'no' : ruling.peaceUnits} military units outside its cities in
-            peace. Units standing in a city of yours do not count. Past that, one more citizen is unhappy in every city of yours for every{' '}
-            {UNREST_STEP} units beyond, or part of {UNREST_STEP}.
+            {ruling.peaceUnits === null
+              ? `In a ${ruling.name.toLowerCase()} each military unit outside your cities makes ${perUnit === 1 ? '1 citizen' : `${perUnit} citizens`} unhappy in the city it is homed to${perUnit < ruling.afieldUnhappy ? ', with your Assembly Hall' : ''}. Units standing in a city of yours do not count, nor does a unit with no home.`
+              : `A ${ruling.name.toLowerCase()} holds ${ruling.peaceUnits} military units outside its cities in peace. Units standing in a city of yours do not count. Past that, one more citizen is unhappy in every city of yours for every ${UNREST_STEP} units beyond, or part of ${UNREST_STEP}.`}
           </Hint>
         </p>
         <p className={corrupt > 0 ? 'is-warning' : 'muted'}>

@@ -4,8 +4,8 @@
  * Every nation starts as a chiefdom. Each other government comes with a
  * discovery. A government says how many military units the nation holds
  * outside its cities in peace (its standing army), how well the land is worked and what its Trade is worth,
- * how many cities it rules well and how corrupt it is past that, how a war sits with the people, how far
- * one rate can be pushed, and how well soldiers in a city keep order.
+ * how many cities it rules well and how corrupt it is past that, how far one rate can be pushed, and how
+ * well soldiers in a city keep order.
  *
  * Changing government takes a revolution: for a few turns the nation is
  * ruled as a chiefdom and makes no science, and then the new government
@@ -40,15 +40,22 @@ export interface GovernmentDef {
    * its standing army.
    * With more, citizens are born unhappy in every one of its cities: 1 for
    * every `UNREST_STEP` units beyond, or part of that many. A unit standing
-   * in a city of its nation is at peace and is not counted.
+   * in a city of its nation is at peace and is not counted. Null for a
+   * government that counts them by `afieldUnhappy` instead.
    */
-  readonly peaceUnits: number
+  readonly peaceUnits: number | null
+  /**
+   * The citizens each military unit outside the nation's cities makes
+   * unhappy in the city it is homed to, as in Civilization (22 December
+   * 2026, the user's): 1 in a republic and 2 in a democracy, in peace and at
+   * war. A unit with no home upsets nobody. 0 for the two that hold a
+   * standing army.
+   */
+  readonly afieldUnhappy: number
   /** The cities it rules without corruption. */
   readonly ruledCities: number
   /** For each city beyond those, what every city of the nation loses of its Production and of its Trade, in percent. */
   readonly corruption: number
-  /** Citizens more who are unhappy in every city while the nation is at war. */
-  readonly warUnhappy: number
   /** The unhappy citizens each unit in a city makes content. */
   readonly calmPerUnit: number
   /** Its cities can celebrate We Love the President's Day (PLAN.md, decision 171). */
@@ -73,9 +80,9 @@ export const GOVERNMENTS: readonly GovernmentDef[] = [
     richTrade: 0,
     poorLand: true,
     peaceUnits: 6,
+    afieldUnhappy: 0,
     ruledCities: 4,
     corruption: 4,
-    warUnhappy: 0,
     calmPerUnit: 1,
     celebrates: false,
     peaceHold: 0,
@@ -90,9 +97,9 @@ export const GOVERNMENTS: readonly GovernmentDef[] = [
     richTrade: 0,
     poorLand: true,
     peaceUnits: 8,
+    afieldUnhappy: 0,
     ruledCities: 6,
     corruption: 3,
-    warUnhappy: 0,
     calmPerUnit: 0,
     celebrates: false,
     peaceHold: 3,
@@ -106,14 +113,14 @@ export const GOVERNMENTS: readonly GovernmentDef[] = [
     tradeBonus: 1,
     richTrade: 0,
     poorLand: false,
-    peaceUnits: 6,
+    peaceUnits: null,
+    afieldUnhappy: 1,
     ruledCities: 8,
     corruption: 3,
-    warUnhappy: 1,
     calmPerUnit: 0,
     celebrates: true,
     peaceHold: 6,
-    text: 'The land gives all it has: no hex gives less for being rich. +1 Trade from every worked hex that gives Trade. A standing army of 6: holds 6 military units outside its cities in peace. At war, 1 more citizen is unhappy in every city, and units in a city calm nobody. Rules 8 cities without corruption; each city more costs every city 3%. Keeps a peace 6 turns before it can break it. A city of 3 or more with no unhappy citizens, and at least as many happy citizens as content ones (those off the land count as content), celebrates We Love the President\'s Day: it grows by 1 citizen every turn it has Food to spare.',
+    text: 'The land gives all it has: no hex gives less for being rich. +1 Trade from every worked hex that gives Trade. Each military unit outside its cities makes 1 citizen unhappy in the city it is homed to, and units in a city calm nobody. Rules 8 cities without corruption; each city more costs every city 3%. Keeps a peace 6 turns before it can break it. A city of 3 or more with no unhappy citizens, and at least as many happy citizens as content ones (those off the land count as content), celebrates We Love the President\'s Day: it grows by 1 citizen every turn it has Food to spare.',
   },
   {
     id: Government.Democracy,
@@ -123,14 +130,14 @@ export const GOVERNMENTS: readonly GovernmentDef[] = [
     tradeBonus: 1,
     richTrade: 1,
     poorLand: false,
-    peaceUnits: 0,
+    peaceUnits: null,
+    afieldUnhappy: 2,
     ruledCities: 20,
     corruption: 1,
-    warUnhappy: 2,
     calmPerUnit: 0,
     celebrates: true,
     peaceHold: 15,
-    text: 'The land gives all it has: no hex gives less for being rich. +1 Trade from every worked hex that gives Trade, and 1 more again from a hex that gives 3 or more with that. No standing army: every military unit that leaves a city brings unrest. At war, 2 more citizens are unhappy in every city, and units in a city calm nobody. Keeps a peace 15 turns before it can break it. Rules 20 cities without corruption; each city more costs every city 1%. A city of 3 or more with no unhappy citizens, and at least as many happy citizens as content ones (those off the land count as content), celebrates We Love the President\'s Day: it grows by 1 citizen every turn it has Food to spare.',
+    text: 'The land gives all it has: no hex gives less for being rich. +1 Trade from every worked hex that gives Trade, and 1 more again from a hex that gives 3 or more with that. Each military unit outside its cities makes 2 citizens unhappy in the city it is homed to, and units in a city calm nobody. Keeps a peace 15 turns before it can break it. Rules 20 cities without corruption; each city more costs every city 1%. A city of 3 or more with no unhappy citizens, and at least as many happy citizens as content ones (those off the land count as content), celebrates We Love the President\'s Day: it grows by 1 citizen every turn it has Food to spare.',
   },
 ]
 
@@ -144,9 +151,9 @@ export function governmentDef(id: number): GovernmentDef {
 /** Past the military units a government holds in peace outside its cities, every this many more (or part of that many) make 1 more citizen unhappy in every city of the nation. */
 export const UNREST_STEP = 4
 
-/** How many citizens are born unhappy in every city of a nation with this many military units outside its cities. */
+/** How many citizens are born unhappy in every city of a nation with this many military units outside its cities, under a government that holds a standing army. */
 export function unrestOf(rule: GovernmentDef, units: number): number {
-  return units > rule.peaceUnits ? Math.ceil((units - rule.peaceUnits) / UNREST_STEP) : 0
+  return rule.peaceUnits !== null && units > rule.peaceUnits ? Math.ceil((units - rule.peaceUnits) / UNREST_STEP) : 0
 }
 
 /** Corruption never takes more than this, in percent. */

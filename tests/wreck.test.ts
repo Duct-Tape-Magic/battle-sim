@@ -232,7 +232,7 @@ describe('a vehicle’s attacks', () => {
     }
     expect(state.treasury).toEqual([1000, 0])
     expect(battleText(attack(ground, from(tank(MIDDLE, 3))).report, 0, 'field').outcome).toContain(
-      'It has no attacks left: it is refilled in a city of yours or aboard an aircraft carrier, for 60 money.',
+      'It has no attacks left: it is refilled in a city or at a watchtower of yours, or aboard an aircraft carrier, for 60 money.',
     )
     // With none left it attacks nothing, whatever stands beside it.
     const beside = { ...state, units: [...state.units.map((one) => ({ ...one, movesLeft: 4 })), unit(9, 1, EAST)] }

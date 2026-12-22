@@ -49,8 +49,8 @@ export function fuelWords(unit: Unit, paid: number): string {
   // One that attacked from its base is given the attack back there and then, for its share of the whole price.
   if (paid > 0) return ` It was ${isAircraft(unit) ? 'refuelled' : 'refilled'} for ${paid} money.`
   if (attacksLeft(unit) > 1) return ''
-  // A vehicle: it is refilled in a city of its nation or aboard a carrier, and until then it moves and defends but does not attack.
-  if (!isAircraft(unit)) return ` It has no attacks left: it is refilled in a city of yours or aboard an aircraft carrier, for ${refuelPrice(unit)} money.`
+  // A vehicle: it is refilled in a city or at a watchtower of its nation or aboard a carrier, and until then it moves and defends but does not attack.
+  if (!isAircraft(unit)) return ` It has no attacks left: it is refilled in a city or at a watchtower of yours, or aboard an aircraft carrier, for ${refuelPrice(unit)} money.`
   if (isAloft(unit)) return ` It has no attacks left: it must land at a base, where it is refuelled for ${refuelPrice(unit)} money.`
   return ` It has no attacks left: it waits at its base until you have ${refuelPrice(unit)} money to refuel it.`
 }

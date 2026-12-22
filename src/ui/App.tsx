@@ -24,7 +24,7 @@ import type { Trade } from '../engine/city/build.ts'
 import { allAutoBuilds, autoBuilds, setAutoBuilds } from '../engine/city/governor.ts'
 import { setCityForest, setNationForest } from '../engine/units/forest.ts'
 import type { ForestShare } from '../engine/units/forest.ts'
-import { budgetOf, partsBuilt, ratesOf } from '../engine/city/city.ts'
+import { budgetOf, inDisorder, partsBuilt, ratesOf } from '../engine/city/city.ts'
 import type { TurnEvent } from '../engine/city/turn.ts'
 import {
   hasMet,
@@ -71,6 +71,7 @@ import {
 import type { Work } from '../engine/units/settlers.ts'
 import { drillOf, setDrill } from '../engine/units/training.ts'
 import { board, getOff, getOffBar, planesToBoard, unitsToPickUp } from '../engine/units/airlift.ts'
+import { buildTower, isSentinel, towerAt, towerBar } from '../engine/units/towers.ts'
 import { cargoOf, isAircraft, isAloft, isCaravan, isSettlers, seatsOf, unitName, unitWeapon } from '../engine/units/unit.ts'
 import { flightNews, fuelWords } from './battleText.ts'
 import type { Build, Unit } from '../engine/units/unit.ts'
@@ -79,7 +80,7 @@ import { buildMapImage, repaintMapImage } from '../render/mapImage.ts'
 import type { MapImage } from '../render/mapImage.ts'
 import { DOUBLE_TIME } from '../render/mapView.ts'
 import type { MapLabel, MapUnit, MapView } from '../render/mapView.ts'
-import { citySprite, garrisonSprite, hutSprite, unitSprite } from '../render/unitSprites.ts'
+import { citySprite, garrisonSprite, hutSprite, towerSprite, unitSprite } from '../render/unitSprites.ts'
 import { NewsCard } from './NewsCard.tsx'
 import type { News } from './NewsCard.tsx'
 import { CityDialog } from './CityDialog.tsx'
@@ -92,6 +93,7 @@ import { NationsDialog } from './NationsDialog.tsx'
 import { PowerDialog } from './PowerDialog.tsx'
 import { NewGameDialog } from './NewGameDialog.tsx'
 import { SaveDialog } from './SaveDialog.tsx'
+import { disasterNews } from './disasterText.ts'
 import { ScienceDialog } from './ScienceDialog.tsx'
 import { readSetup, setupFor, writeSetup } from './setup.ts'
 import type { SetupChoice } from './setup.ts'
@@ -432,6 +434,15 @@ export function App() {
         : [],
     [development, names, explored],
   )
+  // The cities in disorder that the player can see: a riot plays over each. A city whose citizens place themselves never
+  // is, so of the rivals' cities only one that does not is looked at.
+  const riots = useMemo(
+    () =>
+      game.towns
+        .filter((town) => explored[town.hex] === 1 && (!town.auto || ownsCity(game, game.player, town.hex)) && inDisorder(ground, game, town))
+        .map((town) => town.hex),
+    [ground, game, explored],
+  )
   const home = useMemo(() => opening.units.find((unit) => unit.owner === opening.player)?.hex ?? -1, [opening])
 
   const unit = useMemo(() => {
@@ -481,6 +492,11 @@ export function App() {
         })),
     [game.towns, explored, holders],
   )
+  // The watchtowers on the land the player has explored, each in the colour of whoever holds it.
+  const towerBoxes = useMemo<readonly MapUnit[]>(
+    () => (game.towers ?? []).filter((tower) => explored[tower.hex] === 1 && development.cityAt[tower.hex] < 0).map((tower) => ({ hex: tower.hex, picture: towerSprite(game.nations[tower.owner]?.color ?? 0) })),
+    [game.towers, game.nations, explored, development],
+  )
   // The huts nobody has opened, on the land the player has explored.
   const hutBoxes = useMemo<readonly MapUnit[]>(
     () => (game.huts ?? []).filter((hex) => explored[hex] === 1).map((hex) => ({ hex, picture: hutSprite() })),
@@ -493,6 +509,7 @@ export function App() {
     const drawn = game.units.filter((one) => one.id !== marching && knows(one))
     return [
       ...hutBoxes,
+      ...towerBoxes,
       ...cityBoxes,
       ...drawnStacks(ground, drawn, unitId).map(({ hex, top, count, faded, aloft }) => ({
         hex,
@@ -500,7 +517,7 @@ export function App() {
         raised: aloft,
       })),
     ]
-  }, [ground, game, knows, unitId, marching, cityBoxes, hutBoxes])
+  }, [ground, game, knows, unitId, marching, cityBoxes, hutBoxes, towerBoxes])
   /** How many of the player's units still wait for orders this turn. */
   const waiting = useMemo(() => (over ? 0 : waitingUnits(game, passed).length), [game, passed, over])
 
@@ -693,6 +710,19 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [ground, game, unit, over],
   )
+
+  // Why the selected Sentinel cannot build a watchtower here, '' if it can, or null for any other unit.
+  const lookoutBar = useMemo(() => (unit && isSentinel(unit) ? towerBar(ground, game, unit) : null), [ground, game, unit])
+  const handleTower = useCallback(() => {
+    if (!unit || !free()) return
+    const next = buildTower(ground, game, unit.id)
+    if (!next) return
+    setGame(next)
+    setUnitId(-1)
+    playSound('build')
+    setSeek(1)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ground, game, unit, over])
 
   const handleFound = useCallback(() => {
     if (!unit || !free()) return
@@ -1056,6 +1086,8 @@ export function App() {
               text: `There was no money for upkeep: the ${buildingDef(event.building).name} in ${named(event.hex)} has fallen into ruin.`,
               good: false,
             }
+          case 'disaster':
+            return disasterNews(event, named(event.hex))
           case 'starved':
             return { text: `${named(event.hex)} is starving and is down to ${event.citizens} citizens.`, good: false }
           case 'grew':
@@ -1286,6 +1318,7 @@ export function App() {
         const happened = (kind: string): boolean => end.events.some((event) => event.kind === kind)
         if (happened('revolt')) playSound('cityLost')
         else if (end.events.some((event) => (event.kind === 'disorder' && event.on) || event.kind === 'riots')) playSound('disorder')
+        else if (end.events.some((event) => event.kind === 'disaster' && event.stopped === '')) playSound('bad')
         else if (happened('starved') || happened('unpaid') || happened('hungry') || happened('homeless')) playSound('bad')
         else if (happened('discovered')) playSound('discover')
         else if (happened('celebrated')) playSound('celebrate')
@@ -1656,7 +1689,7 @@ export function App() {
     let done = passed
     if (unit && awaitsOrders(unit) && !passed.has(unit.id)) {
       // It has Movement left. If there is anything it could do with it, it keeps the player's attention.
-      const idle = marks.length === 0 && targets.length === 0 && works.length === 0 && cityBar !== '' && errands.length === 0 && bombs.length === 0
+      const idle = marks.length === 0 && targets.length === 0 && works.length === 0 && cityBar !== '' && lookoutBar !== '' && errands.length === 0 && bombs.length === 0
       if (!idle && seek === 1) return
       // A unit that can do nothing where it stands is not come back to this turn.
       if (idle) {
@@ -1670,7 +1703,7 @@ export function App() {
     setUnitId(next.id)
     // The map goes to it: unless it is already well in view, it is put in the middle of the screen.
     view.focus(next.hex)
-  }, [seek, view, marching, enemyMoving, cityShown, talk, idleCities, over, unit, passed, later, marks, targets, works, cityBar, errands, bombs, ground, game, selected, home])
+  }, [seek, view, marching, enemyMoving, cityShown, talk, idleCities, over, unit, passed, later, marks, targets, works, cityBar, lookoutBar, errands, bombs, ground, game, selected, home])
 
   // A city with nothing to build: instead of being told, the player is taken to its screen, where the
   // buttons that give it an order flash. One city at a time, each once a turn, after whatever is playing
@@ -1750,6 +1783,10 @@ export function App() {
           handleRehome()
           return true
         case 'found':
+          if (lookoutBar === '') {
+            handleTower()
+            return true
+          }
           if (cityBar !== '') return false
           handleFound()
           return true
@@ -1858,6 +1895,8 @@ export function App() {
     errands,
     bombs,
     cityBar,
+    lookoutBar,
+    handleTower,
     wreckLabel,
     fight,
     march,
@@ -1932,6 +1971,7 @@ export function App() {
           marks={marks}
           bases={bases}
           targets={targets}
+          riots={riots}
           explored={explored}
           focus={home}
           onTap={handleTap}
@@ -1970,6 +2010,7 @@ export function App() {
           development={development}
           index={selected}
           known={selected < 0 || explored[selected] === 1}
+          tower={selected >= 0 && explored[selected] === 1 ? (game.nations[towerAt(game, selected)?.owner ?? -1]?.name ?? '') : ''}
           hut={selected >= 0 && explored[selected] === 1 && (game.huts ?? []).includes(selected)}
           cityPanel={
             selectedTown && (
@@ -1996,6 +2037,8 @@ export function App() {
                 onWork={handleWork}
                 foundBar={!over ? cityBar : null}
                 onFound={handleFound}
+                towerBar={!over ? lookoutBar : null}
+                onTower={handleTower}
                 autoCity={autoCityName}
                 onAuto={handleAutoSettlers}
                 onDisband={handleDisband}

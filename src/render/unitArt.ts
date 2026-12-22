@@ -884,10 +884,19 @@ const GOODS = sprite(9, [
   '...........BBBBBB...',
 ])
 
+/** What a Sentinel looks through: a brass spyglass, held up to the eye. */
+const SPYGLASS = sprite(2, [
+  '..............yyyY..',
+  '..........YyyYyyyY..',
+  '..........YyyYyyyY..',
+  '..............yyyY..',
+])
+
 /** What soldiers with no weapon hold in place of one. */
 const CARRIED: Readonly<Record<number, Sprite>> = {
   [Soldier.Settlers]: SHOVEL,
   [Soldier.Caravan]: GOODS,
+  [Soldier.Sentinel]: SPYGLASS,
 }
 
 /** A mounted figure keeps its upper half and sits on this. */
@@ -1051,6 +1060,16 @@ const DRESS: Readonly<Record<SoldierId, Dress>> = {
     boots: 0x3a2c22,
     eye: SKIN_SHADE,
     hats: [hat(PADDED, 0xe8ecf1), hat(PADDED, 0xe8ecf1), hat(PADDED, 0xe8ecf1), hat(PADDED, 0xe8ecf1)],
+  },
+  // A Sentinel: a long grey cloak with a red sash, and a hood.
+  [Soldier.Sentinel]: {
+    coat: 0x7c8794,
+    strap: 0xb8402f,
+    belt: 0xb8402f,
+    trousers: 0x5d6773,
+    boots: 0x3a2c22,
+    eye: SKIN_SHADE,
+    hats: [hat(HOOD, 0x5d6773), hat(HOOD, 0x5d6773), hat(HOOD, 0x5d6773), hat(HOOD, 0x5d6773)],
   },
   // Militia wear their own clothes: undyed cloth, a rope belt, no trim, and a cap.
   [Soldier.Militia]: {
