@@ -138,6 +138,8 @@ function steppingOf(ground: Ground): Stepping {
     if (latest) carryOver(ground, latest, kept)
     STEPPING.set(development.roads, kept)
   }
+  // The land has changed: the ways found over it as it was are not asked for again, and in a long game they come to gigabytes.
+  if (latest !== kept) latest?.routes.clear()
   latest = kept
   return kept
 }
