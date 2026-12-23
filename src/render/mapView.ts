@@ -507,6 +507,13 @@ export class MapView {
     this.invalidate()
   }
 
+  /** Finish at once whatever is playing out on the map: the glide, then the march or the fight that waited for it. */
+  hurry(): void {
+    this.stopSlide()
+    this.endMarch()
+    this.endClash()
+  }
+
   private endMarch(): void {
     const march = this.march
     if (!march) return

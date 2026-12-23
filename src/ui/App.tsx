@@ -129,6 +129,8 @@ const CITY_LOST_PAUSE = 1100
  * 2026), of which the unit walks its stretch for the first and stands where it stopped for the second.
  */
 const RIVAL_WALK_TIME = 70
+/** The moves of the rivals made on the map one straight after another before the page takes a breath. */
+const STEPS_ON_END = 400
 const RIVAL_STAND_TIME = 30
 const NO_WORKS: readonly Work[] = []
 const NO_PLANES: readonly Unit[] = []
@@ -330,7 +332,7 @@ export function App() {
   const [enemyMoving, setEnemyMoving] = useState(false)
   /** A fight or the enemy's turn is playing out on the map: nothing may be ordered until it is over. */
   const fighting = useRef(false)
-  /** The player has asked for the rest of the rivals' moves of this turn to be shown at once. */
+  /** The player has asked for the rest of the rivals' moves of this turn to be skipped: nothing more of them is shown. */
   const skipping = useRef(false)
   /** Counts the games shown: a rivals' turn worked out for a game that has since been replaced is dropped. */
   const gameShown = useRef(0)
@@ -1254,8 +1256,12 @@ export function App() {
    * map, a move or a fight at a time, showing only what the player's units can see.
    */
   const handleEndTurn = useCallback(() => {
-    // Asked again while the rivals' moves are being shown: the rest of them are shown at once.
-    if (fighting.current) skipping.current = true
+    // Asked again while the rivals' moves are being shown: the rest of them are skipped, the one that plays out now too.
+    if (enemyMoving) {
+      skipping.current = true
+      view?.hurry()
+      return
+    }
     if (fighting.current || over || talk !== null) return
     skipping.current = false
     const player = game.player
@@ -1355,9 +1361,26 @@ export function App() {
         finish()
         return
       }
-      const play = (index: number): void => {
+      /** The attacks on the player that were skipped, by the rival: how many, and the units each side lost in them. */
+      const skipped = new Map<number, { fights: number; lost: number; destroyed: number }>()
+      const play = (index: number, rested = false): void => {
+        // Moves nobody sees follow one another without a pause, each called from the last: in a turn of thousands the browser would
+        // run out of room for that, so every so often a new start is made.
+        if (index % STEPS_ON_END === STEPS_ON_END - 1 && !rested) {
+          window.setTimeout(() => {
+            if (gameShown.current === mine) play(index, true)
+          }, 0)
+          return
+        }
         const step: TurnStep | undefined = end.steps[index]
         if (!step) {
+          // Nobody saw them: what they came to is told.
+          const units = (count: number): string => (count === 1 ? '1 unit' : `${count} units`)
+          const told = [...skipped].map(([rival, { fights, lost, destroyed }]) => ({
+            text: `${who(rival)} attacked you ${fights === 1 ? 'once' : `${fights} times`}: you lost ${units(lost)} and destroyed ${units(destroyed)}.`,
+            good: lost === 0,
+          }))
+          if (told.length > 0) setNews((list) => [...list, ...told])
           finish()
           return
         }
@@ -1388,7 +1411,7 @@ export function App() {
           }
           /** The unit is seen to walk the stretch, and only then is the move made on the map: a city it takes changes colour as it walks in. */
           const walk = (then: () => void): void => {
-            if (stretch.length < 2) {
+            if (stretch.length < 2 || skipping.current) {
               made()
               then()
               return
@@ -1411,10 +1434,10 @@ export function App() {
               if (gameShown.current === mine) play(index + 1)
             }, pause)
           }
-          if (fromPlayer) {
+          if (fromPlayer && !skipping.current) {
             // The view goes to the city that falls: the unit walks in, and the view stays a moment on the city in its taker's colour.
             view.panTo(fallen[0], () => {
-              if (gameShown.current === mine) walk(() => next(CITY_LOST_PAUSE))
+              if (gameShown.current === mine) walk(() => next(skipping.current ? 0 : CITY_LOST_PAUSE))
             })
             return
           }
@@ -1446,7 +1469,7 @@ export function App() {
           const { report: raid } = step
           show(step.game, holderOf(step.game, raid.city) === player ? [raid.unit.id] : NO_UNITS)
           if (holderOf(step.game, raid.city) === player) {
-            view.focus(raid.city)
+            if (!skipping.current) view.focus(raid.city)
             const name = development.cities[development.cityAt[raid.city]]?.name ?? 'your city'
             const left = townAt(step.game, raid.city)?.citizens ?? 0
             const text = raid.won
@@ -1468,11 +1491,28 @@ export function App() {
           play(index + 1)
           return
         }
+        /** The fight is not shown: it is done, and counted for the news. */
+        const skip = (): void => {
+          const rival = result.attacker.owner === player ? result.defender.owner : result.attacker.owner
+          const count = skipped.get(rival) ?? { fights: 0, lost: 0, destroyed: 0 }
+          for (const one of result.destroyed) count[one.owner === player ? 'lost' : 'destroyed'] += 1 + (one.cargo?.length ?? 0)
+          skipped.set(rival, { ...count, fights: count.fights + 1 })
+          show(step.game, [result.attacker.id, result.defender.id, ...result.stack.map((one) => one.id)])
+          play(index + 1)
+        }
+        if (skipping.current) {
+          skip()
+          return
+        }
         // The view goes to where the attack falls, and the fight is played there. Nothing is written of it.
         const hex = result.hex
         const left = unitsAt(step.game, hex)
         view.panTo(hex, () => {
           if (gameShown.current !== mine) return
+          if (skipping.current) {
+            skip()
+            return
+          }
           setMarching(result.attacker.id)
           playSound(fightSound(unitWeapon(result.attacker)))
           view.playClash(
@@ -1499,7 +1539,7 @@ export function App() {
       }
       play(0)
     })
-  }, [ground, game, development, view, over, talk, world, turnNews, cityNews, clearReport])
+  }, [ground, game, development, view, over, talk, world, turnNews, cityNews, clearReport, enemyMoving])
 
   /** The player has won, and goes on with the game. It is saved as they do. */
   const handlePlayOn = useCallback(() => {

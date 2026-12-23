@@ -205,10 +205,11 @@ export function TopBar(props: Props) {
         onKeyUp={(e) => {
           if (e.key === ' ') e.preventDefault()
         }}
-        disabled={props.over}
+        // While the rivals move it skips their moves, whatever one of them has just said or the game has come to.
+        disabled={props.over && !props.enemyMoving}
         title={
           props.enemyMoving
-            ? `Your rivals are moving: each move your units can see is shown in turn. Press to show the rest at once${props.keyOf('end-turn')}`
+            ? `Your rivals are moving: each move your units can see is shown in turn. Press to skip the rest${props.keyOf('end-turn')}`
             : `End the turn: your rivals move, then your cities grow, build and pay their tax, and your units get their Movement back${props.keyOf('end-turn')}${
                 props.waiting > 0 ? '. Units that wait for orders are left where they are' : ''
               }`
