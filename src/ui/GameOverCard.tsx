@@ -24,13 +24,15 @@ interface Props {
   turns: number
   /** Every nation still in the game and its score, the highest first: shown when the scores decided it. */
   scores: readonly ScoreLine[]
+  /** Go on with the game that was won. */
+  onPlayOn: () => void
   onPlayAgain: () => void
   /** Open the game creation menu on a new random world. */
   onNewGame: () => void
 }
 
 /** The end of a game: who won, and what to do next. */
-export function GameOverCard({ won, how, winner, turns, scores, onPlayAgain, onNewGame }: Props) {
+export function GameOverCard({ won, how, winner, turns, scores, onPlayOn, onPlayAgain, onNewGame }: Props) {
   const count = turns === 1 ? '1 turn' : `${turns} turns`
   const share = Math.round(SUPERPOWER_SHARE * 100)
   const lines: Record<Ending, readonly [string, string]> = {
@@ -62,6 +64,11 @@ export function GameOverCard({ won, how, winner, turns, scores, onPlayAgain, onN
         </ol>
       )}
       <div className="game-over-actions">
+        {won && (
+          <button type="button" className="button is-on" onClick={onPlayOn}>
+            Play on
+          </button>
+        )}
         <button type="button" className="button" onClick={onPlayAgain}>
           Play this world again
         </button>

@@ -13,7 +13,7 @@ interface Props {
 
 const WIDTH = 640
 const HEIGHT = 300
-const LEFT = 48
+const LEFT = 56
 const RIGHT = 12
 const TOP = 10
 const BOTTOM = 26

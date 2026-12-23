@@ -16,6 +16,8 @@ import { discoveryDef } from '../data/discoveries.ts'
 import { Improvement, improvementDef } from '../data/improvements.ts'
 import { terrainDef } from '../data/terrain.ts'
 import { askPeace, settleMeetings } from '../engine/ai/diplomacyAi.ts'
+import { playOn } from '../engine/ai/skirmishAi.ts'
+import { withFinalPower } from '../engine/game/power.ts'
 import { askTrade } from '../engine/bots/diplomacy.ts'
 import type { TurnStep } from '../engine/ai/skirmishAi.ts'
 import { answerTalk, declareWar, meetingPlace } from '../engine/diplomacy/diplomacy.ts'
@@ -1307,7 +1309,7 @@ export function App() {
         }
         // The end is near: the game stops when turn 600 ends.
         const left = END_TURN - end.game.turn
-        if (END_WARNINGS.includes(left)) {
+        if (END_WARNINGS.includes(left) && end.game.playOn !== true) {
           told.push({
             text: `${left} turns are left: the game ends when turn ${END_TURN} ends, and the highest score wins. See Nations for the scores.`,
             good: true,
@@ -1498,6 +1500,23 @@ export function App() {
       play(0)
     })
   }, [ground, game, development, view, over, talk, world, turnNews, cityNews, clearReport])
+
+  /** The player has won, and goes on with the game. It is saved as they do. */
+  const handlePlayOn = useCallback(() => {
+    if (fighting.current || winnerOf(game) !== game.player) return
+    const on = playOn(ground, game)
+    clearReport()
+    setGame(on.game)
+    autosave(world, { ...on.game, sightings: seen.current.list })
+    if (on.events !== null) {
+      // It was won as a turn ended: the next has begun, and what happened as it did is told.
+      const told = turnNews(on.events, on.ground.development, (nation) => game.nations[nation]?.name ?? 'A rival')
+      if (told.length > 0) setNews(told)
+      setPassed(NO_IDS)
+      setLater(NO_HEXES)
+    }
+    setSeek(1)
+  }, [ground, game, world, turnNews, clearReport])
 
   /** Answer what a rival's ruler has said. */
   const handleAnswer = useCallback(
@@ -1975,6 +1994,7 @@ export function App() {
           (_, nation) => nation !== game.player && inPlay(game, nation) && relationOf(game, game.player, nation) === Relation.War,
         )}
         turn={game.turn}
+        playOn={game.playOn === true}
         cities={game.cities[game.player].length}
         allCities={development.cities.length}
         onEndTurn={handleEndTurn}
@@ -2027,6 +2047,7 @@ export function App() {
               .map((nation, id) => ({ name: nation.name, score: scoreOf(game, id), you: id === game.player, id }))
               .filter((line) => inPlay(game, line.id))
               .sort((a, b) => b.score - a.score || a.id - b.id)}
+            onPlayOn={handlePlayOn}
             onPlayAgain={playAgain}
             onNewGame={() => setDialog({ seed: randomSeed(), size: world.size })}
           />
@@ -2188,7 +2209,7 @@ export function App() {
             onClose={closeNations}
           />
         )}
-        {powerOpen && <PowerDialog game={game} onClose={closePower} />}
+        {powerOpen && <PowerDialog game={over && !enemyMoving ? withFinalPower(ground, game) : game} onClose={closePower} />}
         {talk && !enemyMoving && <TalkDialog game={game} talk={talk} onAnswer={handleAnswer} />}
         {savesOpen && (
           <SaveDialog

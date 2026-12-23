@@ -13,7 +13,7 @@
 import { priceOfDiscovery } from '../../data/discoveries.ts'
 import { outputOf } from '../city/city.ts'
 import { militaryWorth } from '../units/worth.ts'
-import { inPlay } from './game.ts'
+import { inPlay, timeUp } from './game.ts'
 import type { GameState, Ground } from './game.ts'
 
 /** The three graphs, in the order the Power window shows them. */
@@ -60,6 +60,22 @@ export function recordPower(ground: Ground, game: GameState, turn: number): Game
   const now = powersNow(ground, game)
   const longer = (kind: PowerKind): number[][] => game.nations.map((_, nation) => [...(before?.[kind][nation] ?? []), now[kind][nation]])
   return { ...game, powers: { from: before?.from ?? turn, military: longer('military'), tech: longer('tech'), civil: longer('civil') } }
+}
+
+/**
+ * A game that has ended, with the powers it ended on at the end of the
+ * graphs. A turn is written down as it ends, and a game won in the middle
+ * of one stops before that: the graphs would show the world as it stood
+ * a turn earlier, with the last rival still in it. A game that ended as
+ * its turn did, or with turn 600, has them written down already.
+ */
+export function withFinalPower(ground: Ground, game: GameState): GameState {
+  return turnWritten(game) || timeUp(game) ? game : recordPower(ground, game, game.turn)
+}
+
+/** Are the powers of the turn the game stands on written down: has that turn ended? */
+export function turnWritten(game: GameState): boolean {
+  return game.powers !== undefined && game.powers.from + (game.powers.military[0]?.length ?? 0) > game.turn
 }
 
 /** One nation's line on a graph: its power at the end of each turn from `from` on. */

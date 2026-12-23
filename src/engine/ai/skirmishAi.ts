@@ -71,7 +71,7 @@ import {
   winnerOf,
 } from '../game/game.ts'
 import type { GameState, Ground } from '../game/game.ts'
-import { recordPower } from '../game/power.ts'
+import { recordPower, turnWritten } from '../game/power.ts'
 import { seesUnit, sightOf, wouldSeeEnemy } from '../game/sight.ts'
 import { gridDistance } from '../hex/grid.ts'
 import type { Spread } from '../hex/path.ts'
@@ -1453,11 +1453,28 @@ export function endPlayerTurn(land: Ground, start: GameState): TurnEnd {
   // A game that has just ended stays on the turn it ended in.
   if (winnerOf(game) !== null) return { rested, steps, game, ground, events: [], income: 0, upkeep: 0 }
   // Turn 600 has ended: the scores are counted, and no turn begins.
-  if (start.turn + 1 >= END_TURN) {
+  if (start.turn + 1 >= END_TURN && game.playOn !== true) {
     return { rested, steps, game: { ...game, turn: start.turn + 1 }, ground, events: [], income: 0, upkeep: 0 }
   }
-  const began = startSide(ground, { ...game, turn: start.turn + 1 }, start.player)
+  return { rested, steps, ...beginTurn(ground, { ...game, turn: start.turn + 1 }) }
+}
+
+/** Begin the player's turn that the game now stands on. */
+function beginTurn(ground: Ground, game: GameState): Omit<TurnEnd, 'rested' | 'steps'> {
+  const began = startSide(ground, game, game.player)
   // An offer of a trade made in a rival's turn may be for what the player's cities have discovered since.
   const met = withoutStaleOffers(settleMeetings(began.ground, began.game))
-  return { rested, steps, game: met, ground: began.ground, events: began.events, income: began.income, upkeep: began.upkeep }
+  return { game: met, ground: began.ground, events: began.events, income: began.income, upkeep: began.upkeep }
+}
+
+/**
+ * Go on with a game the player has won (the user, 23 December 2026): the
+ * same turn goes on if it was won in the middle of one, and the next begins
+ * if it was won as a turn ended, by what the rivals did or by the scores
+ * after turn 600. `events` is null when no turn began.
+ */
+export function playOn(ground: Ground, won: GameState): { readonly game: GameState; readonly ground: Ground; readonly events: readonly TurnEvent[] | null } {
+  const game: GameState = { ...won, playOn: true }
+  if (won.turn >= END_TURN) return beginTurn(ground, game)
+  return turnWritten(won) ? beginTurn(ground, { ...game, turn: won.turn + 1 }) : { game, ground, events: null }
 }

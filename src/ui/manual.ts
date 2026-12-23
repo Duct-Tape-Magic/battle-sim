@@ -86,6 +86,7 @@ export const MANUAL: readonly Chapter[] = [
         `You win the moment your cities hold ${Math.round(SUPERPOWER_SHARE * 100)} in every 100 citizens in the world. The citizens of every city count, whoever holds it.`,
         'You win if you are the only nation left.',
         `Otherwise the game ends when turn ${END_TURN} ends, and the highest score wins: 10 for a city, 1 for a citizen, 1 for a unit, 5 for a discovery and 20 for a wonder.`,
+        'When you have won you may play on for as long as you like: nobody wins after that, and turn 600 ends nothing.',
         'You are out of the game when you lose your last city.',
       ),
       text('The Nations window (N) shows every nation you have met, its score and how you stand with it.'),

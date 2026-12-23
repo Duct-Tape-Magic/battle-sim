@@ -38,6 +38,8 @@ interface Props {
   atWar: boolean
   /** Turns played so far: 0 during the first turn. */
   turn: number
+  /** The player has won and plays on: the game has no last turn. */
+  playOn: boolean
   /** How many cities the player holds, and how many there are. */
   cities: number
   allCities: number
@@ -92,9 +94,13 @@ export function TopBar(props: Props) {
 
       <span
         className="year-value"
-        title={`The game is ${END_TURN} turns long. Every unit can spend its Movement once a turn. When turn ${END_TURN} ends, the highest score wins.`}
+        title={
+          props.playOn
+            ? 'You have won this game and play on: it has no end. Every unit can spend its Movement once a turn.'
+            : `The game is ${END_TURN} turns long. Every unit can spend its Movement once a turn. When turn ${END_TURN} ends, the highest score wins.`
+        }
       >
-        Turn {Math.min(props.turn + 1, END_TURN)} of {END_TURN}
+        {props.playOn ? `Turn ${props.turn + 1}` : `Turn ${Math.min(props.turn + 1, END_TURN)} of ${END_TURN}`}
       </span>
 
       <div className="spacer" />

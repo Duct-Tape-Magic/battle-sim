@@ -212,6 +212,8 @@ export interface GameState {
   readonly towers?: readonly Tower[]
   /** What the player has lost in battle and destroyed, kind by kind (units/results.ts). Absent means nothing yet. The rules never read it. */
   readonly battles?: readonly BattleLoss[]
+  /** The player has won, and plays on: nobody wins any more, and turn 600 ends nothing (`playOn` in ai/skirmishAi.ts). Absent means the game is still to be won. */
+  readonly playOn?: boolean
   /** The hexes of the huts nobody has opened yet (units/huts.ts). A game from before there were huts has none. */
   readonly huts?: readonly number[]
   /** What was found in every hut opened so far, in order: a handful in a whole game. */
@@ -767,9 +769,9 @@ function isSuperpower(game: GameState, nation: number): boolean {
   return game.nations.every((_, other) => (game.cities[other]?.length ?? 0) > 0 || !inPlay(game, other))
 }
 
-/** Has turn 600 ended? No turn is played from then on. */
+/** Has turn 600 ended? No turn is played from then on, unless the player has won and plays on. */
 export function timeUp(game: GameState): boolean {
-  return game.turn >= END_TURN
+  return game.turn >= END_TURN && game.playOn !== true
 }
 
 /** The parts of a nation's score: what it has of each thing that counts. */
@@ -812,7 +814,8 @@ export function scoreOf(game: GameState, nation: number): number {
  * the citizens in the world: the Dominant Superpower. When turn 600 ends
  * with neither, the nation in play with the highest score has won
  * (PLAN.md, section 3.13): between equal scores, the one that moves first.
- * (A game with nobody in it has no winner.)
+ * (A game with nobody in it has no winner.) A game the player has won
+ * and plays on has no winner any more: it goes on as long as they like.
  */
 export function winnerOf(game: GameState): number | null {
   // Asked again and again of the same game as units weigh their moves: the answer is kept for it.
@@ -824,6 +827,7 @@ export function winnerOf(game: GameState): number | null {
 const WINNERS = new WeakMap<GameState, number | null>()
 
 function winnerNow(game: GameState): number | null {
+  if (game.playOn === true) return null
   let last = -1
   let several = false
   let best = -1
