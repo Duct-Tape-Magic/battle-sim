@@ -195,6 +195,10 @@ export function TopBar(props: Props) {
         type="button"
         className={props.waiting === 0 && !props.enemyMoving && !props.over ? 'button end-turn second-row is-ready' : 'button end-turn second-row'}
         onClick={props.onEndTurn}
+        // Space gives a unit no orders: it never ends the turn, not even with the keyboard on this button (a browser presses a button as Space comes up).
+        onKeyUp={(e) => {
+          if (e.key === ' ') e.preventDefault()
+        }}
         disabled={props.over}
         title={
           props.enemyMoving

@@ -1721,6 +1721,32 @@ export function App() {
     view.focus(hex)
   }, [idleCities, view, marching, enemyMoving, cityShown, talk, scienceOpen, over, game])
 
+  // A button pressed with the mouse or a finger lets go of the keyboard. It would keep it otherwise, and the next Space,
+  // meant for a unit, would press it again: End turn above all. In a window the keyboard stays where it is.
+  useEffect(() => {
+    /** The last press was the mouse's or a finger's, not a key's. */
+    let pointed = false
+    const onDown = (): void => {
+      pointed = true
+    }
+    const onKey = (): void => {
+      pointed = false
+    }
+    const onClick = (e: MouseEvent): void => {
+      if (!pointed || !(e.target instanceof Element)) return
+      const pressed = e.target.closest('button, a, summary, input[type="checkbox"]')
+      if (pressed instanceof HTMLElement && !pressed.closest('[role="dialog"]')) pressed.blur()
+    }
+    window.addEventListener('pointerdown', onDown, true)
+    window.addEventListener('keydown', onKey, true)
+    window.addEventListener('click', onClick, true)
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true)
+      window.removeEventListener('keydown', onKey, true)
+      window.removeEventListener('click', onClick, true)
+    }
+  }, [])
+
   // The keyboard: every action has a key, and the player may change any of them (see keys.ts and the Keys window).
   // While a window is open the map's keys rest; the windows close themselves on Escape.
   useEffect(() => {
@@ -1849,8 +1875,9 @@ export function App() {
       const target = e.target
       if (target instanceof HTMLElement) {
         if (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return
-        // A button reached with the keyboard is pressed by Enter and Space, as everywhere.
-        if ((name === 'Enter' || name === 'Space') && /^(BUTTON|A|SUMMARY)$/.test(target.tagName) && target.matches(':focus-visible')) return
+        // A button reached with the keyboard is pressed by Enter and Space, as everywhere: but Space never ends the turn.
+        const endTurn = name === 'Space' && target.classList.contains('end-turn')
+        if ((name === 'Enter' || name === 'Space') && !endTurn && /^(BUTTON|A|SUMMARY)$/.test(target.tagName) && target.matches(':focus-visible')) return
       }
       const action = actionOf(bindings, name)
       if (action === null) return
