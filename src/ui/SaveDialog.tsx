@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { couldGoOnHomeScreen } from './device.ts'
 import { Hint } from './Hint.tsx'
 import type { GameState } from '../engine/game/game.ts'
 import { loadGame } from '../engine/game/save.ts'
@@ -13,11 +14,16 @@ interface Props {
   /** Whether the game's sounds are on, and the switch for them. */
   sound: boolean
   onToggleSound: () => void
+  /** Whether the map shows its grid and the names of its cities, and the switches for them. */
+  grid: boolean
+  onToggleGrid: () => void
+  names: boolean
+  onToggleNames: () => void
   onClose: () => void
 }
 
 /** Saving and loading: the game's own saves, saves under a name, and save files. */
-export function SaveDialog({ world, game, onLoad, onRestart, sound, onToggleSound, onClose }: Props) {
+export function SaveDialog({ world, game, onLoad, onRestart, sound, onToggleSound, grid, onToggleGrid, names, onToggleNames, onClose }: Props) {
   const [saves, setSaves] = useState(listSaves)
   const [name, setName] = useState('')
   const [note, setNote] = useState('')
@@ -106,7 +112,7 @@ export function SaveDialog({ world, game, onLoad, onRestart, sound, onToggleSoun
             return (
               <li key={one.id}>
                 <span className="save-name">
-                  {one.name === '' ? 'Saved by the game' : one.name}
+                  {one.name !== '' ? one.name : one.left ? 'Saved when you left' : 'Saved by the game'}
                   <span className="muted">
                     {one.date} · world {one.saved.seed} · {new Date(one.when).toLocaleString()}
                   </span>
@@ -143,8 +149,31 @@ export function SaveDialog({ world, game, onLoad, onRestart, sound, onToggleSoun
           <button type="button" className={sound ? 'button is-on' : 'button'} aria-pressed={sound} onClick={onToggleSound}>
             {sound ? 'Sound is on' : 'Sound is off'}
           </button>
-          <Hint>Short sounds for moves, fights and news. M switches them too.</Hint>
+          <Hint>Short sounds for moves, fights and news.</Hint>
         </div>
+
+        <h3 className="section-title">Map</h3>
+        <div className="field-row">
+          <button type="button" className={grid ? 'button is-on' : 'button'} aria-pressed={grid} onClick={onToggleGrid}>
+            {grid ? 'Grid is on' : 'Grid is off'}
+          </button>
+          <button type="button" className={names ? 'button is-on' : 'button'} aria-pressed={names} onClick={onToggleNames}>
+            {names ? 'City names are on' : 'City names are off'}
+          </button>
+        </div>
+
+        {couldGoOnHomeScreen() && (
+          <>
+            <h3 className="section-title">Home screen</h3>
+            <p>
+              Play it as an app{' '}
+              <Hint label="How to play it as an app">
+                In Safari, tap Share, then Add to Home Screen. The game then opens full screen from its own icon, and works with no internet.
+                It keeps its own saved games: to take this one along, press Save to a file here, and Load from a file there.
+              </Hint>
+            </p>
+          </>
+        )}
 
         <div className="dialog-actions">
           <button type="button" className="button" onClick={onRestart}>

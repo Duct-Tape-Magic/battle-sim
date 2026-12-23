@@ -1498,6 +1498,82 @@ select {
   }
 }
 
+/* A tablet held upright: words make way, so that End turn stays on the first row and the units that wait on the second. */
+@media (min-width: 681px) and (max-width: 900px) {
+  .brand-name,
+  .world-label,
+  .rate-rest {
+    display: none;
+  }
+
+  .rates {
+    gap: 2px;
+  }
+
+  .rate {
+    min-width: 0;
+    padding: 0 1px;
+  }
+
+  .button.research {
+    display: block;
+    max-width: calc(100vw - 490px);
+    padding: 0 8px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* A tablet held sideways: three of the windows go up beside End turn, so that two rows are enough and the map keeps the height. */
+@media (pointer: coarse) and (min-width: 901px) and (max-width: 1400px) {
+  .brand-name,
+  .world-label,
+  .rate-rest,
+  .hover-readout {
+    display: none;
+  }
+
+  .topbar {
+    column-gap: 6px;
+  }
+
+  .topbar .button:not(.square) {
+    padding: 0 8px;
+  }
+
+  .topbar .upper-button {
+    order: 0;
+  }
+
+  .second-row.end-turn {
+    order: 1;
+  }
+
+  .row-break {
+    order: 2;
+  }
+
+  .second-row {
+    order: 3;
+  }
+
+  .rates {
+    gap: 2px;
+  }
+
+  .rate {
+    min-width: 0;
+    padding: 0 1px;
+  }
+
+  .button.research {
+    display: block;
+    max-width: calc(100vw - 890px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
 /* The top bar holds a lot: on anything but a wide screen the tag line makes way. */
 @media (max-width: 1500px) {
   .brand-tag {
@@ -2440,6 +2516,47 @@ select {
   min-width: 60%;
 }
 
+/* How lucky the player was: a bar from unlucky to lucky, with a mark on it. */
+.luck {
+  max-width: 420px;
+  margin: 14px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  background: var(--panel-raised);
+}
+
+.luck .section-title {
+  margin-top: 0;
+}
+
+.luck-word {
+  color: var(--text);
+}
+
+.luck-bar {
+  position: relative;
+  height: 10px;
+  margin: 10px 0 4px;
+  background: linear-gradient(to right, #ff8f7a, #4a5670 50%, #8df7a6);
+}
+
+.luck-bar span {
+  position: absolute;
+  top: -4px;
+  width: 6px;
+  height: 18px;
+  margin-left: -3px;
+  border: 1px solid var(--line-dark);
+  background: #ffffff;
+}
+
+.luck-ends {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+
 /* Two rows of headings that stay in place together. The borders are each cell's own: shared ones let the rows behind show through. */
 .pedia-table.results {
   border-collapse: separate;
@@ -2450,6 +2567,14 @@ select {
 .pedia-table.results th,
 .pedia-table.results td {
   border-width: 0 1px 1px 0;
+}
+
+/* On a tablet held upright the names of the units take two lines, so that every nation has room. */
+@media (max-width: 900px) {
+  .pedia-table.results tbody th {
+    min-width: 120px;
+    white-space: normal;
+  }
 }
 
 .pedia-table.results thead {
@@ -2523,8 +2648,16 @@ select {
 
 @media (pointer: coarse) {
   .hint-button {
+    position: relative;
     width: 22px;
     height: 22px;
     font-size: 12px;
+  }
+
+  /* A finger may land beside it. */
+  .hint-button::after {
+    content: '';
+    position: absolute;
+    inset: -9px;
   }
 }

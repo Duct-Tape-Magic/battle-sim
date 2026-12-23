@@ -25,6 +25,7 @@ import { attacksOf, refuelOf } from '../../data/weapons.ts'
 import { airTurns, carriesOf, countsAttacks, hangarOf, isAircraft, isAloft, isLandUnit, isShip, landed, numbersOf, unitWeapon } from '../units/unit.ts'
 import type { HutFind } from '../units/huts.ts'
 import type { Tower } from '../units/towers.ts'
+import type { Fights } from '../units/luck.ts'
 import type { BattleLoss } from '../units/results.ts'
 import type { Unit } from '../units/unit.ts'
 import type { Playbook } from '../ai/playbook.ts'
@@ -212,6 +213,8 @@ export interface GameState {
   readonly towers?: readonly Tower[]
   /** What the player has lost in battle and destroyed, kind by kind (units/results.ts). Absent means nothing yet. The rules never read it. */
   readonly battles?: readonly BattleLoss[]
+  /** The chances the player had in every fight it was in, and how many it won (units/luck.ts). Absent means no fight yet. The rules never read it. */
+  readonly fights?: Fights
   /** The player has won, and plays on: nobody wins any more, and turn 600 ends nothing (`playOn` in ai/skirmishAi.ts). Absent means the game is still to be won. */
   readonly playOn?: boolean
   /** The hexes of the huts nobody has opened yet (units/huts.ts). A game from before there were huts has none. */

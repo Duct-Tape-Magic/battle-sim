@@ -16,6 +16,7 @@ import { isShelved, isSoldier } from '../../data/soldiers.ts'
 import { GONE_WEAPON, weaponByKey, WEAPONS } from '../../data/weapons.ts'
 import type { GameState } from './game.ts'
 import { withoutStaleOffers } from '../diplomacy/trade.ts'
+import type { Fights } from '../units/luck.ts'
 import { carriesOf, isLandUnit, isShip } from '../units/unit.ts'
 import type { Unit } from '../units/unit.ts'
 
@@ -44,6 +45,14 @@ export const SAVE_VERSION = 11
 
 /** The tree of discoveries a save is written under: 2 since the jets were set apart (12 December 2026). */
 const TREE = 2
+
+/** The record of the player's fights in a save, or undefined if it makes no sense. */
+function readFights(fights: Fights | undefined): Fights | undefined {
+  if (typeof fights !== 'object' || fights === null || !Array.isArray(fights.odds)) return undefined
+  const whole = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0
+  if (!whole(fights.won) || !fights.odds.every((one) => Array.isArray(one) && whole(one[0]) && one[0] <= 1000 && whole(one[1]))) return undefined
+  return fights.won <= fights.odds.reduce((sum, [, count]) => sum + count, 0) ? fights : undefined
+}
 
 /** A game as it is written down: everything in it is plain JSON. */
 export interface SavedGame {
@@ -218,6 +227,8 @@ export function loadGame(saved: unknown, hexes?: number): GameState | null {
           (one.weapon === null || WEAPONS[one.weapon] !== undefined) && typeof one.count === 'number' && one.count > 0,
       )
     : undefined
+  // The player's fights, for the luck: dropped as a whole unless every line is a chance and a count, and no more were won than fought.
+  const fights = readFights(game.fights)
   // A save from before nations traded science (15 December 2026): its rivals trade as the rivals of a new game do, never with
   // the nation far ahead in Power.
   const trades = Array.isArray(game.bots)
@@ -229,5 +240,5 @@ export function loadGame(saved: unknown, hexes?: number): GameState | null {
     ? trades.map((table) => (table && table.military.shipAt === undefined && (table.military.aloneScouts ?? 0) >= 1 ? { ...table, military: { seekScouts: table.military.aloneScouts, seekKnow: 50, invadeAshore: 50, shipAt: 10, ...table.military } } : table))
     : trades
   // A save from before 22 December 2026 may hold an offer of a trade that can no longer be made.
-  return withoutStaleOffers({ ...game, ...(bots ? { bots } : {}), units: fleet, nextId, explored, government, revolution, science: jets, towns, sightings, huts, opened, ...(towers ? { towers } : {}), ...(battles ? { battles } : {}) })
+  return withoutStaleOffers({ ...game, ...(bots ? { bots } : {}), units: fleet, nextId, explored, government, revolution, science: jets, towns, sightings, huts, opened, ...(towers ? { towers } : {}), ...(battles ? { battles } : {}), fights })
 }

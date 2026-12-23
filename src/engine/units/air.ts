@@ -41,6 +41,7 @@ import { atWar, holderOf, razeCity, refuelled, roomToLand, towerBase, townAt, un
 import type { GameState, Ground } from '../game/game.ts'
 import { afterWin, ATTACK_COST, defenseOf, raidNoted } from './battle.ts'
 import type { Odds } from './battle.ts'
+import { withFight } from './luck.ts'
 import { withResults } from './results.ts'
 import { reachOf, SPENT } from './movement.ts'
 import type { Knowledge, Reach } from './movement.ts'
@@ -147,6 +148,8 @@ function bombCityNow(ground: Ground, game: GameState, unitId: number, hex: numbe
   const rng = { ...game.rng }
   const roll = nextUint32(rng) / 4294967296
   const won = odds === null || roll < odds.chance
+  // Bombs on a city nobody defends are no fight.
+  const fought = odds ? withFight(game, unit.owner, odds.defender.owner, odds.chance, won) : game
   /** The aircraft after the run: it has made one more attack, for a point of Movement. */
   const after = (one: Unit): Unit => {
     const left = one.movesLeft - ATTACK_COST
@@ -156,18 +159,18 @@ function bombCityNow(ground: Ground, game: GameState, unitId: number, hex: numbe
     // A fighter that came up, or an anti-aircraft gun, shoots it down. Anything else on the ground only drives it off.
     if (!fliesAway(unit, odds.defender)) {
       const downed: GameState = {
-        ...game,
+        ...fought,
         rng,
         units: game.units.filter((other) => other.id !== unitId).map((other) => (other.id === odds.defender.id ? afterWin(other) : other)),
       }
       return { game: withResults(downed, unit.owner, odds.defender.owner, [unit]), ground, report: { unit, city: hex, odds, roll, won, razed: false, destroyed: [unit], refuel: 0 } }
     }
-    const landing = refuelled({ ...game, rng, units: game.units.map((other) => (other.id === unitId ? after(other) : other)) }, unitId)
+    const landing = refuelled({ ...fought, rng, units: game.units.map((other) => (other.id === unitId ? after(other) : other)) }, unitId)
     return { game: landing.game, ground, report: { unit, city: hex, odds, roll, won, razed: false, destroyed: [], refuel: landing.paid } }
   }
   // The bombs fell on the city: a win to the aircraft's name, and no unit destroyed.
   const flown = game.units.map((other) => (other.id === unitId ? after(afterWin(other, 1, 0)) : other))
-  let next: GameState = { ...game, rng, units: flown }
+  let next: GameState = { ...fought, rng, units: flown }
   if (town.citizens > 1) {
     next = { ...next, towns: next.towns.map((other) => (other.hex === hex ? { ...other, citizens: other.citizens - 1 } : other)) }
     const landing = refuelled(next, unitId)

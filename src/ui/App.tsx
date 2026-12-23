@@ -100,8 +100,9 @@ import { ScienceDialog } from './ScienceDialog.tsx'
 import { readSetup, setupFor, writeSetup } from './setup.ts'
 import type { SetupChoice } from './setup.ts'
 import { TalkDialog } from './TalkDialog.tsx'
-import { autosave, forgetAutosaves, latestAutosave, resume, worldOf } from './saves.ts'
-import { fightSound, moveSound, play as playSound, setSoundOn, soundOn } from './sound.ts'
+import { autosave, forgetAutosaves, latestAutosave, resume, saveOnLeaving, worldOf } from './saves.ts'
+import { touchFirst } from './device.ts'
+import { fightSound, moveSound, play as playSound, setSoundOn, soundOn, wake as wakeSound } from './sound.ts'
 import { HelpDialog } from './HelpDialog.tsx'
 import { FIRST_CHAPTER } from './manual.ts'
 import { guideShown, markGuideShown } from './firstVisit.ts'
@@ -219,13 +220,29 @@ export function App() {
   }, [])
   const [keysOpen, setKeysOpen] = useState(false)
   const closeKeys = useCallback(() => setKeysOpen(false), [])
+  /** Is there a keyboard? On a tablet or a phone, only once a key of one has been pressed: until then no key is named on the screen. */
+  const [keyboard, setKeyboard] = useState(() => !touchFirst())
+  useEffect(() => {
+    if (keyboard) return
+    const onKey = (e: KeyboardEvent): void => {
+      // The keyboard on the screen comes up for a text field.
+      if (!(e.target instanceof HTMLElement && /^(INPUT|TEXTAREA)$/.test(e.target.tagName))) setKeyboard(true)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [keyboard])
+  // Safari allows sound only from a tap, and stops it when the player goes to another app: each tap sees that it is on.
+  useEffect(() => {
+    window.addEventListener('pointerup', wakeSound, true)
+    return () => window.removeEventListener('pointerup', wakeSound, true)
+  }, [])
   /** The key for an action, in brackets, for the words of a button: " (F)", or '' if it has none. */
   const keyOf = useCallback(
     (action: string): string => {
-      const hint = keyHint(bindings, action)
+      const hint = keyboard ? keyHint(bindings, action) : ''
       return hint === '' ? '' : ` (${hint})`
     },
-    [bindings],
+    [bindings, keyboard],
   )
   /** The units told "no orders this turn", and those told to wait, in the order they were told. */
   const [passed, setPassed] = useState<ReadonlySet<number>>(NO_IDS)
@@ -393,6 +410,25 @@ export function App() {
   }, [ground, sight, sightings])
   // The game as a save keeps it: with what the player knows of the rivals' units.
   const kept = useMemo(() => ({ ...game, sightings }), [game, sightings])
+  // A tablet or a phone may close the game while another app is in front: the turn is saved as the player leaves it,
+  // or as it was before the rivals began to move.
+  const settled = useRef<{ world: WorldChoice; game: GameState } | null>(null)
+  useEffect(() => {
+    if (over) settled.current = null
+    else if (!enemyMoving) settled.current = { world, game: kept }
+  }, [world, kept, enemyMoving, over])
+  useEffect(() => {
+    if (!touchFirst()) return
+    let last: GameState | null = null
+    const onLeave = (): void => {
+      const now = settled.current
+      if (document.visibilityState !== 'hidden' || !now || now.game === last) return
+      last = now.game
+      saveOnLeaving(now.world, now.game)
+    }
+    document.addEventListener('visibilitychange', onLeave)
+    return () => document.removeEventListener('visibilitychange', onLeave)
+  }, [])
   // Who holds each city, by its hex.
   const cities = game.cities
   const holders = useMemo(() => {
@@ -931,8 +967,9 @@ export function App() {
     if (!unit || !free()) return
     setPassed((ids) => new Set(ids).add(unit.id))
     setSeek(1)
+    // `talk`: a ruler answered leaves the unit as it was, and `free` must be asked anew.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [unit, over])
+  }, [unit, over, talk])
 
   /** Go to the next unit that waits for orders. The selected one, if it waits too, is come back to after the others. */
   const handleWait = useCallback(() => {
@@ -940,7 +977,7 @@ export function App() {
     if (unit) setLater((ids) => [...ids.filter((id) => id !== unit.id), unit.id])
     setSeek(2)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [unit, over])
+  }, [unit, over, talk])
 
   // Orders for the city on the selected hex.
   const handleSetBuild = useCallback(
@@ -2044,6 +2081,7 @@ export function App() {
         onNextUnit={handleWait}
         onOpenKeys={() => setKeysOpen(true)}
         keyOf={keyOf}
+        keyboard={keyboard}
       />
       <main className="stage" ref={stageRef}>
         <MapCanvas
@@ -2259,6 +2297,10 @@ export function App() {
             onRestart={playAgain}
             sound={sound}
             onToggleSound={toggleSound}
+            grid={grid}
+            onToggleGrid={() => setGrid((on) => !on)}
+            names={names}
+            onToggleNames={() => setNames((on) => !on)}
             onClose={() => setSavesOpen(false)}
           />
         )}

@@ -55,6 +55,8 @@ interface Props {
   onOpenKeys: () => void
   /** The key for an action as it is shown, in brackets with a space before it, or '' if it has none: " (Enter)". */
   keyOf: (action: string) => string
+  /** There is a keyboard: without one the Keys window is no use. */
+  keyboard: boolean
 }
 
 export function TopBar(props: Props) {
@@ -262,31 +264,33 @@ export function TopBar(props: Props) {
         Power
       </button>
 
-      <button type="button" className="button second-row" onClick={props.onOpenSaves} title={`Save or load a game${props.keyOf('game')}`}>
+      <button type="button" className="button second-row upper-button" onClick={props.onOpenSaves} title={`Save or load a game${props.keyOf('game')}`}>
         Game
       </button>
 
       <button
         type="button"
-        className="button second-row"
+        className="button second-row upper-button"
         onClick={props.onOpenUnits}
         title={`The encyclopedia: every unit, discovery, wonder, city improvement and kind of land, and what each does${props.keyOf('units')}`}
       >
         Encyclopedia
       </button>
 
-      <button type="button" className="button second-row" onClick={props.onOpenHelp} title={`How to play${props.keyOf('help')}`}>
+      <button type="button" className="button second-row upper-button" onClick={props.onOpenHelp} title={`How to play${props.keyOf('help')}`}>
         Help
       </button>
 
-      <button
-        type="button"
-        className="button second-row"
-        onClick={props.onOpenKeys}
-        title={`Everything the keyboard can do, and the keys that do it: change any of them${props.keyOf('keys')}`}
-      >
-        Keys
-      </button>
+      {props.keyboard && (
+        <button
+          type="button"
+          className="button second-row"
+          onClick={props.onOpenKeys}
+          title={`Everything the keyboard can do, and the keys that do it: change any of them${props.keyOf('keys')}`}
+        >
+          Keys
+        </button>
+      )}
     </header>
   )
 }

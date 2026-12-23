@@ -2,7 +2,8 @@
  * Saved games, kept in this browser (PLAN.md, section 4.6).
  *
  * The game saves itself at the start of every turn and keeps the last few
- * of those. The player can also save under a name, write a save out as a
+ * of those. On a tablet or a phone it also saves when the player leaves it
+ * part way through a turn, since the device may close it. The player can also save under a name, write a save out as a
  * file, and read one back in: the file is the real safety net, and the way
  * to move a game to another device.
  */
@@ -11,6 +12,7 @@ import { turnName } from '../data/economy.ts'
 import type { GameState } from '../engine/game/game.ts'
 import { loadGame, saveGame } from '../engine/game/save.ts'
 import type { SavedGame } from '../engine/game/save.ts'
+import { touchFirst } from './device.ts'
 import { isWorldSize } from './world.ts'
 import type { WorldChoice } from './world.ts'
 
@@ -28,6 +30,8 @@ export interface SaveEntry {
   /** The turn of the game: "Turn 37". */
   readonly date: string
   readonly saved: SavedGame
+  /** The game's own save of a turn the player left part way through. There is one at most. */
+  readonly left?: boolean
 }
 
 function read(): SaveEntry[] {
@@ -66,9 +70,14 @@ function entry(name: string, world: WorldChoice, game: GameState): SaveEntry {
   }
 }
 
-/** The game's own save at the start of a turn. Only the last few are kept. */
+/** The game's own save when the player leaves it part way through a turn. The one before it goes, and those of the turns' starts stay. */
+export function saveOnLeaving(world: WorldChoice, game: GameState): boolean {
+  return write([{ ...entry('', world, game), left: true }, ...listSaves().filter((one) => !one.left)])
+}
+
+/** The game's own save at the start of a turn. Only the last few are kept, and none of a turn left part way through. */
 export function autosave(world: WorldChoice, game: GameState): boolean {
-  const list = listSaves()
+  const list = listSaves().filter((one) => !one.left)
   const own = list.filter((one) => one.name === '')
   const drop = new Set(own.slice(AUTOSAVES_KEPT - 1).map((one) => one.id))
   return write([entry('', world, game), ...list.filter((one) => !drop.has(one.id))])
@@ -114,15 +123,31 @@ export function exportText(world: WorldChoice, game: GameState): string {
   return JSON.stringify(saveGame(game, world.seed, world.size))
 }
 
-/** Hand the player a save as a file to keep. */
+/** Hand the player a save as a file to keep. A tablet or a phone asks where it goes ("Save to Files"); elsewhere it is downloaded. */
 export function downloadSave(world: WorldChoice, game: GameState): void {
-  const blob = new Blob([exportText(world, game)], { type: 'application/json' })
+  const file = new File([exportText(world, game)], fileName(world, game), { type: 'application/json' })
+  if (!touchFirst() || !navigator.canShare?.({ files: [file] })) {
+    download(file)
+    return
+  }
+  navigator.share({ files: [file] }).catch((error: unknown) => {
+    // Closing the list without choosing is no failure.
+    if (!(error instanceof DOMException && error.name === 'AbortError')) download(file)
+  })
+}
+
+function fileName(world: WorldChoice, game: GameState): string {
+  return `battle-sim-${world.seed}-${turnName(game.turn).toLowerCase().replace(' ', '-')}.json`
+}
+
+function download(blob: File): void {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = `battle-sim-${world.seed}-${turnName(game.turn).toLowerCase().replace(' ', '-')}.json`
+  link.download = blob.name
   link.click()
-  URL.revokeObjectURL(url)
+  // Safari reads the file a moment after the click.
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
 /** The save a file's text holds, or null if it is not a save this version of the game can read. */

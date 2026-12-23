@@ -50,6 +50,7 @@ import { gridDistance } from '../hex/grid.ts'
 import { seesUnit, sightOf } from '../game/sight.ts'
 import type { Sight } from '../game/sight.ts'
 import { isWater, SPENT } from './movement.ts'
+import { withFight } from './luck.ts'
 import { withResults } from './results.ts'
 import { attacksLeft, carriesOf, countsAttacks, fliesAway, hangarOf, isAircraft, isAloft, isFighter, isLandUnit, isShip, killsOf, numbersOf, shellRange, strikesAir, unitWeapon } from './unit.ts'
 import type { Unit } from './unit.ts'
@@ -475,7 +476,7 @@ function attackHexNow(ground: Ground, game: GameState, unitId: number, hex: numb
     }
     units.push(now)
   }
-  let after: GameState = withResults({ ...game, units, rng }, unit.owner, odds.defender.owner, destroyed)
+  let after: GameState = withResults(withFight({ ...game, units, rng }, unit.owner, odds.defender.owner, odds.chance, won), unit.owner, odds.defender.owner, destroyed)
   // Each attack won against a city kills one of its citizens, as in Civilization: never the last.
   const citizen = won && ground.development.cityAt[hex] >= 0 && (townAt(game, hex)?.citizens ?? 0) > 1
   if (citizen) after = loseCitizen(after, hex)

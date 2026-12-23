@@ -155,6 +155,8 @@ export class MapView {
   private scale = 1
   private dpr = 1
   private sized = false
+  /** The hex the view was asked to go to before it had a size, or -1: it goes there once it has one. */
+  private askedFor = -1
 
   private gridOn = true
   private labels: readonly MapLabel[] = []
@@ -691,6 +693,10 @@ export class MapView {
    * `always`.
    */
   focus(index: number, always = false): void {
+    if (!this.sized) {
+      this.askedFor = index
+      return
+    }
     // Reckoned from where the view will come to rest: a glide under way that will leave the hex well in view goes on.
     const rest = this.rest()
     const shift = this.from(rest, () => this.shiftTo(index, always))
@@ -826,6 +832,11 @@ export class MapView {
     this.clampCamera()
     // Resizing wipes a canvas, so repaint now rather than on the next frame.
     this.draw()
+    if (this.askedFor >= 0) {
+      const hex = this.askedFor
+      this.askedFor = -1
+      this.focus(hex)
+    }
   }
 
   /** Pick the one scale this screen gets. */

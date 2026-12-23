@@ -38,6 +38,8 @@ Keys: `S` Science, `T` Training, `N` Nations, `Shift+G` Power, `V` Government an
 
 The game saves itself at the start of every turn, in the browser. The Game button saves under a name, loads, and writes a save file you can keep or move to another device.
 
+To play on an iPad as an app: open the game in Safari, tap Share, then Add to Home Screen. It opens full screen and works with no internet. The app keeps its own saved games, apart from Safari's: move one with a save file.
+
 ## Run it on your own computer
 
 You need [Node.js](https://nodejs.org) 22.18 or newer.

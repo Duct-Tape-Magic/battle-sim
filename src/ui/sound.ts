@@ -189,6 +189,13 @@ function output(): Audio | null {
   return audio
 }
 
+/** Let sound through: to be called from a tap, which is when Safari allows it. */
+export function wake(): void {
+  if (!soundOn()) return
+  const out = output()
+  if (out && out.state !== 'running') void out.resume().catch(() => undefined)
+}
+
 function noiseOf(out: Audio): AudioBuffer {
   if (noise) return noise
   const buffer = out.createBuffer(1, Math.floor(out.sampleRate * 0.3), out.sampleRate)
@@ -209,7 +216,7 @@ export function play(name: SoundName): void {
   const out = output()
   if (!out) return
   try {
-    if (out.state === 'suspended') void out.resume()
+    if (out.state !== 'running') void out.resume().catch(() => undefined)
     const start = out.currentTime + 0.01
     for (const one of SOUNDS[name]) {
       const gain = out.createGain()
