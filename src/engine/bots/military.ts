@@ -55,6 +55,7 @@ import { weaponsOf } from '../science/science.ts'
 import { basesFor, basesOf, bombCity, canFly, getsHome } from '../units/air.ts'
 import { board, getOff } from '../units/airlift.ts'
 import { attackHex, ATTACK_COST, defenseOf, oddsAgainst, targetsOf } from '../units/battle.ts'
+import { shellCity, shellTargets } from '../units/shelling.ts'
 import type { Odds } from '../units/battle.ts'
 import { closedKey, isWater, knowledgeOf, moveUnit, reachBriefly, routeTo, SPENT } from '../units/movement.ts'
 import { unitNumbers } from '../units/numbers.ts'
@@ -1679,6 +1680,20 @@ export function moveArmy(land: Ground, start: GameState, nation: number, table: 
     return best
   }
 
+  /**
+   * A ship fires on a city beside it with nobody in it. As its bombers do, it leaves the citizens of a nation it invades alone:
+   * it means to have them. Says whether it fired.
+   */
+  const shells = (unit: Unit): boolean => {
+    if ((numbers.shells ?? 1) < 0.5) return false
+    const city = shellTargets(ground, game, unit).find((hex) => foe(holderOf(game, hex)) && !(invasion !== null && invasion.phase !== 'rest' && holderOf(game, hex) === invasion.target))
+    const shelling = city === undefined ? null : shellCity(ground, game, unit.id, city)
+    if (!shelling) return false
+    steps.push({ kind: 'bomb', report: shelling.report, game: shelling.game })
+    game = shelling.game
+    return true
+  }
+
   /** A warship's turn: it fights what is beside it at the chance it asks, and otherwise lies beside the nearest enemy it sees, or off the nearest enemy city on the coast. */
   const cruise = (id: number): void => {
     for (let order = 0; order < MOST_ORDERS; order++) {
@@ -1711,6 +1726,7 @@ export function moveArmy(land: Ground, start: GameState, nation: number, table: 
           continue
         }
       }
+      if (shells(unit)) continue
       const sight = sightOf(ground, game, nation)
       const seen = game.units
         .filter((other) => foe(other.owner) && sight.visible[other.hex] === 1 && seesUnit(ground, sight, other))
@@ -2060,7 +2076,10 @@ export function moveArmy(land: Ground, start: GameState, nation: number, table: 
       // With soldiers aboard it risks them too: it carries them where they are going.
       if (isWater(ground, unit.hex) && game.units.some((other) => other.owner === nation && other.hex === unit.hex && isLandUnit(other))) return
       const fight = fightFor(unit)
-      if (!fight || fight.over < 0) return
+      if (!fight || fight.over < 0) {
+        if (shells(unit)) continue
+        return
+      }
       const battle = attackHex(ground, game, id, fight.odds.defender.hex)
       if (!battle) return
       steps.push({ kind: 'fight', report: battle.report, game: battle.game })

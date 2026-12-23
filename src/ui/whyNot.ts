@@ -5,16 +5,18 @@
  * The rules themselves live in the engine (`canAttack`, `moveUnit`). They
  * answer yes or no. This says which rule said no, for the cases a player
  * runs into at a rival's city: peace, an enemy that is not beside the unit,
- * a unit with no Movement left, and the zone that enemy units hold round
- * themselves. Anything else stays unexplained, as before.
+ * a unit with no Movement left, the zone that enemy units hold round
+ * themselves, and what is in range of a ship's guns and hidden by trees,
+ * or is a city with one citizen and nobody in it. Anything else stays unexplained, as before.
  */
 
-import { atWar, holderOf, ownsCity, refuelPrice, unitsAt } from '../engine/game/game.ts'
+import { atWar, holderOf, ownsCity, refuelPrice, townAt, unitsAt } from '../engine/game/game.ts'
 import type { GameState, Ground } from '../engine/game/game.ts'
-import { seesUnit, sightOf } from '../engine/game/sight.ts'
+import { terrainDef } from '../data/terrain.ts'
+import { seesHex, seesUnit, sightOf } from '../engine/game/sight.ts'
 import { isWater, SPENT } from '../engine/units/movement.ts'
 import { gridDistance } from '../engine/hex/grid.ts'
-import { attacksLeft, countsAttacks, isAircraft, isLandUnit, isShip, numbersOf, shellRange, unitName } from '../engine/units/unit.ts'
+import { attacksLeft, countsAttacks, isAircraft, isLandUnit, isShip, numbersOf, shellRange, unitName, unitWeapon } from '../engine/units/unit.ts'
 import type { Unit } from '../engine/units/unit.ts'
 
 /** Is one hex beside another? */
@@ -26,9 +28,11 @@ function beside(ground: Ground, a: number, b: number): boolean {
 /**
  * Why this unit of the player's may neither attack that hex nor go there
  * now, in words for the player, or null when there is nothing worth saying
- * (a hex that is simply too far, or one it can go to after all).
+ * (a hex that is simply too far, or one it can go to after all). `knows`
+ * says which of the rivals' units the player knows of: nothing is told of
+ * one the map does not show.
  */
-export function whyNot(ground: Ground, game: GameState, unit: Unit, hex: number): string | null {
+export function whyNot(ground: Ground, game: GameState, unit: Unit, hex: number, knows: (one: Unit) => boolean = () => false): string | null {
   if (hex < 0 || hex === unit.hex || isAircraft(unit)) return null
   const others = unitsAt(game, hex).filter((one) => one.owner !== unit.owner)
   const city = ground.development.cityAt[hex] >= 0 && !ownsCity(game, unit.owner, hex)
@@ -39,6 +43,19 @@ export function whyNot(ground: Ground, game: GameState, unit: Unit, hex: number)
   if (holder >= 0 && !atWar(game, unit.owner, holder)) {
     const name = game.nations[holder].name
     return `You are at peace with ${name}: you can neither attack its units nor walk into its cities. Declare war in the Nations window first.`
+  }
+
+  // A ship's guns and what is in their range: an enemy city, or a unit on the map. They fire on a city whoever is in it, and elsewhere only on units that are seen.
+  if (isShip(unit) && numbersOf(unit).attack > 0 && !isWater(ground, hex) && gridDistance(ground.map, unit.hex, hex) <= Math.max(1, shellRange(unit))) {
+    const ship = `the ${unitWeapon(unit)?.name.toLowerCase() ?? 'ship'}`
+    const name = city ? (ground.development.cities[ground.development.cityAt[hex]]?.name ?? 'the city') : ''
+    if (unit.movesLeft < SPENT && (city || others.some(knows))) return 'This unit has no Movement left this turn. It can attack next turn.'
+    if (!seesHex(ground, sightOf(ground, game, unit.owner), hex)) {
+      const trees = terrainDef(ground.map.terrain[hex]).name.toLowerCase()
+      if (!city && others.some(knows)) return `The ${trees} hides the enemy there: ${ship} cannot fire on units you do not see. Bring a unit beside them.`
+    } else if (city && others.length === 0 && (townAt(game, hex)?.citizens ?? 0) <= 1) {
+      return `Nobody is in ${name} but its last citizen, and a ship does not destroy a city. A land unit can walk in.`
+    }
   }
 
   // An enemy stands there.

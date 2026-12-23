@@ -57,6 +57,7 @@ import { generateMap, mapSettings } from '../engine/map/generator.ts'
 import type { GameMap } from '../engine/map/types.ts'
 import { bringsOf, discoveryCost, openDiscoveries, scienceOf, setResearch } from '../engine/science/science.ts'
 import { attackHex, targetsOf } from '../engine/units/battle.ts'
+import { shellCity, shellTargets } from '../engine/units/shelling.ts'
 import { basesFor, bombCity, bombTargets, getsHome } from '../engine/units/air.ts'
 import { setFortified } from '../engine/units/fortify.ts'
 import { destinations, moveUnit, reachOf } from '../engine/units/movement.ts'
@@ -74,7 +75,7 @@ import type { Work } from '../engine/units/settlers.ts'
 import { drillOf, setDrill } from '../engine/units/training.ts'
 import { board, getOff, getOffBar, planesToBoard, unitsToPickUp } from '../engine/units/airlift.ts'
 import { buildTower, isSentinel, towerAt, towerBar } from '../engine/units/towers.ts'
-import { cargoOf, isAircraft, isAloft, isCaravan, isSettlers, seatsOf, unitName, unitWeapon } from '../engine/units/unit.ts'
+import { cargoOf, isAircraft, isAloft, isCaravan, isSettlers, isShip, seatsOf, unitName, unitWeapon } from '../engine/units/unit.ts'
 import { flightNews, fuelWords } from './battleText.ts'
 import type { Build, Unit } from '../engine/units/unit.ts'
 import { wreck, wreckTarget } from '../engine/units/wreck.ts'
@@ -116,7 +117,7 @@ import type { WorldChoice } from './world.ts'
 import { actionOf, keyHint, keyName, readBindings, writeBindings } from './keys.ts'
 import type { Bindings } from './keys.ts'
 import { KeysDialog } from './KeysDialog.tsx'
-import { drawnStacks, shipTaken, tapOrder } from './stacks.ts'
+import { drawnStacks, shipTaken, shownDefender, tapOrder } from './stacks.ts'
 import { awaitsOrders, heldInCity, nextWaiting, waitingUnits } from './waiting.ts'
 import { whyNot } from './whyNot.ts'
 
@@ -506,7 +507,7 @@ export function App() {
     [ground, game, unit, reach],
   )
   const targets = useMemo(
-    () => (unit && !over ? targetsOf(ground, game, unit) : NO_HEXES),
+    () => (unit && !over ? [...targetsOf(ground, game, unit), ...shellTargets(ground, game, unit)] : NO_HEXES),
     [ground, game, unit, over],
   )
   // What the selected unit would wreck where it stands, in words for its button, or '' for nothing.
@@ -638,6 +639,46 @@ export function App() {
     [ground, game, unit, view, over, clearReport, cityNews],
   )
 
+  /** Fire on a city with nobody in it from the selected ship. Says whether it was allowed to. */
+  const shell = useCallback(
+    (index: number): boolean => {
+      if (!unit || over) return false
+      const shelling = shellCity(ground, game, unit.id, index)
+      if (!shelling) return false
+      const before = game
+      const { won } = shelling.report
+      const finish = (): void => {
+        fighting.current = false
+        setGame((current) => (current === before ? shelling.game : current))
+        setMarching((current) => (current === unit.id ? -1 : current))
+        setSeek(1)
+        const name = development.cities[development.cityAt[index]]?.name ?? 'the city'
+        const left = townAt(shelling.game, index)?.citizens ?? 0
+        const ship = unitWeapon(unit)?.name.toLowerCase() ?? 'ship'
+        setNews([
+          won
+            ? { text: `Your ${ship} fired on ${name}: nobody is in it, and it has ${left} ${left === 1 ? 'citizen' : 'citizens'} left.`, good: true }
+            : { text: `Your ${ship} fired on ${name}: nobody is in it, and its last citizen was spared.`, good: false },
+        ])
+      }
+      clearReport()
+      playSound(fightSound(unitWeapon(unit)))
+      const drawn = (one: GameState): HTMLCanvasElement => {
+        const town = townAt(one, index)
+        return citySprite(town?.citizens ?? 1, holders.get(index)?.color ?? null, town ? partsBuilt(town, Building.Fortress) : 0)
+      }
+      if (!view) {
+        finish()
+        return true
+      }
+      fighting.current = true
+      setMarching(unit.id)
+      view.playClash(unitSprite(unit.soldier, unit.weapon, game.nations[unit.owner].color, 1), drawn(game), drawn(shelling.game), unit.hex, index, true, finish, false, gridDistance(ground.map, unit.hex, index))
+      return true
+    },
+    [ground, game, unit, view, over, development, holders, clearReport],
+  )
+
   /**
    * Attack a hex with the selected unit. Says whether it was allowed to. The fight is decided at once,
    * played out on the map, and only then shown in the units. Nothing is written of it.
@@ -646,7 +687,7 @@ export function App() {
     (index: number): boolean => {
       if (!unit || over) return false
       const battle = attackHex(ground, game, unit.id, index)
-      if (!battle) return false
+      if (!battle) return shell(index)
       const before = game
       const { report: result } = battle
       /** The attacker is gone. An aircraft that a ground unit or a ship beats is not: it flies back. */
@@ -664,6 +705,8 @@ export function App() {
           setNews([{ text: `Your ${unitName(unit)} was driven off by ${unitName(result.defender)}: nothing was lost on either side.${fuel === '' ? '' : ` ${fuel}`}`, good: false }])
         } else if (fuel !== '') setNews([{ text: `Your ${unitName(unit)}: ${fuel.charAt(0).toLowerCase()}${fuel.slice(1)}`, good: result.refuel > 0 }])
         if (!fell) return
+        // What shot an aircraft down is told: in a city full of tanks it may be the one gun, or an aircraft at its base there.
+        if (isAircraft(unit)) setNews([{ text: `Your ${unitWeapon(unit)?.name.toLowerCase() ?? 'aircraft'} was shot down by an enemy ${unitWeapon(result.defender)?.name.toLowerCase() ?? 'gun'}.`, good: false }])
         // The selected unit is gone: the next of its stack takes over, or nothing is selected.
         const rest = allAt(battle.game, unit.hex).filter((one) => one.owner === unit.owner)
         const next = rest.find((one) => one.movesLeft > 0) ?? rest[0]
@@ -678,13 +721,13 @@ export function App() {
       }
       const picture = (one: Unit, count = 1): HTMLCanvasElement =>
         unitSprite(one.soldier, one.weapon, game.nations[one.owner].color, count)
+      const met = shownDefender(result)
       const left = unitsAt(battle.game, index)
       fighting.current = true
       setMarching(unit.id)
       view.playClash(
         picture(unit),
-        // An aircraft in the air over the hex is the one that is fought, whatever stands under it.
-        isAloft(result.defender) || result.stack.length === 0 ? picture(result.defender) : picture(result.stack[0], result.stack.length),
+        picture(met.unit, met.count),
         left.length > 0 ? picture(left[0], left.length) : null,
         unit.hex,
         index,
@@ -696,20 +739,20 @@ export function App() {
       )
       return true
     },
-    [ground, game, unit, view, over],
+    [ground, game, unit, view, over, shell],
   )
 
   /** Tell the player why the selected unit may neither attack a hex nor go there, if there is a reason worth telling. Says whether it did. */
   const refused = useCallback(
     (index: number): boolean => {
       if (!unit || over || unit.owner !== game.player) return false
-      const why = whyNot(ground, game, unit, index)
+      const why = whyNot(ground, game, unit, index, knows)
       if (!why) return false
       clearReport()
       setNews([{ text: why, good: false }])
       return true
     },
-    [ground, game, unit, over, clearReport],
+    [ground, game, unit, over, clearReport, knows],
   )
 
   /** Wreck what the selected unit stands on. */
@@ -1509,12 +1552,17 @@ export function App() {
             if (!skipping.current) view.focus(raid.city)
             const name = development.cities[development.cityAt[raid.city]]?.name ?? 'your city'
             const left = townAt(step.game, raid.city)?.citizens ?? 0
-            const text = raid.won
+            const ship = isShip(raid.unit)
+            /** A ship fires several times on end: only what it left of the city is told. */
+            const fired = `${who(raid.unit.owner)} fired on ${name} from the sea: `
+            const text = ship
+              ? `${fired}it has ${left} ${left === 1 ? 'citizen' : 'citizens'} left.`
+              : raid.won
               ? `${who(raid.unit.owner)} bombed ${name}: it has ${left} ${left === 1 ? 'citizen' : 'citizens'} left.`
               : raid.destroyed.some((one) => one.id === raid.unit.id)
                 ? `${who(raid.unit.owner)} tried to bomb ${name}, and its aircraft was shot down.`
                 : `${who(raid.unit.owner)} tried to bomb ${name}, and its aircraft was driven off.`
-            setNews((list) => [...list, { text, good: !raid.won }])
+            setNews((list) => [...(ship ? list.filter((one) => !one.text.startsWith(fired)) : list), { text, good: !raid.won }])
             playSound('bomb')
             if (raid.won) window.setTimeout(() => playSound('bad'), 760)
           }
@@ -1543,6 +1591,7 @@ export function App() {
         }
         // The view goes to where the attack falls, and the fight is played there. Nothing is written of it.
         const hex = result.hex
+        const met = shownDefender(result)
         const left = unitsAt(step.game, hex)
         view.panTo(hex, () => {
           if (gameShown.current !== mine) return
@@ -1554,7 +1603,7 @@ export function App() {
           playSound(fightSound(unitWeapon(result.attacker)))
           view.playClash(
             picture(result.attacker),
-            isAloft(result.defender) || result.stack.length === 0 ? picture(result.defender) : picture(result.stack[0], result.stack.length),
+            picture(met.unit, met.count),
             left.length > 0 ? picture(left[0], left.length) : null,
             result.attacker.hex,
             hex,

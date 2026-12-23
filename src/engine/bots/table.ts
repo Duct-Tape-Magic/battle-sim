@@ -468,6 +468,11 @@ export interface MilitaryNumbers {
    */
   readonly retire?: number
   /**
+   * Its ships fire on a city beside them with nobody in it (23 December 2026; units/shelling.ts), unless it is of the nation it
+   * invades: at 0.5 or more, and without the number.
+   */
+  readonly shells?: number
+  /**
    * A ship that carries and can fight (the frigate, since 14 December 2026): at 0.5 or more, with nobody aboard, it attacks an
    * enemy beside it at the chance a warship asks, before it goes about its carrying. At 0 a ship that carries never attacks.
    */

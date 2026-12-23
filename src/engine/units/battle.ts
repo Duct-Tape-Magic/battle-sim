@@ -22,8 +22,9 @@
  *   ship attacks ships beside it and land units on the shore, and stays
  *   where it is. Land units do not attack from aboard a ship, nor attack a
  *   ship at sea. A destroyer shells the land instead: what stands on a land
- *   hex within 3 hexes of it that its nation sees. It attacks no ship, and
- *   a lost attack costs it nothing.
+ *   hex within 3 hexes of it that its nation sees, and in a city there
+ *   even where trees hide it. It attacks no ship, and a lost attack costs it
+ *   nothing. (A city with nobody in it: shelling.ts.)
  * - An aircraft attacks any hex within its Movement of its base that its
  *   nation can see, once a turn, and is back at its base whoever wins. An
  *   anti-aircraft gun defends three times as well against it. A fighter of
@@ -204,7 +205,7 @@ export function inRange(ground: Ground, unit: Unit, hex: number): boolean {
  * unit of a nation its own is at war with. A ship attacks ships beside it
  * and land units on the shore; a ship that shells the land (the destroyer)
  * attacks what its nation sees on a land hex within its range, beside it
- * or not, and nothing on the water. A land unit
+ * or not, and what is in a city there seen or not, and nothing on the water. A land unit
  * attacks over land: not from aboard a ship, and not a ship at sea. An
  * aircraft with an attack left attacks whatever its nation sees there, on
  * land or at sea (`sight` is what its nation sees, if the caller has it at
@@ -215,12 +216,13 @@ export function inRange(ground: Ground, unit: Unit, hex: number): boolean {
 export function canAttack(ground: Ground, game: GameState, unit: Unit, hex: number, sight?: Sight): boolean {
   if (unit.movesLeft < SPENT || numbersOf(unit).attack <= 0) return false
   const foe = (other: Unit): boolean => other.owner !== unit.owner && atWar(game, unit.owner, other.owner)
-  // A ship that shells the land: any land hex in its range with an enemy on it that its nation sees.
+  // A ship that shells the land: any land hex in its range with an enemy on it that its nation sees, and any city with an enemy in it.
   const shells = shellRange(unit)
   if (shells > 0) {
     if (hex === unit.hex || isWater(ground, hex) || gridDistance(ground.map, unit.hex, hex) > shells) return false
     const seen = sight ?? sightOf(ground, game, unit.owner)
-    return (unitsByHex(game.units).get(hex) ?? []).some((other) => foe(other) && seesUnit(ground, seen, other))
+    const city = ground.development.cityAt[hex] >= 0
+    return (unitsByHex(game.units).get(hex) ?? []).some((other) => foe(other) && (city || seesUnit(ground, seen, other)))
   }
   if (directionTo(ground, unit.hex, hex) < 0) return false
   const plane = isAircraft(unit)

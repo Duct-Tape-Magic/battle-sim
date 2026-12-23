@@ -18,6 +18,17 @@ import type { Ground } from '../engine/game/game.ts'
 import { isWater } from '../engine/units/movement.ts'
 import { isAloft, isShip } from '../engine/units/unit.ts'
 import type { Unit } from '../engine/units/unit.ts'
+import type { BattleReport } from '../engine/units/battle.ts'
+
+/**
+ * Who is shown on the hex attacked while a fight plays, and how many stand
+ * with it: always the unit that is really fought, not the first that stands
+ * there. An aircraft in the air, or one that came up from another base, is
+ * alone.
+ */
+export function shownDefender(report: Pick<BattleReport, 'defender' | 'stack' | 'intercepted'>): { readonly unit: Unit; readonly count: number } {
+  return { unit: report.defender, count: report.intercepted ? 1 : Math.max(1, report.stack.length) }
+}
 
 export interface DrawnStack {
   readonly hex: number
