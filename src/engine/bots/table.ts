@@ -543,6 +543,12 @@ export interface MilitaryNumbers {
    * holds a city there. 0, or without it: one city of its own on such a land is enough, wherever the force stands.
    */
   readonly invadeAshore?: number
+  /**
+   * The least chance, in percent, at which its aircraft attack a ship that would not shoot them down (23 December 2026: the user's
+   * carriers lay off a rival with 128 jet bombers and none took off). Such an attack costs fuel and no aircraft. Without the
+   * number it asks what it asks of any attack (`attackAt`), as before.
+   */
+  readonly shipAt?: number
   /** For the tools only, never trained: 1, and it knows the whole map and every city from the first turn, as every rival did until 11 December 2026. */
   readonly seesAll?: number
   /**

@@ -223,10 +223,10 @@ export function loadGame(saved: unknown, hexes?: number): GameState | null {
   const trades = Array.isArray(game.bots)
     ? game.bots.map((table) => (table && table.government.tradeScience === undefined ? { ...table, government: { ...table.government, tradeScience: 2 } } : table))
     : game.bots
-  // Nor did a level 5 rival of a game saved before 23 December 2026 send ships to look for a nation it had met and not found, or
-  // go on carrying its army over the sea once it held a city there.
+  // Nor did a level 5 rival of a game saved before 23 December 2026 send ships to look for a nation it had met and not found,
+  // go on carrying its army over the sea once it held a city there, or send its bombers at ships that could not harm them.
   const bots = Array.isArray(trades)
-    ? trades.map((table) => (table && table.military.seekScouts === undefined && (table.military.aloneScouts ?? 0) >= 1 ? { ...table, military: { ...table.military, seekScouts: table.military.aloneScouts, seekKnow: 50, invadeAshore: 50 } } : table))
+    ? trades.map((table) => (table && table.military.shipAt === undefined && (table.military.aloneScouts ?? 0) >= 1 ? { ...table, military: { seekScouts: table.military.aloneScouts, seekKnow: 50, invadeAshore: 50, shipAt: 10, ...table.military } } : table))
     : trades
   // A save from before 22 December 2026 may hold an offer of a trade that can no longer be made.
   return withoutStaleOffers({ ...game, ...(bots ? { bots } : {}), units: fleet, nextId, explored, government, revolution, science: jets, towns, sightings, huts, opened, ...(towers ? { towers } : {}), ...(battles ? { battles } : {}) })

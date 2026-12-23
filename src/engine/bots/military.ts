@@ -1375,11 +1375,14 @@ export function moveArmy(land: Ground, start: GameState, nation: number, table: 
           if (strike.chance * 100 < (deadly ? dareAt : (numbers.airOdds ?? AIR_PLAN_ODDS))) continue
         } else if (inCity && ((!walksIn && !walkerSoon(strike.target)) || strike.chance * 100 < (numbers.bomberMin ?? 50))) continue
         const safe = planned && (airPlan && inCity ? !deadly : !flakAt(strike.target))
+        // A ship that cannot shoot it down: a failed attack costs the fuel alone, and it asks less (`shipAt`). What it strikes for its invasion comes first.
+        const atShip = !safe && !strike.bombs && numbers.shipAt !== undefined && isWater(ground, strike.target) ? defenseOf(ground, game, unit, strike.target) : null
+        const free = atShip !== null && isShip(atShip.defender) && fliesAway(unit, atShip.defender)
         // A fighter of a table that answers bombing goes for an enemy aircraft it sees before anything else, at the chance its table names for that.
         const hunts = isFighter(unit) && !strike.bombs && aircraftAt(strike.target)
         const here = hunts
           ? strike.chance - (numbers.bomberOdds ?? 25) / 100 + 2
-          : strike.chance - (safe ? AIR_ODDS : (strike.bombs ? numbers.bombAt : deadly ? dareAt : numbers.attackAt) / 100) + (safe ? 1 + cityFirst(strike.target) : 0) - (inCity && !walksIn ? AHEAD_LESS : 0)
+          : strike.chance - (safe ? AIR_ODDS : (strike.bombs ? numbers.bombAt : deadly ? dareAt : free ? (numbers.shipAt ?? numbers.attackAt) : numbers.attackAt) / 100) + (safe ? 1 + cityFirst(strike.target) : 0) - (inCity && !walksIn ? AHEAD_LESS : 0)
         if (here > over) {
           pick = strike
           over = here

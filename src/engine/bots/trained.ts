@@ -478,6 +478,7 @@ export const TRAINED_BOTS: readonly BotTable[] = [
       "seekScouts": 3,
       "seekKnow": 50,
       "invadeAshore": 50,
+      "shipAt": 10,
       "seesAll": 0,
       "fixes": 1,
       "invade": 1,

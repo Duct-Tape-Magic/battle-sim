@@ -99,7 +99,7 @@ describe('the level 5 rival', () => {
   it('seeks with three ships, in a game saved before it did too', () => {
     const table = TRAINED_BOTS[TRAINED_BOTS.length - 1]
     expect(table.military.seekScouts).toBe(3)
-    const { seekScouts: _, ...before } = table.military
+    const { seekScouts: _scouts, seekKnow: _know, invadeAshore: _ashore, shipAt: _ship, ...before } = table.military
     const { state } = world(Relation.War, { ...table, military: before })
     const saved = JSON.parse(JSON.stringify(saveGame({ ...state, player: 0 }, 'test', 'small')))
     expect(loadGame(saved)?.bots?.[0]?.military).toEqual(table.military)
