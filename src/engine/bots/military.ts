@@ -71,7 +71,7 @@ import { crewOf, fieldWorth, forLand } from './government.ts'
 import { citiesKnown, forceFor, fuelDue, holdersAt, invades, invasionOf, keepersOf, killsAt, shareCities } from './invasion.ts'
 import { knownCities, knownOf, knownRoute, landsKnown, landsWithEdge, nearestEdge, othersSeen } from './knows.ts'
 import { fixed } from './table.ts'
-import { isAlone, seaScoutsOf } from './share.ts'
+import { isAlone, isSeeking, seaScoutsOf } from './share.ts'
 import type { BotTable } from './table.ts'
 
 /** A unit waits this far from a city its nation has not massed for, and counts as massed within this. */
@@ -1582,7 +1582,7 @@ export function moveArmy(land: Ground, start: GameState, nation: number, table: 
       }
       if (hut >= 0) return hut
     }
-    if (ship && aloneNow) {
+    if (ship && spreads) {
       const apart = (hex: number): boolean => {
         for (const [other, edge] of seaEdges) if (other !== unit.id && gridDistance(ground.map, edge, hex) < SCOUTS_APART) return false
         return true
@@ -1594,18 +1594,21 @@ export function moveArmy(land: Ground, start: GameState, nation: number, table: 
     }
     return nearestEdge(ground, known, cost, ship, unit.hex, ship ? undefined : near)
   }
-  /** Is the nation alone (share.ts)? Then its ships that explore spread out, each to an edge of the known sea of its own. */
-  const aloneNow = isAlone(game, nation, table)
+  /** Does it look for a nation it has met and not found, or is it alone (share.ts)? Then its ships that explore spread out, each to an edge of the known sea of its own. */
+  const seeking = isSeeking(ground, game, nation, table)
+  const spreads = seeking || isAlone(game, nation, table)
+  /** Its warship that explores does that first, and lies beside an enemy only with nothing left to explore (`seekScouts`). */
+  const looksFirst = (numbers.seekScouts ?? 0) >= 0.5
   const SCOUTS_APART = 8
   const seaEdges = new Map<number, number>()
   /** Its ships that explore: the first `seaScouts` of them. */
   const seaScoutIds = new Set(
     game.units
-      .filter((unit) => unit.owner === nation && isShip(unit))
-      // The oldest; for a nation alone, its ships for deep water before those that keep to the coast.
-      .sort((a, b) => (aloneNow ? Number(unitWeapon(b)?.deepWater === true) - Number(unitWeapon(a)?.deepWater === true) : 0) || a.id - b.id)
+      .filter((unit) => unit.owner === nation && isShip(unit) && !(looksFirst && hangarOf(unit) > 0))
+      // The oldest; for a nation alone or seeking another, its ships for deep water before those that keep to the coast.
+      .sort((a, b) => (spreads ? Number(unitWeapon(b)?.deepWater === true) - Number(unitWeapon(a)?.deepWater === true) : 0) || a.id - b.id)
       .map((unit) => unit.id)
-      .slice(0, knownAtStart.all ? 0 : seaScoutsOf(game, nation, table)),
+      .slice(0, knownAtStart.all ? 0 : seaScoutsOf(game, nation, table, seeking)),
   )
 
   // -- The sea -------------------------------------------------------------------
@@ -1696,6 +1699,14 @@ export function moveArmy(land: Ground, start: GameState, nation: number, table: 
         const beside = berthBeside(convoy, sea)
         if (beside < 0 || !sail(unit, beside)) return
         continue
+      }
+      // A ship that explores looks on: beside an enemy it cannot beat it would lie for good.
+      if (looksFirst && seaScoutIds.has(unit.id)) {
+        const edge = edgeFor(unit)
+        if (edge >= 0) {
+          if (!sail(unit, edge)) return
+          continue
+        }
       }
       const sight = sightOf(ground, game, nation)
       const seen = game.units

@@ -530,6 +530,19 @@ export interface MilitaryNumbers {
   readonly seaScouts?: number
   /** How many of its ships explore while the nation is alone (`aloneFrom` in the government's numbers), if that is more than `seaScouts`. */
   readonly aloneScouts?: number
+  /**
+   * The ships that explore while it has met a nation still in play and knows of no city of it (23 December 2026: a rival with 128
+   * cities and 1,364 tanks was at war with a player it had never found). With this number, too, a warship that explores looks for the
+   * edge of the known sea before it lies beside an enemy, and an aircraft carrier is no ship to explore with. 0, or without it: as before.
+   */
+  readonly seekScouts?: number
+  /** It has found a nation when it knows this many in 100 of its cities, and one at least. Without the number: one is enough. */
+  readonly seekKnow?: number
+  /**
+   * An invasion goes by land only with this many in 100 of its force on a land where the nation has a city: else by ship, though it
+   * holds a city there. 0, or without it: one city of its own on such a land is enough, wherever the force stands.
+   */
+  readonly invadeAshore?: number
   /** For the tools only, never trained: 1, and it knows the whole map and every city from the first turn, as every rival did until 11 December 2026. */
   readonly seesAll?: number
   /**

@@ -238,7 +238,7 @@ export function unitsBeside(game: GameState, nation: number, other: number): num
 }
 
 /** How a nation would get at another: the cities it knows there, whether the force must go by ship, and the city of its own to set out from. Null if it cannot get at it. */
-export function wayTo(ground: Ground, game: GameState, nation: number, other: number): { cities: number[]; bySea: boolean; muster: number } | null {
+export function wayTo(ground: Ground, game: GameState, nation: number, other: number, force: readonly Unit[] = [], ashore = 0): { cities: number[]; bySea: boolean; muster: number } | null {
   const mine = game.cities[nation] ?? []
   const theirs = citiesKnown(ground, game, nation, other)
   if (mine.length === 0 || theirs.length === 0) return null
@@ -259,17 +259,22 @@ export function wayTo(ground: Ground, game: GameState, nation: number, other: nu
     return best
   }
   const byLand = theirs.filter((hex) => myLands.has(lands[hex]))
-  if (byLand.length > 0) {
+  const marching = (): { cities: number[]; bySea: boolean; muster: number } | null => {
+    if (byLand.length === 0) return null
     const shared = new Set(byLand.map((hex) => lands[hex]))
     const muster = nearest(mine.filter((hex) => shared.has(lands[hex])), byLand)
     return muster < 0 ? null : { cities: theirs, bySea: false, muster }
   }
+  // A city it holds over there is a foothold and no way for an army that stands at home (`invadeAshore`).
+  const there = new Set(theirs.map((hex) => lands[hex]))
+  const over = ashore > 0 && force.length > 0 && force.filter((unit) => !isWater(ground, unit.hex) && there.has(lands[unit.hex])).length * 100 < force.length * ashore
+  if (byLand.length > 0 && !over) return marching()
   const reach = seaReach(ground, game, nation)
-  if (reach === null || (ferryFor(game, nation)?.carries ?? 0) < LEAST_CARRIES) return null
+  if (reach === null || (ferryFor(game, nation)?.carries ?? 0) < LEAST_CARRIES) return marching()
   const shores = theirs.filter((hex) => canLandNear(ground, reach, hex) && shoreKnown(ground, game, nation, hex))
-  if (shores.length === 0) return null
+  if (shores.length === 0) return marching()
   const muster = nearest(seaPorts(ground, game, nation), shores)
-  return muster < 0 ? null : { cities: theirs, bySea: true, muster }
+  return muster < 0 ? marching() : { cities: theirs, bySea: true, muster }
 }
 
 /** Can the nation make a weapon for the field that attacks as well as the lance? Before that it invades nobody. */
@@ -503,7 +508,7 @@ function choose(ground: Ground, game: GameState, nation: number, table: BotTable
     if (!war && warBar(game, nation, other) !== '') continue
     const strength = strengthBeside(game, nation, other)
     if (strength < (numbers.invadeAt ?? 100)) continue
-    const way = wayTo(ground, game, nation, other)
+    const way = wayTo(ground, game, nation, other, force, numbers.invadeAshore)
     if (!way) continue
     let citizens = 0
     for (const hex of way.cities) citizens += 3 + (townAt(game, hex)?.citizens ?? 1)
@@ -543,7 +548,7 @@ export function runInvasion(ground: Ground, start: GameState, nation: number, ta
   }
   if (!plan) return withInvasion(game, nation, choose(ground, game, nation, table, force))
 
-  const way = wayTo(ground, game, nation, plan.target)
+  const way = wayTo(ground, game, nation, plan.target, force, numbers.invadeAshore)
   const rest: Invasion = { ...plan, target: -1, phase: 'rest', since: game.turn }
   if (!way) return withInvasion(game, nation, rest)
   plan = { ...plan, need: force.length, bySea: way.bySea, muster: way.bySea === plan.bySea ? plan.muster : way.muster }

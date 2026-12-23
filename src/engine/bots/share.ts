@@ -14,10 +14,11 @@
  */
 
 import { discoveryDef, priceOfDiscovery } from '../../data/discoveries.ts'
-import { hasMet, inPlay, lossesOf } from '../game/game.ts'
-import type { GameState } from '../game/game.ts'
+import { hasMet, holderOf, inPlay, lossesOf } from '../game/game.ts'
+import type { GameState, Ground } from '../game/game.ts'
 import { powerShares } from '../game/power.ts'
 import { discoveryCost, openDiscoveries, scienceOf } from '../science/science.ts'
+import { knownCities, knownOf } from './knows.ts'
 import type { BotTable } from './table.ts'
 
 /** The age a nation is in: that of the newest discovery it has, 1 to 6. */
@@ -104,11 +105,32 @@ export function armsTax(game: GameState, nation: number, table: BotTable): numbe
   return (game.losses?.[nation] ?? []).some((turn) => game.turn - turn < ARMS_TURNS) ? tax : 0
 }
 
-/** How many of its ships explore: what its table keeps for that, and `aloneScouts` if that is more while the nation is alone. */
-export function seaScoutsOf(game: GameState, nation: number, table: BotTable): number {
+/**
+ * Is there a nation still in play that it has met and has not found: it knows no city of it, or fewer than its table asks
+ * (`seekKnow`, in 100 of all the nation has, as the Nations window says)? A table that asks (`seekScouts`) sends more ships to
+ * look for it: it can march on no city it does not know.
+ */
+export function isSeeking(ground: Ground, game: GameState, nation: number, table: BotTable): boolean {
+  if ((table.military.seekScouts ?? 0) < 0.5) return false
+  const found = game.nations.map(() => 0)
+  for (const hex of knownCities(ground, knownOf(ground, game, nation))) {
+    const holder = holderOf(game, hex)
+    if (holder >= 0) found[holder]++
+  }
+  for (let other = 0; other < game.nations.length; other++) {
+    const all = (game.cities[other] ?? []).length
+    if (other === nation || all === 0 || !inPlay(game, other) || !hasMet(game, nation, other)) continue
+    if (found[other] === 0 || found[other] * 100 < all * (table.military.seekKnow ?? 0)) return true
+  }
+  return false
+}
+
+/** How many of its ships explore: what its table keeps for that, and if that is more, `aloneScouts` while the nation is alone and `seekScouts` while it seeks one it has met (`isSeeking`). */
+export function seaScoutsOf(game: GameState, nation: number, table: BotTable, seeking = false): number {
   const usual = Math.max(0, Math.round(table.military.seaScouts ?? 1))
   const alone = Math.round(table.military.aloneScouts ?? 0)
-  return alone > usual && isAlone(game, nation, table) ? alone : usual
+  const seek = seeking ? Math.round(table.military.seekScouts ?? 0) : 0
+  return Math.max(usual, seek, alone > usual && isAlone(game, nation, table) ? alone : 0)
 }
 
 /** The share of its Production a nation gives its military this turn, in percent. */

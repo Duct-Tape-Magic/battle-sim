@@ -33,13 +33,13 @@ import { bestFlak, weaponsOf } from '../science/science.ts'
 import { gridDistance } from '../hex/grid.ts'
 import { inRange } from '../units/battle.ts'
 import { regionsOf } from '../units/movement.ts'
-import { isAircraft, isFighter, isShip, unitWeapon } from '../units/unit.ts'
+import { hangarOf, isAircraft, isFighter, isShip, unitWeapon } from '../units/unit.ts'
 import type { Unit } from '../units/unit.ts'
 import { colonistsWaiting } from './cities.ts'
 import { knownCities, knownOf, knowsShore, landsKnown, othersSeen, seaEdge } from './knows.ts'
 import { AIR_BASED, invades, invasionOf, liftAsked } from './invasion.ts'
 import { fixed } from './table.ts'
-import { isAlone, seaScoutsOf } from './share.ts'
+import { isAlone, isSeeking, seaScoutsOf } from './share.ts'
 import type { BotTable } from './table.ts'
 
 const CARRIER = 'aircraft-carrier'
@@ -310,10 +310,11 @@ export function craftOrder(ground: Ground, game: GameState, nation: number, town
       if (carrier) return carrier
     }
     // A ship to explore with, while there is sea to explore and it has fewer ships than its table keeps for that: the one that carries most.
-    // A nation alone that can build a ship for deep water counts only its ships that go there: galleys find nobody over an ocean.
-    const deep = isAlone(game, nation, table) && ferryFor(game, nation)?.deepWater === true
-    const scouting = deep ? game.units.filter((unit) => unit.owner === nation && isShip(unit) && unitWeapon(unit)?.deepWater === true).length : craft.ferries + craft.warships
-    if (craft.seaEdge && scouting < seaScoutsOf(game, nation, table)) {
+    // A nation alone, or one that seeks another, that can build a ship for deep water counts only its ships that go there: galleys find nobody over an ocean.
+    const seeking = craft.seaEdge && isSeeking(ground, game, nation, table)
+    const deep = (seeking || isAlone(game, nation, table)) && ferryFor(game, nation)?.deepWater === true
+    const scouting = deep ? game.units.filter((unit) => unit.owner === nation && isShip(unit) && unitWeapon(unit)?.deepWater === true && !(seeking && hangarOf(unit) > 0)).length : craft.ferries + craft.warships
+    if (craft.seaEdge && scouting < seaScoutsOf(game, nation, table, seeking)) {
       const scout = order(ferryFor(game, nation)) ?? order(warshipFor(game, nation, table))
       if (scout) return scout
     }
