@@ -1488,11 +1488,11 @@ function solidHex(color: number): HTMLCanvasElement {
   return pixelsToCanvas(pixels, HEX_W, HEX_H)
 }
 
-/** A small red dot in the middle of a hex: "the selected unit may go here". Red, since green was lost against forest (the user, 22 December 2026). */
+/** A small blue dot in the middle of a hex: "the selected unit may go here". Green was lost against forest and red looked angry (the user, 22 December 2026); this blue is far lighter than the sea. */
 function markSprite(): HTMLCanvasElement {
   const pixels = new Uint32Array(HEX_PIXELS)
-  const dot = ['.kk.', 'kRRk', 'kRRk', '.kk.']
-  const inks: Record<string, number> = { k: rgba(0x0b1220, 190), R: rgba(0xff3b30, 255) }
+  const dot = ['.kk.', 'kBBk', 'kBBk', '.kk.']
+  const inks: Record<string, number> = { k: rgba(0x0b1220, 190), B: rgba(0x3db2ff, 255) }
   const left = (HEX_W - dot[0].length) / 2
   const top = (HEX_H - dot.length) / 2
   dot.forEach((line, y) => {

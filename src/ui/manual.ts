@@ -102,7 +102,7 @@ export const MANUAL: readonly Chapter[] = [
         'Give each unit an order: move it, Fortify it (F), tell it No orders for this turn (Space), or Wait (W) to come back to it after the others. You may end the turn at any time: units that still wait are left where they are.',
         'When you end the turn your rivals move. Each move your units and cities can see is shown in turn: the view glides to it and the unit walks its way, a tenth of a second for each move. The End turn button reads Skip moves meanwhile: press it (or Enter) to have the rest made at once.',
         'Click a hex to see what it is. Click a hex with your units to select one; click it again for the next unit there.',
-        'With a unit selected, the hexes it can reach have a red dot. Click one to go there. An enemy it can attack is ringed in red: click it to attack.',
+        'With a unit selected, the hexes it can reach have a blue dot. Click one to go there. An enemy it can attack is ringed in red: click it to attack.',
         'Or step one hex with the keys: Q and E go up, A and D across, Z and C down. The number pad does the same with 7 and 9, 4 and 6, 1 and 3. A step onto an enemy attacks it.',
         'To move in with your own units, or to board a ship, right-click the hex (press and hold on a touch screen), or step there with a key.',
         'Click a city of yours to take a unit from it. Double-click the city to open its screen (or press O).',

@@ -419,14 +419,14 @@ function NationCards({
           How to move{' '}
           <Hint>
           <span className="mouse-only">
-            Click a hex with a red dot to move there, or an enemy ringed in red to attack it. Right-click to move in
+            Click a hex with a blue dot to move there, or an enemy ringed in red to attack it. Right-click to move in
             with your own units. The keys step one hex: up{keyOf('move-nw')}
             {keyOf('move-ne')}, across{keyOf('move-w')}
             {keyOf('move-e')}, down{keyOf('move-sw')}
             {keyOf('move-se')}.
           </span>
           <span className="touch-only">
-            Tap a hex with a red dot to move there, or an enemy ringed in red to attack it. Press and hold to move in
+            Tap a hex with a blue dot to move there, or an enemy ringed in red to attack it. Press and hold to move in
             with your own units.
           </span>
           </Hint>

@@ -28,7 +28,7 @@ You win the moment your cities hold 85 in every 100 citizens in the world, by be
 |---|---|---|
 | Move the map | Two-finger swipe on a trackpad, the scroll wheel (Shift for sideways) or the arrow keys | Drag |
 | Select a hex or a unit | Click it; click again for the next unit there | Tap it |
-| Move or attack | Click a hex with a red dot, or an enemy ringed in red. Or step with `Q` `E`, `A` `D`, `Z` `C` | Tap it |
+| Move or attack | Click a hex with a blue dot, or an enemy ringed in red. Or step with `Q` `E`, `A` `D`, `Z` `C` | Tap it |
 | Move in with your own units, board a ship | Right-click | Press and hold |
 | Open a city | Double-click it, or `O` | Tap it twice |
 | End the turn | `Enter`, or End turn | End turn |
