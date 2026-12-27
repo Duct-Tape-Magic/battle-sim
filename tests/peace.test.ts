@@ -251,6 +251,26 @@ describe('governments', () => {
     expect(mood(4, Building.Temple, Building.Theater)).toMatchObject({ unrest: 1, unhappy: 1 })
   })
 
+  it('are answered by the Luxury of entertainers, a step for each citizen upset', () => {
+    // A city of 6 with this many entertaining and the rest on the land, no Luxury from Trade, and units outside.
+    const mood = (count: number, entertaining: number) => {
+      const units = Array.from({ length: count }, (_, id) => ({ ...unit(id, 0, at(id, 8)), home: HOME }))
+      const six: Town = { ...town(HOME, 6), auto: false, worked: landOf(ground, HOME).slice(0, 6 - entertaining) }
+      const state = { ...withTowns(world(...units), (one) => (one.hex === HOME ? six : one)), rates: [{ tax: 50, luxury: 0, science: 50 }, START_RATES] }
+      return outputOf(ground, ruledBy(state, Government.Republic), six).mood
+    }
+    // Three on the land, all happy: a unit turns one content, and the next turns that one unhappy.
+    expect(mood(0, 3)).toMatchObject({ happy: 3, content: 0, unhappy: 0 })
+    expect(mood(1, 3)).toMatchObject({ happy: 2, content: 1, unhappy: 0 })
+    expect(mood(2, 3)).toMatchObject({ happy: 2, content: 0, unhappy: 1, unrest: 1 })
+    expect([3, 4].map((count) => mood(count, 3).disorder)).toEqual([false, true])
+    // Two on the land and four steps: two make them happy, and the two left over answer two units.
+    expect(mood(2, 4)).toMatchObject({ happy: 2, unhappy: 0, unrest: 0 })
+    expect([4, 5].map((count) => mood(count, 4).disorder)).toEqual([false, true])
+    // However many units, no more are unhappy than work the land.
+    expect(mood(20, 3)).toMatchObject({ happy: 0, content: 0, unhappy: 3 })
+  })
+
 })
 
 describe('wonders', () => {

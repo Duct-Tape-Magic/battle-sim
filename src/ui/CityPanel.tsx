@@ -338,7 +338,7 @@ export function People({ ground, game, town }: Props) {
           {mood.unrest} unhappy because of your army{' '}
           <Hint>
             {rule.peaceUnits === null
-              ? `${away} military ${away === 1 ? 'unit' : 'units'} homed here ${away === 1 ? 'is' : 'are'} outside your cities, and in a ${rule.name.toLowerCase()} each makes ${unhappyPerUnit(game, game.player, town.hex)} unhappy here. Bring them into any city of yours, give them another home, disband them, or build a Temple, a Theater or a Stadium here.`
+              ? `${away} military ${away === 1 ? 'unit' : 'units'} homed here ${away === 1 ? 'is' : 'are'} outside your cities, and in a ${rule.name.toLowerCase()} each makes ${unhappyPerUnit(game, game.player, town.hex)} unhappy here. Bring them into any city of yours, give them another home, disband them, set citizens to entertain, or build a Temple, a Theater or a Stadium here.`
               : `You have ${afield} military ${afield === 1 ? 'unit' : 'units'} outside your cities, and a ${rule.name.toLowerCase()} holds ${rule.peaceUnits} there in peace. Every ${UNREST_STEP} beyond, or part of ${UNREST_STEP}, make 1 more citizen unhappy in every city. Bring units into your cities, disband some, or change your government.`}
           </Hint>
         </p>

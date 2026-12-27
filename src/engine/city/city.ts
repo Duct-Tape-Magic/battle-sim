@@ -478,7 +478,8 @@ function tally(
   let unhappy = workers - content
   let unrest = Math.min(workers, CONTENT_CITIZENS) - Math.min(workers, born)
   let happy = 0
-  for (let steps = Math.floor(luxury / LUXURY_PER_STEP); steps > 0; steps--) {
+  let steps = Math.floor(luxury / LUXURY_PER_STEP)
+  for (; steps > 0; steps--) {
     if (content > 0) {
       content--
       happy++
@@ -489,7 +490,8 @@ function tally(
   }
   const calmed: { label: string; citizens: number }[] = []
   /** The citizens the units would upset that nothing has calmed yet. */
-  let upset = each ? over : 0
+  // Luxury left over when all are happy answers them first, a step for each (decision 216).
+  let upset = each ? Math.max(0, over - steps) : 0
   const calm = (label: string, most: number): void => {
     const citizens = Math.min(unhappy, most)
     // What it has left when no one else is unhappy keeps those content whom the units would upset (decision 215).
@@ -508,12 +510,15 @@ function tally(
     if (building.content > 0) calm(building.name, building.content)
   }
   for (const one of wonders) if (one.effect === 'content') calm(one.name, one.amount)
-  // Every unit counts, however many: a content citizen first, and a happy one when no other is left.
+  // Every unit counts, however many: a content citizen first. When no other is left a happy one turns content, and only then
+  // unhappy, so that a step of Luxury makes up for one citizen upset, as it does for one born unhappy (decision 216).
   if (each) {
-    unrest = Math.min(upset, content + happy)
-    const gone = Math.min(content, unrest)
-    content -= gone
-    happy -= unrest - gone
+    const first = Math.min(upset, content)
+    const rest = Math.min(upset - first, happy * 2)
+    const lost = Math.ceil(rest / 2)
+    unrest = first + Math.floor(rest / 2)
+    content += (rest % 2) - first
+    happy -= lost
     unhappy += unrest
   }
   if (rule && rule.calmPerUnit > 0) {
