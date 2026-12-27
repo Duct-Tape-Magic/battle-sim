@@ -93,7 +93,7 @@ describe('what Settlers can build', () => {
       )
     expect(as(Terrain.Hills, beside)).toEqual(['road', Improvement.Farmland, Improvement.Mine, Improvement.Fort])
     expect(as(Terrain.Hills, far)).toEqual([Improvement.Mine, Improvement.Fort])
-    expect(as(Terrain.Mountain, far)).toEqual([Improvement.Mine])
+    expect(as(Terrain.Mountain, far)).toEqual([Improvement.Mine, Improvement.Fort])
     expect(as(Terrain.Desert, far)).toEqual([Improvement.Mine, Improvement.Fort])
   })
 

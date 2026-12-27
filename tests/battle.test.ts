@@ -118,6 +118,21 @@ describe('the odds of a fight', () => {
     expect(north.defense).toBe(32.5)
   })
 
+  it('add a fort to a mountain, and the rest of a stack in it is not lost', () => {
+    const ground = field((map) => {
+      map.terrain[EAST] = Terrain.Mountain
+    })
+    ground.development.improvements[EAST] = Improvement.Fort
+    const odds = oddsBetween(ground, unit(0, 0, MIDDLE), unit(1, 1, EAST))
+    expect(odds.bonuses).toEqual([
+      { label: 'Mountain', percent: 100 },
+      { label: 'Fort', percent: 50 },
+    ])
+    // The musket's 13, and half as much again on top of double.
+    expect(odds.defense).toBe(32.5)
+    expect(shelters(ground, EAST)).toBe(true)
+  })
+
   it('give the defender nothing for a river, road or no road', () => {
     const ground = field((map) => {
       map.rivers[MIDDLE] |= 1 << 0

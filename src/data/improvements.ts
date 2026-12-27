@@ -102,6 +102,7 @@ export const IMPROVEMENTS: readonly ImprovementDef[] = [
       Terrain.Forest,
       Terrain.Jungle,
       Terrain.Hills,
+      Terrain.Mountain,
       Terrain.Desert,
       Terrain.Tundra,
       Terrain.Snow,
@@ -111,7 +112,7 @@ export const IMPROVEMENTS: readonly ImprovementDef[] = [
     turns: 6,
     discovery: 'masonry',
     defensePercent: 50,
-    notes: 'Walls and gun positions. A strong point to hold a pass or a road.',
+    notes: 'Walls and gun positions. A strong point to hold a pass or a road. Its Defense adds to what the land gives.',
   },
 ]
 

@@ -10,7 +10,7 @@ import { Terrain } from '../src/data/terrain.ts'
 import { inHex } from '../src/render/pixelHex.ts'
 import { rgb } from '../src/render/palette.ts'
 import { COUNTER, inCounter, paintUnit, UNIT_H, UNIT_W } from '../src/render/unitArt.ts'
-import { cityInk, cityPixels, cityShades, fadedPixels, FREE_CITY, garrisonPixels, inWall, stackPixels } from '../src/render/unitSprites.ts'
+import { cityInk, cityPixels, cityShades, fadedPixels, fortPixels, FREE_CITY, garrisonPixels, inWall, stackPixels } from '../src/render/unitSprites.ts'
 import { actionOf, KEY_ACTIONS, keyHint, keyLabel, keyName, readBindings, rebind, usualBindings, withKey } from '../src/ui/keys.ts'
 import { drawnStacks, shipTaken, tapOrder } from '../src/ui/stacks.ts'
 import { awaitsOrders, heldInCity, nextWaiting, waitingUnits } from '../src/ui/waiting.ts'
@@ -274,6 +274,24 @@ describe('what the map draws on a hex', () => {
     for (let i = 0; i < bare.length; i++) expect(full[i] !== 0).toBe(bare[i] !== 0)
     for (const index of edge) expect(full[index]).not.toBe(bare[index])
     expect(cityPixels(5, 0x2e6fd6, 0)).toEqual(bare)
+  })
+
+  it('shows a fort as a wall right round its hex, and round a unit that stands in it', () => {
+    const fort = fortPixels()
+    const unit = stackPixels(Soldier.Defender, null, 0x2e6fd6, 1)
+    let wall = 0
+    let round = 0
+    for (let i = 0; i < fort.length; i++) {
+      if (!inWall(i % UNIT_W, Math.floor(i / UNIT_W), 4)) continue
+      wall++
+      expect(fort[i]).not.toBe(0)
+      if (unit[i] === 0) round++
+    }
+    expect(wall).toBeGreaterThan(150)
+    expect(round / wall).toBeGreaterThan(0.6)
+    // The keep in the middle, and the land between it and the wall.
+    expect(fort[16 * UNIT_W + 14]).not.toBe(0)
+    expect(fort[26 * UNIT_W + 14]).toBe(0)
   })
 })
 

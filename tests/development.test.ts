@@ -925,8 +925,8 @@ describe('rules for improving land', () => {
         }
         checked++
       } else if (terrain === Terrain.Mountain) {
-        // A mountain takes a mine and nothing else: no farmland, and no fort.
-        expect(possibleImprovements(map, bare, neighbors, i)).toEqual([Improvement.Mine])
+        // A mountain takes a mine and a fort, and no farmland.
+        expect(possibleImprovements(map, bare, neighbors, i)).toEqual([Improvement.Mine, Improvement.Fort])
         checked++
       }
     }

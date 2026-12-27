@@ -12,6 +12,7 @@
  * the size of a unit's counter, and a unit drawn on the hex covers it.
  */
 
+import { FORTRESS_PARTS } from '../data/buildings.ts'
 import type { SoldierId } from '../data/soldiers.ts'
 import { weaponDef } from '../data/weapons.ts'
 import { pixelsToCanvas } from './mapImage.ts'
@@ -202,6 +203,12 @@ export function inWall(x: number, y: number, parts: number): boolean {
   return HEX_CORNERS.some(([cx, cy]) => Math.hypot(x - cx, y - cy) <= reach)
 }
 
+/** The colour of a pixel of a wall: battlements on the outside, two pixels to a stone; the wall itself; and its shadow inside. */
+function wallInk(x: number, y: number): number {
+  const depth = depthInHex(x, y)
+  return depth === 1 ? (((x + y) >> 1) % 2 === 0 ? WALL_STONE : WALL_GAP) : depth === 2 ? WALL_BODY : WALL_SHADOW
+}
+
 /**
  * A city: the whole hex in its holder's colour (0xRRGGBB, or null for a
  * free city, which is grey), broken into square patches of lighter and
@@ -225,8 +232,7 @@ export function cityPixels(citizens: number, color: number | null, walls = 0): U
       const depth = depthInHex(x, y)
       let pixel: number
       if (inWall(x, y, walls)) {
-        // Battlements on the outside, two pixels to a stone; the wall itself; and its shadow on the city.
-        pixel = depth === 1 ? (((x + y) >> 1) % 2 === 0 ? WALL_STONE : WALL_GAP) : depth === 2 ? WALL_BODY : WALL_SHADOW
+        pixel = wallInk(x, y)
       } else if (depth === 1) {
         pixel = line
       } else {
@@ -329,6 +335,47 @@ export function towerPixels(color: number): Uint32Array {
   return pixels
 }
 
+/** A fort, from the front: a keep with a pennant behind a wall, between two towers. */
+const FORT_ROWS: readonly string[] = [
+  '........kfff.....',
+  '........kff......',
+  '.....k.kkk.k.....',
+  '.....kSkSkSk.....',
+  'k.k.kkSSSMMkk.k.k',
+  'kSkSkkSSSMMkkSkMk',
+  'kSSMkkSkSkMkkSSMk',
+  'kSSMkkSSSMMkkSSMk',
+  'kSSMkSkSkSkSkSSMk',
+  'kSSMkSSSSSSSkSSMk',
+  'kSSMkMMkkkMMkSSMk',
+  'kSSMkMMkgkMMkSSMk',
+  'kkkkkkkkkkkkkkkkk',
+]
+const FORT_INK: Readonly<Record<string, number>> = {
+  k: rgb(0x15161c),
+  f: rgb(0xf6f3ea),
+  S: WALL_STONE,
+  M: WALL_BODY,
+  g: rgb(0x573618),
+}
+
+/** A fort: its keep in the middle of the hex, and a stone wall right round the edge, which shows round a unit that stands in it. The land shows between. */
+export function fortPixels(): Uint32Array {
+  const pixels = new Uint32Array(UNIT_W * UNIT_H)
+  for (let y = 0; y < UNIT_H; y++) {
+    for (let x = 0; x < UNIT_W; x++) if (inWall(x, y, FORTRESS_PARTS)) pixels[y * UNIT_W + x] = wallInk(x, y)
+  }
+  const left = Math.floor((UNIT_W - FORT_ROWS[0].length) / 2)
+  const top = Math.floor((UNIT_H - FORT_ROWS.length) / 2)
+  FORT_ROWS.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) {
+      const ink = FORT_INK[row[x]]
+      if (ink !== undefined) pixels[(top + y) * UNIT_W + left + x] = ink
+    }
+  })
+  return pixels
+}
+
 const cache = new Map<string, HTMLCanvasElement>()
 
 /** The picture of a unit, or of the stack it tops, as something a canvas can draw. Greyed if it is fortified. */
@@ -362,6 +409,16 @@ export function citySprite(citizens: number, color: number | null, walls = 0): H
   if (!sprite) {
     sprite = pixelsToCanvas(cityPixels(citizens, color, walls), UNIT_W, UNIT_H)
     cache.set(key, sprite)
+  }
+  return sprite
+}
+
+/** A fort, as something a canvas can draw. */
+export function fortSprite(): HTMLCanvasElement {
+  let sprite = cache.get('fort')
+  if (!sprite) {
+    sprite = pixelsToCanvas(fortPixels(), UNIT_W, UNIT_H)
+    cache.set('fort', sprite)
   }
   return sprite
 }

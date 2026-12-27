@@ -83,7 +83,7 @@ import { buildMapImage, repaintMapImage } from '../render/mapImage.ts'
 import type { MapImage } from '../render/mapImage.ts'
 import { DOUBLE_TIME } from '../render/mapView.ts'
 import type { MapLabel, MapUnit, MapView } from '../render/mapView.ts'
-import { citySprite, garrisonSprite, hutSprite, towerSprite, unitSprite } from '../render/unitSprites.ts'
+import { citySprite, fortSprite, garrisonSprite, hutSprite, towerSprite, unitSprite } from '../render/unitSprites.ts'
 import { NewsCard } from './NewsCard.tsx'
 import type { News } from './NewsCard.tsx'
 import { CityDialog } from './CityDialog.tsx'
@@ -538,6 +538,14 @@ export function App() {
     () => (game.towers ?? []).filter((tower) => explored[tower.hex] === 1 && development.cityAt[tower.hex] < 0).map((tower) => ({ hex: tower.hex, picture: towerSprite(game.nations[tower.owner]?.color ?? 0) })),
     [game.towers, game.nations, explored, development],
   )
+  // The forts on the land the player has explored. A unit in one is drawn over the keep, and the wall shows round it.
+  const fortBoxes = useMemo<readonly MapUnit[]>(() => {
+    const boxes: MapUnit[] = []
+    development.improvements.forEach((improvement, hex) => {
+      if (improvement === Improvement.Fort && explored[hex] === 1 && development.cityAt[hex] < 0) boxes.push({ hex, picture: fortSprite() })
+    })
+    return boxes
+  }, [explored, development])
   // The huts nobody has opened, on the land the player has explored.
   const hutBoxes = useMemo<readonly MapUnit[]>(
     () => (game.huts ?? []).filter((hex) => explored[hex] === 1).map((hex) => ({ hex, picture: hutSprite() })),
@@ -550,6 +558,7 @@ export function App() {
     const drawn = game.units.filter((one) => one.id !== marching && knows(one))
     return [
       ...hutBoxes,
+      ...fortBoxes,
       ...towerBoxes,
       ...cityBoxes,
       ...drawnStacks(ground, drawn, unitId).map(({ hex, top, count, faded, aloft }) => ({
@@ -558,7 +567,7 @@ export function App() {
         raised: aloft,
       })),
     ]
-  }, [ground, game, knows, unitId, marching, cityBoxes, hutBoxes, towerBoxes])
+  }, [ground, game, knows, unitId, marching, cityBoxes, hutBoxes, fortBoxes, towerBoxes])
   /** How many of the player's units still wait for orders this turn. */
   const waiting = useMemo(() => (over ? 0 : waitingUnits(game, passed).length), [game, passed, over])
 

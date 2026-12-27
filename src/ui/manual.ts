@@ -17,6 +17,7 @@ import { CELEBRATE_FROM, CONTENT_CITIZENS, END_TURN, REVOLT_TURNS, SCIENTIST_YIE
 import { CORRUPTION_MOST, GOVERNMENTS, REVOLUTION_TURNS, UNREST_STEP } from '../data/governments.ts'
 import { CLEAR, FARM_FOOD, FOREST_SHARE_START, GOLD, IMPROVE_TURNS, IMPROVE_TURNS_USUAL, MINE_PRODUCTION, PLANT, POOR_RULE_FROM, RAIL_PERCENT, RICH_TRADE_FROM, SPECIALS, TERRAIN_YIELD } from '../data/land.ts'
 import { DUG_IN_PERCENT, ENTRENCHED_PERCENT, Terrain, terrainDef } from '../data/terrain.ts'
+import { Improvement, improvementDef } from '../data/improvements.ts'
 import { RAIL_TURNS } from '../data/routes.ts'
 import { RANGER_HILLS_PERCENT, RANGER_MOUNTAIN_PERCENT, SENTINEL_SIGHT, TOWER_SIGHT, Soldier, soldierDef, TRAIN_TURNS } from '../data/soldiers.ts'
 import { airTurnsOf, attacksOf, HANGAR, refuelOf, weaponByKey, weaponsNow } from '../data/weapons.ts'
@@ -258,7 +259,7 @@ export const MANUAL: readonly Chapter[] = [
         `A mine (with Mining): ${MINE_PRODUCTION[Terrain.Hills]} more Production in hills, ${MINE_PRODUCTION[Terrain.Mountain]} more in mountains, in desert and on gold wherever it lies. It takes ${IMPROVE_TURNS[Terrain.Hills]} turns in hills and mountains. Gold takes no farmland, in hills or in mountains.`,
         `Clearing (with Farming): forest becomes plains in ${CLEAR[Terrain.Forest].turns} turns, and jungle or wetland becomes grassland in ${CLEAR[Terrain.Jungle].turns}.`,
         `Planting a forest (with Bronze working) on grassland or plains in ${PLANT[Terrain.Grassland].turns} turns, or on jungle or wetland in ${PLANT[Terrain.Jungle].turns}.`,
-        'A fort (with Masonry): units in it defend better and are not lost together.',
+        `A fort (with Masonry), on any land but wetland, mountains too, in ${improvementDef(Improvement.Fort).turns} turns: units in it defend at +${improvementDef(Improvement.Fort).defensePercent}%, on top of what the land gives, and are not lost together. A stone wall round its hex shows it, whoever stands in it.`,
         `A railroad over a road (with The railroad), in ${RAIL_TURNS} turns, starting from a city or from a railroad on the next hex. Moving along it costs almost nothing, and its hex gives half as much Food, Production and Trade again.`,
       ),
       text(`Settlers eat ${SETTLERS_FOOD} Food a turn from the city that built them, for as long as they are in the field, and cost it ${UNIT_SUPPORT} Production like any unit. A city with no Food left in its store loses its Settlers before it loses a citizen, and if the city is taken or razed its Settlers are lost with it. The Settlers you start with eat nothing.`),

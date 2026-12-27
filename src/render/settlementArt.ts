@@ -1,7 +1,8 @@
 /**
  * What people have made of the land: fields, farmsteads, mines, lumber
  * camps and forts, and the ground a city stands on. (A city itself is a box
- * in its holder's colour, drawn by the map over this picture.)
+ * in its holder's colour, and a fort its walls: both are drawn by the map over
+ * this picture, from unitSprites.ts.)
  *
  * Like the roads, all of it is drawn straight onto the picture of the world
  * before the trees and hills go on, and noted in the `built` layer so that
@@ -10,6 +11,7 @@
  */
 
 import { Improvement } from '../data/improvements.ts'
+import { Terrain } from '../data/terrain.ts'
 import type { Development } from '../engine/map/development.ts'
 import type { GameMap } from '../engine/map/types.ts'
 import { Ground, groundTone, isWaterGround, RAMP_BASE } from './groundArt.ts'
@@ -228,12 +230,6 @@ function roofs(roof: number, roofDark: number, other: number, otherDark: number,
 }
 
 const DOOR = rgb(0x3b2a20)
-const STONE = rgb(0xd9d3c3)
-const STONE_MID = rgb(0xb7b09e)
-const STONE_DARK = rgb(0x8a8474)
-const GATE = rgb(0x2e2824)
-const POLE = rgb(0x3a3430)
-const FLAG_WHITE = rgb(0xf6f3ea)
 /** The shadow a building throws on the ground at its foot. */
 function footShadow(layers: Layers, left: number, y: number, width: number): void {
   for (let i = 1; i <= width; i++) shade(layers, left + i, y + 1, 0.34)
@@ -315,32 +311,6 @@ const LOG_ROWS = ['.ebbb', 'ebbbd', 'ebbd.']
 const LOG_COLORS = { e: LOG_END, b: BARK, d: BARK_DARK }
 const CABIN: Roofs = roofs(0x7a4a2c, 0x54321c, 0x7a4a2c, 0x54321c, 0xe2c692, 0xa98a58)
 
-const FORT_ROWS = [
-  '......pff....',
-  '......pf.....',
-  'ttm..kkK..ttm',
-  'tmT..kkK..tmT',
-  'tmTcwkkKwctmT',
-  'tmTwwwwwwwtmT',
-  'tmTWWWgWWWtmT',
-  'tmTWWWgWWWtmT',
-  '.bbbbbbbbbbb.',
-]
-const FORT_COLORS = {
-  f: FLAG_WHITE,
-  p: POLE,
-  c: STONE,
-  t: STONE,
-  m: STONE_MID,
-  T: STONE_DARK,
-  k: STONE,
-  K: STONE_DARK,
-  w: STONE,
-  W: STONE_MID,
-  g: GATE,
-  b: rgb(0x5a5348),
-}
-
 const FARM: Roofs = roofs(0xb5553c, 0x863a28, 0x8a6a48, 0x654a30, 0xefe4c8, 0xb7a888)
 const HAY = rgb(0xf0d874)
 const HAY_DARK = rgb(0xc4a548)
@@ -360,6 +330,8 @@ export function paintWorkGrounds(
   for (const hex of span.hexes) {
     const kind = development.improvements[hex]
     if (kind !== Improvement.LumberCamp && kind !== Improvement.Fort) continue
+    // A fort on a mountain leaves the peaks as they are: the land still shows for what it is.
+    if (map.terrain[hex] === Terrain.Mountain) continue
     const cx = centerX(map, hex)
     const cy = centerY(map, hex)
     if (kind === Improvement.LumberCamp) {
@@ -420,11 +392,6 @@ export function paintImprovements(layers: Layers, map: GameMap, development: Dev
       }
       if (isClearing(layers, cx - 5, cy + 3, 5, 3)) stampRows(layers, LOG_ROWS, LOG_COLORS, cx - 5, cy + 3)
       if (isClearing(layers, cx + 1, cy + 1, 5, 4)) house(layers, cx + 3, cy + 4, CABIN, 1)
-    } else if (kind === Improvement.Fort) {
-      if (areaIsFree(layers, cx - 6, cy - 5, 13, 9)) {
-        stampRows(layers, FORT_ROWS, FORT_COLORS, cx - 6, cy - 5)
-        for (let i = 0; i < 12; i++) shade(layers, cx - 5 + i, cy + 4, 0.3)
-      }
     }
   }
 }
