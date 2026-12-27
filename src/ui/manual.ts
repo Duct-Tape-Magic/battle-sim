@@ -180,7 +180,7 @@ export const MANUAL: readonly Chapter[] = [
       text(`A big nation is corrupt, and how corrupt goes by its government. For each city beyond those the government rules well, every city of yours loses some of its Production and of its Trade, up to ${CORRUPTION_MOST}%: ${GOVERNMENTS.map((one) => `a ${one.name.toLowerCase()} ${one.corruption}% for each city past ${one.ruledCities}`).join(', ')}. With 20 cities a chiefdom loses ${16 * 3}% of everything, a kingdom ${14 * 2}%, a republic ${12}% and a democracy nothing. A Courthouse halves the loss in its city. The city screen says what it comes to.`),
       points(
         'Every 2 Luxury make one content citizen happy, or one unhappy citizen content.',
-        'A Temple calms 2 citizens, a Theater 3 and a Stadium 4.',
+        'A Temple calms 2 citizens, a Theater 3 and a Stadium 4, whether the size of the city or your units upset them.',
         'Each armed unit in the city calms one, up to 3, in a chiefdom only.',
         `An entertainer makes ${SPECIALIST_YIELD} Luxury and is not unhappy; a tax collector makes ${SPECIALIST_YIELD} tax, and a scientist ${SCIENTIST_YIELD} science.`,
         'Some wonders make citizens content in every city.',

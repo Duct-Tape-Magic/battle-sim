@@ -469,7 +469,7 @@ function tally(
   if (holder >= 0 && revolutionOf(game, holder)) science = 0
 
   // The mood of those who work the land. The military units outside the nation's cities beyond those its government holds in
-  // peace leave fewer of them content; where each weighs on its own home, it is counted below, on top of what the buildings calm.
+  // peace leave fewer of them content; where each weighs on its own home, it is counted below, less what the buildings have to spare.
   const workers = town.citizens - idle
   const over = unrestIn(game, town.hex, holder)
   const each = rule !== null && rule.afieldUnhappy > 0
@@ -488,12 +488,17 @@ function tally(
     } else break
   }
   const calmed: { label: string; citizens: number }[] = []
+  /** The citizens the units would upset that nothing has calmed yet. */
+  let upset = each ? over : 0
   const calm = (label: string, most: number): void => {
     const citizens = Math.min(unhappy, most)
-    if (citizens <= 0) return
+    // What it has left when no one else is unhappy keeps those content whom the units would upset (decision 215).
+    const kept = Math.min(upset, most - citizens)
+    if (citizens + kept <= 0) return
     unhappy -= citizens
     content += citizens
-    calmed.push({ label, citizens })
+    upset -= kept
+    calmed.push({ label, citizens: citizens + kept })
   }
   let upkeep = 0
   for (const building of BUILDINGS) {
@@ -502,15 +507,15 @@ function tally(
     upkeep += building.upkeep * partsBuilt(town, building.id)
     if (building.content > 0) calm(building.name, building.content)
   }
+  for (const one of wonders) if (one.effect === 'content') calm(one.name, one.amount)
   // Every unit counts, however many: a content citizen first, and a happy one when no other is left.
   if (each) {
-    unrest = Math.min(over, content + happy)
+    unrest = Math.min(upset, content + happy)
     const gone = Math.min(content, unrest)
     content -= gone
     happy -= unrest - gone
     unhappy += unrest
   }
-  for (const one of wonders) if (one.effect === 'content') calm(one.name, one.amount)
   if (rule && rule.calmPerUnit > 0) {
     const garrison = garrisonOf(game, town, holder)
     calm(garrison === 1 ? '1 unit stationed' : `${garrison} units stationed`, garrison * rule.calmPerUnit)

@@ -234,16 +234,21 @@ describe('governments', () => {
     expect(mood(ruledBy(armed(...from(HOME, ...calm)), democracy)).unrest).toBe(0)
   })
 
-  it('count every unit, on top of what the buildings calm', () => {
-    const temple = town(HOME, 5).buildings.map((had, id) => (id === Building.Temple ? 1 : had))
-    const five: Town = { ...town(HOME, 5), auto: false, worked: landOf(ground, HOME).slice(0, 5), buildings: temple }
-    const mood = (count: number) => {
+  it('count every unit, less what the buildings have to spare', () => {
+    const mood = (count: number, ...built: number[]) => {
+      const buildings = town(HOME, 5).buildings.map((had, id) => (built.includes(id) ? 1 : had))
+      const five: Town = { ...town(HOME, 5), auto: false, worked: landOf(ground, HOME).slice(0, 5), buildings }
       const units = Array.from({ length: count }, (_, id) => ({ ...unit(id, 0, at(id, 8)), home: HOME }))
       const state = withTowns(world(...units), (one) => (one.hex === HOME ? five : one))
       return outputOf(ground, ruledBy(state, Government.Republic), five).mood
     }
-    // The Temple makes all five content, and each unit upsets one of them, down to the last.
-    expect([0, 1, 3, 5, 7].map((count) => mood(count).unhappy)).toEqual([0, 1, 3, 5, 5])
+    // The Temple makes all five content and has nothing to spare: each unit upsets one of them, down to the last.
+    expect([0, 1, 3, 5, 7].map((count) => mood(count, Building.Temple).unhappy)).toEqual([0, 1, 3, 5, 5])
+    // A Theater besides keeps three more content, and a Stadium four more (the user, 26 December 2026).
+    expect([0, 1, 3, 4, 7].map((count) => mood(count, Building.Temple, Building.Theater).unhappy)).toEqual([0, 0, 0, 1, 4])
+    expect([3, 7, 8].map((count) => mood(count, Building.Temple, Building.Theater, Building.Stadium).disorder)).toEqual([false, false, true])
+    expect(mood(3, Building.Temple, Building.Theater)).toMatchObject({ unrest: 0, calmed: [{ label: 'Temple', citizens: 2 }, { label: 'Theater', citizens: 3 }] })
+    expect(mood(4, Building.Temple, Building.Theater)).toMatchObject({ unrest: 1, unhappy: 1 })
   })
 
 })
